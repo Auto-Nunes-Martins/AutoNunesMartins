@@ -349,7 +349,9 @@
           if (result.type === 'success') {
             markFormSaved(formElement);
             toast.success('Venda registada.');
-            await goto(crmPath(`/viaturas/${v.id}`), { invalidateAll: true });
+            const saleId = (result.data as { id?: string })?.id;
+            const next = documentWarning && saleId ? `/vendas/${saleId}#documentos` : `/viaturas/${v.id}`;
+            await goto(crmPath(next), { invalidateAll: true });
             return;
           } else if (result.type === 'failure') {
             // Preserve local fields when applying a failure; do not reset the form.

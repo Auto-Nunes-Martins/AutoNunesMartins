@@ -1,5 +1,6 @@
 import {
   readContactNotifications,
+  markContactSeen,
   deleteContactNotification,
 } from '../lib/server/contactNotifications.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
@@ -11,6 +12,11 @@ import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
 import { z } from 'zod';
 
 const router = Router();
+
+const summary = { _count: { _all: true }, _min: { id: true } } as const;
+function onlyId(result: { _count: { _all: number }; _min: { id: string | null } }) {
+  return result._count._all === 1 ? result._min.id : null;
+}
 
 const MS_PER_DAY = 86_400_000;
 const NOTIFICATIONS_TTL_MS = 60_000;
@@ -29,6 +35,11 @@ function endOfToday(): Date {
 interface Payload {
   alerts: {
     stockAged: number;
+    singleStockId?: string | null;
+    singleDueId?: string | null;
+    singleReminderId?: string | null;
+    singleDraftId?: string | null;
+    stockAgingDays: number;
     tasksDueOrOverdue: number;
     remindersToday: number;
     /** DRAFT vehicles awaiting completion, excluding only this request's active creation. */
@@ -58,10 +69,12 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
   const cutoff = new Date(now.getTime() - thresholdDays * MS_PER_DAY);
 
   const [stockAged, tasksDueOrOverdue, remindersToday, recent] = await Promise.all([
-    prisma.vehicle.count({
+    prisma.vehicle.aggregate({
+      ...summary,
       where: { status: 'AVAILABLE', acquisitionDate: { lt: cutoff } },
     }),
-    prisma.task.count({
+    prisma.task.aggregate({
+      ...summary,
       where: {
         status: { not: 'DONE' },
         OR: [{ assigneeId: null }, { assigneeId: actorId }],
@@ -72,7 +85,8 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
         ],
       },
     }),
-    prisma.task.count({
+    prisma.task.aggregate({
+      ...summary,
       where: {
         status: { not: 'DONE' },
         OR: [{ assigneeId: null }, { assigneeId: actorId }],
@@ -82,13 +96,15 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
     prisma.activityLog.findMany({
       where: { type: { not: 'CONTACT_REQUEST_RECEIVED' } },
       orderBy: { createdAt: 'desc' },
-      take: 4,
+      take: 3,
       include: { actor: { select: { id: true, name: true } } },
     }),
   ]);
 
-  const alerts = { stockAged, tasksDueOrOverdue, remindersToday };
-  const total = stockAged + tasksDueOrOverdue + remindersToday;
+  const alerts = { stockAgingDays: thresholdDays, stockAged: stockAged._count._all,
+    tasksDueOrOverdue: tasksDueOrOverdue._count._all, remindersToday: remindersToday._count._all,
+    singleStockId: onlyId(stockAged), singleDueId: onlyId(tasksDueOrOverdue), singleReminderId: onlyId(remindersToday) };
+  const total = alerts.stockAged + alerts.tasksDueOrOverdue + alerts.remindersToday;
 
   return {
     alerts,
@@ -134,24 +150,22 @@ router.get(
       ),
       // Fresh and request-scoped: leaving/completing a creation must not reuse
       // an excluded aggregate, and arbitrary contexts must not create cache keys.
-      prisma.vehicle.count({
+      prisma.vehicle.aggregate({
+      ...summary,
         where: { status: 'DRAFT', ...(context.data ? { id: { not: context.data } } : {}) },
       }),
     ]);
     res.set('Cache-Control', 'private, no-store');
     res.json({
       ...payload,
-      alerts: { ...payload.alerts, draftVehicles },
+      alerts: { ...payload.alerts, draftVehicles: draftVehicles._count._all, singleDraftId: onlyId(draftVehicles) },
       contacts,
-      total: payload.total + draftVehicles + contacts.unread,
+      total: payload.total + draftVehicles._count._all + contacts.unread,
     });
   }),
 );
 
-router.delete(
-  '/contacts/:id',
-  requireUser,
-  asyncHandler(async (req: AuthedRequest, res: Response) => {
+const updateContact = asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });
       return;
@@ -161,7 +175,8 @@ router.delete(
       res.status(400).json({ error: 'Invalid notification' });
       return;
     }
-    const found = await deleteContactNotification(
+    const action = req.method === 'POST' ? markContactSeen : deleteContactNotification;
+    const found = await action(
       { query: (sql, values = []) => prisma.$queryRawUnsafe(sql, ...values) },
       req.user.id,
       eventId,
@@ -172,7 +187,8 @@ router.delete(
     }
     cache.invalidate('notifications:' + req.user.id);
     res.set('Cache-Control', 'private, no-store').json({ ok: true });
-  }),
-);
+  });
+router.post('/contacts/:id/seen', requireUser, updateContact);
+router.delete('/contacts/:id', requireUser, updateContact);
 
 export default router;

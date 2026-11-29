@@ -7,21 +7,7 @@
   import { page } from '$app/stores';
   import { activeCreationDraftId } from '$lib/forms/activeCreationDraft';
   import { draftNotificationsRevision } from '$lib/components/vehicle/creationLifecycle';
-  import {
-    Activity,
-    ArrowRightLeft,
-    Car,
-    Check,
-    Clock,
-    FileEdit,
-    ListChecks,
-    PackageMinus,
-    PackagePlus,
-    Receipt,
-    Tag,
-    User as UserIcon,
-    Wallet,
-  } from 'lucide-svelte';
+  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks } from 'lucide-svelte';
   import ContactNotificationList from './ContactNotificationList.svelte';
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
@@ -73,13 +59,13 @@
     }
   }
 
-  async function removeContact(id: string) {
+  async function updateContact(id: string, seen = false) {
     if (contactDeleting) return;
     contactDeleting = id;
     try {
       const res = await sessionFetch(
-        crmPath('/api/notifications/contacts/' + encodeURIComponent(id)),
-        { method: 'DELETE' },
+        crmPath('/api/notifications/contacts/' + encodeURIComponent(id) + (seen ? '/seen' : '')),
+        { method: seen ? 'POST' : 'DELETE' },
       );
       // Another colleague may already have removed this shared notice.
       const alreadyRemoved =
@@ -100,7 +86,7 @@
       }
       await load();
     } catch {
-      loadError = 'N\u00e3o foi poss\u00edvel eliminar o aviso.';
+      loadError = seen ? 'Não foi possível marcar o aviso como visto.' : 'Não foi possível eliminar o aviso.';
     } finally {
       contactDeleting = '';
     }
@@ -204,7 +190,7 @@
     <div
       bind:this={panelEl}
       id={panelId}
-      class="alerts-panel fixed left-2 right-2 top-[76px] w-auto max-h-[calc(100dvh-88px)] overflow-y-auto md:absolute md:left-auto md:right-0 md:top-[calc(100%+8px)] md:w-[360px] md:max-h-none md:overflow-y-visible border border-[var(--color-border)] shadow-xl z-50 panel-surface"
+      class="alerts-panel fixed left-2 right-2 top-[76px] w-auto max-h-[calc(100dvh-88px)] overflow-y-auto md:absolute md:left-auto md:right-0 md:top-[calc(100%+8px)] md:w-[360px] md:max-h-[calc(100dvh-92px)] border border-[var(--color-border)] shadow-xl z-50 panel-surface"
       style="border-radius: var(--radius-card);"
       role="dialog"
       aria-label="Alertas"
@@ -260,104 +246,46 @@
           Sem dados
         </div>
       {:else}
-        <!-- Alerts section -->
-        <section class="p-3 border-b border-[var(--color-border)] space-y-1">
-          {#if badge === 0}
-            <div
-              class="px-2 py-3 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-            >
-              Sem alertas
-            </div>
-          {/if}
-          {#if data.alerts.stockAged > 0}
-            <a
-              href={crmPath('/viaturas?status=AVAILABLE')}
-              onclick={closeOnNavigation}
-              class="w-full flex items-center gap-2.5 px-2 py-2 text-left hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors"
-              style="border-radius: var(--radius-btn);"
-            >
-              <Car class="h-4 w-4 text-[var(--color-warning)] flex-shrink-0" />
-              <div class="h-4 w-[1.5px] bg-[var(--color-border-strong)] flex-shrink-0"></div>
-              <span class="text-[12.5px] text-[var(--color-text)] flex-1">
-                {data.alerts.stockAged} viatura{data.alerts.stockAged === 1 ? '' : 's'} em stock +60 dias
-              </span>
-            </a>
-          {/if}
-          {#if data.alerts.tasksDueOrOverdue > 0}
-            <a
-              href={crmPath('/tarefas')}
-              onclick={closeOnNavigation}
-              class="w-full flex items-center gap-2.5 px-2 py-2 text-left hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors"
-              style="border-radius: var(--radius-btn);"
-            >
-              <ListChecks class="h-4 w-4 text-[var(--color-warning)] flex-shrink-0" />
-              <div class="h-4 w-[1.5px] bg-[var(--color-border-strong)] flex-shrink-0"></div>
-              <span class="text-[12.5px] text-[var(--color-text)] flex-1">
-                {data.alerts.tasksDueOrOverdue} tarefa{data.alerts.tasksDueOrOverdue === 1
-                  ? ''
-                  : 's'} para hoje / em atraso
-              </span>
-            </a>
-          {/if}
-          {#if data.alerts.remindersToday > 0}
-            <a
-              href={crmPath('/tarefas')}
-              onclick={closeOnNavigation}
-              class="w-full flex items-center gap-2.5 px-2 py-2 text-left hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors"
-              style="border-radius: var(--radius-btn);"
-            >
-              <Clock class="h-4 w-4 text-[var(--color-info)] flex-shrink-0" />
-              <div class="h-4 w-[1.5px] bg-[var(--color-border-strong)] flex-shrink-0"></div>
-              <span class="text-[12.5px] text-[var(--color-text)] flex-1">
-                {data.alerts.remindersToday} lembrete{data.alerts.remindersToday === 1 ? '' : 's'}
-                para hoje
-              </span>
-            </a>
-          {/if}
-          {#if data.alerts.draftVehicles > 0}
-            <!-- Drafts use the same visual pattern as the other three alerts,
-                 including an icon and red separator for a consistent notification bell.
-                 The orange highlight belongs on the destination page, /viaturas. -->
-            <a
-              href={crmPath('/viaturas')}
-              onclick={closeOnNavigation}
-              class="w-full flex items-center gap-2.5 px-2 py-2 text-left hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors"
-              style="border-radius: var(--radius-btn);"
-            >
-              <Tag class="h-4 w-4 text-[var(--color-text-muted)] flex-shrink-0" />
-              <div class="h-4 w-[1.5px] bg-[var(--color-border-strong)] flex-shrink-0"></div>
-              <span class="text-[12.5px] text-[var(--color-text)] flex-1">
-                {data.alerts.draftVehicles} viatura{data.alerts.draftVehicles === 1 ? '' : 's'} em rascunho
-                — preço por definir
-              </span>
-            </a>
-          {/if}
-        </section>
-
+        {#if badge === 0}
+          <p class="empty-alerts"><Check size={16} /> Sem alertas pendentes</p>
+        {/if}
         {#if data.contacts?.items.length}
-          <ContactNotificationList
-            items={data.contacts.items}
-            onDelete={removeContact}
-            deletingId={contactDeleting}
-          />
+          <ContactNotificationList items={data.contacts.items} onDelete={(id) => updateContact(id)} onSeen={(id) => updateContact(id, true)} deletingId={contactDeleting} onNavigate={closeOnNavigation} />
+        {/if}
+        {#snippet alertRow(label: string, count: number, path: string, Icon: typeof Car)}
+          <a class="alert-row" href={crmPath(path)} onclick={closeOnNavigation}>
+            <Icon size={16} aria-hidden="true" />
+            <span>{label}</span><b>{count}</b><ChevronRight size={14} aria-hidden="true" />
+          </a>
+        {/snippet}
+        {#if data.alerts.tasksDueOrOverdue || data.alerts.remindersToday}
+          <section class="alert-section deadlines" aria-label="Prazos e lembretes">
+            <h4>Prazos e lembretes</h4>
+            {#if data.alerts.tasksDueOrOverdue}
+              {@render alertRow('Tarefas para hoje ou em atraso', data.alerts.tasksDueOrOverdue, data.alerts.singleDueId ? '/tarefas/' + encodeURIComponent(data.alerts.singleDueId) + '/editar' : '/tarefas?attention=due', ListChecks)}
+            {/if}
+            {#if data.alerts.remindersToday}
+              {@render alertRow('Lembretes de hoje', data.alerts.remindersToday, data.alerts.singleReminderId ? '/tarefas/' + encodeURIComponent(data.alerts.singleReminderId) + '/editar' : '/tarefas?attention=reminders', Clock)}
+            {/if}
+          </section>
+        {/if}
+        {#if data.alerts.stockAged || data.alerts.draftVehicles}
+          <section class="alert-section stock" aria-label="Stock a rever">
+            <h4>Stock a rever</h4>
+            {#if data.alerts.stockAged}
+              {@render alertRow(data.alerts.stockAgingDays ? 'Em stock há mais de ' + data.alerts.stockAgingDays + ' dias' : 'Em stock acima do prazo', data.alerts.stockAged, data.alerts.singleStockId ? '/viaturas/' + encodeURIComponent(data.alerts.singleStockId) : '/viaturas?agedStock=true', Car)}
+            {/if}
+            {#if data.alerts.draftVehicles}
+              {@render alertRow('Viaturas em rascunho', data.alerts.draftVehicles, data.alerts.singleDraftId ? '/viaturas/' + encodeURIComponent(data.alerts.singleDraftId) + '/editar' : '/viaturas?status=DRAFT', FileEdit)}
+            {/if}
+          </section>
         {/if}
 
-        <!-- Recent activity section -->
-        <section>
-          <div
-            class="px-4 pt-3 pb-1 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-          >
-            Atividade recente
-          </div>
-          {#if data.recent.length === 0}
-            <div
-              class="px-4 pb-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-            >
-              Sem eventos recentes
-            </div>
-          {:else}
+        {#if data.recent.length}
+        <section class="recent-section" aria-label="Atividade recente">
+          <h4>Atividade recente</h4>
             <ul class="divide-y divide-[var(--color-border)]">
-              {#each data.recent.slice(0, 4) as item (item.id)}
+              {#each data.recent.slice(0, 3) as item (item.id)}
                 {@const href = hrefFor(item)}
                 {@const s = styleForType(item.type)}
                 {@const Icon = s.icon}
@@ -398,25 +326,26 @@
                 </li>
               {/each}
             </ul>
-          {/if}
         </section>
-
-        <footer class="border-t border-[var(--color-border)] p-3">
-          <a
-            href={crmPath('/dashboard')}
-            onclick={closeOnNavigation}
-            class="w-full inline-flex items-center justify-center gap-2 h-9 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] hover:text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] transition-colors"
-            style="border-radius: var(--radius-btn);"
-          >
-            Ver dashboard completo →
-          </a>
-        </footer>
+        {/if}
       {/if}
     </div>
   {/if}
 </div>
 
 <style>
+  .alert-section { --accent: var(--color-text-muted); padding: .85rem 1rem .65rem; border-bottom: 1px solid var(--color-border); }
+  .deadlines { --accent: var(--color-warning); }
+  .alert-section h4, .recent-section h4 { font-size: .85rem; font-weight: 650; margin: 0 0 .35rem; }
+  .recent-section { padding-block: .8rem .45rem; }
+  .recent-section h4 { padding-inline: 1rem; color: var(--color-text-muted); }
+  .alert-row { display: grid; align-items: center; grid-template-columns: 1rem 1fr auto .875rem; gap: .65rem; min-height: 42px; padding: .35rem .4rem; border-radius: var(--radius-btn); font-size: .8rem; }
+  .alert-row :global(svg:first-child) { color: var(--accent); }
+  .alert-row :global(svg:last-child) { color: var(--color-text-muted); }
+  .alert-row b { font-variant-numeric: tabular-nums; font-size: .75rem; padding: .1rem .45rem; background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: .35rem; }
+  .alert-row:hover, .alert-row:focus-visible { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+  .empty-alerts { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1.1rem; color: var(--color-text-muted); font-size: .85rem; }
+
   .alerts-panel {
     transform-origin: top right;
   }

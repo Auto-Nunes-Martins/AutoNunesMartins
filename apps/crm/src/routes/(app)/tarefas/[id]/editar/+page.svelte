@@ -47,6 +47,7 @@
     <div class="p-6">
       <TaskForm
         {initial}
+        vehicle={t.vehicle}
         users={data.users}
         currentUserId={data.currentUser?.id ?? null}
         submitLabel="Guardar alterações"

@@ -1,18 +1,11 @@
+import { pendingSaleDocuments } from '@anm/types/sale';
+
 /** Only the vehicle's recorded pending categories and status inform this notice. */
 export function saleDocumentWarning(vehicle: {
   status: string;
   pendingDocFlags?: Record<string, boolean> | null;
 }): string | null {
-  const categories = (
-    [
-      ['financing', 'Financiamento'],
-      ['imt', 'IMT'],
-      ['registration', 'Registo'],
-      ['docs', 'Documentação'],
-    ] as const
-  )
-    .filter(([key]) => vehicle.pendingDocFlags?.[key] === true)
-    .map(([, label]) => label);
+  const categories = pendingSaleDocuments(vehicle.pendingDocFlags);
   if (!categories.length && vehicle.status !== 'DOCS_PENDING') return null;
   return (
     (categories.length

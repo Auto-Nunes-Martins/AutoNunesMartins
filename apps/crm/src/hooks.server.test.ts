@@ -19,9 +19,16 @@ vi.mock('@sveltejs/kit/hooks', () => ({
 }));
 import { handle } from './hooks.server';
 import { crmPath, crmRoute } from './lib/paths';
-const invoke = (path: string, userId: string | null = null, method = 'GET', origin?: string) =>
+const invoke = (
+  path: string,
+  userId: string | null = null,
+  method = 'GET',
+  origin?: string,
+  cookies = { get: vi.fn(), set: vi.fn(), delete: vi.fn() },
+) =>
   handle({
     event: {
+      cookies,
       url: new URL('https://trial.onrender.com' + path),
       request: new Request('https://trial.onrender.com' + path, {
         method,
@@ -56,6 +63,24 @@ describe('CRM prefix and server security', () => {
       const body = await result.json();
       if (action) expect(body).toMatchObject({ type: 'error', status: 401 });
     }
+  });
+  it('resumes only the fixed contact task destination after login', async () => {
+    const key = 'a'.repeat(64);
+    const cookies = { get: vi.fn(), set: vi.fn(), delete: vi.fn() };
+    await invoke('/crm/tarefas/nova?contacto=' + key, null, 'GET', undefined, cookies);
+    expect(cookies.set).toHaveBeenCalledWith(
+      'crm_task_contact',
+      key,
+      expect.objectContaining({ httpOnly: true, secure: true, path: '/crm' }),
+    );
+    cookies.get.mockReturnValue(key);
+    const resume = await invoke('/crm/a-entrar', 'actor', 'GET', undefined, cookies);
+    expect(resume.headers.get('location')).toBe('/crm/tarefas/nova?contacto=' + key);
+    expect(cookies.delete).toHaveBeenCalledOnce();
+    cookies.get.mockReturnValue('https://outside.example');
+    expect(
+      (await invoke('/crm/a-entrar', 'actor', 'GET', undefined, cookies)).headers.has('location'),
+    ).toBe(false);
   });
   it('prefixes links, assets, actions and strips only the exact base boundary', () => {
     for (const path of [

@@ -9,6 +9,7 @@ import {
 export async function contactBudgetFixture(limits: ContactLimits = { daily: 20, monthly: 1000 }) {
   const db = await PGlite.create();
   await db.exec(`CREATE TYPE "ActivityType" AS ENUM ('VEHICLE_ADDED');
+    CREATE TABLE "Vehicle" (id TEXT PRIMARY KEY, "publicSlug" TEXT UNIQUE);
     CREATE TABLE "User" (id TEXT PRIMARY KEY, "deactivatedAt" TIMESTAMP);
     CREATE TABLE "ActivityLog" (id TEXT PRIMARY KEY, "actorId" TEXT, type "ActivityType", "entityType" TEXT, "entityId" TEXT, message TEXT, metadata JSONB, "createdAt" TIMESTAMP);`);
   await db.exec(
@@ -20,6 +21,16 @@ export async function contactBudgetFixture(limits: ContactLimits = { daily: 20, 
       'utf8',
     ),
   );
+  await db.exec(
+    readFileSync(
+      new URL(
+        '../prisma/migrations/20261129000100_contact_task_draft/migration.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+  await db.exec(readFileSync(new URL('../prisma/migrations/20261129000400_contact_notice_seen/migration.sql', import.meta.url), 'utf8'));
   let now = new Date('2026-10-27T12:00:00Z');
   const database: ContactBudgetDatabase = {
     transaction: (work) =>

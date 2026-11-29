@@ -1,12 +1,24 @@
-import { fail } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { taskCreateSchema } from '@anm/types';
 import { tasksApi, usersApi } from '$lib/server/tasks';
 import { ApiError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const users = await usersApi.list(event);
-  return { users: users.items };
+  const contactKey = event.url.searchParams.get('contacto');
+  if (contactKey !== null && !/^[a-f0-9]{64}$/.test(contactKey))
+    error(404, 'Referência de contacto inválida.');
+  const [users, draft] = await Promise.all([
+    usersApi.list(event),
+    contactKey
+      ? tasksApi.draft(event, contactKey).catch((err) => {
+          if (err instanceof ApiError && err.status === 404)
+            error(404, 'Este pedido já foi utilizado ou expirou.');
+          throw err;
+        })
+      : null,
+  ]);
+  return { users: users.items, draft, contactKey };
 };
 
 function parseForm(fd: FormData) {
@@ -16,6 +28,7 @@ function parseForm(fd: FormData) {
     return v === '' ? undefined : v;
   };
   return {
+    contactKey: opt('contactKey'),
     title: get('title'),
     description: opt('description'),
     status: get('status') || 'TODO',

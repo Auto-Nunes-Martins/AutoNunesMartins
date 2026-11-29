@@ -10,6 +10,20 @@ import {
   vehicleCreateSchema,
 } from './vehicle.js';
 
+export function pendingSaleDocuments(flags: unknown): string[] {
+  const labels = { financing: 'Financiamento', imt: 'IMT', registration: 'Registo', docs: 'Documentação' };
+  if (!flags || typeof flags !== 'object') return [];
+  return Object.entries(labels).filter(([key]) => (flags as Record<string, unknown>)[key] === true).map(([, label]) => label);
+}
+
+export const saleDocumentTaskSchema = z.object({
+  dueDate: z.string().date('Escolha um prazo válido.'),
+  reminderDate: z.string().date('Escolha uma data de lembrete válida.').optional(),
+}).strict().refine(dates => !dates.reminderDate || dates.reminderDate <= dates.dueDate, {
+  path: ['reminderDate'], message: 'O lembrete deve ser no prazo ou antes dele.',
+});
+export type SaleDocumentTaskDates = z.infer<typeof saleDocumentTaskSchema>;
+
 const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 
 /**

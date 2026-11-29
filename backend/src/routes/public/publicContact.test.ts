@@ -111,6 +111,36 @@ describe('public contact email', () => {
     expect((await post(body)).status).toBe(202);
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it('sends an opaque staff link in both formats and keeps a draft with the exact vehicle identity', async () => {
+    const { post, send, fixture } = await setup({ crmBaseUrl: 'https://crm.example/crm/' });
+    await fixture.db.exec(`INSERT INTO "Vehicle"(id, "publicSlug") VALUES ('vehicle-one', 'bmw')`);
+    const body = data();
+    expect((await post(body)).status).toBe(202);
+    const email = JSON.parse(send.mock.calls[0]![1]!.body as string);
+    const match = /https:\/\/crm\.example\/crm\/tarefas\/nova\?contacto=([a-f0-9]{64})/.exec(
+      email.text,
+    );
+    expect(match).toBeTruthy();
+    expect(email.html).toContain('href="' + match![0] + '"');
+    const stored = await fixture.db.query(
+      'SELECT "taskDraft" AS draft FROM "ContactSendAttempt" WHERE "key"=$1',
+      [match![1]],
+    );
+    expect(stored.rows).toEqual([
+      {
+        draft: {
+          name: body.name,
+          email: body.email,
+          subject: body.subject,
+          page: body.page,
+          message: body.message,
+          vehicleId: 'vehicle-one',
+        },
+      },
+    ]);
+    expect((await post(body)).status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it('gives separate enquiries distinct subjects without adding deliveries', async () => {
     const { post, send } = await setup();
     const first = data();

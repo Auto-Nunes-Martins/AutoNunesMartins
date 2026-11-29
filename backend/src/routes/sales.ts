@@ -2,6 +2,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import {
+  saleDocumentTaskSchema,
   fiscalDateSchema,
   DeliveryStatusEnum,
   saleCommissionSchema,
@@ -12,6 +13,7 @@ import {
   TradeInVehicleConflict,
   VehicleAlreadySold,
   VehicleNotSellable,
+  createSaleDocumentTask,
   createSale,
   getSaleById,
   listSales,
@@ -19,6 +21,7 @@ import {
   updateSaleDelivery,
 } from '../lib/server/saleService.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
+import { TaskValidationError } from '../lib/server/taskService.js';
 import { param } from '../lib/http.js';
 import { readCrmList } from '../lib/data/crmListCache.js';
 
@@ -142,7 +145,7 @@ router.get(
   '/:id',
   requireUser,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
-    const sale = await getSaleById(param(req, 'id'));
+    const sale = await getSaleById(param(req, 'id'), req.user?.id);
     if (!sale) {
       res.status(404).json({ error: 'Sale not found' });
       return;
@@ -150,6 +153,19 @@ router.get(
     res.json(sale);
   }),
 );
+
+router.post('/:id/document-task', requireUser, asyncHandler(async (req: AuthedRequest, res: Response) => {
+  if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const parsed = saleDocumentTaskSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.issues[0]?.message }); return; }
+  try {
+    res.json(await createSaleDocumentTask(param(req, 'id'), parsed.data, { actorId: req.user.id, actorName: req.user.name }));
+  } catch (err) {
+    if (err instanceof SaleNotFound) { res.status(404).json({ error: 'Venda não encontrada.' }); return; }
+    if (err instanceof TaskValidationError) { res.status(409).json({ error: err.message }); return; }
+    throw err;
+  }
+}));
 
 router.patch(
   '/:id/commission',

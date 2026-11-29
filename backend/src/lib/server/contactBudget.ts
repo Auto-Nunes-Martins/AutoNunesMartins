@@ -1,3 +1,4 @@
+import type { ContactEmailData } from './contactEmail.js';
 import { createHmac } from 'node:crypto';
 
 export interface ContactLimits {
@@ -21,7 +22,7 @@ export interface ContactBudgetStore {
     key: string,
     token: number,
     sent: boolean,
-    preview?: { name: string; subject: string },
+    preview?: { name: string; subject: string; draft?: ContactEmailData },
   ): Promise<void>;
 }
 const WINDOW_SECONDS = 600;
@@ -53,7 +54,7 @@ export function createContactBudgetStore(
         if (!clock) throw new Error('Database clock unavailable');
         const current = new Date(clock.now);
         const instant = current.getTime();
-        // Bounded maintenance runs without retaining IPs, addresses or message bodies.
+        // Bounded maintenance also removes expired contact drafts.
         await tx.query(
           `DELETE FROM "ContactSendAttempt" WHERE "key" IN (
           SELECT "key" FROM "ContactSendAttempt" WHERE "expiresAt" <= $1 LIMIT 250)`,
@@ -71,7 +72,10 @@ export function createContactBudgetStore(
           firstAt: Date;
           leaseUntil: Date;
           token: number;
-        }>('SELECT * FROM "ContactSendAttempt" WHERE "key"=$1', [key]);
+        }>(
+          'SELECT "payloadHash","status","firstAt","leaseUntil","token" FROM "ContactSendAttempt" WHERE "key"=$1',
+          [key],
+        );
         if (!attempt) {
           // A retained CRM event also prevents replay after attempt metadata expires.
           // Once both the attempt and shared notice are removed, that guarantee ends.
@@ -169,12 +173,27 @@ export function createContactBudgetStore(
       await db.transaction(async (tx) => {
         // Fencing prevents a delayed response overwriting a newer retry.
         const updated = await tx.query<{ key: string; payloadHash: string }>(
-          `UPDATE "ContactSendAttempt" SET "status"=$3,"leaseUntil"=clock_timestamp()
+          `UPDATE "ContactSendAttempt" SET "status"=$3,"leaseUntil"=clock_timestamp(),"taskDraft"=$4::jsonb
           WHERE "key"=$1 AND "token"=$2 AND "status"<>'sent' RETURNING "key","payloadHash"`,
-          [key, token, sent ? 'sent' : 'failed'],
+          [
+            key,
+            token,
+            sent ? 'sent' : 'failed',
+            sent && preview?.draft ? JSON.stringify(preview.draft) : null,
+          ],
         );
         if (sent && updated.length) {
           if (!preview) throw new Error('Contact notification preview missing');
+          // Resolve the public page at receipt so later edits to a listing cannot relink a task.
+          const slug = preview.draft?.page.match(/^\/viaturas\/([a-z0-9_-]+)\/?$/)?.[1];
+          if (slug) {
+            await tx.query(
+              `UPDATE "ContactSendAttempt" SET "taskDraft" = "taskDraft" ||
+              jsonb_build_object('vehicleId', (SELECT "id" FROM "Vehicle" WHERE "publicSlug"=$2))
+              WHERE "key"=$1`,
+              [key, slug],
+            );
+          }
           // Acceptance and one shared CRM event commit together; removal is shared too.
           const name = preview.name.slice(0, 120),
             subject = preview.subject.slice(0, 120);

@@ -1,4 +1,4 @@
-// Real notification components; all events/receipts below are isolated test data.
+// Real notification components with isolated shared notices and sample activity.
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ let server,
   browser,
   origin,
   events = [],
-  receipts = new Map(),
+  deletions = 0,
   failAfterRead = false,
   failGet = false,
   failPost = false,
@@ -29,26 +29,28 @@ const event = (letter, name) => ({
   name,
   subject: 'Pedido de visita',
   createdAt: '2026-11-01T10:00:00Z',
-  read: false,
+  draftKey: letter.repeat(64),
 });
 const reset = () => {
   events = [event('a', 'Ana')];
   drafts = [];
-  receipts = new Map();
+  sample = false;
+  deletions = 0;
   failAfterRead = false;
   failGet = false;
   failPost = false;
   holdNext = false;
   held = undefined;
 };
-const payload = (user, active) => {
-  const items = events.filter((e) => !receipts.get(user)?.has(e.id));
+let sample = false;
+const payload = (active) => {
+  const items = events;
   const draftVehicles = drafts.filter(id => id !== active).length;
   return {
-    alerts: { stockAged: 2, tasksDueOrOverdue: 0, remindersToday: 0, draftVehicles },
+    alerts: { stockAged: 2, stockAgingDays: 45, singleReminderId: sample ? "task-a" : null, singleDraftId: draftVehicles === 1 ? "vehicle-a" : null, tasksDueOrOverdue: sample ? 2 : 0, remindersToday: sample ? 1 : 0, draftVehicles },
     contacts: { unread: items.length, items },
-    total: 2 + items.length + draftVehicles,
-    recent: [],
+    total: 2 + items.length + draftVehicles + (sample ? 3 : 0),
+    recent: sample ? ['Venda registada · BMW 320d', 'Entrega confirmada · Renault Clio', 'Viatura adicionada · Fiat 500', 'Outro evento'].map((message,i)=>({id:'ev'+i, type:'VEHICLE_ADDED', entityType:'vehicle',entityId:'v'+i,message,createdAt:new Date(Date.now()-(i+1)*60000).toISOString()})) : [],
   };
 };
 before(async () => {
@@ -69,8 +71,7 @@ before(async () => {
     `import './review.css';import{mount}from'svelte';import App from './App.svelte';const original=setInterval;window.setInterval=(callback,delay,...args)=>{if(delay===60000)window.pollNotifications=callback;return original(callback,delay,...args);};document.documentElement.dataset.theme='dark';mount(App,{target:document.querySelector('#app')});`,
   );
   server = httpServer(async (req, res) => {
-    const url = new URL(req.url, 'http://fixture'),
-      user = req.headers['x-fixture-user'] ?? 'alice';
+    const url = new URL(req.url, 'http://fixture');
     const reply = (status, data) => {
       res.writeHead(status, {
         'content-type': 'application/json',
@@ -84,7 +85,7 @@ before(async () => {
         reply(503, { error: 'isolated refresh failure' });
         return;
       }
-      const snapshot = payload(user, url.searchParams.get('activeCreationDraftId'));
+      const snapshot = payload(url.searchParams.get('activeCreationDraftId'));
       if (holdNext) {
         holdNext = false;
         held = () => reply(200, snapshot);
@@ -94,7 +95,7 @@ before(async () => {
       reply(200, snapshot);
       return;
     }
-    if (url.pathname.startsWith('/crm/api/notifications/contacts/') && req.method === 'POST') {
+    if (url.pathname.startsWith('/crm/api/notifications/contacts/') && req.method === 'DELETE') {
       if (failPost) {
         failPost = false;
         reply(503, { error: 'isolated write failure' });
@@ -105,8 +106,8 @@ before(async () => {
         reply(404, {});
         return;
       }
-      if (!receipts.has(user)) receipts.set(user, new Set());
-      receipts.get(user).add(id);
+      events = events.filter(e => e.id !== id);
+      deletions++;
       if (failAfterRead) {
         failAfterRead = false;
         failGet = true;
@@ -155,11 +156,32 @@ after(async () => {
 async function open(page) {
   await page.goto(origin + '/one');
   await page.getByRole('button', { name: 'Alertas', exact: true }).click();
-  await page.getByRole('button', { name: 'Marcar contacto de Ana como lido' }).waitFor();
+  await page.getByRole('button', { name: 'Eliminar aviso de Ana para toda a equipa' }).waitFor();
 }
-const mark = (page) => page.getByRole('button', { name: 'Marcar contacto de Ana como lido' });
+const mark = (page) => page.getByRole('button', { name: 'Eliminar aviso de Ana para toda a equipa' });
 const badge = (page) => page.getByRole('button', { name: 'Alertas', exact: true }).locator('span');
 
+test('alerts show matching actions and the latest three activities on desktop and mobile', async () => {
+  reset();
+  sample = true;
+  drafts = ['draft'];
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await open(page);
+      const panel = page.getByRole('dialog', { name: 'Alertas' });
+      for (const [name, url] of [['Criar tarefa','/crm/tarefas/nova?contacto='+'a'.repeat(64)], ['Tarefas para hoje','/crm/tarefas?attention=due'],['Lembretes de hoje','/crm/tarefas/task-a/editar'],['Em stock há mais de 45 dias','/crm/viaturas?agedStock=true'],['Viaturas em rascunho','/crm/viaturas/vehicle-a/editar']]) {
+        await expect(panel.getByRole('link',{name:new RegExp(name)})).toHaveAttribute('href',url);
+      }
+      await expect(panel.getByRole('region',{name:'Atividade recente'}).getByRole('listitem')).toHaveCount(3);
+      await expect(panel.getByText('Ver dashboard completo')).toHaveCount(0);
+      assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-'+width+'.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button',{name:'Alertas',exact:true})).toBeFocused();
+    } finally { await page.close(); }
+  }
+});
 test('active creation is excluded through polling and refresh; other drafts/contacts remain and stale responses cannot reapply old route context', async () => {
   reset();
   const active = 'c' + 'a'.repeat(24), other = 'c' + 'b'.repeat(24);
@@ -192,7 +214,7 @@ test('active creation is excluded through polling and refresh; other drafts/cont
 });
 
 for (const width of [1440, 390])
-  test(`confirmed read stays hidden when refresh fails and across reload/navigation/new session at ${width}px`, async () => {
+  test(`removed notice stays hidden when refresh fails and across reload/navigation/new session at ${width}px`, async () => {
     reset();
     const context = await browser.newContext({
         viewport: { width, height: 900 },
@@ -207,7 +229,7 @@ for (const width of [1440, 390])
       await expect(page.getByRole('status')).toContainText('Não foi possível atualizar');
       await expect(mark(page)).toHaveCount(0);
       await expect(badge(page)).toHaveText('2');
-      assert.equal(receipts.get('alice').size, 1);
+      assert.equal(deletions, 1);
       await page.getByRole('button', { name: 'Tentar novamente' }).click();
       await expect(page.getByRole('status')).toHaveCount(0);
       await page.evaluate(() => window.pollNotifications());
@@ -235,7 +257,7 @@ for (const width of [1440, 390])
     }
   });
 
-test('failed receipt remains unread; stale poll cannot resurrect a confirmed read; new events and other users stay independent', async () => {
+test('failed removal preserves the notice; stale polling cannot resurrect a removed notice; new events reach all users', async () => {
   reset();
   const alice = await browser.newContext({ extraHTTPHeaders: { 'x-fixture-user': 'alice' } }),
     bob = await browser.newContext({ extraHTTPHeaders: { 'x-fixture-user': 'bob' } }),
@@ -245,9 +267,9 @@ test('failed receipt remains unread; stale poll cannot resurrect a confirmed rea
     await open(page);
     failPost = true;
     await mark(page).click();
-    await expect(page.getByRole('status')).toContainText('marcar o contacto como lido');
+    await expect(page.getByRole('status')).toContainText('eliminar o aviso');
     await expect(mark(page)).toHaveCount(1);
-    assert.equal(receipts.size, 0);
+    assert.equal(deletions, 0);
     const waiting = new Promise((resolve) => (heldReady = resolve));
     holdNext = true;
     await page.evaluate(() => window.pollNotifications());
@@ -256,16 +278,17 @@ test('failed receipt remains unread; stale poll cannot resurrect a confirmed rea
     await expect(mark(page)).toHaveCount(0);
     held();
     await expect(badge(page)).toHaveText('2');
-    await open(other);
-    await expect(badge(other)).toHaveText('3');
-    await expect(mark(other)).toHaveCount(1);
+    await other.goto(origin + '/one');
+    await other.getByRole('button',{name:'Alertas',exact:true}).click();
+    await expect(badge(other)).toHaveText('2');
+    await expect(mark(other)).toHaveCount(0);
     events.push(event('b', 'João'));
     await page.evaluate(() => window.pollNotifications());
-    await page.getByRole('button', { name: 'Marcar contacto de João como lido' }).waitFor();
+    await page.getByRole('button', { name: 'Eliminar aviso de João para toda a equipa' }).waitFor();
     await expect(mark(page)).toHaveCount(0);
     await expect(badge(page)).toHaveText('3');
     await other.evaluate(() => window.pollNotifications());
-    await expect(badge(other)).toHaveText('4');
+    await expect(badge(other)).toHaveText('3');
   } finally {
     await alice.close();
     await bob.close();

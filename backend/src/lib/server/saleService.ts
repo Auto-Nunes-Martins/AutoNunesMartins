@@ -1,5 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
+import { pendingSaleDocuments, type SaleDocumentTaskDates } from '@anm/types';
+import { insertTask, TaskValidationError } from './taskService.js';
+import { lockTaskBoard } from './taskBoardOrder.js';
 import type { SaleCreate, DeliveryStatus } from '@anm/types';
 import { prisma } from '../../db.js';
 import { emitActivity } from '../data/activity.js';
@@ -378,6 +381,10 @@ export async function createSale(
       where: { id: vehicle.id },
       data: {
         status: nextVehicleStatus,
+        // Preserve an unspecified documents-pending status in the editable checklist after the sale.
+        ...(vehicle.status === 'DOCS_PENDING' && !pendingSaleDocuments(vehicle.pendingDocFlags).length
+          ? { pendingDocFlags: { ...((vehicle.pendingDocFlags as Record<string, boolean> | null) ?? {}), docs: true } }
+          : {}),
         soldDate: data.saleDate,
         salePrice: new Decimal(data.salePrice as string),
       },
@@ -648,10 +655,36 @@ export async function updateSaleDelivery(
   });
 }
 
-export async function getSaleById(id: string) {
+export async function createSaleDocumentTask(id: string, dates: SaleDocumentTaskDates, actor: ActorContext) {
+  return saleMutation(async (tx) => {
+    const ref = await tx.sale.findUnique({ where: { id }, select: { originalVehicleId: true } });
+    if (!ref) throw new SaleNotFound(id);
+    await lockVehicle(tx, ref.originalVehicleId);
+    await lockTaskBoard(tx);
+    const sale = await tx.sale.findUnique({ where: { id }, select: {
+      cancelledAt: true, documentTaskId: true, vehicleId: true,
+      vehicle: { select: { brand: true, model: true, pendingDocFlags: true } },
+    }});
+    if (!sale || sale.cancelledAt || !sale.vehicleId) throw new TaskValidationError('A venda já não está ativa.');
+    if (sale.documentTaskId) return { ok: true };
+    const docs = pendingSaleDocuments(sale.vehicle.pendingDocFlags);
+    if (!docs.length) throw new TaskValidationError('A viatura já tem os documentos em dia.');
+    const task = await insertTask(tx, {
+      title: ('Tratar documentos · ' + sale.vehicle.brand + ' ' + sale.vehicle.model).slice(0, 160),
+      description: 'Documentos em falta: ' + docs.join(', ') + '.',
+      priority: 'MEDIUM', status: 'TODO', recurrence: 'NONE',
+      dueDate: new Date(dates.dueDate), reminderDate: dates.reminderDate ? new Date(dates.reminderDate) : undefined,
+    }, actor, sale.vehicleId);
+    await tx.sale.update({ where: { id }, data: { documentTaskId: task.id } });
+    return { ok: true };
+  });
+}
+
+export async function getSaleById(id: string, actorId?: string) {
   const sale = await prisma.sale.findUnique({
     where: { id },
     include: {
+      documentTask: { select: { id: true, assigneeId: true } },
       vehicle: {
         select: {
           id: true,
@@ -660,6 +693,7 @@ export async function getSaleById(id: string) {
           year: true,
           vin: true,
           licensePlate: true,
+          pendingDocFlags: true,
           mileage: true,
           fuel: true,
           purchasePrice: true,
@@ -714,8 +748,12 @@ export async function getSaleById(id: string) {
     (n, e) => n.plus(e.vatAmount?.toString() ?? 0),
     new Decimal(0),
   );
+  const { documentTask, documentTaskId, ...detail } = sale;
   return {
-    ...sale,
+    ...detail,
+    documents: pendingSaleDocuments(sale.vehicle.pendingDocFlags),
+    documentTaskCreated: Boolean(documentTaskId),
+    documentTaskId: documentTask && (!documentTask.assigneeId || documentTask.assigneeId === actorId) ? documentTask.id : null,
     expensesTotal: expensesTotal.toFixed(2),
     expensesVat: expensesVat.toFixed(2),
     expensesCost: expensesTotal.minus(expensesVat).toFixed(2),

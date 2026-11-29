@@ -1,4 +1,5 @@
 import type { Prisma, Task } from '@prisma/client';
+import { consumeContactTaskDraft } from './contactTaskDraft.js';
 import { activeAssignee } from './userLifecycle.js';
 import type { TaskCreate, TaskMove, TaskStatus, TaskUpdate } from '@anm/types';
 import { prisma } from '../../db.js';
@@ -96,8 +97,19 @@ export async function createTask(data: TaskCreate, actor: ActorContext): Promise
     if (data.assigneeId && !(await activeAssignee(tx, data.assigneeId))) {
       throw new TaskValidationError('Escolha um responsável ativo.');
     }
+    const draft = data.contactKey ? await consumeContactTaskDraft(tx, data.contactKey) : null;
+    if (data.contactKey && !draft) throw new TaskValidationError('Este pedido já foi utilizado ou expirou.');
+    return insertTask(tx, data, actor, draft?.vehicle?.id);
+  });
+  cache.clearPrefix('search:');
+  return { id: created.id };
+}
+
+/** Caller holds the board lock. Keep position, activity and defaults identical for every entry point. */
+export async function insertTask(tx: Prisma.TransactionClient, data: TaskCreate, actor: ActorContext, vehicleId?: string) {
     const task = await tx.task.create({
       data: {
+        ...(vehicleId && { vehicleId }),
         title: data.title,
         description: data.description ?? null,
         status: data.status ?? 'TODO',
@@ -119,9 +131,6 @@ export async function createTask(data: TaskCreate, actor: ActorContext): Promise
       message: `Tarefa criada: ${task.title}`,
     });
     return task;
-  });
-  cache.clearPrefix('search:');
-  return { id: created.id };
 }
 
 export async function updateTask(
@@ -238,6 +247,7 @@ async function applyTaskStatus(
 
     const spawned = await tx.task.create({
       data: {
+        ...(existing.vehicleId && { vehicleId: existing.vehicleId }),
         title: existing.title,
         description: existing.description,
         status: 'TODO',

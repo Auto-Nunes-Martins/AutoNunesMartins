@@ -9,7 +9,7 @@
   <details><summary>Sobre os seus dados {#if !controller}<small class="identity-pending">Responsável por confirmar</small>{/if}</summary>
     <div class="privacy-details">
       <p><strong>Responsável:</strong> {controller??'identidade jurídica por confirmar'}. <strong>Contacto:</strong> {privacyContact??standContact.email}. {#if !privacyContact}Contacto de privacidade por confirmar; o email comercial permite encaminhar o pedido.{/if}</p>
-      <p>Nome, email, assunto e mensagem servem para responder. O envio passa pelo Resend; a equipa recebe um aviso com nome e assunto no CRM. Fundamentos, destinatários e conservação constam da política, com as pendências assinaladas.</p>
+      <p>Nome, email, assunto e mensagem servem para responder. O envio passa pelo Resend; a equipa recebe um aviso no CRM e pode guardar o pedido numa tarefa de acompanhamento. Fundamentos, destinatários e conservação constam da política, com as pendências assinaladas.</p>
       <p>Partilhe só o necessário. O pedido não confirma uma visita nem subscreve marketing.</p>
       <a href="/politica-de-privacidade#pedidos" target="_blank" rel="noopener noreferrer">Ler a política de privacidade completa</a>
     </div>

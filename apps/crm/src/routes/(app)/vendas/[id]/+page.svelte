@@ -33,6 +33,7 @@
   import { activityStyle as styleFor } from '$lib/activity/activityPresentation';
   import type { PageData } from './$types';
   import type { ActionData } from './$types';
+  import DocumentTaskCard from '$lib/components/sale/DocumentTaskCard.svelte';
   import CancellationPanel from '$lib/components/sale/CancellationPanel.svelte';
 
   interface Props {
@@ -136,6 +137,12 @@
       <Button variant="danger" onclick={() => (resolutionOpen = true)}>Anular ou corrigir</Button>
     </div>
   </div>
+
+  {#if !s.cancelledAt && (s.documents?.length || s.documentTaskCreated)}
+    {#key s.id + (s.deliveryDate ?? '')}
+      <DocumentTaskCard documents={s.documents} vehicle={[v.brand,v.model].join(' ')} deliveryDate={s.deliveryDate} taskId={s.documentTaskId} created={s.documentTaskCreated} error={form && 'documentTaskError' in form ? form.documentTaskError : undefined} />
+    {/key}
+  {/if}
 
   <CancellationPanel
     bind:open={resolutionOpen}

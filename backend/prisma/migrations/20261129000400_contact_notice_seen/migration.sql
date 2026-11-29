@@ -1,0 +1,1 @@
+ALTER TABLE "ContactNotificationRead" ADD COLUMN "seenInBell" BOOLEAN NOT NULL DEFAULT FALSE;

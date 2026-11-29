@@ -9,10 +9,12 @@ const fixtures = vi.hoisted(() => ({
 vi.mock('../db.js', () => ({
   prisma: {
     vehicle: {
-      count: async ({ where }: any) =>
-        where.status === 'DRAFT' ? fixtures.drafts.filter((id) => id !== where.id?.not).length : 2,
+      aggregate: async ({ where }: any) => {
+        const ids = where.status === 'DRAFT' ? fixtures.drafts.filter(id => id !== where.id?.not) : ['one','two'];
+        return { _count: { _all: ids.length }, _min: { id: ids[0] ?? null } };
+      },
     },
-    task: { count: async () => 0 },
+    task: { aggregate: async () => ({ _count: { _all: 0 }, _min: { id: null } }) },
     activityLog: { findMany: async () => [] },
   },
 }));
@@ -49,6 +51,8 @@ it('scopes draft exclusion to each fresh request while retaining contacts and ot
   const id = fixtures.drafts[0];
   const active = await fetch(base + '?activeCreationDraftId=' + id).then((r) => r.json());
   expect(active.alerts.draftVehicles).toBe(1);
+  expect(active.alerts.singleDraftId).toBe(fixtures.drafts[1]);
+  expect(active.alerts.singleStockId).toBeNull();
   expect(active.contacts.unread).toBe(1);
   expect(active.total).toBe(4);
   const outside = await fetch(base).then((r) => r.json());

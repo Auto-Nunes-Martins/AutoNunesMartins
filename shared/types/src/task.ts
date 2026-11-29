@@ -4,7 +4,8 @@ import { PriorityEnum, RecurrenceEnum, TaskStatusEnum } from './enums.js';
 export const taskCreateSchema = z
   .object({
     title: z.string().min(1, 'Título obrigatório').max(160),
-    description: z.string().max(4000).optional(),
+    description: z.string().max(6500).optional(),
+    contactKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     status: TaskStatusEnum.default('TODO'),
     priority: PriorityEnum.default('MEDIUM'),
     assigneeId: z.string().optional(),
@@ -32,7 +33,7 @@ export type TaskCreate = z.infer<typeof taskCreateSchema>;
 // state to know whether the resulting record will be valid.
 const taskBaseShape = z.object({
   title: z.string().min(1, 'Título obrigatório').max(160),
-  description: z.string().max(4000).optional(),
+  description: z.string().max(6500).optional(),
   status: TaskStatusEnum.optional(),
   priority: PriorityEnum.optional(),
   assigneeId: z.string().optional(),

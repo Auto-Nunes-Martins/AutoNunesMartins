@@ -98,6 +98,7 @@ export async function listAllTasks(tx: TxClient, params: ListTasksParams = {}) {
         ? [{ boardPosition: 'asc' }, { id: 'asc' }]
         : [{ priority: 'desc' }, { dueDate: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
     include: {
+      vehicle: { select: { id: true, brand: true, model: true } },
       assignee: { select: { id: true, name: true, email: true, imageUrl: true } },
     },
   });
@@ -110,6 +111,9 @@ export async function getTaskByIdForActor(tx: TxClient, id: string, actorId: str
       id,
       ...taskVisibilityWhere(actorId),
     },
-    include: { assignee: { select: { id: true, name: true, email: true, imageUrl: true } } },
+    include: {
+      vehicle: { select: { id: true, brand: true, model: true } },
+      assignee: { select: { id: true, name: true, email: true, imageUrl: true } },
+    },
   });
 }

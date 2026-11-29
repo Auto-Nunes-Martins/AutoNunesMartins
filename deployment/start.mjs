@@ -85,6 +85,7 @@ launch('backend', 'backend/dist/index.js', {
   PORT: String(ports.backend),
   BACKEND_HOST: '127.0.0.1',
   FRONTEND_ORIGIN: settings.crm.origin,
+  CRM_BASE_PATH: settings.base,
 });
 launch('website', 'apps/website/build/index.js', {
   PORT: String(ports.website),

@@ -62,6 +62,7 @@ for (const [path, ...states] of fixtures) {
             vehicleSavedFeedback: vi.fn(),
             draftsChanged: vi.fn(),
             draftOnly: false,
+            documentWarning: null,
             wasFeatured: false,
             onredirect: vi.fn(),
             showAdd: true,
@@ -99,7 +100,7 @@ for (const [path, ...states] of fixtures) {
           });
           const callback = runInNewContext(js, context);
           await callback({
-            result: { type, data: { error: 'Erro simulado' }, location: '/destino' },
+            result: { type, data: { id: 'sale-id', error: 'Erro simulado' }, location: '/destino' },
             update,
           });
           if (path.includes('/vender/') && type === 'success') {
@@ -122,6 +123,31 @@ for (const [path, ...states] of fixtures) {
             expect(
               (context.toast as { error: ReturnType<typeof vi.fn> }).error,
             ).toHaveBeenCalledWith('Erro simulado');
+        });
+      }
+      if (path.includes('/vender/')) {
+        it.each([
+          ['sale-id', '/vendas/sale-id#documentos'],
+          [undefined, '/viaturas/vehicle-id'],
+        ])('opens the correct destination after a sale with pending documents (%s)', async (id, expected) => {
+          const goto = vi.fn();
+          const context = {
+            submitting: true,
+            documentWarning: 'Falta o registo.',
+            markFormSaved: vi.fn(),
+            formElement: {},
+            toast: { success: vi.fn() },
+            v: { id: 'vehicle-id' },
+            crmPath: (url: string) => url,
+            goto,
+          };
+          const callback = runInNewContext(
+            ts.transpile(`const callback = ${code}; callback`, { target: ts.ScriptTarget.ES2022 }),
+            context,
+          );
+          await callback({ result: { type: 'success', data: { id } } });
+          expect(goto).toHaveBeenCalledWith(expected, { invalidateAll: true });
+          expect(context.submitting).toBe(false);
         });
       }
       if (state) {

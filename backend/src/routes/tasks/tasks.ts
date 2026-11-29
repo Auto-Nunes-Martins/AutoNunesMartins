@@ -22,6 +22,7 @@ import {
   TaskBoardConflict,
 } from '../../lib/server/taskService.js';
 import { requireUser, type AuthedRequest } from '../../middleware/clerk.js';
+import { getContactTaskDraft } from '../../lib/server/contactTaskDraft.js';
 import { param } from '../../lib/http.js';
 
 const router = Router();
@@ -85,6 +86,23 @@ router.get(
       actorId: req.user.id,
     });
     res.json({ items });
+  }),
+);
+
+router.get(
+  '/contact-drafts/:key',
+  requireUser,
+  asyncHandler(async (req: AuthedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const draft = await getContactTaskDraft(prisma, param(req, 'key'));
+    if (!draft) {
+      res.status(404).json({ error: 'Este pedido já foi utilizado ou expirou.' });
+      return;
+    }
+    res.json(draft);
   }),
 );
 

@@ -4,7 +4,8 @@
   import DateInput from '$lib/components/common/DateInput.svelte';
   import { crmPath, crmRoute } from '$lib/paths';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import { fade, fly, scale, slide } from 'svelte/transition';
+  import { panelTiming, panelTransition } from './panelTransition';
+  import { fade, fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { page } from '$app/stores';
   import { invalidateAll } from '$app/navigation';
@@ -32,15 +33,6 @@
     { value: 'mine', label: 'Minhas' },
     { value: 'general', label: 'Gerais' },
   ];
-
-  function desktopPanelTransition(_node: Element) {
-    return {
-      duration: $reducedMotion ? 0 : 280,
-      easing: cubicOut,
-      css: (t: number, u: number) =>
-        `transform: translateY(${12 * u}px) scale(${1 - 0.04 * u}); opacity: ${t};`,
-    };
-  }
 
   function toISODate(d: Date): string {
     const y = d.getFullYear();
@@ -504,7 +496,7 @@
       onclick={close}
       style="opacity: {((100 - mobileClipPct) / 100) * 0.55}; transition: {isDragging
         ? 'none'
-        : 'opacity 360ms cubic-bezier(0.32, 0.72, 0, 1)'};"
+        : 'opacity ' + panelTiming};"
     ></button>
   {/if}
 
@@ -763,9 +755,10 @@
       aria-hidden={!isOpen && !isDragging}
       inert={!isOpen}
       style:--qt-keyboard-inset={`${isOpen ? keyboardInset : 0}px`}
-      style="transform: translate3d(0, {mobileClipPct}%, 0); transition: {isDragging
+      style:opacity={1 - mobileClipPct / 100}
+      style="transform: translateY({isDragging ? mobileClipPct + '%' : isOpen ? '0px' : '10px'}) scale({1 - 0.012 * mobileClipPct / 100}); transition: {isDragging
         ? 'none'
-        : 'transform 360ms cubic-bezier(0.32, 0.72, 0, 1)'};"
+        : 'transform ' + panelTiming + ', opacity ' + panelTiming + ', visibility ' + panelTiming};"
     >
       {@render panelBody()}
     </div>
@@ -775,7 +768,7 @@
       class="qt-panel panel-surface"
       role="dialog"
       aria-label="Tarefas rápidas"
-      transition:desktopPanelTransition
+      transition:panelTransition={{ fromBottom: true }}
     >
       {@render panelBody()}
     </div>
@@ -935,6 +928,7 @@
     max-height: calc(100dvh - var(--qt-keyboard-inset, 0px) - 24px);
     border-radius: 20px 20px 0 0;
     will-change: auto;
+    transform-origin: center bottom;
     border-left: 0;
     border-right: 0;
     border-bottom: 0;

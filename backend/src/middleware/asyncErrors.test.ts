@@ -263,6 +263,13 @@ describe('Express 4 async failures', () => {
     expect((await fetch(`${base}/me`)).status).toBe(401);
     expect((await fetch(`${base}/tasks?status=INVALID`)).status).toBe(400);
     expect((await fetch(`${base}/tasks/missing`)).status).toBe(404);
+    const missingEdit = await fetch(`${base}/tasks/missing`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Título atualizado' }),
+    });
+    expect(missingEdit.status).toBe(404);
+    expect(await missingEdit.json()).toEqual({ error: 'Task not found' });
     mocks.user.findUnique.mockResolvedValue(null);
     mocks.getUser.mockResolvedValue({ emailAddresses: [] });
     expect((await fetch(`${base}/me`)).status).toBe(403);

@@ -51,9 +51,10 @@
       não prova entrega final nem confirma uma visita.
     </p>
     <p>
-      O formulário não cria uma conta nem uma ficha de cliente. O corpo da mensagem e o seu email
-      não são guardados no CRM por este fluxo. Após aceite do serviço, a equipa recebe na área de
-      gestão um aviso partilhado com nome, assunto, data/hora e identificador.
+      Após o envio, o CRM apresenta à equipa um aviso com nome, assunto e data. Os dados do pedido
+      ficam disponíveis à equipa autenticada durante 35 dias para preparar o acompanhamento.
+      Se um colaborador guardar uma tarefa, os detalhes escolhidos ficam nessa tarefa e a cópia
+      temporária é removida. Os restantes rascunhos expirados são eliminados nos envios seguintes.
     </p>
     <p>
       Existem identificadores técnicos protegidos por HMAC, contadores e estado de tentativa para

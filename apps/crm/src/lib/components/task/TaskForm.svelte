@@ -8,7 +8,8 @@
   import { untrack, type Snippet } from 'svelte';
   import Button from '$lib/components/common/Button.svelte';
   import type { Priority, Recurrence, TaskStatus } from '@anm/types';
-  import type { TaskAssignee } from '$lib/server/tasks';
+  import { ArrowUpRight, CalendarDays, ChevronDown, CarFront } from 'lucide-svelte';
+  import type { TaskVehicle, TaskAssignee } from '$lib/server/tasks';
 
   type Initial = {
     title?: string;
@@ -24,6 +25,9 @@
 
   interface Props {
     initial?: Initial;
+    creating?: boolean;
+    vehicle?: TaskVehicle | null;
+    contactKey?: string | null;
     users: TaskAssignee[];
     /** Current user's Prisma User.id — used as default assignee on create. */
     currentUserId?: string | null;
@@ -34,6 +38,9 @@
 
   let {
     initial = {},
+    creating = false,
+    vehicle = null,
+    contactKey = null,
     users,
     currentUserId = null,
     submitLabel = 'Guardar',
@@ -131,34 +138,44 @@
     };
   }}
   class="crm-form-layout space-y-6"
+  class:composer={creating}
 >
-  <label class="flex flex-col">
-    <span class={label()}>Título</span>
-    <input
-      name="title"
-      type="text"
-      required
-      maxlength="160"
-      value={initial.title ?? ''}
-      placeholder="Renovar seguro do stand"
-      class={input()}
-      style="border-radius: var(--radius-btn);"
-    />
-  </label>
+  {#if contactKey}<input type="hidden" name="contactKey" value={contactKey} />{/if}
+  {#if vehicle}
+    <a class="vehicle-link" href={crmPath(`/viaturas/${encodeURIComponent(vehicle.id)}`)}
+      ><CarFront size={18} /><span
+        >Ver viatura · <strong>{vehicle.brand} {vehicle.model}</strong></span
+      ><ArrowUpRight size={16} /></a
+    >
+  {/if}
+  <div class="writing-area">
+    <label class="flex flex-col">
+      <span class={label()}>Título</span>
+      <input
+        name="title"
+        type="text"
+        required
+        maxlength="160"
+        value={initial.title ?? ''}
+        placeholder={creating ? 'O que há a fazer?' : 'Renovar seguro do stand'}
+        class={input()}
+        style="border-radius: var(--radius-btn);"
+      />
+    </label>
 
-  <label class="flex flex-col">
-    <span class={label()}>Descrição</span>
-    <textarea
-      name="description"
-      rows="3"
-      maxlength="4000"
-      placeholder="Detalhes, links, contactos…"
-      class="px-3 py-2 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
-      style="border-radius: var(--radius-btn);"
-      value={initial.description ?? ''}
-    ></textarea>
-  </label>
-
+    <label class="flex flex-col">
+      <span class={label()}>Descrição</span>
+      <textarea
+        name="description"
+        rows="3"
+        maxlength="6500"
+        placeholder="Detalhes, links, contactos…"
+        class="px-3 py-2 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
+        style="border-radius: var(--radius-btn);"
+        value={initial.description ?? ''}
+      ></textarea>
+    </label>
+  </div>
   <div class="crm-field-grid">
     <label class="flex flex-col crm-field-3">
       <span class={label()}>Estado</span>
@@ -206,59 +223,72 @@
     </label>
   </div>
 
-  <div class="crm-field-grid">
-    <label class="flex flex-col crm-field-4">
-      <span class={label()}>Data início</span>
-      <DateInput
-        name="startDate"
-        value={initial.startDate?.slice(0, 10) ?? ''}
-        class={input()}
-        style="border-radius: var(--radius-btn);"
-      />
-    </label>
-    <label class="flex flex-col crm-field-4">
-      <span class={label()}>Prazo</span>
-      <DateInput
-        name="dueDate"
-        bind:value={dueDate}
-        required={recurrence !== 'NONE'}
-        class={input()}
-        style="border-radius: var(--radius-btn);"
-      />
-    </label>
-    <label class="flex flex-col crm-field-4">
-      <span class={label()}>Lembrete</span>
-      <DateInput
-        name="reminderDate"
-        value={initial.reminderDate?.slice(0, 10) ?? ''}
-        class={input()}
-        style="border-radius: var(--radius-btn);"
-      />
-    </label>
-  </div>
-
-  <label class="flex flex-col max-w-sm">
-    <span class={label()}>Recorrência</span>
-    <select
-      name="recurrence"
-      bind:value={recurrence}
-      class={input()}
-      style="border-radius: var(--radius-btn);"
+  <details
+    class="schedule"
+    open={!creating || !!initial.dueDate || !!initial.startDate || !!initial.reminderDate}
+  >
+    <summary
+      ><CalendarDays size={17} />Agendamento e lembretes<ChevronDown
+        class="chevron"
+        size={15}
+      /></summary
     >
-      {#each RECURRENCES as r (r.value)}
-        <option value={r.value}>{r.label}</option>
-      {/each}
-    </select>
-    {#if recurrenceHint}
-      <span class="mt-1.5 text-[11px] text-[var(--color-info)]">
-        {recurrenceHint}
-      </span>
-    {:else}
-      <span class="mt-1 text-[11px] text-[var(--color-text-faint)]">
-        Tarefas recorrentes voltam a aparecer no quadro no próximo ciclo após cada conclusão.
-      </span>
-    {/if}
-  </label>
+    <div class="schedule-body">
+      <div class="crm-field-grid">
+        <label class="flex flex-col crm-field-4">
+          <span class={label()}>Data início</span>
+          <DateInput
+            name="startDate"
+            value={initial.startDate?.slice(0, 10) ?? ''}
+            class={input()}
+            style="border-radius: var(--radius-btn);"
+          />
+        </label>
+        <label class="flex flex-col crm-field-4">
+          <span class={label()}>Prazo</span>
+          <DateInput
+            name="dueDate"
+            bind:value={dueDate}
+            required={recurrence !== 'NONE'}
+            class={input()}
+            style="border-radius: var(--radius-btn);"
+          />
+        </label>
+        <label class="flex flex-col crm-field-4">
+          <span class={label()}>Lembrete</span>
+          <DateInput
+            name="reminderDate"
+            value={initial.reminderDate?.slice(0, 10) ?? ''}
+            class={input()}
+            style="border-radius: var(--radius-btn);"
+          />
+        </label>
+      </div>
+
+      <label class="flex flex-col max-w-sm">
+        <span class={label()}>Recorrência</span>
+        <select
+          name="recurrence"
+          bind:value={recurrence}
+          class={input()}
+          style="border-radius: var(--radius-btn);"
+        >
+          {#each RECURRENCES as r (r.value)}
+            <option value={r.value}>{r.label}</option>
+          {/each}
+        </select>
+        {#if recurrenceHint}
+          <span class="mt-1.5 text-[11px] text-[var(--color-info)]">
+            {recurrenceHint}
+          </span>
+        {:else}
+          <span class="mt-1 text-[11px] text-[var(--color-text-faint)]">
+            Tarefas recorrentes voltam a aparecer no quadro no próximo ciclo após cada conclusão.
+          </span>
+        {/if}
+      </label>
+    </div>
+  </details>
 
   <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
     <div>
@@ -272,3 +302,92 @@
     </div>
   </div>
 </form>
+
+<style>
+  .writing-area {
+    display: grid;
+    gap: 1rem;
+  }
+  .composer .writing-area {
+    border-inline-start: 3px solid var(--color-red);
+    padding-inline-start: clamp(0.75rem, 2vw, 1.35rem);
+  }
+  .composer .writing-area input,
+  .composer .writing-area textarea {
+    background: transparent;
+    border: 1px solid transparent;
+    padding-inline: 0.3rem;
+  }
+  .composer .writing-area input {
+    font-size: clamp(1.25rem, 3vw, 1.75rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .composer .writing-area :is(input, textarea):focus-visible {
+    border-color: var(--color-border-strong);
+    outline: 2px solid var(--color-red);
+    outline-offset: 2px;
+  }
+  .vehicle-link,
+  .schedule summary {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 44px;
+  }
+  .vehicle-link {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-btn);
+  }
+  .vehicle-link span {
+    overflow-wrap: anywhere;
+  }
+  .vehicle-link:hover {
+    border-color: var(--color-red);
+  }
+  .schedule {
+    border-block: 1px solid var(--color-border);
+  }
+  .schedule summary {
+    min-height: 54px;
+    cursor: pointer;
+    list-style: none;
+    font-weight: 600;
+  }
+  .schedule summary::-webkit-details-marker {
+    display: none;
+  }
+  .schedule summary :global(.chevron) {
+    margin-inline-start: auto;
+  }
+  .schedule[open] summary :global(.chevron) {
+    transform: rotate(180deg);
+  }
+  .schedule-body {
+    display: grid;
+    gap: 1rem;
+    padding-block: 0.4rem 1.25rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .schedule .schedule-body,
+    .composer .writing-area {
+      animation: reveal 220ms cubic-bezier(0.333, 1, 0.667, 1);
+    }
+    .schedule summary :global(.chevron) {
+      transition: transform 220ms cubic-bezier(0.333, 1, 0.667, 1);
+    }
+    @keyframes reveal {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  }
+</style>

@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { contactBudgetFixture } from '../../../test/contactBudgetFixture.js';
-import { readContactNotifications, deleteContactNotification } from './contactNotifications.js';
+import { readContactNotifications, deleteContactNotification, markContactSeen } from './contactNotifications.js';
 
 const fixtures: Awaited<ReturnType<typeof contactBudgetFixture>>[] = [];
 async function setup() {
@@ -66,6 +66,38 @@ it('broadcasts accepted contacts and deletes them globally without retaining ind
   expect(await readContactNotifications(f.query, 'alice')).toEqual({ unread: 0, items: [] });
   expect((await f.db.query('SELECT * FROM "ActivityLog"')).rows).toHaveLength(0);
 });
+it('marks contacts seen only for the active actor, idempotently and independently of shared deletion', async () => {
+  const f = await setup(), store = f.store();
+  const attempt = await store.reserve('client', randomUUID(), 'payload');
+  if (attempt.kind !== 'send') throw Error('missing reservation');
+  await store.finish(attempt.key, attempt.token, true, { name: 'Ana', subject: 'Visita' });
+  const id = 'contact:' + attempt.key;
+  expect(await markContactSeen(f.query, 'inactive', id)).toBe(false);
+  expect(await markContactSeen(f.query, 'alice', id)).toBe(true);
+  expect(await markContactSeen(f.query, 'alice', id)).toBe(true);
+  expect((await readContactNotifications(f.query, 'alice')).unread).toBe(0);
+  expect((await readContactNotifications(f.query, 'bob')).unread).toBe(1);
+  expect(await deleteContactNotification(f.query, 'bob', id)).toBe(true);
+  expect(await markContactSeen(f.query, 'alice', id)).toBe(false);
+});
+
+it('offers a task link only for a live unused draft without returning its contents', async () => {
+  const f = await setup();
+  const store = f.store();
+  const attempt = await store.reserve('visitor', randomUUID(), 'contact');
+  if (attempt.kind !== 'send') throw Error('missing reservation');
+  const draft = { name: 'Ana', subject: 'Visita', email: 'ana@example.org', message: 'Mensagem privada', page: '/' };
+  await store.finish(attempt.key, attempt.token, true, { name: draft.name, subject: draft.subject, draft });
+  await f.db.exec(`UPDATE "ContactSendAttempt" SET "expiresAt"=NOW()+INTERVAL '1 day'`);
+  const notices = await readContactNotifications(f.query, 'alice');
+  expect(notices.items[0]?.draftKey).toBe(attempt.key);
+  expect(JSON.stringify(notices)).not.toMatch(/ana@example|Mensagem privada/);
+  await f.db.exec(`UPDATE "ContactSendAttempt" SET "expiresAt"=NOW()-INTERVAL '1 day'`);
+  expect((await readContactNotifications(f.query, 'alice')).items[0]?.draftKey).toBeNull();
+  await f.db.exec(`UPDATE "ContactSendAttempt" SET "expiresAt"=NOW()+INTERVAL '1 day', "taskDraft"=NULL`);
+  expect((await readContactNotifications(f.query, 'alice')).items[0]?.draftKey).toBeNull();
+});
+
 it('does not create notifications for pending or failed sends and rolls acceptance back if event persistence fails', async () => {
   const f = await setup();
   const id = randomUUID();

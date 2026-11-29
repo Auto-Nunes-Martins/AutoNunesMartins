@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const mocks = vi.hoisted(() => ({
   db: {
     $transaction: vi.fn(),
+    task: { create: vi.fn(), findFirst: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn() },
     sale: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn() },
     vehicleExpense: {
@@ -65,6 +66,7 @@ function fixture(buyerType: 'PARTICULAR' | 'COMERCIANTE' = 'PARTICULAR') {
     },
     sale: {
       id: 'sale',
+      originalVehicleId: 'vehicle',
       vehicleId: 'vehicle',
       customerId: 'customer',
       salePrice: new Decimal(15000),
@@ -119,6 +121,27 @@ afterAll(async () => {
     server.close((error) => (error ? reject(error) : resolve())),
   );
 });
+it('creates one shared document task under repeated sale submissions and rejects invalid dates or cleared documents', async () => {
+  mocks.db.task.create.mockResolvedValue({ id: 'doc-task', title: 'Tratar documentos · BMW One' });
+  const submit = (dates: Record<string,string>) => fetch(base + '/sales/sale/document-task', {
+    method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(dates),
+  });
+  expect((await submit({dueDate:'',reminderDate:'2027-02-02'})).status).toBe(400);
+  expect((await submit({dueDate:'2027-02-02',reminderDate:'2027-02-03'})).status).toBe(400);
+  const dates = {dueDate:'2027-02-02',reminderDate:'2027-02-01'};
+  state.vehicle.pendingDocFlags.financing = state.vehicle.pendingDocFlags.docs = false;
+  expect((await submit(dates)).status).toBe(409);
+  state.vehicle.pendingDocFlags.docs = true;
+  const results=await Promise.all([submit(dates), submit(dates)]);
+  expect(results.map(result=>result.status)).toEqual([200,200]);
+  expect(mocks.db.task.create).toHaveBeenCalledTimes(1);
+  expect(mocks.db.task.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+    vehicleId:'vehicle', assigneeId:null, dueDate:new Date(dates.dueDate), reminderDate:new Date(dates.reminderDate),
+    description:'Documentos em falta: Documentação.', status:'TODO',
+  })});
+  expect(state.sale).toHaveProperty('documentTaskId','doc-task');
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   cache.clearAll();
@@ -135,6 +158,7 @@ beforeEach(() => {
       ...mocks.db,
       $queryRaw: async (...args: unknown[]) => {
         mocks.lock(...args);
+        if (before) return [{ locked: 1 }];
         const preceding = lockTail;
         lockTail = new Promise<void>((resolve) => {
           release = resolve;

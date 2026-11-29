@@ -38,13 +38,14 @@ export const contactSchema = z
 
 export interface ContactConfig {
   enabled: boolean;
+  crmBaseUrl?: string;
   apiKey?: string;
   from?: string;
   to?: string;
   relaySecret?: string;
 }
 
-// Persist only keyed hashes, counters and send status; no contact records or message bodies.
+// Keep provider delivery and the optional CRM follow-up independent.
 export function createPublicContactRouter(
   config: ContactConfig,
   send: typeof fetch = fetch,
@@ -90,7 +91,7 @@ export function createPublicContactRouter(
         return;
       }
       const text = `Pedido de contacto — Auto Nunes Martins\n\nNome: ${data.name}\nEmail: ${data.email}\nAssunto: ${data.subject}\nPágina: ${data.page}\n\n${data.message}\n\nUm pedido de visita não constitui um agendamento confirmado. Responda ao cliente para combinar o horário.`;
-      const emailBody = JSON.stringify({
+      const email = {
         from: config.from,
         to: [config.to],
         reply_to: data.email,
@@ -98,13 +99,13 @@ export function createPublicContactRouter(
         text,
         html: contactEmailHtml(data),
         attachments: [contactEmailLogoAttachment(), contactEmailArrowAttachment()],
-      });
+      };
       let reservation;
       try {
         reservation = await budget!.reserve(
           req.header('x-contact-client') ?? req.ip ?? 'unknown',
           data.requestId,
-          emailBody,
+          JSON.stringify(email),
         );
       } catch {
         res.status(503).json({ error: 'O envio de pedidos est� temporariamente indispon�vel.' });
@@ -128,6 +129,9 @@ export function createPublicContactRouter(
         return;
       }
       try {
+        const taskUrl =
+          config.crmBaseUrl &&
+          new URL('tarefas/nova?contacto=' + reservation.key, config.crmBaseUrl).href;
         const response = await send('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
@@ -135,7 +139,15 @@ export function createPublicContactRouter(
             'Content-Type': 'application/json',
             'Idempotency-Key': `contact/${data.requestId}/${createHash('sha256').update(text).digest('hex')}`,
           },
-          body: emailBody,
+          body: JSON.stringify(
+            taskUrl
+              ? {
+                  ...email,
+                  text: text + '\n\nCriar tarefa: ' + taskUrl,
+                  html: contactEmailHtml(data, { taskUrl }),
+                }
+              : email,
+          ),
           signal: AbortSignal.timeout(12_000),
         });
         if (!response.ok) throw new Error('Provider rejected send');
@@ -144,6 +156,15 @@ export function createPublicContactRouter(
         await budget!.finish(reservation.key, reservation.token, true, {
           name: data.name,
           subject: data.subject,
+          ...(taskUrl && {
+            draft: {
+              name: data.name,
+              subject: data.subject,
+              email: data.email,
+              message: data.message,
+              page: data.page,
+            },
+          }),
         });
         cache.clearPrefix('notifications:');
         cache.clearPrefix('dashboard:');

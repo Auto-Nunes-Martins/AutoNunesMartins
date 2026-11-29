@@ -11,7 +11,18 @@ export interface TaskAssignee {
   imageUrl: string | null;
 }
 
+export interface TaskVehicle {
+  id: string;
+  brand: string;
+  model: string;
+}
+export interface ContactTaskDraft {
+  title: string;
+  description: string;
+  vehicle: TaskVehicle | null;
+}
 export interface TaskDto {
+  vehicle?: TaskVehicle | null;
   id: string;
   title: string;
   description: string | null;
@@ -61,6 +72,9 @@ function toQuery(params: Record<string, unknown>): string {
 type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;
 
 export const tasksApi = {
+  draft(event: Ev, key: string): Promise<ContactTaskDraft> {
+    return apiJson(event, '/api/tasks/contact-drafts/' + encodeURIComponent(key));
+  },
   list(event: Ev, params: TaskListParams = {}): Promise<{ items: TaskDto[] }> {
     return apiJson(event, `/api/tasks${toQuery(params as Record<string, unknown>)}`);
   },

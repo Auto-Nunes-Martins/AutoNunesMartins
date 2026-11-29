@@ -65,6 +65,7 @@ model VehicleBrand {
 
 // ─── Vehicles ────────────────────────────────────────────────────────────
 model Vehicle {
+  tasks           Task[]
   id              String                   @id @default(cuid())
   brand           String
   legacyBrand     String?
@@ -202,6 +203,8 @@ model Customer {
 
 // ─── Sales ───────────────────────────────────────────────────────────────
 model Sale {
+  documentTaskId       String? @unique
+  documentTask         Task? @relation(fields: [documentTaskId], references: [id], onDelete: SetNull)
   id                   String         @id @default(cuid())
   /// Unique link to the active sale; released on cancellation.
   vehicleId            String?        @unique
@@ -280,6 +283,7 @@ model TradeIn {
 
 // ─── Tasks ───────────────────────────────────────────────────────────────
 model Task {
+  documentSale       Sale?
   id                 String     @id @default(cuid())
   title              String
   description        String?    @db.Text
@@ -291,6 +295,8 @@ model Task {
   reminderDate       DateTime?
   recurrence         Recurrence @default(NONE)
   recurrenceParentId String?
+  vehicleId          String?
+  vehicle            Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   /// Set when status transitions to DONE; cleared when status moves away.
   /// Weekly cleanup removes DONE tasks completed before the latest Sunday.
   completedAt        DateTime?
@@ -309,6 +315,7 @@ model Task {
   @@index([assigneeId])
   @@index([dueDate])
   @@index([status, completedAt]) // fast purge of stale DONE tasks
+  @@index([vehicleId])
   @@index([status, boardPosition])
 }
 
@@ -468,13 +475,14 @@ model ContactSendAttempt {
   leaseUntil  DateTime @db.Timestamptz(6)
   expiresAt   DateTime @db.Timestamptz(6)
   token       Int
+  taskDraft   Json?
 
   @@index([expiresAt])
 }
 
-// Legacy receipts: new code does not create or consult these rows.
-// Kept for rolling compatibility; deleting a notice cascades its old receipts.
+// Legacy receipts become effective only when explicitly marked seen in the current menu.
 model ContactNotificationRead {
+  seenInBell Boolean @default(false)
   eventId String
   userId  String
   readAt  DateTime    @default(now()) @db.Timestamptz(6)

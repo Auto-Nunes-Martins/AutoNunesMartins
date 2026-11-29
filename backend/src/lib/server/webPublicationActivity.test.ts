@@ -5,10 +5,10 @@ vi.mock('../data/activity.js', () => ({ emitActivity: emit }));
 vi.mock('./preparePhotoDimensions.js', () => ({ preparePhotoDimensions: vi.fn() }));
 import { applyWebPublication, assertCampaignBasePrice } from './webPublicationService';
 beforeEach(() => vi.clearAllMocks());
-it.each([null, '0', '-1'])('requires a positive saved sale price (%s)', async (price) => {
+it.each(['0', '-1'])('rejects a nonpositive explicit sale price (%s)', async (price) => {
   const tx = {
     vehicle: {
-      findUnique: vi.fn().mockResolvedValue({ salePrice: price === null ? null : new Prisma.Decimal(price) }),
+      findUnique: vi.fn().mockResolvedValue({ salePrice: new Prisma.Decimal(price) }),
       update: vi.fn(),
     },
   };
@@ -48,9 +48,13 @@ it.each([null, '4000', '4999.99', '5000'])(
     await expect(assertCampaignBasePrice(tx as never, 'car', '8450')).resolves.toBeUndefined();
   },
 );
-it.each([true, false])(
-  'persists a durable vehicle identity for publication=%s',
-  async (published) => {
+it.each([
+  { published: true, salePrice: null },
+  { published: true, salePrice: new Prisma.Decimal(20000) },
+  { published: false, salePrice: new Prisma.Decimal(20000) },
+])(
+  'persists a durable vehicle identity for published=$published and price=$salePrice',
+  async ({ published, salePrice }) => {
     const vehicle = {
       id: 'car',
       brand: 'BMW',
@@ -62,7 +66,7 @@ it.each([true, false])(
       sale: null,
       photos: [],
       publicSlug: 'slug',
-      salePrice: new Prisma.Decimal(20000),
+      salePrice,
     };
     const tx = {
       appSetting: { findUnique: vi.fn().mockResolvedValue(null) },

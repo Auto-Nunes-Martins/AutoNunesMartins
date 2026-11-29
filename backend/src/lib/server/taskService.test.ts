@@ -54,6 +54,68 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+it('previews a request without writing and consumes it only with a confirmed task', async () => {
+  const { getContactTaskDraft } = await import('./contactTaskDraft.js');
+  const { createTask } = await import('./taskService.js');
+  const key = 'f'.repeat(64);
+  const vehicle = { id: 'one-bmw', brand: 'BMW', model: '320d' };
+  const contact = {
+    name: 'Ana',
+    subject: 'Marcar uma visita',
+    message: 'Pode ser sábado?',
+    email: 'ana@example.org',
+    page: '/viaturas/bmw',
+    vehicleId: vehicle.id,
+  };
+  let stored: typeof contact | null = contact;
+  const tx = {
+    $queryRaw: mocks.queryRaw,
+    vehicle: { findUnique: vi.fn().mockResolvedValue(vehicle) },
+    contactSendAttempt: {
+      findFirst: vi.fn().mockImplementation(() => (stored ? { taskDraft: stored } : null)),
+      update: vi.fn().mockImplementation(() => {
+        stored = null;
+      }),
+    },
+    task: { create: mocks.create, findFirst: mocks.findFirst },
+  };
+  mocks.transaction.mockImplementation(async (callback) => callback(tx));
+  const reader = tx as unknown as Parameters<typeof getContactTaskDraft>[0];
+  expect(await getContactTaskDraft(reader, 'invalid')).toBeNull();
+  expect(tx.contactSendAttempt.findFirst).not.toHaveBeenCalled();
+  expect(await getContactTaskDraft(reader, key)).toMatchObject({
+    title: 'Combinar visita · Ana',
+    vehicle,
+    description: expect.stringContaining('Pode ser sábado?'),
+  });
+  expect(tx.contactSendAttempt.findFirst).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { key, status: 'sent', expiresAt: { gt: expect.any(Date) } },
+    }),
+  );
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(tx.contactSendAttempt.update).not.toHaveBeenCalled();
+  const task = {
+    title: 'Telefonar à Ana',
+    status: 'TODO',
+    priority: 'MEDIUM',
+    recurrence: 'NONE',
+    contactKey: key,
+  } as const;
+  await createTask(task, actor);
+  expect(mocks.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({ title: task.title, vehicleId: vehicle.id }),
+  });
+  await expect(createTask(task, actor)).rejects.toThrow('já foi utilizado ou expirou');
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  tx.contactSendAttempt.findFirst.mockResolvedValue({
+    taskDraft: { ...contact, vehicleId: null, page: '/quem-somos', subject: 'Informações gerais' },
+  });
+  expect(await getContactTaskDraft(reader, key)).toMatchObject({
+    title: 'Responder ao pedido de informações · Ana',
+    vehicle: null,
+  });
+});
 describe('search invalidation at the transaction boundary', () => {
   const mutations = ['create', 'update', 'status', 'move', 'delete'] as const;
   it.each(mutations)(

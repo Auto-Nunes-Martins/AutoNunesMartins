@@ -1,6 +1,7 @@
 import type { BudgetQuery } from './contactBudget.js';
 
 export interface ContactNotification {
+  draftKey: string | null;
   id: string;
   name: string;
   subject: string;
@@ -12,13 +13,17 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     metadata: { name: string; subject: string };
     createdAt: Date;
     unread: number;
+    draftKey: string | null;
   }>(
     // Count before LIMIT, in the same statement/snapshot as the displayed items.
     `SELECT e."id",e."metadata",e."createdAt",
+      (SELECT a."key" FROM "ContactSendAttempt" a WHERE a."key"=e."entityId" AND a."status"='sent'
+        AND a."expiresAt">CURRENT_TIMESTAMP AND a."taskDraft" IS NOT NULL) AS "draftKey",
       count(*) OVER ()::int AS unread
     FROM "ActivityLog" e
     WHERE e."type"='CONTACT_REQUEST_RECEIVED'
       AND EXISTS (SELECT 1 FROM "User" WHERE "id"=$1 AND "deactivatedAt" IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM "ContactNotificationRead" r WHERE r."eventId"=e."id" AND r."userId"=$1 AND r."seenInBell")
     ORDER BY e."createdAt" DESC,e."id" DESC LIMIT 20`,
     [userId],
   );
@@ -26,11 +31,19 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     unread: rows[0]?.unread ?? 0,
     items: rows.map((row) => ({
       id: row.id,
+      draftKey: row.draftKey,
       name: row.metadata.name,
       subject: row.metadata.subject,
       createdAt: new Date(row.createdAt).toISOString(),
     })),
   };
+}
+export async function markContactSeen(db: BudgetQuery, userId: string, eventId: string) {
+  const rows = await db.query(`INSERT INTO "ContactNotificationRead" ("eventId","userId","seenInBell")
+    SELECT e."id",u."id",true FROM "ActivityLog" e JOIN "User" u ON u."id"=$1 AND u."deactivatedAt" IS NULL
+    WHERE e."id"=$2 AND e."type"='CONTACT_REQUEST_RECEIVED' FOR KEY SHARE OF e
+    ON CONFLICT ("eventId","userId") DO UPDATE SET "seenInBell"=true RETURNING "eventId"`, [userId, eventId]);
+  return rows.length > 0;
 }
 // Removing a notice also cascades its legacy receipts; emails and send attempts stay intact.
 export async function deleteContactNotification(db: BudgetQuery, userId: string, eventId: string) {

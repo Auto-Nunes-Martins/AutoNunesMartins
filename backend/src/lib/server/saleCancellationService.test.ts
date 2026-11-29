@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   cache: { clearPrefix: vi.fn() },
 }));
 vi.mock('../../db.js', () => ({ prisma: mocks.db }));
-vi.mock('../../env.js', () => ({ getEnv: () => ({ CLERK_SECRET_KEY: 'isolated-test-secret' }) }));
+vi.mock('../../env.js', () => ({ getEnv: () => ({ CLERK_SECRET_KEY: 'isolated-test-secret', LOG_LEVEL: 'silent' }) }));
 vi.mock('../data/cache.js', () => ({ cache: mocks.cache }));
 vi.mock('../../middleware/clerk.js', () => ({
   requireUser: (

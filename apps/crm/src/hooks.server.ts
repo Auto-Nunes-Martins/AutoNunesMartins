@@ -15,6 +15,21 @@ const security: Handle = async ({ event, resolve }) => {
     if (!event.isDataRequest && !event.request.headers.get('accept')?.includes('text/html')) {
       return Response.json({ error: message }, { status: 401 });
     }
+    const key = event.url.searchParams.get('contacto');
+    if (
+      event.request.method === 'GET' &&
+      route === '/tarefas/nova' &&
+      key &&
+      /^[a-f0-9]{64}$/.test(key)
+    ) {
+      event.cookies.set('crm_task_contact', key, {
+        path: base || '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: event.url.protocol === 'https:',
+        maxAge: 900,
+      });
+    }
     return new Response(null, { status: 303, headers: { location: base + '/' } });
   }
   if (
@@ -22,6 +37,17 @@ const security: Handle = async ({ event, resolve }) => {
     event.request.headers.get('origin') !== event.url.origin
   ) {
     return new Response('Origem inválida', { status: 403 });
+  }
+  if (event.request.method === 'GET' && route === '/a-entrar' && event.locals.auth().userId) {
+    const key = event.cookies.get('crm_task_contact');
+    if (key) {
+      event.cookies.delete('crm_task_contact', { path: base || '/' });
+      if (/^[a-f0-9]{64}$/.test(key))
+        return new Response(null, {
+          status: 303,
+          headers: { location: base + '/tarefas/nova?contacto=' + key },
+        });
+    }
   }
   return resolve(event);
 };

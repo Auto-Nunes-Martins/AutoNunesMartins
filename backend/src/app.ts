@@ -55,6 +55,10 @@ app.use(
   createPublicContactRouter(
     {
       enabled: env.CONTACT_ENABLED === 'true',
+      crmBaseUrl: new URL(
+        (process.env.CRM_BASE_PATH || '').replace(/\/$/, '') + '/',
+        process.env.CRM_ORIGIN || env.FRONTEND_ORIGIN,
+      ).href,
       apiKey: env.RESEND_API_KEY,
       from: env.CONTACT_FROM_EMAIL,
       to: env.CONTACT_TO_EMAIL,

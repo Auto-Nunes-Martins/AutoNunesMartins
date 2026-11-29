@@ -1,4 +1,5 @@
 import type {
+  SaleDocumentTaskDates,
   BuyerType,
   DeliveryStatus,
   Fuel,
@@ -81,6 +82,9 @@ function toQuery(params: Record<string, unknown>): string {
 }
 
 export interface SaleDetailResponse {
+  documents: string[];
+  documentTaskId: string | null;
+  documentTaskCreated: boolean;
   cancelledAt: string | null;
   cancellationReason: string | null;
   cancelledBy: string | null;
@@ -297,6 +301,9 @@ export const salesApi = {
       method: 'POST',
       body: JSON.stringify(body),
     });
+  },
+  createDocumentTask(event: Ev, id: string, dates: SaleDocumentTaskDates) {
+    return apiJson(event, '/api/sales/' + encodeURIComponent(id) + '/document-task', { method: 'POST', body: JSON.stringify(dates) });
   },
   get(event: Ev, id: string): Promise<SaleDetailResponse> {
     return apiJson(event, `/api/sales/${id}`);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Calendar, CalendarClock, GripVertical, RotateCw, X } from 'lucide-svelte';
+  import { CarFront, Calendar, CalendarClock, GripVertical, RotateCw, X } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   import { formatDate } from '$lib/utils/format';
   import { taskPriority, TASK_STATUS_LABELS } from './presentation';
@@ -89,6 +89,9 @@
     {/if}
   </div>
   {#if task.description}<p class="description">{task.description}</p>{/if}
+  {#if task.vehicle}
+    <a class="task-vehicle" href={crmPath(`/viaturas/${encodeURIComponent(task.vehicle.id)}`)} use:preventDrag><CarFront size={14} />Ver viatura · {task.vehicle.brand} {task.vehicle.model}</a>
+  {/if}
   <div class="card-meta">
     <span class="priority">{priority.label}</span>
     {#if task.recurrence !== 'NONE'}<span class="recurrence"
@@ -132,6 +135,8 @@
 </article>
 
 <style>
+  .task-vehicle { display: inline-flex; align-items: center; gap: .4rem; width: fit-content; font-size: .8rem; color: var(--color-text-muted); }
+  .task-vehicle:hover, .task-vehicle:focus-visible { text-decoration: underline; color: var(--color-text); }
   .task-card {
     position: relative;
     display: flex;

@@ -18,21 +18,21 @@
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
     <ItalicHero text="Nova" accent=" Tarefa" size="lg" />
-    <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
-    >
-      <span class="text-[var(--color-red)]">●</span>
-      Criar nova entrada no quadro
-    </p>
   </div>
 
   <Panel>
     <div class="p-6">
-      <TaskForm
-        users={data.users}
-        currentUserId={data.currentUser?.id ?? null}
-        submitLabel="Criar Tarefa"
-      />
+      {#key data.contactKey}
+        <TaskForm
+          creating
+          initial={data.draft ?? {}}
+          vehicle={data.draft?.vehicle}
+          contactKey={data.contactKey}
+          users={data.users}
+          currentUserId={data.currentUser?.id ?? null}
+          submitLabel="Criar Tarefa"
+        />
+      {/key}
     </div>
   </Panel>
 </section>

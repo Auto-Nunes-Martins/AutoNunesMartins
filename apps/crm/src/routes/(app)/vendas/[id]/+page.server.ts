@@ -2,6 +2,7 @@ import { crmPath } from '$lib/paths';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import {
+  saleDocumentTaskSchema,
   DeliveryStatusEnum,
   saleCancellationDecisionSchema,
   saleCancellationSchema,
@@ -59,6 +60,18 @@ const deliverySchema = z.object({
 });
 
 export const actions: Actions = {
+  documentTask: async (event) => {
+    const fields = await event.request.formData();
+    const dates = saleDocumentTaskSchema.safeParse({ dueDate: fields.get('dueDate'), reminderDate: fields.get('reminderDate') || undefined });
+    if (!dates.success) return fail(400, { documentTaskError: dates.error.issues[0]?.message ?? 'Reveja as datas.' });
+    try {
+      await salesApi.createDocumentTask(event, event.params.id, dates.data);
+      return { documentTaskSaved: true };
+    } catch (err) {
+      if (err instanceof ApiError) return fail(err.status, { documentTaskError: (err.body as {error?: string})?.error ?? 'Não foi possível criar a tarefa.' });
+      throw err;
+    }
+  },
   commission: async (event) => {
     const fd = await event.request.formData();
     const preserveLegacy = fd.get('commission') === '' && fd.has('legacyNet');

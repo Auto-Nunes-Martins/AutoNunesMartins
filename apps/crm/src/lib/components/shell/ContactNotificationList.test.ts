@@ -13,14 +13,15 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
     import { pathToFileURL } from 'node:url';
     const require = createRequire(process.cwd() + '/package.json');
     const source = readFileSync(${JSON.stringify(componentPath)}, 'utf8')
-      .replace("import { Mail } from 'lucide-svelte';", 'const Mail = () => {};');
+      .replace("import { Mail } from 'lucide-svelte';", 'const Mail = () => {};')
+      .replace("import { crmPath } from '$lib/paths';", "const crmPath = path => '/crm' + path;");
     const built = compile(source, { generate: 'server', filename: 'ContactNotificationList.svelte' });
     const code = built.js.code.replaceAll("'svelte/internal/server'", JSON.stringify(pathToFileURL(require.resolve('svelte/internal/server')).href));
     const component = await import('data:text/javascript,' + encodeURIComponent(code));
     const result = render(component.default, { props: {
       items: [
         { id: 'contact:one', name: '<script>alert(1)</script>', subject: 'Conceição & revisão ç', createdAt: '2026-10-27T12:00:00Z' },
-        { id: 'contact:two', name: 'João', subject: 'Visita', createdAt: '2026-10-27T12:01:00Z' },
+        { id: 'contact:two', name: 'João', draftKey: 'a'.repeat(64), subject: 'Visita', createdAt: '2026-10-27T12:01:00Z' },
       ], onDelete: () => {},
     } });
     process.stdout.write(result.body);
@@ -31,9 +32,10 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
   expect(html).not.toContain('<script>alert(1)</script>');
   expect(html).toContain('&lt;script>');
   expect(html).toContain('Conceição &amp; revisão ç');
-  expect(html).toContain('Eliminar aviso para todos');
+  expect(html).toContain('Eliminar para todos');
+  expect(html).toContain('/crm/tarefas/nova?contacto=' + 'a'.repeat(64));
   expect(html).toContain('para toda a equipa');
-  expect(html).toContain('mantém o email');
+  expect(html).not.toContain('mantém o email');
   expect(html).not.toContain('Lida por si');
   expect(html).toContain('2026-10-27T12:00:00Z');
 });

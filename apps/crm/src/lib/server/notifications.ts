@@ -4,14 +4,19 @@ import { apiJson } from './api.js';
 export interface NotificationsPayload {
   alerts: {
     stockAged: number;
+    singleStockId?: string | null;
+    singleDueId?: string | null;
+    singleReminderId?: string | null;
+    singleDraftId?: string | null;
+    stockAgingDays?: number;
     tasksDueOrOverdue: number;
     remindersToday: number;
-    /** DRAFT vehicles awaiting a price. */
+    /** DRAFT vehicles awaiting completion. */
     draftVehicles: number;
   };
   contacts?: {
     unread: number;
-    items: Array<{ id: string; name: string; subject: string; createdAt: string }>;
+    items: Array<{ draftKey?: string | null; id: string; name: string; subject: string; createdAt: string }>;
   };
   total: number;
   recent: Array<{
