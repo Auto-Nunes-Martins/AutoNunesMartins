@@ -190,7 +190,7 @@
     <div
       bind:this={panelEl}
       id={panelId}
-      class="alerts-panel fixed left-2 right-2 top-[76px] w-auto max-h-[calc(100dvh-88px)] overflow-y-auto md:absolute md:left-auto md:right-0 md:top-[calc(100%+8px)] md:w-[360px] md:max-h-[calc(100dvh-92px)] border border-[var(--color-border)] shadow-xl z-50 panel-surface"
+      class="alerts-panel fixed left-2 right-2 top-[76px] w-auto md:absolute md:left-auto md:right-0 md:top-[calc(100%+8px)] md:w-[390px] border border-[var(--color-border)] shadow-xl z-50 panel-surface"
       style="border-radius: var(--radius-card);"
       role="dialog"
       aria-label="Alertas"
@@ -226,6 +226,7 @@
         >
       </header>
 
+      <div class="alerts-body">
       {#if loadError}<div role="status" class="px-4 py-3 text-sm">
           <p>{loadError}</p>
           <button type="button" class="underline min-h-11" onclick={() => void load()}
@@ -284,51 +285,29 @@
         {#if data.recent.length}
         <section class="recent-section" aria-label="Atividade recente">
           <h4>Atividade recente</h4>
-            <ul class="divide-y divide-[var(--color-border)]">
-              {#each data.recent.slice(0, 3) as item (item.id)}
-                {@const href = hrefFor(item)}
-                {@const s = styleForType(item.type)}
-                {@const Icon = s.icon}
-                <li>
-                  {#if href}
-                    <a
-                      {href}
-                      onclick={closeOnNavigation}
-                      class="w-full flex items-start gap-2.5 px-4 py-2 text-left hover:bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)] transition-colors"
-                    >
-                      <Icon class="h-3.5 w-3.5 flex-shrink-0 mt-0.5" style="color: {s.color};" />
-                      <span
-                        class="font-mono text-[10px] tabular-nums text-[var(--color-text-faint)] w-9 flex-shrink-0 pt-0.5"
-                      >
-                        {relTime(item.createdAt)}
-                      </span>
-                      <span
-                        class="text-[12.5px] text-[var(--color-text-muted)] flex-1 leading-snug"
-                      >
-                        {item.message}
-                      </span>
-                    </a>
-                  {:else}
-                    <div class="flex items-start gap-2.5 px-4 py-2">
-                      <Icon class="h-3.5 w-3.5 flex-shrink-0 mt-0.5" style="color: {s.color};" />
-                      <span
-                        class="font-mono text-[10px] tabular-nums text-[var(--color-text-faint)] w-9 flex-shrink-0 pt-0.5"
-                      >
-                        {relTime(item.createdAt)}
-                      </span>
-                      <span
-                        class="text-[12.5px] text-[var(--color-text-muted)] flex-1 leading-snug"
-                      >
-                        {item.message}
-                      </span>
-                    </div>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
+          <ul>
+            {#each data.recent.slice(0, 3) as item (item.id)}
+              {@const href = hrefFor(item)}
+              {@const style = styleForType(item.type)}
+              {@const Icon = style.icon}
+              {#snippet entry()}
+                <Icon size={15} style="color: {style.color};" aria-hidden="true" />
+                <span>{item.message}</span>
+                <time datetime={item.createdAt}>{relTime(item.createdAt)}</time>
+              {/snippet}
+              <li>
+                {#if href}
+                  <a class="activity-row" {href} onclick={closeOnNavigation}>{@render entry()}</a>
+                {:else}
+                  <div class="activity-row">{@render entry()}</div>
+                {/if}
+              </li>
+            {/each}
+          </ul>
         </section>
         {/if}
       {/if}
+      </div>
     </div>
   {/if}
 </div>
@@ -337,8 +316,16 @@
   .alert-section { --accent: var(--color-text-muted); padding: .85rem 1rem .65rem; border-bottom: 1px solid var(--color-border); }
   .deadlines { --accent: var(--color-warning); }
   .alert-section h4, .recent-section h4 { font-size: .85rem; font-weight: 650; margin: 0 0 .35rem; }
-  .recent-section { padding-block: .8rem .45rem; }
-  .recent-section h4 { padding-inline: 1rem; color: var(--color-text-muted); }
+  .recent-section { padding: .75rem .9rem; }
+  .recent-section h4 { color: var(--color-text-muted); }
+  .recent-section ul { list-style: none; margin: 0; padding: 0; }
+  .activity-row { display: grid; grid-template-columns: 1rem 1fr auto; align-items: center; gap: .6rem; min-height: 40px; padding: .4rem .45rem; border-radius: .45rem; color: var(--color-text-muted); font-size: .8rem; line-height: 1.4; }
+  .activity-row span { overflow-wrap: anywhere; }
+  .activity-row time { font-size: .68rem; font-variant-numeric: tabular-nums; }
+  .activity-row:is(a):hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+  .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
+  .alerts-panel header button { border-radius: 50%; box-shadow: none; }
+  .alerts-panel header button:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
   .alert-row { display: grid; align-items: center; grid-template-columns: 1rem 1fr auto .875rem; gap: .65rem; min-height: 42px; padding: .35rem .4rem; border-radius: var(--radius-btn); font-size: .8rem; }
   .alert-row :global(svg:first-child) { color: var(--accent); }
   .alert-row :global(svg:last-child) { color: var(--color-text-muted); }
@@ -347,9 +334,16 @@
   .empty-alerts { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1.1rem; color: var(--color-text-muted); font-size: .85rem; }
 
   .alerts-panel {
+    display: flex;
+    flex-direction: column;
+    max-height: min(38rem, calc(100dvh - 6rem - env(safe-area-inset-bottom, 0px)));
+    overflow: hidden;
     transform-origin: top right;
   }
+  .alerts-panel > header { flex: none; }
+  .alerts-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: .5rem; }
   @media (max-width: 767px) {
+    .alerts-panel { max-height: min(70dvh, calc(100dvh - 5.5rem - env(safe-area-inset-bottom, 0px))); }
     :global(.topbar) .alert-anchor {
       position: static;
     }

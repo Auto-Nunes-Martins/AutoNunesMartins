@@ -22,7 +22,7 @@
 
   <Panel>
     <div class="p-6">
-      {#key data.contactKey}
+      {#key data.contactKey ?? data.noticeId}
         <TaskForm
           creating
           initial={data.draft ?? {}}

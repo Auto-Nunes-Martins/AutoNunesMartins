@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { taskCreateSchema } from '@anm/types';
 import { tasksApi, usersApi } from '$lib/server/tasks';
+import { notificationsApi } from '$lib/server/notifications';
 import { ApiError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -8,6 +9,9 @@ export const load: PageServerLoad = async (event) => {
   const contactKey = event.url.searchParams.get('contacto');
   if (contactKey !== null && !/^[a-f0-9]{64}$/.test(contactKey))
     error(404, 'Referência de contacto inválida.');
+  const noticeId = event.url.searchParams.get('aviso');
+  if (noticeId !== null && !/^contact:[a-f0-9]{64}$/.test(noticeId))
+    error(404, 'Referência de aviso inválida.');
   const [users, draft] = await Promise.all([
     usersApi.list(event),
     contactKey
@@ -16,9 +20,14 @@ export const load: PageServerLoad = async (event) => {
             error(404, 'Este pedido já foi utilizado ou expirou.');
           throw err;
         })
-      : null,
+      : noticeId
+        ? notificationsApi.get(event).then(({ contacts }) => {
+            const item = contacts?.items.find((notice) => notice.id === noticeId);
+            return item ? { title: (item.subject + ' · ' + item.name).slice(0, 160), description: '', vehicle: null } : null;
+          })
+        : null,
   ]);
-  return { users: users.items, draft, contactKey };
+  return { users: users.items, draft, contactKey, noticeId };
 };
 
 function parseForm(fd: FormData) {

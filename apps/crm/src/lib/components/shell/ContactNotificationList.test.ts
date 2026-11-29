@@ -13,6 +13,7 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
     import { pathToFileURL } from 'node:url';
     const require = createRequire(process.cwd() + '/package.json');
     const source = readFileSync(${JSON.stringify(componentPath)}, 'utf8')
+      .replace("import { tick } from 'svelte';", "const tick = async () => {};")
       .replace("import { Mail } from 'lucide-svelte';", 'const Mail = () => {};')
       .replace("import { crmPath } from '$lib/paths';", "const crmPath = path => '/crm' + path;");
     const built = compile(source, { generate: 'server', filename: 'ContactNotificationList.svelte' });
@@ -34,6 +35,7 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
   expect(html).toContain('Conceição &amp; revisão ç');
   expect(html).toContain('Eliminar para todos');
   expect(html).toContain('/crm/tarefas/nova?contacto=' + 'a'.repeat(64));
+  expect(html).toContain('/crm/tarefas/nova?aviso=contact%3Aone');
   expect(html).toContain('para toda a equipa');
   expect(html).not.toContain('mantém o email');
   expect(html).not.toContain('Lida por si');

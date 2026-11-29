@@ -182,6 +182,46 @@ test('alerts show matching actions and the latest three activities on desktop an
     } finally { await page.close(); }
   }
 });
+test('expanded contacts stay reachable inside a bounded panel at narrow and short sizes', async () => {
+  reset();
+  sample = true;
+  events.push(...Array.from({ length: 9 }, (_, i) => ({
+    ...event('b', 'Contacto ' + (i + 2)),
+    id: 'contact:' + String(i + 1).padStart(64, '0'),
+    draftKey: null,
+  })));
+  for (const [width, height] of [[1440, 900], [390, 700], [320, 568], [844, 390]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    try {
+      await open(page);
+      const panel = page.getByRole('dialog', { name: 'Alertas' });
+      const header = panel.locator('header');
+      const body = panel.locator('.alerts-body');
+      const more = panel.getByRole('button', { name: 'Mostrar mais 7' });
+      const fallback = panel.getByRole('listitem').filter({ has: page.getByText('Contacto 2', { exact: true }) }).getByRole('link', { name: 'Criar tarefa' });
+      await expect(fallback).toHaveAttribute('href', '/crm/tarefas/nova?aviso=contact%3A' + '1'.padStart(64, '0'));
+      await more.click();
+      await expect(more).toHaveCount(0);
+      const firstExtra = panel.getByText('Contacto 4', { exact: true });
+      await expect(firstExtra).toBeInViewport();
+      const headerTop = (await header.boundingBox()).y;
+      const panelBox = await panel.boundingBox();
+      assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height < height);
+      assert.equal(await body.evaluate(el => el.scrollWidth > el.clientWidth), false);
+      assert.equal(await body.evaluate(el => el.scrollHeight > el.clientHeight), true);
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(panel.getByText('Viatura adicionada · Fiat 500')).toBeInViewport();
+      assert.ok(Math.abs((await header.boundingBox()).y - headerTop) < 1);
+      const less = panel.getByRole('button', { name: 'Mostrar menos' });
+      await less.click();
+      await expect(firstExtra).toHaveCount(0);
+      await expect(more).toBeInViewport();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toBeFocused();
+    } finally { await page.close(); }
+  }
+});
+
 test('active creation is excluded through polling and refresh; other drafts/contacts remain and stale responses cannot reapply old route context', async () => {
   reset();
   const active = 'c' + 'a'.repeat(24), other = 'c' + 'b'.repeat(24);
