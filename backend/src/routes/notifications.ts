@@ -1,3 +1,4 @@
+import { contactBudgetDatabase } from '../lib/server/contactBudgetDatabase.js';
 import {
   readContactNotifications,
   markContactSeen,
@@ -175,12 +176,13 @@ const updateContact = asyncHandler(async (req: AuthedRequest, res: Response) => 
       res.status(400).json({ error: 'Invalid notification' });
       return;
     }
-    const action = req.method === 'POST' ? markContactSeen : deleteContactNotification;
-    const found = await action(
-      { query: (sql, values = []) => prisma.$queryRawUnsafe(sql, ...values) },
-      req.user.id,
-      eventId,
-    );
+    const found = req.method === 'POST'
+      ? await markContactSeen(contactBudgetDatabase(prisma), req.user.id, eventId)
+      : await deleteContactNotification(
+          { query: (sql, values = []) => prisma.$queryRawUnsafe(sql, ...values) },
+          req.user.id,
+          eventId,
+        );
     if (!found) {
       res.status(404).json({ error: 'Notification not found' });
       return;

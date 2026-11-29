@@ -76,9 +76,8 @@ router.get(
       return;
     }
 
-    // Weekly cleanup only removes DONE tasks completed before Sunday.
-    // Failures are contained by the service; cleanup never blocks the response.
-    void purgeStaleCompletedTasks();
+    // Load the board after this week's deletions have committed.
+    await purgeStaleCompletedTasks();
 
     const items = await listAllTasks(prisma, {
       ...parsed.data,

@@ -2,7 +2,7 @@
 
 Implementado em 10 de outubro de 2026. O envio está desativado por omissão; faltam os dados oficiais e a configuração do serviço. Não houve envio real nem aprovação de publicação.
 
-O sino permite marcar um contacto como visto apenas para o utilizador autenticado. «Eliminar para todos» remove o aviso partilhado. Para pedidos com rascunho disponível, o sino e o email abrem o mesmo formulário de criação de tarefa.
+Cada colaborador ativo pode marcar um contacto como visto no sino. O último «Visto» da equipa ativa elimina o aviso e as respetivas marcas de leitura. «Eliminar para todos» remove o aviso partilhado. Para pedidos com rascunho disponível, o sino e o email abrem o mesmo formulário de criação de tarefa.
 
 ## Funcionamento
 
@@ -10,7 +10,7 @@ Os formulários públicos (modal, formulário inferior e variantes do formulári
 
 O backend valida e limita os campos, rejeita campos extra e o campo anti-bot preenchido, aplica limites e envia um email HTML com alternativa de texto simples pelo Resend. O destinatário e remetente são definidos no servidor, com o email do visitante em `reply_to`. Só responde 202 após a API Resend aceitar o pedido e devolver um identificador. Isto não comprova entrega na caixa de entrada. Uma visita só é confirmada pelo stand depois de acordar o horário.
 
-Após aceitação pelo Resend, o aviso partilhado mostra nome, assunto e hora. O email interno inclui «Criar tarefa». A referência opaca abre um rascunho apenas para colaboradores autenticados. A cópia temporária inclui nome, email, assunto, mensagem, página de origem e, quando identificada, a referência da viatura. Só guardar cria a tarefa e consome o rascunho na mesma transação. O acesso expira em 35 dias e os pedidos seguintes removem as entradas expiradas. Qualquer colaborador ativo pode eliminar o aviso para todos; o email mantém-se. Não há novas leituras individuais. O único anexo MIME é o PNG público da marca, incorporado inline por CID; não são recebidos ficheiros do visitante. O caminho da página ajuda a identificar a ficha; não enviamos parâmetros de pesquisa nem URLs completos. Em falha, o formulário mantém os dados para nova tentativa. Repetir o mesmo conteúdo utiliza a mesma chave de idempotência enquanto o formulário permanecer aberto.
+Após aceitação pelo Resend, o aviso partilhado mostra nome, assunto e hora. O email interno inclui «Criar tarefa». A referência opaca abre um rascunho apenas para colaboradores autenticados. A cópia temporária inclui nome, email, assunto, mensagem, página de origem e, quando identificada, a referência da viatura. Só guardar cria a tarefa e consome o rascunho na mesma transação. O acesso expira em 35 dias e os pedidos seguintes removem as entradas expiradas. Qualquer colaborador ativo pode eliminar o aviso para todos; o email mantém-se. O único anexo MIME é o PNG público da marca, incorporado inline por CID; não são recebidos ficheiros do visitante. O caminho da página ajuda a identificar a ficha; não enviamos parâmetros de pesquisa nem URLs completos. Em falha, o formulário mantém os dados para nova tentativa. Repetir o mesmo conteúdo utiliza a mesma chave de idempotência enquanto o formulário permanecer aberto.
 
 ## Configuração para ativação
 

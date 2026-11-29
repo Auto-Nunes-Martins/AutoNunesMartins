@@ -28,7 +28,7 @@ let purgeInFlight: Promise<number> | undefined;
 /**
  * Opportunistic cleanup: removes eligible DONE history if we haven't run
  * since the most recent Sunday 00:00. Called from the list endpoint with
- * fire-and-forget semantics. Failures are logged and swallowed.
+ * a shared promise. Failures are logged and retried on a later request.
  */
 export function purgeStaleCompletedTasks(): Promise<number> {
   if (purgeInFlight) return purgeInFlight;

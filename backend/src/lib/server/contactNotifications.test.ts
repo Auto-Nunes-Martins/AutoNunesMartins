@@ -72,13 +72,29 @@ it('marks contacts seen only for the active actor, idempotently and independentl
   if (attempt.kind !== 'send') throw Error('missing reservation');
   await store.finish(attempt.key, attempt.token, true, { name: 'Ana', subject: 'Visita' });
   const id = 'contact:' + attempt.key;
-  expect(await markContactSeen(f.query, 'inactive', id)).toBe(false);
-  expect(await markContactSeen(f.query, 'alice', id)).toBe(true);
-  expect(await markContactSeen(f.query, 'alice', id)).toBe(true);
+  expect(await markContactSeen(f.database, 'inactive', id)).toBe(false);
+  expect(await markContactSeen(f.database, 'alice', id)).toBe(true);
+  expect(await markContactSeen(f.database, 'alice', id)).toBe(true);
   expect((await readContactNotifications(f.query, 'alice')).unread).toBe(0);
   expect((await readContactNotifications(f.query, 'bob')).unread).toBe(1);
   expect(await deleteContactNotification(f.query, 'bob', id)).toBe(true);
-  expect(await markContactSeen(f.query, 'alice', id)).toBe(false);
+  expect(await markContactSeen(f.database, 'alice', id)).toBe(false);
+});
+
+it('removes the notice and its receipts on the last active reader, retaining the send record', async () => {
+  const f = await setup();
+  const requestId = randomUUID();
+  const attempt = await f.store().reserve('visitor', requestId, 'payload');
+  if (attempt.kind !== 'send') throw Error('missing reservation');
+  await f.store().finish(attempt.key, attempt.token, true, { name: 'Ana', subject: 'Visita' });
+  const id = 'contact:' + attempt.key;
+  await f.db.query('INSERT INTO "ContactNotificationRead" ("eventId","userId") VALUES ($1,$2)', [id, 'bob']);
+  const mark = (user: string) => markContactSeen(f.database, user, id);
+  expect(await Promise.all([mark('alice'), mark('bob')])).toEqual([true, true]);
+  expect((await f.db.query('SELECT id FROM "ActivityLog"')).rows).toEqual([]);
+  expect((await f.db.query('SELECT "eventId" FROM "ContactNotificationRead"')).rows).toEqual([]);
+  expect(await mark('bob')).toBe(false);
+  expect(await f.store().reserve('visitor', requestId, 'payload')).toEqual({ kind: 'sent' });
 });
 
 it('offers a task link only for a live unused draft without returning its contents', async () => {

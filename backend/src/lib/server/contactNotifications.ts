@@ -1,4 +1,4 @@
-import type { BudgetQuery } from './contactBudget.js';
+import type { BudgetQuery, ContactBudgetDatabase } from './contactBudget.js';
 
 export interface ContactNotification {
   draftKey: string | null;
@@ -38,12 +38,36 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     })),
   };
 }
-export async function markContactSeen(db: BudgetQuery, userId: string, eventId: string) {
-  const rows = await db.query(`INSERT INTO "ContactNotificationRead" ("eventId","userId","seenInBell")
-    SELECT e."id",u."id",true FROM "ActivityLog" e JOIN "User" u ON u."id"=$1 AND u."deactivatedAt" IS NULL
-    WHERE e."id"=$2 AND e."type"='CONTACT_REQUEST_RECEIVED' FOR KEY SHARE OF e
-    ON CONFLICT ("eventId","userId") DO UPDATE SET "seenInBell"=true RETURNING "eventId"`, [userId, eventId]);
-  return rows.length > 0;
+export function markContactSeen(db: ContactBudgetDatabase, userId: string, eventId: string) {
+  return db.transaction(async (tx) => {
+    // Serialize readers of this notice before counting the team's remaining unread receipts.
+    const notice = await tx.query(
+      `SELECT e."id" FROM "ActivityLog" e
+       WHERE e."id"=$1 AND e."type"='CONTACT_REQUEST_RECEIVED'
+         AND EXISTS (SELECT 1 FROM "User" WHERE "id"=$2 AND "deactivatedAt" IS NULL)
+       FOR UPDATE OF e`,
+      [eventId, userId],
+    );
+    if (!notice.length) return false;
+
+    await tx.query(
+      `INSERT INTO "ContactNotificationRead" ("eventId","userId","seenInBell") VALUES ($1,$2,true)
+       ON CONFLICT ("eventId","userId") DO UPDATE SET "seenInBell"=true RETURNING "eventId"`,
+      [eventId, userId],
+    );
+    await tx.query(
+      `DELETE FROM "ActivityLog" e WHERE e."id"=$1
+       AND NOT EXISTS (
+         SELECT 1 FROM "User" u WHERE u."deactivatedAt" IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM "ContactNotificationRead" r
+           WHERE r."eventId"=e."id" AND r."userId"=u."id" AND r."seenInBell"
+         )
+       ) RETURNING e."id"`,
+      [eventId],
+    );
+    return true;
+  });
 }
 // Removing a notice also cascades its legacy receipts; emails and send attempts stay intact.
 export async function deleteContactNotification(db: BudgetQuery, userId: string, eventId: string) {
