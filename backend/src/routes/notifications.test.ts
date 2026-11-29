@@ -11,10 +11,14 @@ vi.mock('../db.js', () => ({
     vehicle: {
       findMany: async ({ where }: any) => {
         const ids = where.status === 'DRAFT' ? fixtures.drafts.filter(id => id !== where.id?.not) : ['one','two'];
-        return ids.map(id => ({ id, brand: 'BMW', model: '320d', licensePlate: null }));
+        return ids.map(id => ({ id, brand: 'BMW', model: '320d', licensePlate: null, updatedAt: new Date('2026-11-12'), acquisitionDate: new Date('2026-09-01') }));
       },
     },
-    task: { findMany: async () => [] },
+    task: { findMany: async ({ where }: any) => [{
+      id: where.reminderDate ? 'reminder' : 'due', title: 'Recolher declaração', status: 'IN_PROGRESS', priority: 'HIGH',
+      dueDate: new Date('2000-01-01'), reminderDate: where.reminderDate ? new Date() : null,
+      assignee: { name: 'Ana' }, vehicle: { brand: 'BMW', model: '320d', licensePlate: null },
+    }] },
     activityLog: { findMany: async () => [] },
   },
 }));
@@ -51,18 +55,24 @@ it('scopes draft exclusion to each fresh request while retaining contacts and ot
   const id = fixtures.drafts[0];
   const active = await fetch(base + '?activeCreationDraftId=' + id).then((r) => r.json());
   expect(active.alerts.draftVehicles).toBe(1);
-  expect(active.alerts.draftItems).toEqual([{ id: fixtures.drafts[1], label: 'BMW 320d' }]);
+  expect(active.alerts.draftItems).toEqual([{ id: fixtures.drafts[1], label: 'BMW 320d', plate: null, updatedAt: '2026-11-12T00:00:00.000Z' }]);
   expect(active.alerts.singleDraftId).toBe(fixtures.drafts[1]);
   expect(active.alerts.singleStockId).toBeNull();
   expect(active.contacts.unread).toBe(1);
-  expect(active.total).toBe(4);
+  expect(active.total).toBe(6);
+  expect(active.alerts.dueItems[0]).toMatchObject({
+    id: 'due', label: 'Recolher declaração', overdue: true, status: 'IN_PROGRESS',
+    priority: 'HIGH', vehicle: 'BMW 320d', assignee: 'Ana', dueDate: '2000-01-01T00:00:00.000Z',
+  });
+  expect(active.alerts.reminderItems[0]).toMatchObject({ id: 'reminder', reminderDate: expect.any(String) });
+  expect(active.alerts.stockItems[0].daysInStock).toEqual(expect.any(Number));
   const outside = await fetch(base).then((r) => r.json());
   expect(outside.alerts.draftVehicles).toBe(2);
-  expect(outside.total).toBe(5);
+  expect(outside.total).toBe(7);
   fixtures.drafts = [fixtures.drafts[1]];
   const deleted = await fetch(base).then((r) => r.json());
   expect(deleted.alerts.draftVehicles).toBe(1);
-  expect(deleted.total).toBe(4);
+  expect(deleted.total).toBe(6);
 });
 it('rejects malformed contexts and unauthorized requests', async () => {
   expect((await fetch(base + '?activeCreationDraftId=bad')).status).toBe(400);

@@ -1,12 +1,31 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
+import type { TaskStatus, Priority } from '@anm/types';
+
+export type AlertGroup = 'due' | 'reminders' | 'stock' | 'drafts';
+
+export interface AlertItem {
+  id: string;
+  label: string;
+  dueDate?: string | null;
+  overdue?: boolean;
+  reminderDate?: string | null;
+  status?: TaskStatus;
+  priority?: Priority;
+  assignee?: string | null;
+  vehicle?: string | null;
+  plate?: string | null;
+  daysInStock?: number;
+  updatedAt?: string;
+}
+
 export interface NotificationsPayload {
   alerts: {
-    dueItems?: { id: string; label: string }[];
-    reminderItems?: { id: string; label: string }[];
-    stockItems?: { id: string; label: string }[];
-    draftItems?: { id: string; label: string }[];
+    dueItems?: AlertItem[];
+    reminderItems?: AlertItem[];
+    stockItems?: AlertItem[];
+    draftItems?: AlertItem[];
     stockAged: number;
     singleStockId?: string | null;
     singleDueId?: string | null;

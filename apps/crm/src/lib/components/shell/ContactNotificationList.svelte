@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Mail } from 'lucide-svelte';
+  import { Check, Mail, Trash2 } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   interface Item {
     draftKey?: string | null;
@@ -28,8 +28,8 @@
     </div>
     <div class="actions">
       <a class="create" href={crmPath('/tarefas/nova?' + (item.draftKey ? 'contacto=' + encodeURIComponent(item.draftKey) : 'aviso=' + encodeURIComponent(item.id)))} onclick={onNavigate}>Criar tarefa</a>
-      <button class="seen" type="button" disabled={!!deletingId} onclick={() => onSeen(item.id)} aria-label={'Marcar contacto de ' + item.name + ' como visto'}>Marcar como visto</button>
-      <button class="remove" type="button" disabled={!!deletingId} onclick={() => onDelete(item.id)} aria-label={'Eliminar aviso de ' + item.name + ' para toda a equipa'}>Eliminar para todos</button>
+      <button class="seen" type="button" disabled={!!deletingId} onclick={() => onSeen(item.id)} aria-label={'Marcar contacto de ' + item.name + ' como visto'} title="Marcar como visto"><Check size={15} aria-hidden="true" /> Visto</button>
+      <button class="remove" type="button" disabled={!!deletingId} onclick={() => onDelete(item.id)} aria-label={'Eliminar aviso de ' + item.name + ' para toda a equipa'} title="Eliminar para todos"><Trash2 size={14} aria-hidden="true" /> Eliminar para todos</button>
     </div>
   </li>
 {/snippet}
@@ -54,7 +54,7 @@
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-top: .95rem; }
   .actions :is(a,button) { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: .3rem .45rem; border-radius: .4rem; font-size: .73rem; line-height: 1.3; box-shadow: none; }
   .create { margin-inline-end: auto; color: var(--color-text); background: var(--color-bg-elevated); border: 1px solid var(--color-border-strong); font-weight: 650; }
-  .seen, .remove { color: var(--color-text-muted); }
+  .seen, .remove { gap: .3rem; color: var(--color-text-muted); }
   @media (hover: hover) {
     .actions .create:hover { border-color: var(--color-text-muted); }
     .seen:hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 8%, transparent); }
@@ -62,7 +62,7 @@
   }
   :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
   button:disabled { opacity: .55; }
-  @container (max-width: 18rem) {
+  @container (max-width: 15rem) {
     .actions { display: grid; grid-template-columns: auto 1fr; }
     .remove { grid-column: 2; justify-self: end; }
     .seen { justify-self: end; }

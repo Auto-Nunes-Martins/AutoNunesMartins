@@ -11,7 +11,8 @@
   import ContactNotificationList from './ContactNotificationList.svelte';
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
-  import type { NotificationsPayload } from '$lib/server/notifications';
+  import AlertItemLink from './AlertItemLink.svelte';
+  import type { AlertGroup, AlertItem, NotificationsPayload } from '$lib/server/notifications';
 
   let { isOpen = $bindable(false) }: { isOpen?: boolean } = $props();
   let data = $state<NotificationsPayload | null>(null);
@@ -92,7 +93,7 @@
     }
   }
 
-  type AlertGroup = 'due' | 'reminders' | 'stock' | 'drafts';
+
   let openGroup = $state<AlertGroup | null>(null);
 
   async function toggleGroup(group: AlertGroup, button: HTMLButtonElement) {
@@ -266,15 +267,14 @@
         {#if data.contacts?.items.length}
           <ContactNotificationList items={data.contacts.items} onDelete={(id) => updateContact(id)} onSeen={(id) => updateContact(id, true)} deletingId={contactDeleting} onNavigate={closeOnNavigation} />
         {/if}
-        {#snippet alertRow(group: AlertGroup, label: string, count: number, items: {id:string; label:string}[] | undefined, listPath: string, Icon: typeof Car)}
+        {#snippet alertRow(group: AlertGroup, label: string, count: number, items: AlertItem[] | undefined, listPath: string, Icon: typeof Car)}
           <button type="button" class="alert-row" aria-expanded={openGroup === group} aria-controls={uid + group} onclick={(e) => toggleGroup(group, e.currentTarget)}>
             <Icon size={16} aria-hidden="true" /><span>{label}</span><b>{count}</b><ChevronRight size={14} aria-hidden="true" />
           </button>
           <div id={uid + group} hidden={openGroup !== group} class="group-items">
             {#if openGroup === group}
               {#each items ?? [] as item (item.id)}
-                {@const id = encodeURIComponent(item.id)}
-                <a href={crmPath(group === 'stock' ? '/viaturas/' + id : group === 'drafts' ? '/viaturas/' + id + '/editar' : '/tarefas/' + id + '/editar')} onclick={closeOnNavigation}>{item.label}</a>
+                <AlertItemLink {group} {item} onNavigate={closeOnNavigation} />
               {/each}
               {#if count > 1 || !items?.length}
                 <a class="group-all" href={crmPath(listPath)} onclick={closeOnNavigation}>{group === 'due' ? 'Ver tarefas' : group === 'reminders' ? 'Ver lembretes' : 'Ver viaturas'}</a>
@@ -351,7 +351,8 @@
   @media (hover: hover) { .alerts-close:hover { color:var(--color-text); background:color-mix(in srgb,var(--color-text) 7%, transparent); } }
   .pending-count { font: inherit; text-transform: uppercase; letter-spacing: .055em; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
   .activity-actor { display: block; margin-top: .15rem; font-size: .74rem; color: var(--color-text-muted); }
-  .group-items { padding-left: 2rem; }
+  .group-items { padding: .25rem .25rem .3rem; }
+  .group-items:not([hidden]) { display: grid; gap: .35rem; }
   .group-items a { display:block; padding:.55rem .35rem; overflow-wrap:anywhere; font-size:.8rem; }
   .group-items a:hover { text-decoration:underline; }
   .group-all { color:var(--color-text-muted); }

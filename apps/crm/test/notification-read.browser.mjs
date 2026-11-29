@@ -49,7 +49,7 @@ const payload = (active) => {
   const items = events;
   const draftVehicles = drafts.filter(id => id !== active).length;
   return {
-    alerts: { dueItems:[{id:'task-b',label:'Pedir documentos'},{id:'task-c',label:'Confirmar entrega'}], reminderItems:[{id:'task-a',label:'Ligar ao cliente'}],stockItems:[{id:'v1',label:'BMW 320d'},{id:'v2',label:'Fiat 500'}],draftItems:[{id:'vehicle-a',label:'Renault Clio'}], stockAged: 2, stockAgingDays: 45, singleReminderId: sample ? "task-a" : null, singleDraftId: draftVehicles === 1 ? "vehicle-a" : null, tasksDueOrOverdue: sample ? 2 : 0, remindersToday: sample ? 1 : 0, draftVehicles },
+    alerts: { dueItems:[{id:'task-b',label:'Recolher declaração de venda',dueDate:'2026-11-27',overdue:true,status:'IN_PROGRESS',vehicle:'BMW 320d',assignee:'Ana'},{id:'task-c',label:'Preparar segunda chave',dueDate:new Date().toISOString(),overdue:false,status:'TODO',vehicle:'Renault Clio'}], reminderItems:[{id:'task-a',label:'Ligar ao cliente',reminderDate:new Date().toISOString(),assignee:'Ana',vehicle:'BMW 320d'}],stockItems:[{id:'v1',label:'BMW 320d',plate:'19-MZ-17',daysInStock:62},{id:'v2',label:'Fiat 500',daysInStock:51}],draftItems:[{id:'vehicle-a',label:'Renault Clio',updatedAt:'2026-11-26'}], stockAged: 2, stockAgingDays: 45, singleReminderId: sample ? "task-a" : null, singleDraftId: draftVehicles === 1 ? "vehicle-a" : null, tasksDueOrOverdue: sample ? 2 : 0, remindersToday: sample ? 1 : 0, draftVehicles },
     contacts: { unread: items.length, items },
     total: 2 + items.length + draftVehicles + (sample ? 3 : 0),
     recent: [...(removedActivity ? [removedActivity] : []), ...(sample ? ['Venda registada · BMW 320d', 'Entrega confirmada · Renault Clio', 'Viatura adicionada · Fiat 500', 'Outro evento'].map((message,i)=>({id:'ev'+i, type:'VEHICLE_ADDED', entityType:'vehicle',entityId:'v'+i,message,createdAt:new Date(Date.now()-(i+1)*60000).toISOString()})) : [])],
@@ -174,18 +174,26 @@ test('alerts show matching actions and the latest three activities on desktop an
       await open(page);
       const panel = page.getByRole('dialog', { name: 'Alertas' });
       await expect(panel.getByRole('link',{name:'Criar tarefa'})).toHaveAttribute('href','/crm/tarefas/nova?contacto='+'a'.repeat(64));
-      for (const [name, link, href] of [
-        ['Tarefas para hoje', 'Ver tarefas', '/crm/tarefas?attention=due'],
-        ['Lembretes de hoje', 'Ligar ao cliente', '/crm/tarefas/task-a/editar'],
-        ['Em stock há mais', 'Ver viaturas', '/crm/viaturas?agedStock=true'],
-        ['Viaturas em rascunho', 'Renault Clio', '/crm/viaturas/vehicle-a/editar'],
+      for (const [name, link, href, section] of [
+        ['Tarefas para hoje', 'Ver tarefas', '/crm/tarefas?attention=due', 'tarefas'],
+        ['Lembretes de hoje', 'Ligar ao cliente', '/crm/tarefas/task-a/editar', 'lembretes'],
+        ['Em stock há mais', 'Ver viaturas', '/crm/viaturas?agedStock=true', 'stock'],
+        ['Viaturas em rascunho', 'Renault Clio', '/crm/viaturas/vehicle-a/editar', 'rascunhos'],
       ]) {
         await panel.getByRole('button', {name: new RegExp(name)}).click();
         await expect(panel.locator('.alert-row[aria-expanded=true]')).toHaveCount(1);
-        await expect(panel.getByRole('link',{name:link,exact:true})).toHaveAttribute('href',href);
+        await expect(panel.getByRole('link',{name:new RegExp('^' + link)})).toHaveAttribute('href',href);
         if (name === 'Tarefas para hoje') {
-          await panel.screenshot({path:path.join(crm,`.svelte-kit/alertas-tarefas-${width}.png`),animations:'disabled'});
+          const task = panel.getByRole('link', {name:/Recolher declaração de venda/});
+          await expect(task).toHaveAttribute('href','/crm/tarefas/task-b/editar');
+          await expect(task).toContainText('Em atraso');
+          await expect(task).toContainText('BMW 320d');
+          await expect(task).toContainText('Em curso');
         }
+        await panel.screenshot({path:path.join(crm,`.svelte-kit/alertas-${section}-${width}.png`),animations:'disabled'});
+        if (name === 'Em stock há mais') await expect(panel.getByRole('link',{name:/^BMW 320d/})).toContainText('62 dias');
+        if (name === 'Lembretes de hoje') await expect(panel.getByRole('link',{name:/Ligar ao cliente/})).toContainText('Lembrar hoje');
+        if (name === 'Viaturas em rascunho') await expect(panel.getByRole('link',{name:/^Renault Clio/})).toContainText('Editado a');
       }
       await panel.getByRole('button',{name:/Viaturas em rascunho/}).click();
       await expect(panel.locator('.alert-row[aria-expanded=true]')).toHaveCount(0);

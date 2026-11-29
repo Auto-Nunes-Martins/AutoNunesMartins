@@ -10,23 +10,35 @@ import { prisma } from '../db.js';
 import { appSettings } from '../lib/data/appSettings.js';
 import { cache } from '../lib/data/cache.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
+import { daysInStock } from '../lib/domain/stockAging.js';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 const router = Router();
 
 const vehicleFields = { id: true, brand: true, model: true, licensePlate: true } as const;
-const taskFields = { id: true, title: true } as const;
+const taskFields = {
+  id: true, title: true, dueDate: true, reminderDate: true, status: true, priority: true,
+  assignee: { select: { name: true } },
+  vehicle: { select: { brand: true, model: true, licensePlate: true } },
+} as const;
 
 function onlyId(items: { id: string }[]) {
   return items.length === 1 ? items[0]?.id ?? null : null;
 }
-function vehiclePreview(items: { id: string; brand: string | null; model: string | null; licensePlate: string | null }[]) {
-  return items.slice(0, 5).map(({ id, brand, model, licensePlate }) => ({
-    id, label: [[brand, model].filter(Boolean).join(' '), licensePlate].filter(Boolean).join(' · ') || 'Viatura em rascunho',
-  }));
+function vehicleName(vehicle: { brand: string | null; model: string | null }) {
+  return [vehicle.brand, vehicle.model].filter(Boolean).join(' ');
 }
-function taskPreview(items: { id: string; title: string }[]) {
-  return items.slice(0, 5).map(({ id, title }) => ({ id, label: title }));
+
+function taskItem(task: Prisma.TaskGetPayload<{ select: typeof taskFields }>, today: Date) {
+  return {
+    id: task.id, label: task.title, status: task.status, priority: task.priority,
+    dueDate: task.dueDate?.toISOString() ?? null,
+    overdue: !!task.dueDate && task.dueDate < today,
+    reminderDate: task.reminderDate?.toISOString() ?? null,
+    assignee: task.assignee?.name ?? null,
+    vehicle: task.vehicle ? vehicleName(task.vehicle) || task.vehicle.licensePlate : null,
+  };
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -45,10 +57,10 @@ function endOfToday(): Date {
 
 interface Payload {
   alerts: {
-    dueItems: { id: string; label: string }[];
-    reminderItems: { id: string; label: string }[];
-    stockItems: { id: string; label: string }[];
-    draftItems: { id: string; label: string }[];
+    dueItems: ReturnType<typeof taskItem>[];
+    reminderItems: ReturnType<typeof taskItem>[];
+    stockItems: { id: string; label: string; plate: string | null; daysInStock: number }[];
+    draftItems: { id: string; label: string; plate: string | null; updatedAt: string }[];
     stockAged: number;
     singleStockId?: string | null;
     singleDueId?: string | null;
@@ -85,7 +97,7 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
 
   const [stockAged, tasksDueOrOverdue, remindersToday, recent] = await Promise.all([
     prisma.vehicle.findMany({
-      select: vehicleFields,
+      select: { ...vehicleFields, acquisitionDate: true },
       orderBy: [{ acquisitionDate: 'asc' }, { id: 'asc' }],
       where: { status: 'AVAILABLE', acquisitionDate: { lt: cutoff } },
     }),
@@ -123,7 +135,11 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
     stockAgingDays: thresholdDays, stockAged: stockAged.length,
     tasksDueOrOverdue: tasksDueOrOverdue.length, remindersToday: remindersToday.length,
     singleStockId: onlyId(stockAged), singleDueId: onlyId(tasksDueOrOverdue), singleReminderId: onlyId(remindersToday),
-    stockItems: vehiclePreview(stockAged), dueItems: taskPreview(tasksDueOrOverdue), reminderItems: taskPreview(remindersToday),
+    stockItems: stockAged.map(v => ({
+      id: v.id, label: vehicleName(v) || 'Viatura', plate: v.licensePlate, daysInStock: daysInStock(v.acquisitionDate, now),
+    })),
+    dueItems: tasksDueOrOverdue.map(task => taskItem(task, todayStart)),
+    reminderItems: remindersToday.map(task => taskItem(task, todayStart)),
   };
   const total = alerts.stockAged + alerts.tasksDueOrOverdue + alerts.remindersToday;
 
@@ -172,7 +188,7 @@ router.get(
       // Fresh and request-scoped: leaving/completing a creation must not reuse
       // an excluded aggregate, and arbitrary contexts must not create cache keys.
       prisma.vehicle.findMany({
-        select: vehicleFields,
+        select: { ...vehicleFields, updatedAt: true },
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         where: { status: 'DRAFT', ...(context.data ? { id: { not: context.data } } : {}) },
       }),
@@ -180,7 +196,9 @@ router.get(
     res.set('Cache-Control', 'private, no-store');
     res.json({
       ...payload,
-      alerts: { ...payload.alerts, draftVehicles: draftVehicles.length, draftItems: vehiclePreview(draftVehicles), singleDraftId: onlyId(draftVehicles) },
+      alerts: { ...payload.alerts, draftVehicles: draftVehicles.length, draftItems: draftVehicles.map(v => ({
+        id: v.id, label: vehicleName(v) || 'Viatura em rascunho', plate: v.licensePlate, updatedAt: v.updatedAt.toISOString(),
+      })), singleDraftId: onlyId(draftVehicles) },
       contacts,
       total: payload.total + draftVehicles.length + contacts.unread,
     });
