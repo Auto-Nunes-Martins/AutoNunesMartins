@@ -31,6 +31,7 @@ export async function contactBudgetFixture(limits: ContactLimits = { daily: 20, 
     ),
   );
   await db.exec(readFileSync(new URL('../prisma/migrations/20261129000400_contact_notice_seen/migration.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../prisma/migrations/20261129000500_contact_notice_removed/migration.sql', import.meta.url), 'utf8'));
   let now = new Date('2026-10-27T12:00:00Z');
   const database: ContactBudgetDatabase = {
     transaction: (work) =>

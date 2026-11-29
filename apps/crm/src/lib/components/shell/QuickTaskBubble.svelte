@@ -543,7 +543,7 @@
         <div class="qt-header-divider"></div>
         <h3>{isMobile ? 'Nova tarefa' : 'Tarefas'}</h3>
       </div>
-      <button type="button" class="qt-close" onclick={close} aria-label="Fechar">
+      <button type="button" class="qt-close crm-panel-close" onclick={close} aria-label="Fechar">
         <X class="h-4 w-4" />
       </button>
     </header>
@@ -1020,32 +1020,6 @@
     color: var(--color-text);
     margin: 0;
   }
-  .qt-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    background: transparent;
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    transition:
-      color 0.18s var(--ease-brand),
-      border-color 0.18s var(--ease-brand),
-      background-color 0.18s var(--ease-brand),
-      transform 0.18s var(--ease-brand);
-    cursor: pointer;
-  }
-  .qt-close:hover {
-    color: var(--color-text);
-    border-color: var(--color-border-strong);
-    background: color-mix(in oklab, var(--color-red) 8%, transparent);
-  }
-  .qt-close:active {
-    transform: scale(0.92);
-  }
-
   /* ───────── Quick-add form ───────── */
   .qt-add {
     padding: 16px 14px;

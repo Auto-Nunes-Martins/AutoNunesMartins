@@ -261,6 +261,40 @@ body {
     inset 0 0 0 100vmax var(--color-interaction-active);
 }
 
+  .crm-panel-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    transition:
+      color 0.18s var(--ease-brand),
+      border-color 0.18s var(--ease-brand),
+      background-color 0.18s var(--ease-brand),
+      transform 0.18s var(--ease-brand);
+    cursor: pointer;
+  }
+  .crm-panel-close:hover {
+    color: var(--color-text);
+    border-color: var(--color-border-strong);
+    background: color-mix(in oklab, var(--panel-close-tint, var(--color-red)) 8%, transparent);
+  }
+  .crm-panel-close:active {
+    transform: scale(0.92);
+  }
+
+@media (max-width: 767px) {
+  .crm-panel-close { min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crm-panel-close { transition: none; }
+}
+
 /* Reading frames follow the amount of information in each view. */
 .reading-frame {
   width: 100%;

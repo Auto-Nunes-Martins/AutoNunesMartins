@@ -59,12 +59,12 @@ it('broadcasts accepted contacts and deletes them globally without retaining ind
   expect(
     (await f.db.query('SELECT count(*)::int AS n FROM "ContactNotificationRead"')).rows[0],
   ).toEqual({ n: 0 });
-  const stored = await f.db.query('SELECT * FROM "ActivityLog"');
+  const stored = await f.db.query("SELECT * FROM \"ActivityLog\" WHERE type='CONTACT_REQUEST_RECEIVED'");
   expect(stored.rows).toHaveLength(1);
   expect(JSON.stringify(stored.rows)).not.toMatch(/private@example.org|private body|other body/);
   expect(await deleteContactNotification(f.query, 'alice', 'contact:' + second.key)).toBe(true);
   expect(await readContactNotifications(f.query, 'alice')).toEqual({ unread: 0, items: [] });
-  expect((await f.db.query('SELECT * FROM "ActivityLog"')).rows).toHaveLength(0);
+  expect((await f.db.query("SELECT * FROM \"ActivityLog\" WHERE type='CONTACT_REQUEST_RECEIVED'")).rows).toHaveLength(0);
 });
 it('marks contacts seen only for the active actor, idempotently and independently of shared deletion', async () => {
   const f = await setup(), store = f.store();
@@ -170,12 +170,14 @@ it('concurrent global deletions remove the notice once and leave accepted-send d
     Array.from({ length: 5 }, () => deleteContactNotification(f.query, 'alice', id)),
   );
   expect(results.filter(Boolean)).toHaveLength(1);
+  const audit = await f.db.query(`SELECT "actorId",message,metadata FROM "ActivityLog" WHERE type='CONTACT_NOTICE_REMOVED'`);
+  expect(audit.rows).toEqual([{ actorId: 'alice', message: 'Aviso de contacto eliminado para todos', metadata: null }]);
   expect((await f.db.query('SELECT * FROM "ContactNotificationRead"')).rows).toHaveLength(0);
   expect(await readContactNotifications(f.query, 'alice')).toEqual({ unread: 0, items: [] });
   expect(await readContactNotifications(f.query, 'bob')).toEqual({ unread: 0, items: [] });
   expect(await f.store().reserve('visitor', requestId, 'payload')).toEqual({ kind: 'sent' });
   await f.store().finish(accepted.key, accepted.token, true, { name: 'Ana', subject: 'Visita' });
-  expect((await f.db.query('SELECT * FROM "ActivityLog"')).rows).toHaveLength(0);
+  expect((await f.db.query("SELECT * FROM \"ActivityLog\" WHERE type='CONTACT_REQUEST_RECEIVED'")).rows).toHaveLength(0);
 });
 
 it('keeps badge and list in one snapshot when a shared deletion commits during loading', async () => {

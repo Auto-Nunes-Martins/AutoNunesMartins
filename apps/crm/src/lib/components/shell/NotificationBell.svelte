@@ -7,7 +7,7 @@
   import { page } from '$app/stores';
   import { activeCreationDraftId } from '$lib/forms/activeCreationDraft';
   import { draftNotificationsRevision } from '$lib/components/vehicle/creationLifecycle';
-  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks } from 'lucide-svelte';
+  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks, X } from 'lucide-svelte';
   import ContactNotificationList from './ContactNotificationList.svelte';
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
@@ -210,7 +210,7 @@
         </div>
         {#if badge > 0}
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-warning)] font-semibold"
+            class="pending-count"
           >
             {badge} pendente{badge === 1 ? '' : 's'}
           </span>
@@ -218,11 +218,11 @@
         <button
           type="button"
           aria-label="Fechar alertas"
-          class="inline-flex min-h-11 min-w-11 items-center justify-center"
+          class="crm-panel-close"
           onclick={() => {
             close();
             buttonEl?.focus({ preventScroll: true });
-          }}>×</button
+          }}><X size={16} aria-hidden="true" /></button
         >
       </header>
 
@@ -292,7 +292,7 @@
               {@const Icon = style.icon}
               {#snippet entry()}
                 <Icon size={15} style="color: {style.color};" aria-hidden="true" />
-                <span>{item.message}</span>
+                <span>{item.message}{#if item.type === 'CONTACT_NOTICE_REMOVED' && item.actor}<small class="activity-actor">{item.actor.name}</small>{/if}</span>
                 <time datetime={item.createdAt}>{relTime(item.createdAt)}</time>
               {/snippet}
               <li>
@@ -324,8 +324,9 @@
   .activity-row time { font-size: .68rem; font-variant-numeric: tabular-nums; }
   .activity-row:is(a):hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
   .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
-  .alerts-panel header button { border-radius: 50%; box-shadow: none; }
-  .alerts-panel header button:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+  .alerts-panel { --panel-close-tint: var(--color-text); }
+  .pending-count { margin-inline-start: auto; font: inherit; font-size: .83rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
+  .activity-actor { display: block; margin-top: .15rem; font-size: .74rem; color: var(--color-text-muted); }
   .alert-row { display: grid; align-items: center; grid-template-columns: 1rem 1fr auto .875rem; gap: .65rem; min-height: 42px; padding: .35rem .4rem; border-radius: var(--radius-btn); font-size: .8rem; }
   .alert-row :global(svg:first-child) { color: var(--accent); }
   .alert-row :global(svg:last-child) { color: var(--color-text-muted); }

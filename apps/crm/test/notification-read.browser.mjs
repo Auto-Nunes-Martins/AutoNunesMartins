@@ -36,6 +36,7 @@ const reset = () => {
   drafts = [];
   sample = false;
   deletions = 0;
+  removedActivity = null;
   failAfterRead = false;
   failGet = false;
   failPost = false;
@@ -43,6 +44,7 @@ const reset = () => {
   held = undefined;
 };
 let sample = false;
+let removedActivity = null;
 const payload = (active) => {
   const items = events;
   const draftVehicles = drafts.filter(id => id !== active).length;
@@ -50,7 +52,7 @@ const payload = (active) => {
     alerts: { stockAged: 2, stockAgingDays: 45, singleReminderId: sample ? "task-a" : null, singleDraftId: draftVehicles === 1 ? "vehicle-a" : null, tasksDueOrOverdue: sample ? 2 : 0, remindersToday: sample ? 1 : 0, draftVehicles },
     contacts: { unread: items.length, items },
     total: 2 + items.length + draftVehicles + (sample ? 3 : 0),
-    recent: sample ? ['Venda registada · BMW 320d', 'Entrega confirmada · Renault Clio', 'Viatura adicionada · Fiat 500', 'Outro evento'].map((message,i)=>({id:'ev'+i, type:'VEHICLE_ADDED', entityType:'vehicle',entityId:'v'+i,message,createdAt:new Date(Date.now()-(i+1)*60000).toISOString()})) : [],
+    recent: [...(removedActivity ? [removedActivity] : []), ...(sample ? ['Venda registada · BMW 320d', 'Entrega confirmada · Renault Clio', 'Viatura adicionada · Fiat 500', 'Outro evento'].map((message,i)=>({id:'ev'+i, type:'VEHICLE_ADDED', entityType:'vehicle',entityId:'v'+i,message,createdAt:new Date(Date.now()-(i+1)*60000).toISOString()})) : [])],
   };
 };
 before(async () => {
@@ -108,6 +110,7 @@ before(async () => {
       }
       events = events.filter(e => e.id !== id);
       deletions++;
+      removedActivity = { id: 'deletion', type: 'CONTACT_NOTICE_REMOVED', entityType: 'contact', entityId: id, createdAt: new Date().toISOString(), actor: { id: 'demo', name: 'Colaborador de exemplo' }, message: 'Aviso de contacto eliminado para todos' };
       if (failAfterRead) {
         failAfterRead = false;
         failGet = true;
@@ -177,6 +180,12 @@ test('alerts show matching actions and the latest three activities on desktop an
       await expect(panel.getByText('Ver dashboard completo')).toHaveCount(0);
       assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
       await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-'+width+'.png'),animations:'disabled'});
+      if (width === 1440) {
+        const close = panel.getByRole('button', { name: 'Fechar alertas' });
+        await close.hover();
+        await page.waitForTimeout(200);
+        await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-fechar-hover.png'),animations:'disabled'});
+      }
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button',{name:'Alertas',exact:true})).toBeFocused();
     } finally { await page.close(); }
@@ -204,6 +213,7 @@ test('expanded contacts stay reachable inside a bounded panel at narrow and shor
       await expect(more).toHaveCount(0);
       const firstExtra = panel.getByText('Contacto 4', { exact: true });
       await expect(firstExtra).toBeInViewport();
+      if (width === 390) await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-contactos-expandidos.png'),animations:'disabled'});
       const headerTop = (await header.boundingBox()).y;
       const panelBox = await panel.boundingBox();
       assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height < height);
@@ -211,6 +221,7 @@ test('expanded contacts stay reachable inside a bounded panel at narrow and shor
       assert.equal(await body.evaluate(el => el.scrollHeight > el.clientHeight), true);
       await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
       await expect(panel.getByText('Viatura adicionada · Fiat 500')).toBeInViewport();
+      if (width === 390) await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-seccoes-inferiores.png'),animations:'disabled'});
       assert.ok(Math.abs((await header.boundingBox()).y - headerTop) < 1);
       const less = panel.getByRole('button', { name: 'Mostrar menos' });
       await less.click();
@@ -318,6 +329,9 @@ test('failed removal preserves the notice; stale polling cannot resurrect a remo
     await expect(mark(page)).toHaveCount(0);
     held();
     await expect(badge(page)).toHaveText('2');
+    const activity = page.getByRole('region', { name: 'Atividade recente' });
+    await expect(activity.getByText('Aviso de contacto eliminado para todos')).toBeVisible();
+    await expect(activity.getByText('Colaborador de exemplo')).toBeVisible();
     await other.goto(origin + '/one');
     await other.getByRole('button',{name:'Alertas',exact:true}).click();
     await expect(badge(other)).toHaveText('2');

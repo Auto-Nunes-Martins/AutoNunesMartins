@@ -60,6 +60,7 @@ export type Recurrence = z.infer<typeof RecurrenceEnum>;
 
 export const ActivityTypeEnum = z.enum([
   'CONTACT_REQUEST_RECEIVED',
+  'CONTACT_NOTICE_REMOVED',
   'VEHICLE_ADDED',
   'VEHICLE_UPDATED',
   'VEHICLE_STATUS_CHANGED',

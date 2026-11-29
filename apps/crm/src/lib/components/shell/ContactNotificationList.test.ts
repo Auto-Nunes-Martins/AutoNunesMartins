@@ -14,7 +14,7 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
     const require = createRequire(process.cwd() + '/package.json');
     const source = readFileSync(${JSON.stringify(componentPath)}, 'utf8')
       .replace("import { tick } from 'svelte';", "const tick = async () => {};")
-      .replace("import { Mail } from 'lucide-svelte';", 'const Mail = () => {};')
+      .replace("import { Mail, Plus, Check, Trash2 } from 'lucide-svelte';", 'const Mail = () => {}, Plus = Mail, Check = Mail, Trash2 = Mail;')
       .replace("import { crmPath } from '$lib/paths';", "const crmPath = path => '/crm' + path;");
     const built = compile(source, { generate: 'server', filename: 'ContactNotificationList.svelte' });
     const code = built.js.code.replaceAll("'svelte/internal/server'", JSON.stringify(pathToFileURL(require.resolve('svelte/internal/server')).href));

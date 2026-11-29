@@ -187,7 +187,13 @@ const updateContact = asyncHandler(async (req: AuthedRequest, res: Response) => 
       res.status(404).json({ error: 'Notification not found' });
       return;
     }
-    cache.invalidate('notifications:' + req.user.id);
+    if (req.method === 'DELETE') {
+      cache.clearPrefix('activity:');
+      cache.clearPrefix('dashboard:');
+      cache.clearPrefix('notifications:');
+    } else {
+      cache.invalidate('notifications:' + req.user.id);
+    }
     res.set('Cache-Control', 'private, no-store').json({ ok: true });
   });
 router.post('/contacts/:id/seen', requireUser, updateContact);

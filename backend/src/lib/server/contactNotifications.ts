@@ -72,10 +72,16 @@ export function markContactSeen(db: ContactBudgetDatabase, userId: string, event
 // Removing a notice also cascades its legacy receipts; emails and send attempts stay intact.
 export async function deleteContactNotification(db: BudgetQuery, userId: string, eventId: string) {
   const rows = await db.query<{ id: string }>(
-    `DELETE FROM "ActivityLog" e
-    WHERE e."id"=$1 AND e."type"='CONTACT_REQUEST_RECEIVED'
-      AND EXISTS (SELECT 1 FROM "User" WHERE "id"=$2 AND "deactivatedAt" IS NULL)
-    RETURNING e."id"`,
+    `WITH removed AS (
+       DELETE FROM "ActivityLog" e
+       WHERE e."id"=$1 AND e."type"='CONTACT_REQUEST_RECEIVED'
+         AND EXISTS (SELECT 1 FROM "User" WHERE "id"=$2 AND "deactivatedAt" IS NULL)
+       RETURNING e."entityId"
+     )
+     INSERT INTO "ActivityLog" ("id","actorId","type","entityType","entityId","message","createdAt")
+     SELECT gen_random_uuid()::text,$2,'CONTACT_NOTICE_REMOVED','contact',"entityId",
+            'Aviso de contacto eliminado para todos',CURRENT_TIMESTAMP
+     FROM removed RETURNING "id"`,
     [eventId, userId],
   );
   return rows.length > 0;
