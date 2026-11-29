@@ -49,7 +49,7 @@ const payload = (active) => {
   const items = events;
   const draftVehicles = drafts.filter(id => id !== active).length;
   return {
-    alerts: { stockAged: 2, stockAgingDays: 45, singleReminderId: sample ? "task-a" : null, singleDraftId: draftVehicles === 1 ? "vehicle-a" : null, tasksDueOrOverdue: sample ? 2 : 0, remindersToday: sample ? 1 : 0, draftVehicles },
+    alerts: { dueItems:[{id:'task-b',label:'Pedir documentos'},{id:'task-c',label:'Confirmar entrega'}], reminderItems:[{id:'task-a',label:'Ligar ao cliente'}],stockItems:[{id:'v1',label:'BMW 320d'},{id:'v2',label:'Fiat 500'}],draftItems:[{id:'vehicle-a',label:'Renault Clio'}], stockAged: 2, stockAgingDays: 45, singleReminderId: sample ? "task-a" : null, singleDraftId: draftVehicles === 1 ? "vehicle-a" : null, tasksDueOrOverdue: sample ? 2 : 0, remindersToday: sample ? 1 : 0, draftVehicles },
     contacts: { unread: items.length, items },
     total: 2 + items.length + draftVehicles + (sample ? 3 : 0),
     recent: [...(removedActivity ? [removedActivity] : []), ...(sample ? ['Venda registada · BMW 320d', 'Entrega confirmada · Renault Clio', 'Viatura adicionada · Fiat 500', 'Outro evento'].map((message,i)=>({id:'ev'+i, type:'VEHICLE_ADDED', entityType:'vehicle',entityId:'v'+i,message,createdAt:new Date(Date.now()-(i+1)*60000).toISOString()})) : [])],
@@ -173,9 +173,27 @@ test('alerts show matching actions and the latest three activities on desktop an
     try {
       await open(page);
       const panel = page.getByRole('dialog', { name: 'Alertas' });
-      for (const [name, url] of [['Criar tarefa','/crm/tarefas/nova?contacto='+'a'.repeat(64)], ['Tarefas para hoje','/crm/tarefas?attention=due'],['Lembretes de hoje','/crm/tarefas/task-a/editar'],['Em stock há mais de 45 dias','/crm/viaturas?agedStock=true'],['Viaturas em rascunho','/crm/viaturas/vehicle-a/editar']]) {
-        await expect(panel.getByRole('link',{name:new RegExp(name)})).toHaveAttribute('href',url);
+      await expect(panel.getByRole('link',{name:'Criar tarefa'})).toHaveAttribute('href','/crm/tarefas/nova?contacto='+'a'.repeat(64));
+      for (const [name, link, href] of [
+        ['Tarefas para hoje', 'Ver tarefas', '/crm/tarefas?attention=due'],
+        ['Lembretes de hoje', 'Ligar ao cliente', '/crm/tarefas/task-a/editar'],
+        ['Em stock há mais', 'Ver viaturas', '/crm/viaturas?agedStock=true'],
+        ['Viaturas em rascunho', 'Renault Clio', '/crm/viaturas/vehicle-a/editar'],
+      ]) {
+        await panel.getByRole('button', {name: new RegExp(name)}).click();
+        await expect(panel.locator('.alert-row[aria-expanded=true]')).toHaveCount(1);
+        await expect(panel.getByRole('link',{name:link,exact:true})).toHaveAttribute('href',href);
+        if (name === 'Tarefas para hoje') {
+          await panel.screenshot({path:path.join(crm,`.svelte-kit/alertas-tarefas-${width}.png`),animations:'disabled'});
+        }
       }
+      await panel.getByRole('button',{name:/Viaturas em rascunho/}).click();
+      await expect(panel.locator('.alert-row[aria-expanded=true]')).toHaveCount(0);
+      const closeButton = panel.getByRole('button', { name:'Fechar alertas' });
+      await expect(closeButton).toHaveText('×');
+      await expect(closeButton).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      await expect(closeButton).toHaveCSS('border-top-width','0px');
+      await expect(panel.locator('.pending-count')).toHaveCSS('text-transform','uppercase');
       await expect(panel.getByRole('region',{name:'Atividade recente'}).getByRole('listitem')).toHaveCount(3);
       await expect(panel.getByText('Ver dashboard completo')).toHaveCount(0);
       assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
@@ -183,6 +201,7 @@ test('alerts show matching actions and the latest three activities on desktop an
       if (width === 1440) {
         const close = panel.getByRole('button', { name: 'Fechar alertas' });
         await close.hover();
+        await expect(close).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
         await page.waitForTimeout(200);
         await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-fechar-hover.png'),animations:'disabled'});
       }
@@ -209,11 +228,10 @@ test('expanded contacts stay reachable inside a bounded panel at narrow and shor
       const more = panel.getByRole('button', { name: 'Mostrar mais 7' });
       const fallback = panel.getByRole('listitem').filter({ has: page.getByText('Contacto 2', { exact: true }) }).getByRole('link', { name: 'Criar tarefa' });
       await expect(fallback).toHaveAttribute('href', '/crm/tarefas/nova?aviso=contact%3A' + '1'.padStart(64, '0'));
-      await more.click();
       await expect(more).toHaveCount(0);
-      const firstExtra = panel.getByText('Contacto 4', { exact: true });
-      await expect(firstExtra).toBeInViewport();
+      await expect(panel.getByRole('region', {name:'Contactos do site'}).getByRole('listitem')).toHaveCount(10);
       if (width === 390) await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-contactos-expandidos.png'),animations:'disabled'});
+      await panel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
       const headerTop = (await header.boundingBox()).y;
       const panelBox = await panel.boundingBox();
       assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height < height);
@@ -223,10 +241,6 @@ test('expanded contacts stay reachable inside a bounded panel at narrow and shor
       await expect(panel.getByText('Viatura adicionada · Fiat 500')).toBeInViewport();
       if (width === 390) await panel.screenshot({path:path.join(crm,'.svelte-kit/alertas-seccoes-inferiores.png'),animations:'disabled'});
       assert.ok(Math.abs((await header.boundingBox()).y - headerTop) < 1);
-      const less = panel.getByRole('button', { name: 'Mostrar menos' });
-      await less.click();
-      await expect(firstExtra).toHaveCount(0);
-      await expect(more).toBeInViewport();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toBeFocused();
     } finally { await page.close(); }

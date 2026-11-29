@@ -3,6 +3,10 @@ import { apiJson } from './api.js';
 
 export interface NotificationsPayload {
   alerts: {
+    dueItems?: { id: string; label: string }[];
+    reminderItems?: { id: string; label: string }[];
+    stockItems?: { id: string; label: string }[];
+    draftItems?: { id: string; label: string }[];
     stockAged: number;
     singleStockId?: string | null;
     singleDueId?: string | null;

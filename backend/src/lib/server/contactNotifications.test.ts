@@ -204,7 +204,7 @@ it('keeps badge and list in one snapshot when a shared deletion commits during l
   expect(await readContactNotifications(f.query, 'alice')).toEqual({ unread: 0, items: [] });
 });
 
-it('counts all unread contacts while limiting the displayed previews to twenty', async () => {
+it('returns every unread contact in the list and the matching badge count', async () => {
   const f = await setup();
   await f.db.exec(`INSERT INTO "ActivityLog" (id,type,metadata,"createdAt")
     SELECT 'contact:'||lpad(i::text,64,'0'),'CONTACT_REQUEST_RECEIVED',
@@ -212,7 +212,7 @@ it('counts all unread contacts while limiting the displayed previews to twenty',
     FROM generate_series(1,25) i`);
   const result = await readContactNotifications(f.query, 'alice');
   expect(result.unread).toBe(25);
-  expect(result.items).toHaveLength(20);
+  expect(result.items).toHaveLength(25);
 });
 
 it('keeps old shared notices visible until the team explicitly deletes them', async () => {

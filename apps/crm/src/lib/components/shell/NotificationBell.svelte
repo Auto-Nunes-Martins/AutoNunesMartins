@@ -2,12 +2,12 @@
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
   import { activityHref as hrefFor } from '$lib/activity/activityNavigation';
-  import { onMount, onDestroy, untrack } from 'svelte';
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { panelTransition } from './panelTransition';
   import { page } from '$app/stores';
   import { activeCreationDraftId } from '$lib/forms/activeCreationDraft';
   import { draftNotificationsRevision } from '$lib/components/vehicle/creationLifecycle';
-  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks, X } from 'lucide-svelte';
+  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks } from 'lucide-svelte';
   import ContactNotificationList from './ContactNotificationList.svelte';
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
@@ -92,12 +92,25 @@
     }
   }
 
+  type AlertGroup = 'due' | 'reminders' | 'stock' | 'drafts';
+  let openGroup = $state<AlertGroup | null>(null);
+
+  async function toggleGroup(group: AlertGroup, button: HTMLButtonElement) {
+    openGroup = openGroup === group ? null : group;
+    if (openGroup === group) {
+      await tick();
+      button.nextElementSibling?.firstElementChild?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   function toggle() {
+    openGroup = null;
     isOpen = !isOpen;
     if (isOpen) void load();
   }
 
   function close() {
+    openGroup = null;
     isOpen = false;
   }
 
@@ -218,11 +231,11 @@
         <button
           type="button"
           aria-label="Fechar alertas"
-          class="crm-panel-close"
+          class="alerts-close"
           onclick={() => {
             close();
             buttonEl?.focus({ preventScroll: true });
-          }}><X size={16} aria-hidden="true" /></button
+          }}><span aria-hidden="true">×</span></button
         >
       </header>
 
@@ -253,20 +266,30 @@
         {#if data.contacts?.items.length}
           <ContactNotificationList items={data.contacts.items} onDelete={(id) => updateContact(id)} onSeen={(id) => updateContact(id, true)} deletingId={contactDeleting} onNavigate={closeOnNavigation} />
         {/if}
-        {#snippet alertRow(label: string, count: number, path: string, Icon: typeof Car)}
-          <a class="alert-row" href={crmPath(path)} onclick={closeOnNavigation}>
-            <Icon size={16} aria-hidden="true" />
-            <span>{label}</span><b>{count}</b><ChevronRight size={14} aria-hidden="true" />
-          </a>
+        {#snippet alertRow(group: AlertGroup, label: string, count: number, items: {id:string; label:string}[] | undefined, listPath: string, Icon: typeof Car)}
+          <button type="button" class="alert-row" aria-expanded={openGroup === group} aria-controls={uid + group} onclick={(e) => toggleGroup(group, e.currentTarget)}>
+            <Icon size={16} aria-hidden="true" /><span>{label}</span><b>{count}</b><ChevronRight size={14} aria-hidden="true" />
+          </button>
+          <div id={uid + group} hidden={openGroup !== group} class="group-items">
+            {#if openGroup === group}
+              {#each items ?? [] as item (item.id)}
+                {@const id = encodeURIComponent(item.id)}
+                <a href={crmPath(group === 'stock' ? '/viaturas/' + id : group === 'drafts' ? '/viaturas/' + id + '/editar' : '/tarefas/' + id + '/editar')} onclick={closeOnNavigation}>{item.label}</a>
+              {/each}
+              {#if count > 1 || !items?.length}
+                <a class="group-all" href={crmPath(listPath)} onclick={closeOnNavigation}>{group === 'due' ? 'Ver tarefas' : group === 'reminders' ? 'Ver lembretes' : 'Ver viaturas'}</a>
+              {/if}
+            {/if}
+          </div>
         {/snippet}
         {#if data.alerts.tasksDueOrOverdue || data.alerts.remindersToday}
           <section class="alert-section deadlines" aria-label="Prazos e lembretes">
             <h4>Prazos e lembretes</h4>
             {#if data.alerts.tasksDueOrOverdue}
-              {@render alertRow('Tarefas para hoje ou em atraso', data.alerts.tasksDueOrOverdue, data.alerts.singleDueId ? '/tarefas/' + encodeURIComponent(data.alerts.singleDueId) + '/editar' : '/tarefas?attention=due', ListChecks)}
+              {@render alertRow('due', 'Tarefas para hoje ou em atraso', data.alerts.tasksDueOrOverdue, data.alerts.dueItems, '/tarefas?attention=due', ListChecks)}
             {/if}
             {#if data.alerts.remindersToday}
-              {@render alertRow('Lembretes de hoje', data.alerts.remindersToday, data.alerts.singleReminderId ? '/tarefas/' + encodeURIComponent(data.alerts.singleReminderId) + '/editar' : '/tarefas?attention=reminders', Clock)}
+              {@render alertRow('reminders', 'Lembretes de hoje', data.alerts.remindersToday, data.alerts.reminderItems, '/tarefas?attention=reminders', Clock)}
             {/if}
           </section>
         {/if}
@@ -274,10 +297,10 @@
           <section class="alert-section stock" aria-label="Stock a rever">
             <h4>Stock a rever</h4>
             {#if data.alerts.stockAged}
-              {@render alertRow(data.alerts.stockAgingDays ? 'Em stock há mais de ' + data.alerts.stockAgingDays + ' dias' : 'Em stock acima do prazo', data.alerts.stockAged, data.alerts.singleStockId ? '/viaturas/' + encodeURIComponent(data.alerts.singleStockId) : '/viaturas?agedStock=true', Car)}
+              {@render alertRow('stock', data.alerts.stockAgingDays ? 'Em stock há mais de ' + data.alerts.stockAgingDays + ' dias' : 'Em stock acima do prazo', data.alerts.stockAged, data.alerts.stockItems, '/viaturas?agedStock=true', Car)}
             {/if}
             {#if data.alerts.draftVehicles}
-              {@render alertRow('Viaturas em rascunho', data.alerts.draftVehicles, data.alerts.singleDraftId ? '/viaturas/' + encodeURIComponent(data.alerts.singleDraftId) + '/editar' : '/viaturas?status=DRAFT', FileEdit)}
+              {@render alertRow('drafts', 'Viaturas em rascunho', data.alerts.draftVehicles, data.alerts.draftItems, '/viaturas?status=DRAFT', FileEdit)}
             {/if}
           </section>
         {/if}
@@ -324,10 +347,16 @@
   .activity-row time { font-size: .68rem; font-variant-numeric: tabular-nums; }
   .activity-row:is(a):hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
   .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
-  .alerts-panel { --panel-close-tint: var(--color-text); }
-  .pending-count { margin-inline-start: auto; font: inherit; font-size: .83rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
+  .alerts-close { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:var(--radius-btn); background:transparent; box-shadow:none; color:var(--color-text-muted); font-size:1rem; line-height:1; }
+  @media (hover: hover) { .alerts-close:hover { color:var(--color-text); background:color-mix(in srgb,var(--color-text) 7%, transparent); } }
+  .pending-count { font: inherit; text-transform: uppercase; letter-spacing: .055em; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
   .activity-actor { display: block; margin-top: .15rem; font-size: .74rem; color: var(--color-text-muted); }
-  .alert-row { display: grid; align-items: center; grid-template-columns: 1rem 1fr auto .875rem; gap: .65rem; min-height: 42px; padding: .35rem .4rem; border-radius: var(--radius-btn); font-size: .8rem; }
+  .group-items { padding-left: 2rem; }
+  .group-items a { display:block; padding:.55rem .35rem; overflow-wrap:anywhere; font-size:.8rem; }
+  .group-items a:hover { text-decoration:underline; }
+  .group-all { color:var(--color-text-muted); }
+  .alert-row[aria-expanded='true'] :global(svg:last-child) { transform:rotate(90deg); }
+  .alert-row { width:100%; text-align:left; box-shadow:none; display: grid; align-items: center; grid-template-columns: 1rem 1fr auto .875rem; gap: .65rem; min-height: 42px; padding: .35rem .4rem; border-radius: var(--radius-btn); font-size: .8rem; }
   .alert-row :global(svg:first-child) { color: var(--accent); }
   .alert-row :global(svg:last-child) { color: var(--color-text-muted); }
   .alert-row b { font-variant-numeric: tabular-nums; font-size: .75rem; padding: .1rem .45rem; background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: .35rem; }

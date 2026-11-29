@@ -15,7 +15,7 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     unread: number;
     draftKey: string | null;
   }>(
-    // Count before LIMIT, in the same statement/snapshot as the displayed items.
+    // The badge and the complete visible list come from the same snapshot.
     `SELECT e."id",e."metadata",e."createdAt",
       (SELECT a."key" FROM "ContactSendAttempt" a WHERE a."key"=e."entityId" AND a."status"='sent'
         AND a."expiresAt">CURRENT_TIMESTAMP AND a."taskDraft" IS NOT NULL) AS "draftKey",
@@ -24,7 +24,7 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     WHERE e."type"='CONTACT_REQUEST_RECEIVED'
       AND EXISTS (SELECT 1 FROM "User" WHERE "id"=$1 AND "deactivatedAt" IS NULL)
       AND NOT EXISTS (SELECT 1 FROM "ContactNotificationRead" r WHERE r."eventId"=e."id" AND r."userId"=$1 AND r."seenInBell")
-    ORDER BY e."createdAt" DESC,e."id" DESC LIMIT 20`,
+    ORDER BY e."createdAt" DESC,e."id" DESC`,
     [userId],
   );
   return {

@@ -14,9 +14,19 @@ import { z } from 'zod';
 
 const router = Router();
 
-const summary = { _count: { _all: true }, _min: { id: true } } as const;
-function onlyId(result: { _count: { _all: number }; _min: { id: string | null } }) {
-  return result._count._all === 1 ? result._min.id : null;
+const vehicleFields = { id: true, brand: true, model: true, licensePlate: true } as const;
+const taskFields = { id: true, title: true } as const;
+
+function onlyId(items: { id: string }[]) {
+  return items.length === 1 ? items[0]?.id ?? null : null;
+}
+function vehiclePreview(items: { id: string; brand: string | null; model: string | null; licensePlate: string | null }[]) {
+  return items.slice(0, 5).map(({ id, brand, model, licensePlate }) => ({
+    id, label: [[brand, model].filter(Boolean).join(' '), licensePlate].filter(Boolean).join(' · ') || 'Viatura em rascunho',
+  }));
+}
+function taskPreview(items: { id: string; title: string }[]) {
+  return items.slice(0, 5).map(({ id, title }) => ({ id, label: title }));
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -35,6 +45,10 @@ function endOfToday(): Date {
 
 interface Payload {
   alerts: {
+    dueItems: { id: string; label: string }[];
+    reminderItems: { id: string; label: string }[];
+    stockItems: { id: string; label: string }[];
+    draftItems: { id: string; label: string }[];
     stockAged: number;
     singleStockId?: string | null;
     singleDueId?: string | null;
@@ -60,7 +74,7 @@ interface Payload {
 }
 
 type CachedNotifications = Omit<Payload, 'contacts' | 'alerts'> & {
-  alerts: Omit<Payload['alerts'], 'draftVehicles'>;
+  alerts: Omit<Payload['alerts'], 'draftVehicles' | 'draftItems'>;
 };
 async function buildNotifications(actorId: string): Promise<CachedNotifications> {
   const now = new Date();
@@ -70,12 +84,14 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
   const cutoff = new Date(now.getTime() - thresholdDays * MS_PER_DAY);
 
   const [stockAged, tasksDueOrOverdue, remindersToday, recent] = await Promise.all([
-    prisma.vehicle.aggregate({
-      ...summary,
+    prisma.vehicle.findMany({
+      select: vehicleFields,
+      orderBy: [{ acquisitionDate: 'asc' }, { id: 'asc' }],
       where: { status: 'AVAILABLE', acquisitionDate: { lt: cutoff } },
     }),
-    prisma.task.aggregate({
-      ...summary,
+    prisma.task.findMany({
+      select: taskFields,
+      orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
       where: {
         status: { not: 'DONE' },
         OR: [{ assigneeId: null }, { assigneeId: actorId }],
@@ -86,8 +102,9 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
         ],
       },
     }),
-    prisma.task.aggregate({
-      ...summary,
+    prisma.task.findMany({
+      select: taskFields,
+      orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
       where: {
         status: { not: 'DONE' },
         OR: [{ assigneeId: null }, { assigneeId: actorId }],
@@ -102,9 +119,12 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
     }),
   ]);
 
-  const alerts = { stockAgingDays: thresholdDays, stockAged: stockAged._count._all,
-    tasksDueOrOverdue: tasksDueOrOverdue._count._all, remindersToday: remindersToday._count._all,
-    singleStockId: onlyId(stockAged), singleDueId: onlyId(tasksDueOrOverdue), singleReminderId: onlyId(remindersToday) };
+  const alerts = {
+    stockAgingDays: thresholdDays, stockAged: stockAged.length,
+    tasksDueOrOverdue: tasksDueOrOverdue.length, remindersToday: remindersToday.length,
+    singleStockId: onlyId(stockAged), singleDueId: onlyId(tasksDueOrOverdue), singleReminderId: onlyId(remindersToday),
+    stockItems: vehiclePreview(stockAged), dueItems: taskPreview(tasksDueOrOverdue), reminderItems: taskPreview(remindersToday),
+  };
   const total = alerts.stockAged + alerts.tasksDueOrOverdue + alerts.remindersToday;
 
   return {
@@ -151,17 +171,18 @@ router.get(
       ),
       // Fresh and request-scoped: leaving/completing a creation must not reuse
       // an excluded aggregate, and arbitrary contexts must not create cache keys.
-      prisma.vehicle.aggregate({
-      ...summary,
+      prisma.vehicle.findMany({
+        select: vehicleFields,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         where: { status: 'DRAFT', ...(context.data ? { id: { not: context.data } } : {}) },
       }),
     ]);
     res.set('Cache-Control', 'private, no-store');
     res.json({
       ...payload,
-      alerts: { ...payload.alerts, draftVehicles: draftVehicles._count._all, singleDraftId: onlyId(draftVehicles) },
+      alerts: { ...payload.alerts, draftVehicles: draftVehicles.length, draftItems: vehiclePreview(draftVehicles), singleDraftId: onlyId(draftVehicles) },
       contacts,
-      total: payload.total + draftVehicles._count._all + contacts.unread,
+      total: payload.total + draftVehicles.length + contacts.unread,
     });
   }),
 );
