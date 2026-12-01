@@ -418,8 +418,12 @@
   {:else if !user}<p role="status">A sessão terminou. Entre novamente para gerir a sua conta.</p>
   {:else}
     <header class="account-intro">
-      <div><span class="account-eyebrow">Conta pessoal</span><h2>O seu perfil</h2><p>A sua identificação e segurança no Auto Nunes Martins.</p></div>
-      <span class="account-security-note"><ShieldCheck size={16} aria-hidden="true" /> Conta protegida</span>
+      <span class="account-eyebrow">Conta pessoal</span>
+      <h2>O seu perfil</h2>
+      <div class="account-intro-meta">
+        <p>A sua identificação e segurança no Auto Nunes Martins.</p>
+        <span class="account-security-note"><ShieldCheck size={16} aria-hidden="true" /> Conta protegida</span>
+      </div>
     </header>
     <p class="account-success" role="status" aria-live="polite">{success}</p>
     {#if pendingConfirmation}<div class="account-notice"><p>A alteração foi enviada, mas não foi possível voltar a ler os dados da conta. Confirme o estado antes de fazer outra alteração; o pedido original não será reenviado.</p><Button variant="outline" loading={busy === 'confirm'} onclick={confirmCurrentAccount}>Confirmar estado da conta</Button></div>{/if}
@@ -429,7 +433,7 @@
       <div class="account-identity">
         <form bind:this={avatarForm} class="account-form account-photo-form" onsubmit={saveAvatar} novalidate>
           <div class="account-avatar">{#if preview || user.hasImage}<img src={preview || user.imageUrl} alt={preview ? 'Pré-visualização da nova fotografia' : 'A sua fotografia'} />{:else}<span>{initials}</span>{/if}</div>
-          <div><h3>{displayName}</h3><p>JPEG, PNG ou WebP, até 5 MB. A fotografia só muda depois de guardar.</p></div>
+          <div><h3>{displayName}</h3><p>JPEG, PNG ou WebP, até 5 MB.</p></div>
           <fieldset disabled={locked}>
             <label class="account-upload" for="account-avatar-file">{user.hasImage ? 'Escolher outra fotografia' : 'Escolher fotografia'}</label>
             <input id="account-avatar-file" class="sr-only" type="file" name="avatar" accept="image/jpeg,image/png,image/webp" onchange={chooseAvatar} />

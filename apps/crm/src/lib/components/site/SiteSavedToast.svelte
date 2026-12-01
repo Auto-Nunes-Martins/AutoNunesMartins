@@ -6,14 +6,8 @@
   let imageFailed = $state(false);
 </script>
 
-<div class="site-saved status-surface" data-tone="success" data-site-save={summary.kind}>
-  <div class="heading">
-    <span class="success status-surface-icon"><Check size={14} aria-hidden="true" /></span><strong
-      >{summary.title}</strong
-    >
-  </div>
-  <div class="content">
-    <div class="visual" class:avatar={summary.kind === 'review'} aria-hidden="true">
+<div class="site-saved saved-toast status-surface" data-tone="success" data-site-save={summary.kind}>
+    <div class="visual saved-toast-media" class:avatar={summary.kind === 'review'} aria-hidden="true">
       {#if summary.imageUrl && !imageFailed}
         <img
           src={summary.imageUrl}
@@ -27,7 +21,11 @@
       {:else if summary.kind === 'highlight'}<Star size={24} />
       {:else}<Tag size={24} />{/if}
     </div>
-    <div class="copy">
+    <div class="copy saved-toast-copy">
+      <div class="saved-toast-title">
+        <span class="status-surface-icon"><Check size={12} aria-hidden="true" /></span>
+        <strong>{summary.title}</strong>
+      </div>
       <p class="label">{summary.label}</p>
       {#if summary.rating !== undefined}<div class="rating">
           <Star size={13} fill="currentColor" aria-hidden="true" /><span
@@ -37,79 +35,22 @@
       {#if summary.excerpt}<p class="excerpt">{summary.excerpt}</p>{/if}
       <p class="detail">{summary.detail}</p>
     </div>
-  </div>
 </div>
 
 <style>
-  .site-saved {
-    width: min(420px, calc(100vw - 40px));
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 17px 20px;
-    border-radius: 10px;
-    box-shadow: 0 12px 32px #0003;
-  }
-  .heading {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding-right: 20px;
-    margin-bottom: 13px;
-  }
-  .success {
-    display: grid;
-    place-items: center;
-    width: 23px;
-    height: 23px;
-    flex: 0 0 23px;
-    border-radius: 50%;
-  }
-  strong {
-    font-size: 14px;
-    line-height: 1.4;
-    font-weight: 600;
-  }
-  .content {
-    display: flex;
-    align-items: center;
-    gap: 13px;
-  }
-  .visual {
-    position: relative;
-    display: grid;
-    place-items: center;
-    flex: 0 0 66px;
-    width: 66px;
-    height: 50px;
-    overflow: hidden;
-    border-radius: 5px;
-    background: var(--color-bg-2);
-  }
+  .site-saved[data-site-save='review'] { --saved-preview-size: 54px; }
   .avatar {
-    flex-basis: 48px;
-    width: 48px;
-    height: 48px;
+    aspect-ratio: 1;
     border-radius: 50%;
   }
   .visual :global(.cover) {
     height: 100%;
   }
-  img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .copy {
-    min-width: 0;
-    flex: 1;
-    overflow-wrap: anywhere;
-  }
   p {
     margin: 0;
   }
   .label {
+    margin-top: 4px;
     font-size: 13px;
     line-height: 1.45;
     font-weight: 550;
@@ -124,6 +65,7 @@
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
   }
   .rating {
@@ -132,13 +74,5 @@
     gap: 5px;
     margin-top: 4px;
     font-size: 11px;
-  }
-  @media (max-width: 480px) {
-    .site-saved {
-      padding: 15px;
-    }
-    .content {
-      gap: 10px;
-    }
   }
 </style>

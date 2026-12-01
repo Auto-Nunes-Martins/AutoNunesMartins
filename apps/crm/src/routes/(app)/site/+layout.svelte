@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/stores';
   import { crmPath } from '$lib/paths';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import { Star, MessageSquare, Tag } from 'lucide-svelte';
   import type { Snippet } from 'svelte';
   let { children }: { children: Snippet } = $props();
@@ -22,8 +22,8 @@
 
 <section class="site-workspace">
   <header>
-    <p>MONTRA ONLINE · GESTÃO DE CONTEÚDO</p>
-    <ItalicHero text="Site público" size="lg" />
+    <p class="crm-field-caption">Gestão da montra online</p>
+    <PageTitle text="Site público" size="lg" />
   </header>
   <nav bind:this={tabs} aria-label="Secções do site público">
     <a href={crmPath('/site/destaques')} aria-current={!reviews && !campaigns ? 'page' : undefined}
@@ -48,10 +48,7 @@
     margin-bottom: 26px;
   }
   header p {
-    font: 10px var(--font-mono);
-    letter-spacing: 0.12em;
-    color: var(--color-text-muted);
-    margin-bottom: 12px;
+    margin-bottom: 8px;
   }
   nav {
     display: flex;
@@ -101,9 +98,6 @@
     }
     nav a:focus-visible {
       outline-offset: -2px;
-    }
-    header p {
-      font-size: 9px;
     }
   }
 </style>

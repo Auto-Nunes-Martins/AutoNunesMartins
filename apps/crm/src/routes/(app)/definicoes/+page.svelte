@@ -4,10 +4,11 @@
   import { toast } from 'svelte-sonner';
   import { Moon, Palette, Settings as SettingsIcon, Sun } from 'lucide-svelte';
   import AccountProfile from '$lib/components/account/AccountProfile.svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import { theme } from '$lib/stores/theme';
   import type { PageData } from './$types';
 
@@ -25,12 +26,12 @@
 
 <section class="pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Definições" size="lg" />
+    <PageTitle text="Definições" size="lg" />
     <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
     >
       <span class="text-[var(--color-red)]">●</span>
-      Preferências do painel + perfil do utilizador
+      Preferências do painel e perfil do utilizador
     </p>
   </div>
 
@@ -49,7 +50,7 @@
           type="button"
           aria-pressed={$theme === 'light'}
           onclick={() => theme.set('light')}
-          class="inline-flex items-center gap-2 px-3 h-10 border font-mono text-[11px] uppercase tracking-[0.12em] transition-colors {$theme ===
+          class="inline-flex items-center gap-2 px-3 h-11 border text-[13px] font-medium transition-colors {$theme ===
           'light'
             ? 'border-[var(--color-red)] bg-[color-mix(in_oklab,var(--color-red)_15%,transparent)] text-[var(--color-red)]'
             : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)]'}"
@@ -62,7 +63,7 @@
           type="button"
           aria-pressed={$theme === 'dark'}
           onclick={() => theme.set('dark')}
-          class="inline-flex items-center gap-2 px-3 h-10 border font-mono text-[11px] uppercase tracking-[0.12em] transition-colors {$theme ===
+          class="inline-flex items-center gap-2 px-3 h-11 border text-[13px] font-medium transition-colors {$theme ===
           'dark'
             ? 'border-[var(--color-red)] bg-[color-mix(in_oklab,var(--color-red)_15%,transparent)] text-[var(--color-red)]'
             : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)]'}"
@@ -79,10 +80,10 @@
   <Panel>
     <PanelHeader icon={SettingsIcon} title="Painel" />
     {#if data.error}
-      <div class="p-4 text-[13px] text-[var(--color-red)]">{data.error}</div>
+      <div class="p-4"><InlineNotice title={data.error} /></div>
     {:else if data.settings.length === 0}
       <div
-        class="p-8 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+        class="p-8 text-center text-[13px] text-[var(--color-text-muted)]"
       >
         Sem definições editáveis
       </div>

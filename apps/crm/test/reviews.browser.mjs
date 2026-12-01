@@ -180,6 +180,7 @@ for(const width of [1440,390])test(`manual review authoring, photo, initials, er
     failPhoto=true;await page.getByRole('button',{name:'Guardar review',exact:true}).click();await expect(page.getByRole('alert')).toContainText('foram guardados');assert.equal(items.length,1);
     await page.getByRole('button',{name:'Guardar review',exact:true}).click();await page.getByText('Review guardada.',{exact:false}).waitFor();assert.equal(items.length,1);assert.equal(items[0].rating,4.5);assert.ok(items[0].avatarVersion);
     const savedToast=page.locator('[data-site-save="review"]').last();
+    await expect(savedToast).toHaveCSS('background-image', /linear-gradient\(110deg/);
     await expect(savedToast).toContainText('Maria Silva');await expect(savedToast).toContainText('4,5 de 5 estrelas');
     await expect(savedToast).toContainText('Guardada no site público.');
     await expect(savedToast).toHaveAttribute('data-tone', 'success');
