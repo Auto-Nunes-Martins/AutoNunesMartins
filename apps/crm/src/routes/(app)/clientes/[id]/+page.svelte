@@ -11,7 +11,7 @@
     Tag,
     User as UserIcon,
   } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import SpecRow from '$lib/components/brand/SpecRow.svelte';
@@ -38,16 +38,16 @@
 
 <section class="pt-8 pb-12 space-y-6">
   <!-- Header -->
-  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
+  <div class="crm-record-heading flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
       <div
-        class="mb-2 font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+        class="mb-2 crm-field-caption"
       >
         NIF {c.nif}
       </div>
-      <ItalicHero text={c.name} size="lg" />
+      <PageTitle text={c.name} size="lg" />
       <p
-        class="mt-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
+        class="mt-2 text-[13px] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
       >
         <span class="text-[var(--color-red)]">●</span>
         <span>Registado em {formatDate(c.createdAt)}</span>
@@ -70,7 +70,7 @@
     <div class="lg:col-span-5 space-y-6">
       <Panel>
         <PanelHeader icon={UserIcon} title="Contacto" />
-        <div class="p-5 space-y-4">
+        <div class="grid gap-3 p-4">
           <SpecRow icon={Phone} label="Telefone" value={c.phone} />
           {#if c.email}
             <SpecRow icon={Mail} label="Email" value={c.email} />
@@ -83,9 +83,9 @@
       </Panel>
 
       <Panel>
-        <PanelHeader icon={FileText} title="Notas" meta={c.notes ? undefined : 'SEM REGISTOS'} />
+        <PanelHeader icon={FileText} title="Notas" />
         <div
-          class="p-5 text-[14px] leading-relaxed text-[var(--color-text-muted)] whitespace-pre-wrap"
+          class="p-4 text-[14px] leading-relaxed text-[var(--color-text-muted)] whitespace-pre-wrap [overflow-wrap:anywhere]"
         >
           {c.notes ?? 'Sem notas registadas.'}
         </div>
@@ -97,24 +97,25 @@
         <PanelHeader
           icon={Car}
           title="Histórico de vendas"
-          meta={`${c.sales.length} VENDA${c.sales.length === 1 ? '' : 'S'}`}
+          meta={`${c.sales.length} ${c.sales.length === 1 ? 'venda' : 'vendas'}`}
         />
         {#if c.sales.length === 0}
           <div
-            class="p-10 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+            class="p-10 text-center crm-field-caption"
           >
             Este cliente ainda não tem compras registadas
           </div>
         {:else}
-          <div class="divide-y divide-[var(--color-border)]">
+          <div class="crm-list-stack">
             {#each c.sales as s (s.id)}
               <a
                 href={crmPath(`/vendas/${s.id}`)}
-                class="flex items-center gap-4 px-5 py-4 hover:bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)] transition-colors group"
+                class="crm-list-card row-link flex items-center gap-2 sm:gap-4"
               >
                 <div class="flex-1 min-w-0">
                   <div
-                    class="font-display font-bold italic text-[15px] truncate group-hover:text-[var(--color-red)] transition-colors"
+                    class="crm-list-title truncate"
+                    title={s.vehicle.brand + ' ' + s.vehicle.model}
                   >
                     {s.vehicle.brand}
                     {s.vehicle.model}
@@ -124,11 +125,11 @@
                       >{/if}
                   </div>
                   <div
-                    class="flex items-center gap-2 mt-0.5 font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-text-faint)]"
+                    class="flex items-center gap-2 mt-0.5 text-xs text-[var(--color-text-muted)]"
                   >
                     <span>{s.vehicle.year}</span>
                     <span>·</span>
-                    <span>{s.vehicle.vin}</span>
+                    <span class="truncate">{s.vehicle.vin}</span>
                   </div>
                 </div>
                 <div class="text-right flex-shrink-0">
@@ -136,7 +137,7 @@
                     {formatEUR(s.salePrice)}
                   </div>
                   <div
-                    class="flex items-center justify-end gap-1.5 mt-0.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)]"
+                    class="flex items-center justify-end gap-1.5 mt-0.5 crm-field-caption"
                   >
                     <Calendar class="h-2.5 w-2.5" />
                     {formatDate(s.saleDate)}
@@ -152,12 +153,8 @@
             {/each}
           </div>
 
-          <div
-            class="flex items-center justify-between px-5 py-3 border-t border-[var(--color-border)] bg-[var(--color-bg-2)]"
-          >
-            <span
-              class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
-            >
+          <div class="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3 border-t border-[var(--color-border)] bg-[var(--color-bg-2)]">
+            <span class="crm-field-caption">
               Total facturado
             </span>
             <span class="num-value text-[20px]">

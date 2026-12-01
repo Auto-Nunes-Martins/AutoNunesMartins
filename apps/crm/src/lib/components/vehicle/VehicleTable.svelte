@@ -71,15 +71,15 @@
   />
 {/snippet}
 
-<div class="md:hidden divide-y divide-[var(--color-border)]">
+<div class="crm-list-stack md:hidden">
   {#each items as v (v.id)}
-    <article use:linkedRow class="linked-row flex items-center gap-2 px-3">
+    <article use:linkedRow class="crm-list-card inventory-card linked-row">
       <a
         href={destination(v)}
-        class="row-link mobile-vehicle-link grid min-w-0 flex-1 items-center gap-x-3 gap-y-2 py-3 group"
+        class="row-link mobile-vehicle-link grid min-w-0 items-center gap-x-3 gap-y-2"
       >
         <div
-          class="mobile-vehicle-photo shrink-0 flex items-center justify-center overflow-hidden rounded-xs bg-[var(--color-bg-2)]"
+          class="vehicle-photo mobile-vehicle-photo"
         >
           {#if v.thumbnailUrl}
             <img
@@ -90,19 +90,19 @@
               loading="lazy"
             />
           {:else}
-            <Car class="h-6 w-6 text-[var(--color-red)]" />
+            <Car size={22} />
           {/if}
         </div>
         <div class="min-w-0 flex-1 space-y-1">
           <span
-            class="line-clamp-2 wrap-break-word text-[14px] leading-snug font-semibold group-hover:text-[var(--color-red)]"
+            class="crm-list-title vehicle-title line-clamp-2 wrap-break-word"
             title={v.brand + ' ' + v.model}
           >
             {v.brand}
             {v.model}
           </span>
           <span
-            class="block wrap-break-word text-[11px] leading-snug text-[var(--color-text-muted)]"
+            class="block wrap-break-word text-[12px] leading-snug text-[var(--color-text-muted)]"
             title={v.licensePlate ?? v.vin ?? undefined}
           >
             {#if v.licensePlate || v.vin}{v.licensePlate ?? v.vin} ·
@@ -110,20 +110,22 @@
               · {formatInt(v.mileage)} km{/if}
           </span>
         </div>
-        <div class="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div class="mobile-vehicle-footer col-span-full flex flex-wrap items-center gap-x-2 gap-y-1">
           <div class="mobile-vehicle-tags flex flex-wrap items-center gap-1.5">
             <StatusBadge status={v.status} />
             {#if v.isTradeIn}<TradeInBadge />{/if}
             <WebsiteStatus vehicle={v} compact liveOnly />
           </div>
           {#if v.salePrice}
-            <span class="num-value ml-auto whitespace-nowrap text-[12px]" title="PVP">
+            <span class="vehicle-price ml-auto" title="PVP">
               {formatEUR(v.salePrice)}
             </span>
           {/if}
         </div>
       </a>
-      {@render rowActions(v, true)}
+      <div class="mobile-vehicle-actions">
+        {@render rowActions(v, true)}
+      </div>
     </article>
   {/each}
 </div>
@@ -135,46 +137,46 @@
 <!-- Native horizontal scrolling by keyboard. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-  class="hidden md:block overflow-x-auto"
+  class="crm-list-scroll hidden md:block overflow-x-auto"
   tabindex="0"
   role="region"
   aria-label="Viaturas — tabela com deslocamento horizontal"
 >
-  <table class="crm-table w-full text-[13px]">
+  <table class="crm-list-table crm-table w-full text-[13px]">
     <thead>
-      <tr class="border-b border-[var(--color-border)]">
+      <tr>
         <th
-          class="text-left px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="text-left px-4 py-3"
         >
           Viatura
         </th>
         <th
-          class="text-left px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="text-left px-4 py-3"
         >
           Ano
         </th>
         <th
-          class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="text-right px-4 py-3"
         >
           Km
         </th>
         <th
-          class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="text-right px-4 py-3"
         >
           Aquisição
         </th>
         <th
-          class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="text-right px-4 py-3"
         >
           PVP
         </th>
         <th
-          class="text-left px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="text-left px-4 py-3"
         >
           Estado
         </th>
         <th
-          class="w-36 px-4 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="w-36 px-4 py-3 text-right"
           >Ações</th
         >
       </tr>
@@ -185,43 +187,41 @@
         {@const vin = v.vin?.trim()}
         <tr
           use:linkedRow
-          class="linked-row border-b border-[var(--color-border)] hover:bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)] transition-colors group"
+          class="linked-row"
         >
           <td class="px-4 py-3">
             <a href={destination(v)} class="row-link flex items-center gap-3">
               <div
-                class="h-[72px] w-24 flex items-center justify-center bg-[var(--color-bg-2)] border border-[var(--color-border)] flex-shrink-0 overflow-hidden"
-                style="border-radius: 3px;"
+                class="vehicle-photo desktop-vehicle-photo"
               >
                 {#if v.thumbnailUrl}
                   <img
                     src={v.thumbnailUrl}
                     use:photoFallback={v.thumbnailOriginalUrl ?? v.thumbnailUrl}
-                    alt={`${v.brand} ${v.model}`}
+                    alt=""
                     class="h-full w-full object-cover"
                     loading="lazy"
                   />
                 {:else}
-                  <Car class="h-5 w-5 text-[var(--color-red)]" />
+                  <Car size={22} />
                 {/if}
               </div>
               <div class="vehicle-name">
                 <BrandLogo name={v.brand} size={16} />
                 <span
-                  class="vehicle-name-text min-w-0 truncate font-display font-semibold text-[14px] group-hover:text-[var(--color-red)] transition-colors"
+                  class="crm-list-title vehicle-name-text vehicle-title min-w-0 line-clamp-2 wrap-break-word"
+                  title={v.brand + ' ' + v.model}
                   >{v.brand} {v.model}</span
                 >
                 {#if plate || vin}
                   <div
-                    class="vehicle-identifiers font-mono text-[10.5px] tracking-[0.04em] text-[var(--color-text-faint)]"
+                    class="vehicle-identifiers font-mono text-[10.5px] tracking-[0.04em]"
                   >
                     {#if plate}<span
-                        class="vehicle-plate tracking-[0.18em] text-[var(--color-text-muted)]"
+                        class="vehicle-plate tracking-[0.18em]"
                         >{plate}</span
                       >{/if}
-                    {#if vin}<span class="vehicle-vin"
-                        >{#if plate}<span aria-hidden="true">·&nbsp;</span>{/if}{vin}</span
-                      >{/if}
+                    {#if vin}<span class="vehicle-vin" title={vin}>{vin}</span>{/if}
                   </div>
                 {/if}
               </div>
@@ -234,11 +234,11 @@
           <td class="px-4 py-3 num-value text-[12px] text-right text-[var(--color-text-muted)]">
             {formatDate(v.acquisitionDate)}
           </td>
-          <td class="px-4 py-3 num-value text-[13px] text-right text-[var(--color-text)]">
+          <td class="vehicle-price px-4 py-3 text-right">
             {v.salePrice ? formatEUR(v.salePrice) : '—'}
           </td>
           <td class="px-4 py-3">
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={v.status} />
               {#if v.isTradeIn}<TradeInBadge />{/if}
               <WebsiteStatus vehicle={v} compact liveOnly />
@@ -266,18 +266,44 @@
   />{/if}
 
 <style>
+  .inventory-card {
+    position: relative;
+  }
   .mobile-vehicle-link {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) 40px;
+    row-gap: 6px;
+  }
+  .mobile-vehicle-actions {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 10px;
+  }
+  .vehicle-photo {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 7px;
+    background: var(--color-bg-2);
+    color: var(--color-text-faint);
   }
   .mobile-vehicle-photo {
-    width: clamp(68px, 20vw, 84px);
-    aspect-ratio: 4 / 3;
+    width: clamp(62px, 19.5vw, 82px);
+    aspect-ratio: 3 / 2;
+  }
+  .mobile-vehicle-footer {
+    padding-top: 5px;
+    border-top: 1px solid var(--color-border);
   }
   .mobile-vehicle-tags :global(.vehicle-state-chip) {
     --state-tag-height: 22px;
     --state-tag-padding: 2px 5px;
     --state-tag-size: 10px;
     white-space: nowrap;
+  }
+  .desktop-vehicle-photo {
+    width: 96px;
+    height: 64px;
   }
   .vehicle-name {
     display: grid;
@@ -289,14 +315,39 @@
   .vehicle-name-text {
     grid-area: 1 / 2;
   }
+  .vehicle-title {
+    font-size: 15px;
+  }
+  @media (hover: hover) {
+    .linked-row:hover:not(:has(:global(.row-actions :is(.edit-link, .more-button, .action-popover):hover)))
+      .vehicle-title {
+      color: var(--color-red);
+    }
+  }
   .vehicle-identifiers {
     grid-area: 2 / 2;
     display: flex;
     flex-wrap: wrap;
-    column-gap: 4px;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin-top: 3px;
+    color: var(--color-text-muted);
+    line-height: 1.4;
     overflow-wrap: anywhere;
+  }
+  .vehicle-plate {
+    white-space: nowrap;
   }
   .vehicle-vin {
     min-width: 0;
+    color: var(--color-text-faint);
+  }
+  .vehicle-price {
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 </style>

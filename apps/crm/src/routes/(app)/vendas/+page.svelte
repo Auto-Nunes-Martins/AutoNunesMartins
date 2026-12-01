@@ -7,17 +7,21 @@
   import { goto } from '$app/navigation';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
-  import { ArrowRightLeft, Receipt, Search, X } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import { ArrowRightLeft, Car, Receipt, ReceiptText, Search, X } from 'lucide-svelte';
+  import Button from '$lib/components/common/Button.svelte';
+  import { photoFallback } from '$lib/photos/vehicleImage';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import PageDate from '$lib/components/brand/PageDate.svelte';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
-  import { formatDate, formatDateLong, formatEUR } from '$lib/utils/format';
+  import { formatDate, formatEUR } from '$lib/utils/format';
   import type { DeliveryStatus } from '@anm/types';
-  import type { SaleListParams } from '$lib/server/sales';
+  import type { SaleListItem, SaleListParams } from '$lib/server/sales';
   import type { PageData } from './$types';
 
   interface Props {
@@ -27,7 +31,6 @@
   let { data }: Props = $props();
   const listView = $derived(data.listView);
   const navigation = filterNavigation(() => $page.url);
-  const today = new Date();
 
   const DELIVERY_OPTIONS: { value: DeliveryStatus; label: string }[] = [
     { value: 'PENDING', label: 'Pendente' },
@@ -72,28 +75,51 @@
   <title>Vendas · Auto Nunes Martins</title>
 </svelte:head>
 
+{#snippet vehicleThumbnail(vehicle: SaleListItem['vehicle'])}
+  {@const src = vehicle.thumbnailUrl ?? vehicle.thumbnailOriginalUrl}
+  <span class="sale-thumbnail" aria-hidden="true">
+    <Car size={16} />
+    {#if src}
+      {#key src}
+        <img
+          {src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          use:photoFallback={vehicle.thumbnailOriginalUrl ?? null}
+          onerror={(event) => event.currentTarget.classList.add('sale-photo-unavailable')}
+          onload={(event) => event.currentTarget.classList.remove('sale-photo-unavailable')}
+        />
+      {/key}
+    {/if}
+  </span>
+{/snippet}
+
 <section class="list-frame pt-8 pb-12 space-y-6">
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
-      <ItalicHero text="Vendas" size="lg" />
-      <a class="text-sm underline" href={crmPath('/vendas/anuladas')}>Consultar vendas anuladas</a>
+      <PageTitle text="Vendas" size="lg" />
       <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
+        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        {formatDateLong(today)}
+        <PageDate />
         {#await $listView.value ?? data.list then list}
           {#if !list._error}
             <span class="text-[var(--color-text-faint)]">·</span>
-            <span class="tabular-nums">{list.total} registadas</span>
+            <span class="tabular-nums">{list.total} {list.total === 1 ? 'registada' : 'registadas'}</span>
           {/if}
         {/await}
       </div>
     </div>
-    <!-- Desktop-only export preserves the current filters through the existing query string. The user explicitly chooses the format; there is no default. -->
-    <div class="hidden md:flex items-center gap-2">
-      <ExportMenu baseHref={crmPath('/vendas/export')} extraQuery={$page.url.search} />
+    <div class="flex flex-wrap items-center gap-2">
+      <Button variant="ghost" href={crmPath('/vendas/anuladas')} class="hover:bg-[var(--color-bg-2)]">
+        <ReceiptText size={16} aria-hidden="true" />
+        Vendas anuladas
+      </Button>
+      <div class="hidden md:block">
+        <ExportMenu baseHref={crmPath('/vendas/export')} extraQuery={$page.url.search} />
+      </div>
     </div>
   </div>
 
@@ -104,7 +130,7 @@
            VIN, plate, customer name, NIF) are all free-form. -->
       <label class="md:col-span-5 flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Pesquisar
         </span>
@@ -129,7 +155,7 @@
 
       <label class="md:col-span-3 flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Estado entrega
         </span>
@@ -148,7 +174,7 @@
 
       <label class="md:col-span-2 flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Venda desde
         </span>
@@ -162,7 +188,7 @@
 
       <label class="md:col-span-2 flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Venda até
         </span>
@@ -179,7 +205,7 @@
           <button
             type="button"
             onclick={clearFilters}
-            class="inline-flex items-center gap-1.5 px-3 h-9 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_8%,transparent)] font-mono uppercase tracking-[0.12em] text-[10px] transition-colors cursor-pointer"
+            class="inline-flex items-center gap-1.5 px-3 h-9 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_8%,transparent)] text-xs font-medium transition-colors cursor-pointer"
             style="border-radius: var(--radius-btn);"
           >
             <X class="h-3 w-3" />
@@ -194,18 +220,18 @@
   <!-- Streamed table -->
   <Panel>
     {#await $listView.value ?? data.list}
-      <div class="p-4 space-y-2">
+      <div class="crm-list-stack">
         {#each Array(6) as _, i (i)}
-          <Skeleton width="100%" height="44px" />
+          <div class="crm-list-card"><Skeleton width="100%" height="36px" /></div>
         {/each}
       </div>
     {:then list}
       {#if list._error}
-        <div class="p-4 flex items-center gap-3 text-[var(--color-red)] text-[13px]">
-          <strong class="font-mono uppercase tracking-[0.2em] text-[10px]">Erro</strong>
-          <span>{list._error}</span>
+        <div class="p-4">
+          <InlineNotice title={list._error}>
+            {#snippet actions()}<ErrorRecovery status={list._status ?? 503} />{/snippet}
+          </InlineNotice>
         </div>
-        <div class="px-4 pb-4"><ErrorRecovery status={list._status ?? 503} /></div>
       {:else if list.items.length === 0}
         <EmptyState
           icon={Receipt}
@@ -215,25 +241,23 @@
             : 'Ainda não foram registadas vendas. Cria a primeira a partir de uma viatura disponível.'}
         />
       {:else}
-        <div class="md:hidden divide-y divide-[var(--color-border)]">
+        <div class="crm-list-stack md:hidden">
           {#each list.items as s (s.id)}
             <a
               href={crmPath('/vendas/' + s.id)}
-              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5 hover:bg-[var(--color-bg-2)] group"
+              class="crm-list-card row-link grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
             >
-              <div class="min-w-0 space-y-0.5">
-                <div
-                  class="truncate text-[14px] font-semibold group-hover:text-[var(--color-red)]"
-                  title={s.vehicle.brand + ' ' + s.vehicle.model}
-                >
-                  {s.vehicle.brand}
-                  {s.vehicle.model}
-                </div>
-                <div
-                  class="truncate text-[11px] text-[var(--color-text-muted)]"
-                  title={s.customer.name}
-                >
-                  {s.vehicle.licensePlate ?? s.vehicle.year} · {s.customer.name}
+              <div class="min-w-0 space-y-1.5">
+                <div class="flex min-w-0 items-center gap-2">
+                  {@render vehicleThumbnail(s.vehicle)}
+                  <div class="min-w-0">
+                    <div class="crm-list-title line-clamp-2 wrap-anywhere">
+                      {s.vehicle.brand} {s.vehicle.model}
+                    </div>
+                    <div class="truncate text-[11px] text-[var(--color-text-muted)]" title={s.customer.name}>
+                      {s.vehicle.licensePlate ?? s.vehicle.year} · {s.customer.name}
+                    </div>
+                  </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <StatusBadge status={s.deliveryStatus} />
@@ -265,26 +289,26 @@
         <!-- Keyboard access to native horizontal scrolling. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
-          class="hidden md:block overflow-x-auto"
+          class="crm-list-scroll hidden md:block overflow-x-auto"
           tabindex="0"
           role="region"
           aria-label="Vendas — tabela com deslocamento horizontal"
         >
-          <table class="crm-table sales-table w-full text-[13px] min-w-[1100px]">
+          <table class="crm-table crm-list-table sales-table w-full min-w-[1040px] text-[13px]">
             <thead>
-              <tr class="border-b border-[var(--color-border)]">
+              <tr>
                 <th
-                  class="text-left px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="sale-vehicle-heading text-left px-4 py-3"
                 >
                   Viatura
                 </th>
                 <th
-                  class="text-left px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-left px-4 py-3"
                 >
                   Cliente
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] sortable-heading"
+                  class="text-right px-4 py-3 sortable-heading"
                   aria-sort={data.filters.sortBy === 'saleDate'
                     ? data.filters.sortDir === 'asc'
                       ? 'ascending'
@@ -298,12 +322,12 @@
                   >
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-right px-4 py-3"
                 >
                   Compra
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] sortable-heading"
+                  class="text-right px-4 py-3 sortable-heading"
                   aria-sort={data.filters.sortBy === 'salePrice'
                     ? data.filters.sortDir === 'asc'
                       ? 'ascending'
@@ -317,23 +341,23 @@
                   >
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-right px-4 py-3"
                 >
                   Custo despesas
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-right px-4 py-3"
                 >
                   IVA viatura
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-right px-4 py-3"
                   title="Comissão líquida de financiamento incluída no resultado"
                 >
                   Comissão líquida
                 </th>
                 <th
-                  class="text-right px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] sortable-heading"
+                  class="text-right px-4 py-3 sortable-heading"
                   aria-sort={data.filters.sortBy === 'realProfit'
                     ? data.filters.sortDir === 'asc'
                       ? 'ascending'
@@ -348,7 +372,7 @@
                   >
                 </th>
                 <th
-                  class="text-left px-4 py-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-left px-4 py-3"
                 >
                   Entrega
                 </th>
@@ -357,32 +381,27 @@
             <tbody>
               {#each list.items as s (s.id)}
                 {@const isLoss = Number(s.realProfit) < 0}
-                <tr
-                  use:linkedRow
-                  class="linked-row border-b border-[var(--color-border)] hover:bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)] transition-colors group"
-                >
+                <tr use:linkedRow class="linked-row">
                   <td class="px-4 py-3">
-                    <a href={crmPath(`/vendas/${s.id}`)} class="row-link flex items-center gap-3">
+                    <a href={crmPath(`/vendas/${s.id}`)} class="row-link flex items-center gap-2.5">
+                      {@render vehicleThumbnail(s.vehicle)}
                       <div class="min-w-0">
                         <div
-                          class="font-display font-semibold text-[13.5px] truncate group-hover:text-[var(--color-red)] transition-colors"
+                          class="crm-list-title line-clamp-2 wrap-anywhere"
                         >
                           {s.vehicle.brand}
                           {s.vehicle.model}
                         </div>
                         <div
-                          class="font-mono text-[10px] tracking-[0.04em] text-[var(--color-text-faint)] flex items-center gap-2 flex-wrap mt-0.5"
+                          class="font-mono text-[10px] tracking-[0.04em] text-[var(--color-text-faint)] flex items-center gap-x-1 gap-y-0.5 flex-wrap mt-0.5"
                         >
-                          {#if s.vehicle.licensePlate}
-                            <span class="tracking-[0.18em] text-[var(--color-text-muted)]"
-                              >{s.vehicle.licensePlate}</span
-                            >
-                            <span>·</span><span>{s.vehicle.year}</span>
-                          {:else}
-                            <span class="truncate">{s.vehicle.vin}</span><span>·</span><span
-                              >{s.vehicle.year}</span
-                            >
-                          {/if}
+                          <span class="max-w-full truncate" title={s.vehicle.licensePlate ?? s.vehicle.vin ?? undefined}>
+                            {#if s.vehicle.licensePlate || s.vehicle.vin}
+                              <span class="text-[var(--color-text-muted)]">{s.vehicle.licensePlate ?? s.vehicle.vin}</span>
+                              ·
+                            {/if}
+                            {s.vehicle.year}
+                          </span>
                           {#if s.hasTradeIn}
                             <!-- Same pill pattern as "Em destaque" on /viaturas/[id]:
                                  border + tinted bg + uppercase mono text. Visible
@@ -461,7 +480,7 @@
               <tr class="border-t border-[var(--color-border)] bg-[var(--color-bg-2)] font-medium">
                 <td
                   colspan="3"
-                  class="px-4 py-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] text-right"
+                  class="px-4 py-3 crm-field-caption text-right"
                 >
                   Totais ({list.totals.count})
                 </td>
@@ -508,6 +527,47 @@
 </section>
 
 <style>
+  .sale-thumbnail {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    aspect-ratio: 3 / 2;
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    background: var(--color-control, var(--color-bg-0));
+    color: var(--color-text-faint);
+  }
+  .sale-thumbnail img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: var(--color-control, var(--color-bg-0));
+  }
+  .sale-thumbnail img:global(.sale-photo-unavailable) {
+    opacity: 0;
+  }
+  @media (max-width: 767px) {
+    .sale-thumbnail {
+      width: 46px;
+    }
+  }
+  .sales-table :is(th, td) {
+    padding-inline: 10px;
+  }
+  .sales-table tbody td {
+    padding-block: 9px;
+  }
+  .sales-table th {
+    white-space: normal;
+  }
+  .sale-vehicle-heading {
+    min-width: 180px;
+  }
   .sales-table th.sortable-heading {
     padding: 0;
   }

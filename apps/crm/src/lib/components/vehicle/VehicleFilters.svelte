@@ -101,7 +101,7 @@
       <button
         type="button"
         onclick={clearAll}
-        class="inline-flex items-center gap-1.5 px-3 h-11 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] hover:text-[var(--color-red)] transition-colors"
+        class="inline-flex items-center gap-1.5 px-3 h-11 crm-field-caption hover:text-[var(--color-red)] transition-colors"
       >
         <X class="h-3 w-3" />
         Limpar filtros
@@ -141,7 +141,7 @@
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
     <label class="flex flex-col gap-1">
       <span
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+        class="crm-field-caption"
       >
         Ano · Mín.
       </span>
@@ -158,7 +158,7 @@
     </label>
     <label class="flex flex-col gap-1">
       <span
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+        class="crm-field-caption"
       >
         Ano · Máx.
       </span>
@@ -175,7 +175,7 @@
     </label>
     <label class="flex flex-col gap-1">
       <span
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+        class="crm-field-caption"
       >
         Km · Mín.
       </span>
@@ -192,7 +192,7 @@
     </label>
     <label class="flex flex-col gap-1">
       <span
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+        class="crm-field-caption"
       >
         Km · Máx.
       </span>

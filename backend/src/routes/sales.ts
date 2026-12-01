@@ -24,6 +24,8 @@ import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
 import { TaskValidationError } from '../lib/server/taskService.js';
 import { param } from '../lib/http.js';
 import { readCrmList } from '../lib/data/crmListCache.js';
+import { addSaleThumbnails } from '../lib/server/saleListThumbnails.js';
+import { logger } from '../logger.js';
 
 import { saleCancellationDecisionSchema, saleCancellationSchema } from '@anm/types';
 import {
@@ -68,6 +70,7 @@ const listQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(10000).default(25),
   sortBy: z.enum(['saleDate', 'salePrice', 'realProfit', 'marginPct']).default('saleDate'),
   sortDir: z.enum(['asc', 'desc']).default('desc'),
+  thumbnails: z.literal('1').optional(),
 });
 
 router.get(
@@ -79,9 +82,16 @@ router.get(
       res.status(400).json({ error: 'Invalid query', issues: parsed.error.issues });
       return;
     }
-    const result = await readCrmList('sales', req.user, parsed.data, () => listSales(parsed.data));
+    const { thumbnails, ...filters } = parsed.data;
+    const result = await readCrmList('sales', req.user, filters, () => listSales(filters));
+    const payload = thumbnails
+      ? await addSaleThumbnails(result).catch((err) => {
+          logger.warn({ err }, 'Failed to load sales thumbnails');
+          return result;
+        })
+      : result;
     res.set('Cache-Control', 'private, no-store');
-    res.json(result);
+    res.json(payload);
   }),
 );
 

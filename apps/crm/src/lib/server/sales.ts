@@ -32,6 +32,8 @@ export interface SaleListItem {
     year: number;
     vin: string | null;
     licensePlate: string | null;
+    thumbnailUrl?: string | null;
+    thumbnailOriginalUrl?: string | null;
   };
   customer: {
     id: string;
@@ -69,6 +71,7 @@ export interface SaleListParams {
   pageSize?: number;
   sortBy?: 'saleDate' | 'salePrice' | 'realProfit' | 'marginPct';
   sortDir?: 'asc' | 'desc';
+  thumbnails?: '1';
 }
 
 function toQuery(params: Record<string, unknown>): string {

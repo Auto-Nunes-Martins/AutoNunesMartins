@@ -6,7 +6,8 @@
   import { invalidateAll } from '$app/navigation';
   import { refreshCrmSession } from '$lib/auth/session';
   import { page } from '$app/stores';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import PageDate from '$lib/components/brand/PageDate.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
@@ -18,7 +19,7 @@
   import TradeInBadge from '$lib/components/vehicle/TradeInBadge.svelte';
   import DraftDeleteButton from '$lib/components/vehicle/DraftDeleteButton.svelte';
   import VehicleTableSkeleton from '$lib/components/vehicle/VehicleTableSkeleton.svelte';
-  import { formatDate, formatDateLong, formatKm } from '$lib/utils/format';
+  import { formatDate, formatKm } from '$lib/utils/format';
   import type { PageData } from './$types';
 
   interface Props {
@@ -57,7 +58,6 @@
       data.filters.mileageMax,
     ),
   );
-  const today = new Date();
 
   // Count days since acquisition so users can see how long a vehicle
   // has remained a draft; longer delays make publication more urgent.
@@ -75,12 +75,11 @@
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
-      <ItalicHero text="Viaturas" size="lg" />
+      <PageTitle text="Viaturas" size="lg" />
       <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
+        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        {formatDateLong(today)}
+        <PageDate />
         {#await $listView.value ?? data.list then list}
           {#if !list._error}
             <span class="text-[var(--color-text-faint)]">·</span>
@@ -94,7 +93,7 @@
       <ExportMenu baseHref={crmPath('/viaturas/export')} extraQuery={$page.url.search} />
       <Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
         <Plus class="h-4 w-4" />
-        Adicionar Viatura
+        Adicionar viatura
       </Button>
     </div>
   </div>
@@ -181,7 +180,7 @@
               </a>
               <a
                 href={crmPath(`/viaturas/nova?viatura=${v.id}`)}
-                class="crm-action inline-flex items-center gap-1.5 px-3 h-9 border font-mono uppercase tracking-[0.12em] text-[11px] text-[var(--color-warning)] transition-colors flex-shrink-0"
+                class="crm-action inline-flex items-center gap-1.5 px-3 h-9 border text-xs font-semibold text-[var(--color-warning)] transition-colors flex-shrink-0"
                 style="background: color-mix(in srgb, var(--color-warning) 10%, transparent); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); border-radius: var(--radius-btn);"
               >
                 Completar ficha
@@ -241,7 +240,7 @@
 </section>
 
 {#snippet loadFailure(title: string, status?: number)}
-  <div class="list-load-error" role="status" aria-live="polite">
+  <div class="list-load-error status-surface" data-tone="warning" role="status" aria-live="polite">
     <AlertCircle size={20} aria-hidden="true" />
     <div>
       <h2>{title}</h2>
@@ -271,7 +270,9 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    padding: 24px;
+    margin: 14px;
+    padding: 16px;
+    border-radius: var(--radius-card);
   }
   .list-load-error > :global(svg) {
     color: var(--color-warning);
@@ -284,7 +285,7 @@
   .list-load-error h2 {
     margin: 0;
     color: var(--color-text);
-    font: 500 14px/1.5 var(--font-sans);
+    font: 650 14px/1.5 var(--font-sans);
   }
   .list-load-error p {
     margin: 6px 0 0;
@@ -295,7 +296,7 @@
     .list-load-error {
       flex-wrap: wrap;
       align-items: flex-start;
-      padding: 20px;
+      padding: 14px;
     }
     .list-load-error > :global(button) {
       margin-left: 36px;

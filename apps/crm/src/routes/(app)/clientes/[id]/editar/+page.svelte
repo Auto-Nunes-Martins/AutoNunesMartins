@@ -2,7 +2,7 @@
   import { Trash2 } from 'lucide-svelte';
   import { enhance } from '$lib/auth/enhance';
   import { toast } from 'svelte-sonner';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import CustomerForm from '$lib/components/customer/CustomerForm.svelte';
   import type { PageData } from './$types';
@@ -32,9 +32,9 @@
 
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Editar " accent={c.name} size="lg" />
+    <PageTitle text="Editar " accent={c.name} size="lg" />
     <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
+      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
     >
       <span class="text-[var(--color-red)]">●</span>
       NIF {c.nif}
@@ -71,7 +71,7 @@
             <button
               type="submit"
               disabled={deleting}
-              class="inline-flex items-center gap-2 px-3 h-10 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_10%,transparent)] font-mono uppercase tracking-[0.2em] text-[11px] transition-colors disabled:opacity-50"
+              class="inline-flex items-center gap-2 px-3 h-10 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_10%,transparent)] text-xs font-semibold transition-colors disabled:opacity-50"
               style="border-radius: var(--radius-btn);"
             >
               <Trash2 class="h-3.5 w-3.5" />

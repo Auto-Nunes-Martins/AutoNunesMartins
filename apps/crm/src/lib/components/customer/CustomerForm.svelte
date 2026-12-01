@@ -52,7 +52,7 @@
   const nifValid = $derived(nifValue.length === 0 || isValidNIF(nifValue));
 
   function fieldLabel() {
-    return 'font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5';
+    return 'crm-field-caption mb-1.5';
   }
 
   function inputClass(extra = '') {
@@ -149,7 +149,7 @@
           />
           {#if !nifValid}
             <span
-              class="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-red)]"
+              class="mt-1 text-[12px] leading-snug text-[var(--color-danger)]"
             >
               NIF inválido. Verifique os nove dígitos.
             </span>

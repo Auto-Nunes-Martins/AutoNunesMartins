@@ -5,15 +5,16 @@
   import { Plus, Search, Users, X } from 'lucide-svelte';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import PageDate from '$lib/components/brand/PageDate.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import CustomerTable from '$lib/components/customer/CustomerTable.svelte';
   import CustomerTableSkeleton from '$lib/components/customer/CustomerTableSkeleton.svelte';
-  import { formatDateLong } from '$lib/utils/format';
   import type { PageData } from './$types';
 
   interface Props {
@@ -23,7 +24,6 @@
   let { data }: Props = $props();
   const listView = $derived(data.listView);
   const navigation = filterNavigation(() => $page.url);
-  const today = new Date();
 
   function setQ(value: string) {
     navigation.set('q', value, true);
@@ -40,12 +40,11 @@
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
-      <ItalicHero text="Clientes" size="lg" />
+      <PageTitle text="Clientes" size="lg" />
       <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
+        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        {formatDateLong(today)}
+        <PageDate />
         {#await $listView.value ?? data.list then list}
           {#if !list._error}
             <span class="text-[var(--color-text-faint)]">·</span>
@@ -118,11 +117,11 @@
       <CustomerTableSkeleton rows={6} />
     {:then list}
       {#if list._error}
-        <div class="p-4 flex items-center gap-3 text-[var(--color-red)] text-[13px]">
-          <strong class="font-mono uppercase tracking-[0.2em] text-[10px]">Erro</strong>
-          <span>{list._error}</span>
+        <div class="p-4">
+          <InlineNotice title={list._error}>
+            {#snippet actions()}<ErrorRecovery status={list._status ?? 503} />{/snippet}
+          </InlineNotice>
         </div>
-        <div class="px-4 pb-4"><ErrorRecovery status={list._status ?? 503} /></div>
       {:else if list.items.length === 0}
         <EmptyState
           icon={Users}

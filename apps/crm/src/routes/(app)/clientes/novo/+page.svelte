@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import CustomerForm from '$lib/components/customer/CustomerForm.svelte';
 </script>
@@ -10,9 +10,9 @@
 
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Novo" accent=" Cliente" size="lg" />
+    <PageTitle text="Novo" accent=" Cliente" size="lg" />
     <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
+      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
     >
       <span class="text-[var(--color-red)]">●</span>
       Registar novo contacto

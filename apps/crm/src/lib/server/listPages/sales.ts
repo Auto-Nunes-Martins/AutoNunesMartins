@@ -10,7 +10,7 @@ export const load = (event: RequestEvent) => {
 
   // Streamed list so the page shell + filter chrome render immediately and
   // the table flows in once the API returns.
-  const listPromise: Promise<SaleListStream> = salesApi.list(event, params).catch(
+  const listPromise: Promise<SaleListStream> = salesApi.list(event, { ...params, thumbnails: '1' }).catch(
     (err): SaleListStream => ({
       items: [],
       total: 0,
