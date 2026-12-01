@@ -107,7 +107,8 @@
           {/if}
         </div>
         <footer>
-          <span>© {new Date().getFullYear()} Auto Nunes Martins</span><span>Acesso interno</span>
+          <span>© {new Date().getFullYear()} Auto Nunes Martins</span>
+          <a href={crmPath('/privacidade')}>Privacidade do CRM</a>
         </footer>
       </div>
     </section>
@@ -261,6 +262,7 @@
   }
   footer {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 16px;
     border-top: 1px solid var(--color-border);
@@ -268,6 +270,15 @@
     margin-top: 32px;
     font-size: 9px;
     color: var(--color-text-muted);
+  }
+  footer a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+  }
+  footer a:hover,
+  footer a:focus-visible {
+    color: var(--color-text);
+    text-decoration: underline;
   }
   .login-page :global(.login-auth-root) {
     width: 100%;

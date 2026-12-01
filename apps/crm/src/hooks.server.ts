@@ -53,7 +53,11 @@ const security: Handle = async ({ event, resolve }) => {
 };
 const clerk = sequence(withClerkHandler(), security);
 export const handle: Handle = async (input) => {
-  const response = await clerk(input);
+  const { event, resolve } = input;
+  // The privacy policy must be readable by crawlers without Clerk's browser handshake.
+  const isPublicPrivacyPage =
+    event.route.id === '/privacidade' && ['GET', 'HEAD'].includes(event.request.method);
+  const response = await (isPublicPrivacyPage ? resolve(event) : clerk(input));
   response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   response.headers.set('Cache-Control', 'private, no-store');
   return response;

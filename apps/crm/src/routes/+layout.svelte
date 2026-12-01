@@ -2,6 +2,7 @@
   import '../app.css';
   import NavigationProgress from '../../../../shared/ui/NavigationProgress.svelte';
   import { onMount } from 'svelte';
+  import { page } from '$app/stores';
   import { theme } from '$lib/stores/theme';
   import { ClerkProvider } from 'svelte-clerk';
   import SessionRecovery from '$lib/components/shell/SessionRecovery.svelte';
@@ -18,11 +19,15 @@
   });
 </script>
 
-<ClerkProvider>
-  <NavigationProgress />
-  <SessionRecovery />
+{#if $page.route.id === '/privacidade'}
   {@render children?.()}
-</ClerkProvider>
+{:else}
+  <ClerkProvider>
+    <NavigationProgress />
+    <SessionRecovery />
+    {@render children?.()}
+  </ClerkProvider>
+{/if}
 
 <!--
   Toaster — using svelte-sonner's `richColors` defaults, which give green /
