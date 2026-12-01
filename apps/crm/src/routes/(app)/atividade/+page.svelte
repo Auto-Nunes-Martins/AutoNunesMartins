@@ -25,7 +25,7 @@
     Wallet,
     X,
   } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
@@ -152,27 +152,27 @@
   <title>Atividade · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="reading-frame pb-12 space-y-6">
+<section class="list-frame pb-12 space-y-6">
   <!-- Page header -->
   <div
     class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6 pt-6 md:pt-[28px]"
   >
     <div class="min-w-0">
-      <ItalicHero text="Atividade" size="lg" />
+      <PageTitle text="Atividade" size="lg" />
       <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
         <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
         <span>Registo · Todas as ações do painel</span>
         <span class="text-[var(--color-text-faint)]">·</span>
-        <span><span class="num-value text-[11px]">{data.result.total}</span> eventos</span>
+        <span class="tabular-nums">{data.result.total} {data.result.total === 1 ? 'evento' : 'eventos'}</span>
       </div>
     </div>
     {#if hasAnyFilter}
       <button
         type="button"
         onclick={clearFilters}
-        class="inline-flex items-center gap-2 px-3 h-9 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_8%,transparent)] font-mono uppercase tracking-[0.12em] text-[11px] transition-colors cursor-pointer"
+        class="inline-flex items-center gap-2 px-3 h-9 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_8%,transparent)] text-xs font-medium transition-colors cursor-pointer"
         style="border-radius: var(--radius-btn);"
       >
         <X class="h-3.5 w-3.5" />
@@ -189,7 +189,7 @@
       <div class="lg:col-span-4">
         <label
           for="actv-q"
-          class="block font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-1.5"
+          class="block crm-field-caption mb-1.5"
         >
           Pesquisar
         </label>
@@ -214,7 +214,7 @@
       <div class="lg:col-span-3">
         <label
           for="actv-actor"
-          class="block font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-1.5"
+          class="block crm-field-caption mb-1.5"
         >
           Utilizador
         </label>
@@ -236,7 +236,7 @@
       <div class="lg:col-span-2">
         <label
           for="actv-entity"
-          class="block font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-1.5"
+          class="block crm-field-caption mb-1.5"
         >
           Entidade
         </label>
@@ -261,7 +261,7 @@
         <div>
           <label
             for="actv-from"
-            class="block font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-1.5"
+            class="block crm-field-caption mb-1.5"
           >
             De
           </label>
@@ -276,7 +276,7 @@
         <div>
           <label
             for="actv-to"
-            class="block font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-1.5"
+            class="block crm-field-caption mb-1.5"
           >
             Até
           </label>
@@ -293,7 +293,7 @@
       <!-- Activity-type chips (grouped per entity) -->
       <details class="lg:col-span-12" open={selectedTypes.size > 0}>
         <summary
-          class="crm-text-disclosure font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+          class="crm-text-disclosure"
         >
           Tipo de ação · {selectedTypes.size ? `${selectedTypes.size} selecionados` : 'Todos'}
         </summary>
@@ -325,7 +325,7 @@
 
   <!-- Activity list -->
   <Panel>
-    <PanelHeader icon={Activity} title="Eventos" meta={`${data.result.total} TOTAL`} />
+    <PanelHeader icon={Activity} title="Eventos" />
 
     {#if data.result.items.length === 0}
       <EmptyState
@@ -339,14 +339,14 @@
       {#each groups as group (group.bucket)}
         <!-- Date header -->
         <div
-          class="px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] bg-[var(--color-bg-2)] border-y border-[var(--color-border)] flex items-center gap-2"
+          class="px-5 py-2.5 crm-field-caption bg-[var(--color-bg-2)] border-y border-[var(--color-border)] flex items-center gap-2"
         >
           <span class="h-1 w-1 rounded-full bg-[var(--color-red)]"></span>
           {group.bucket}
           <span class="text-[var(--color-text-faint)]">·</span>
           <span class="num-value text-[10px]">{group.rows.length}</span>
         </div>
-        <ul class="divide-y divide-[var(--color-border)]">
+        <ul class="crm-list-stack space-y-1.5">
           {#each group.rows as item (item.id)}
             {@const s = styleFor(item.type, item.semanticAction)}
             {@const Icon = s.icon}
@@ -356,7 +356,7 @@
               {#if href}
                 <a
                   {href}
-                  class="grid items-center gap-3 md:gap-4 px-5 py-3 grid-cols-[36px_1.5px_1fr_auto] md:grid-cols-[36px_1.5px_1fr_auto_auto] hover:bg-[color-mix(in_oklab,var(--color-red)_4%,transparent)] transition-colors group"
+                  class="crm-list-card row-link grid items-center gap-3 md:gap-4 grid-cols-[36px_1.5px_minmax(0,1fr)_auto] md:grid-cols-[36px_1.5px_minmax(0,1fr)_auto_auto] group"
                 >
                   <span
                     class="inline-flex items-center justify-center h-9 w-9 rounded-full"
@@ -377,7 +377,7 @@
                         >{/if}
                     </div>
                     <div
-                      class="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-text-faint)] mt-0.5"
+                      class="text-xs text-[var(--color-text-muted)] mt-0.5"
                     >
                       {s.label}
                       <span class="block md:hidden mt-1 normal-case tracking-normal"
@@ -386,7 +386,7 @@
                     </div>
                   </div>
                   <span
-                    class="hidden md:flex font-mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--color-text-faint)] items-center gap-1.5"
+                    class="hidden md:flex text-xs text-[var(--color-text-muted)] items-center gap-1.5"
                     title={`Por ${actorLabel}`}
                   >
                     <UserIcon class="h-3 w-3 opacity-70" />
@@ -400,7 +400,7 @@
                 </a>
               {:else}
                 <div
-                  class="grid items-center gap-3 md:gap-4 px-5 py-3 grid-cols-[36px_1.5px_1fr_auto] md:grid-cols-[36px_1.5px_1fr_auto_auto]"
+                  class="crm-list-card grid items-center gap-3 md:gap-4 grid-cols-[36px_1.5px_minmax(0,1fr)_auto] md:grid-cols-[36px_1.5px_minmax(0,1fr)_auto_auto]"
                 >
                   <span
                     class="inline-flex items-center justify-center h-9 w-9 rounded-full"
@@ -419,7 +419,7 @@
                         >{/if}
                     </div>
                     <div
-                      class="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-text-faint)] mt-0.5"
+                      class="text-xs text-[var(--color-text-muted)] mt-0.5"
                     >
                       {s.label}
                       <span class="block md:hidden mt-1 normal-case tracking-normal"
@@ -428,7 +428,7 @@
                     </div>
                   </div>
                   <span
-                    class="hidden md:flex font-mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--color-text-faint)] items-center gap-1.5"
+                    class="hidden md:flex text-xs text-[var(--color-text-muted)] items-center gap-1.5"
                     title={`Por ${actorLabel}`}
                   >
                     <UserIcon class="h-3 w-3 opacity-70" />

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
   import { useClerkContext } from 'svelte-clerk';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import PageDate from '$lib/components/brand/PageDate.svelte';
+  import CrmVersionBadge from '$lib/components/brand/CrmVersionBadge.svelte';
   import KPICard from '$lib/components/brand/KPICard.svelte';
   // Hand-drawn icons matching the index.html prototype's `I.*` library.
   import BrandCar from '$lib/components/brand/icons/BrandCar.svelte';
@@ -9,8 +11,12 @@
   import BrandChart from '$lib/components/brand/icons/BrandChart.svelte';
   import BrandGauge from '$lib/components/brand/icons/BrandGauge.svelte';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
+  import { Wallet } from 'lucide-svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
+  import Button from '$lib/components/common/Button.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
   import SmartAlertsBanner from '$lib/components/dashboard/SmartAlertsBanner.svelte';
   import VatSummary from '$lib/components/dashboard/VatSummary.svelte';
@@ -20,7 +26,7 @@
   import TodayTasks from '$lib/components/dashboard/TodayTasks.svelte';
   import RecentActivityFeed from '$lib/components/dashboard/RecentActivityFeed.svelte';
   import FeaturedVehicleHero from '$lib/components/dashboard/FeaturedVehicleHero.svelte';
-  import { formatCompactEUR, formatDateLong, formatGreeting, formatEUR } from '$lib/utils/format';
+  import { formatCompactEUR, formatGreeting, formatEUR } from '$lib/utils/format';
   import type { PageData } from './$types';
 
   interface Props {
@@ -54,32 +60,13 @@
   <title>Dashboard · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="pb-12 space-y-6">
-  <!--
-    Page header — mirrors index.html `.page-head` exactly:
-      margin-top: 28px, margin-bottom: 24px (handled via pt-[28px] mb-6),
-      flex space-between with items-end,
-      title block on the left, Exportar + Adicionar Viatura buttons on the right.
-  -->
-  <div
-    class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6 pt-6 md:pt-[28px] pb-6 md:pb-[32px]"
-  >
-    <div class="min-w-0">
-      <ItalicHero text={`${greeting}, `} accent={firstName ? `${firstName}.` : ''} size="lg" />
-      <!--
-        Page subtitle — mirrors the prototype's `.page-head .sub-info`:
-        mono 11px, font-weight 400 (thinner than our default 500), color
-        text-faint (#6E6F73 — dimmer than text-muted), 0.12em tracking.
-        On mobile the row can wrap if the date is long.
-      -->
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono font-normal text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-      >
-        {formatDateLong(today)}
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        <span>Painel · v1</span>
-      </div>
+<section class="dashboard">
+  <header class="dashboard-heading">
+    <div class="dashboard-meta">
+      <PageDate date={today} />
+      <CrmVersionBadge />
     </div>
+    <PageTitle variant="greeting" text={firstName ? `${greeting}, ` : `${greeting}!`} accent={firstName ? `${firstName}!` : ''} />
 
     <!--
       Action buttons are desktop-only. On mobile the topbar already carries
@@ -90,17 +77,13 @@
       <!-- Export menu with no default format: the user selects CSV or PDF.
            /dashboard/export produces an executive snapshot of KPIs and aggregates
            for the last twelve months, top sellers and active alerts. -->
-      <ExportMenu baseHref={crmPath('/dashboard/export')} />
-      <a
-        href={crmPath('/viaturas/nova')}
-        class="inline-flex items-center gap-2 px-[14px] py-[10px] bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] text-white font-display font-semibold italic uppercase text-[12px] tracking-[0.1em] transition-colors cursor-pointer"
-        style="border-radius: var(--radius-btn);"
-      >
-        <BrandPlus class="h-3 w-3" />
-        Adicionar Viatura
-      </a>
+      <ExportMenu baseHref={crmPath('/dashboard/export')} size="md" />
+      <Button href={crmPath('/viaturas/nova')}>
+        <BrandPlus class="h-4 w-4" />
+        Adicionar viatura
+      </Button>
     </div>
-  </div>
+  </header>
 
   <!-- Streamed dashboard -->
   <!-- The showcase is already available in SSR; keep it mounted while metrics stream. -->
@@ -159,19 +142,14 @@
     </div>
   {:then result}
     {#if result.kind === 'error'}
-      <Panel>
-        <div class="p-4 flex items-center gap-3 text-[var(--color-red)] text-[13px]">
-          <strong class="font-mono uppercase tracking-[0.12em] text-[10px]">Erro</strong>
-          <span>{result.message}</span>
-        </div>
-      </Panel>
+      <InlineNotice title={result.message} />
     {:else}
       {@const d = result.payload}
 
       <!-- Smart Alerts banner (renders only when there's something to alert about) -->
       <SmartAlertsBanner alerts={d.alerts} />
 
-      <!-- KPI values use compact formatting and a smaller suffix. Five cards appear on large screens; mobile uses a 2-2-1 grid. The commission card is meaningful only after a financing referral, showing an em dash until then instead of a misleading zero. -->
+      <!-- Compact monthly measures share a grid that adapts to the available width. -->
       {@const faturacao = formatCompactEUR(d.kpis.faturacaoMes.current)}
       {@const lucro = formatCompactEUR(d.kpis.lucroMes.current)}
       {@const comissoes = formatCompactEUR(d.kpis.comissoesMes.current)}
@@ -179,10 +157,12 @@
         Number(d.kpis.comissoesMes.current) > 0 ||
         Number(d.kpis.comissoesMes.previous) > 0 ||
         d.kpis.sparklines.comissoes.some((v) => v > 0)}
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <section class="overview" aria-labelledby="monthly-overview">
+        <h2 id="monthly-overview">Resumo do mês</h2>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <KPICard
           icon={BrandCar}
-          label="Vendas · Mês"
+          label="Vendas"
           value={String(d.kpis.vendasMes.count)}
           suffix="un"
           deltaPct={d.kpis.vendasMes.deltaPct}
@@ -190,7 +170,7 @@
         />
         <KPICard
           icon={BrandReceipt}
-          label="Faturação · Mês"
+          label="Faturação"
           value={faturacao.value}
           suffix={faturacao.suffix}
           deltaPct={d.kpis.faturacaoMes.deltaPct}
@@ -198,7 +178,7 @@
         />
         <KPICard
           icon={BrandChart}
-          label="Lucro das vendas · Mês"
+          label="Lucro das vendas"
           value={lucro.value}
           suffix={lucro.suffix}
           deltaPct={d.kpis.lucroMes.deltaPct}
@@ -206,7 +186,7 @@
         />
         <KPICard
           icon={BrandReceipt}
-          label="Comissões · Mês"
+          label="Comissões"
           value={hasComissoes ? comissoes.value : '—'}
           suffix={hasComissoes ? comissoes.suffix : undefined}
           deltaPct={hasComissoes ? d.kpis.comissoesMes.deltaPct : null}
@@ -215,60 +195,158 @@
         />
         <KPICard
           icon={BrandGauge}
-          label="Margem Média"
+          label="Margem média"
           value={d.kpis.margemMedia.current !== null ? d.kpis.margemMedia.current.toFixed(1) : '—'}
           suffix={d.kpis.margemMedia.current !== null ? '%' : undefined}
           deltaPct={d.kpis.margemMedia.deltaPct}
           sparkline={d.kpis.sparklines.margem}
         />
-      </div>
+        </div>
+      </section>
 
-      <!-- Sales chart (8) + Best Sellers (4) -->
-      <Panel
-        ><div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <p class="text-xs text-[var(--color-text-muted)]">Despesas operacionais · Mês</p>
-            <strong class="num-value text-xl"
-              >{formatEUR(d.kpis.despesasOperacionaisMes.current)}</strong
-            >
-          </div>
-          <div>
-            <p class="text-xs text-[var(--color-text-muted)]">Resultado após despesas · Mês</p>
-            <strong class="num-value text-xl"
-              >{formatEUR(d.kpis.resultadoAposDespesasMes.current)}</strong
-            >
-          </div>
-          <p class="md:col-span-2 text-xs text-[var(--color-text-muted)]">
-            Lucro das vendas menos despesas operacionais registadas no mês. Os custos das viaturas e
-            as comissões já estão no lucro das vendas. Não é um saldo de tesouraria nem inclui
-            reembolsos por regularizar.
-          </p>
-        </div></Panel
-      >
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-8">
-          <SalesChart data={d.salesChart} />
+      <section class="dashboard-grid" aria-label="Desempenho de vendas">
+        <SalesChart data={d.salesChart} />
+        <BestSellers items={d.bestSellers} />
+      </section>
+
+      <section class="overview" aria-labelledby="dashboard-finance">
+        <h2 id="dashboard-finance">Finanças</h2>
+        <div class="dashboard-grid finance-grid" class:without-vat={!d.fiscalVat}>
           {#if d.fiscalVat}<VatSummary data={d.fiscalVat} monthKeys={d.salesChart.monthKeys} />{/if}
+          <Panel>
+            <PanelHeader icon={Wallet} title="Resultado do mês" wrapTitle>
+              {#snippet actions()}<Button href={crmPath('/financeiro')} variant="outline" size="sm">Ver Finanças</Button>{/snippet}
+            </PanelHeader>
+            <div class="finance-result">
+              <p class="crm-field-caption">Resultado após despesas</p>
+              <strong class="num-value finance-value {Number(d.kpis.resultadoAposDespesasMes.current) < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'}">
+                {formatEUR(d.kpis.resultadoAposDespesasMes.current)}
+              </strong>
+              <dl class="finance-cost">
+                <dt>Despesas operacionais</dt>
+                <dd class="num-value">{formatEUR(d.kpis.despesasOperacionaisMes.current)}</dd>
+              </dl>
+              <details>
+                <summary class="crm-text-disclosure">Como é calculado</summary>
+                <p class="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                  Lucro das vendas menos despesas operacionais registadas no mês. O lucro das vendas
+                  já inclui custos das viaturas e comissões. O valor exclui reembolsos por regularizar
+                  e serve para acompanhar o resultado de gestão do mês.
+                </p>
+              </details>
+            </div>
+          </Panel>
         </div>
-        <div class="lg:col-span-4">
-          <BestSellers items={d.bestSellers} />
-        </div>
-      </div>
+      </section>
 
-      <!-- Stock aging (7) + Today's Tasks (5) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-7">
-          <StockAgingTable items={d.stockAged} />
+      <section class="overview" aria-labelledby="dashboard-followup">
+        <h2 id="dashboard-followup">Acompanhamento</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 min-w-0">
+            <StockAgingTable items={d.stockAged} />
+          </div>
+          <div class="lg:col-span-5 min-w-0">
+            <TodayTasks items={d.todayTasks} currentUserId={data.currentUser?.id ?? null} />
+          </div>
         </div>
-        <div class="lg:col-span-5">
-          <TodayTasks items={d.todayTasks} currentUserId={data.currentUser?.id ?? null} />
-        </div>
-      </div>
-
-      <!-- Recent activity (full width) — kept below as our own extension;
-           the prototype doesn't have this panel but it provides real value
-           for an admin tool. -->
-      <RecentActivityFeed dashboard items={d.recentActivity} />
+        <RecentActivityFeed dashboard items={d.recentActivity} />
+      </section>
     {/if}
   {/await}
 </section>
+
+<style>
+  .dashboard {
+    display: grid;
+    gap: clamp(20px, 2.4vw, 36px);
+    padding-block: 24px 48px;
+  }
+  @media (min-width: 768px) {
+    .dashboard {
+      padding-block-start: calc(var(--crm-desktop-meta-offset) - 4px);
+    }
+  }
+  .dashboard-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 24px;
+    min-width: 0;
+    padding-block: 4px 14px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .dashboard-heading :global(h1) {
+    font-size: clamp(26px, 4vw, 48px);
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+  .dashboard-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 10px;
+  }
+  .overview {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+  }
+  .overview h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 650 19px/1.35 var(--font-sans);
+    letter-spacing: -0.02em;
+  }
+  .overview h2::before {
+    content: '';
+    flex: 0 0 3px;
+    height: .9em;
+    border-radius: 2px;
+    background: var(--color-red);
+  }
+  .overview h2::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    margin-inline-start: 4px;
+    background: var(--color-border);
+  }
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(16px, 2vw, 26px);
+    align-items: start;
+  }
+  .dashboard-grid > :global(*) { min-width: 0; }
+  .finance-grid.without-vat { max-width: 540px; }
+  .finance-result { padding: 18px 20px; }
+  .finance-value {
+    display: block;
+    margin: 3px 0 15px;
+    font-size: clamp(26px, 3vw, 36px);
+    overflow-wrap: anywhere;
+  }
+  .finance-cost {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-block: 10px 12px;
+    margin-bottom: 10px;
+    border-block: 1px solid var(--color-border);
+    font-size: 13px;
+  }
+  .finance-cost dt { color: var(--color-text-muted); }
+  @media (min-width: 768px) {
+    .dashboard-heading { grid-template-columns: minmax(0, 1fr) auto; }
+  }
+  @media (min-width: 1160px) {
+    .dashboard-grid {
+      grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    }
+    .finance-grid.without-vat { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

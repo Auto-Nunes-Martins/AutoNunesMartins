@@ -20,15 +20,13 @@
     variant="dashboard"
     icon={Car}
     iconClass="text-[var(--color-warning)]"
-    title="Em Stock 60+ Dias"
-    meta={`${items.length} VIATURAS`}
+    title="Em stock há 60+ dias"
+    meta={`${items.length} ${items.length === 1 ? 'viatura' : 'viaturas'}`}
   >
     {#snippet actions()}
-      <!-- Desktop-only — on mobile the title + count badge already imply the
-           drill-down, and a long action eats the panel header row. -->
       <a
         href={crmPath('/viaturas?status=AVAILABLE')}
-        class="inline-flex items-center gap-1 px-3 h-8 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+        class="inline-flex items-center gap-1 px-3 h-8 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] crm-field-caption hover:text-[var(--color-text)] transition-colors"
         style="border-radius: var(--radius-btn);"
       >
         Ver stock completo
@@ -39,7 +37,7 @@
 
   {#if items.length === 0}
     <div
-      class="p-8 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+      class="p-8 text-center crm-field-caption"
     >
       Sem viaturas em stock prolongado
     </div>
@@ -47,36 +45,36 @@
     <!-- Native horizontal scrolling by keyboard. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
-      class="overflow-x-auto"
+      class="crm-list-scroll overflow-x-auto"
       tabindex="0"
       role="region"
       aria-label="Stock prolongado — tabela com deslocamento horizontal"
     >
-      <table class="crm-table aging-table w-full text-[13px]">
-        <thead class="bg-[color-mix(in_oklab,var(--color-text)_2%,transparent)]">
-          <tr class="border-b border-[var(--color-border)]">
+      <table class="crm-table crm-list-table aging-table w-full text-[13px]">
+        <thead>
+          <tr>
             <th
-              class="text-left px-5 py-3.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-left px-5 py-3.5"
             >
               Viatura
             </th>
             <th
-              class="text-left px-5 py-3.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-left px-5 py-3.5"
             >
               Ano
             </th>
             <th
-              class="text-right px-5 py-3.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-right px-5 py-3.5"
             >
               Km
             </th>
             <th
-              class="text-right px-5 py-3.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-right px-5 py-3.5"
             >
               PVP
             </th>
             <th
-              class="text-right px-5 py-3.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-right px-5 py-3.5"
             >
               Em stock
             </th>
@@ -84,21 +82,17 @@
         </thead>
         <tbody>
           {#each items as v (v.id)}
-            <tr
-              use:linkedRow
-              class="linked-row border-b border-[var(--color-border)] hover:bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)] transition-colors group"
-            >
+            <tr use:linkedRow class="linked-row">
               <td class="px-5 py-3.5">
                 <a href={crmPath(`/viaturas/${v.id}`)} class="row-link flex items-center gap-3">
                   <div
-                    class="h-10 w-14 flex items-center justify-center bg-[var(--color-bg-2)] border border-[var(--color-border)] flex-shrink-0 overflow-hidden"
-                    style="border-radius: 3px;"
+                    class="h-10 w-14 flex items-center justify-center bg-[var(--color-bg-2)] border border-[var(--color-border)] flex-shrink-0 overflow-hidden rounded-lg"
                   >
                     {#if v.thumbnailUrl}
                       <img
                         src={v.thumbnailUrl}
                         use:photoFallback={v.thumbnailOriginalUrl ?? v.thumbnailUrl}
-                        alt={`${v.brand} ${v.model}`}
+                        alt=""
                         class="h-full w-full object-cover"
                         loading="lazy"
                       />
@@ -108,7 +102,7 @@
                   </div>
                   <div class="min-w-0">
                     <div
-                      class="font-semibold text-[13px] group-hover:text-[var(--color-red)] transition-colors"
+                      class="crm-list-title"
                     >
                       {v.brand}
                       {v.model}
@@ -128,7 +122,7 @@
               </td>
               <td class="px-5 py-3.5 text-right">
                 <span
-                  class="inline-flex items-center gap-1 px-2 py-1 bg-[color-mix(in_oklab,var(--color-red)_7%,transparent)] text-[var(--color-red)] font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
+                  class="inline-flex items-center gap-1 px-2 py-1 bg-[color-mix(in_oklab,var(--color-red)_7%,transparent)] text-[var(--color-red)] text-[11px] font-semibold tabular-nums"
                   style="border-radius: 3px;"
                 >
                   <Clock class="h-2.5 w-2.5" />
@@ -146,14 +140,6 @@
 <style>
   .aging-table {
     min-width: 560px;
-  }
-  .aging-table th {
-    font-size: 9px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-  }
-  .aging-table tbody tr:last-child {
-    border-bottom: 0;
   }
   .aging-table td {
     white-space: nowrap;

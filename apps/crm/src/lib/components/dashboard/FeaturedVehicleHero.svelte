@@ -6,6 +6,7 @@
   import { publicVehicleUrl } from '$lib/utils/publicVehicleUrl';
   import { framingStyle } from '@anm/types';
   import { dashboardPhotoFraming } from '$lib/highlights/dashboardPhotoFraming';
+  import Button from '$lib/components/common/Button.svelte';
   import {
     ArrowLeft,
     ArrowRight,
@@ -62,7 +63,7 @@
   }
 </script>
 
-<section class="hero-block" aria-label="Destaques da homepage" aria-roledescription="carrossel">
+<section class="hero-block" class:without-highlight={!current} aria-label="Destaques da homepage" aria-roledescription={current ? 'carrossel' : undefined}>
   <div class="hero-copy">
     <p class="eyebrow"><span></span>Montra · Site público</p>
     {#if current && vehicle}
@@ -70,34 +71,33 @@
       <div class="description">{@html preview || 'Viatura em destaque na homepage.'}</div>
       <div class="specs">
         <div>
-          <Calendar size={21} /><span
-            ><strong>{vehicle.year}</strong><small>Ano da viatura</small></span
-          >
+          <span class="spec-icon"><Calendar size={17} aria-hidden="true" /></span>
+          <span><strong>{vehicle.year}</strong><small>Ano</small></span>
         </div>
         <div>
-          <Gauge size={21} /><span
-            ><strong>{formatKm(vehicle.mileage)}</strong><small>Quilometragem anunciada</small
-            ></span
-          >
+          <span class="spec-icon"><Gauge size={17} aria-hidden="true" /></span>
+          <span><strong>{formatKm(vehicle.mileage)}</strong><small>Quilometragem</small></span>
         </div>
         <div>
-          <Tag size={21} /><span
-            ><strong>{vehicle.price ? formatEUR(vehicle.price) : 'Preço sob consulta'}</strong
-            ><small>Preço no site público</small></span
-          >
+          <span class="spec-icon"><Tag size={17} aria-hidden="true" /></span>
+          <span>
+            <strong>{vehicle.price ? formatEUR(vehicle.price) : 'Sob consulta'}</strong>
+            <small>Preço anunciado</small>
+          </span>
         </div>
         <div>
-          <Fuel size={21} /><span
-            ><strong>{fuelLabels[vehicle.fuel] ?? vehicle.fuel}</strong><small
-              >{vehicle.availability === 'RESERVED' ? 'Reservada' : 'Disponível'}</small
-            ></span
-          >
+          <span class="spec-icon"><Fuel size={17} aria-hidden="true" /></span>
+          <span>
+            <strong>{fuelLabels[vehicle.fuel] ?? vehicle.fuel}</strong>
+            <small>{vehicle.availability === 'RESERVED' ? 'Reservada' : 'Disponível'}</small>
+          </span>
         </div>
       </div>
       <div class="links">
-        <a class="primary" href={crmPath(`/viaturas/${current.id}`)}
-          >Ver ficha completa <ArrowRight size={15} /></a
-        ><a href={crmPath('/site/destaques')}>Gerir destaques</a>
+        <Button href={crmPath(`/viaturas/${current.id}`)}>
+          Ver ficha completa <ArrowRight size={15} aria-hidden="true" />
+        </Button>
+        <Button variant="outline" href={crmPath('/site/destaques')}>Gerir destaques</Button>
         {#if vehicle.slug}
           <a
             class="public-view-link"
@@ -111,15 +111,15 @@
         {/if}
       </div>
     {:else}
-      <h2>Sem<br /><span>destaques.</span></h2>
+      <h2>Sem <span>destaques</span></h2>
       <p class="description">
         Escolha as viaturas e fotografias em «Site público». A mesma seleção aparece aqui e na
         homepage.
       </p>
       <div class="links">
-        <a class="primary" href={crmPath('/site/destaques')}
-          >Escolher destaques <ArrowRight size={15} /></a
-        >
+        <Button href={crmPath('/site/destaques')}>
+          Escolher destaques <ArrowRight size={15} aria-hidden="true" />
+        </Button>
       </div>
     {/if}
   </div>
@@ -149,11 +149,17 @@
         <Star size={52} /><span>A sua montra começa aqui</span>
       </div>{/if}
     <div class="photo-shade"></div>
+    {#if current && vehicle && vehicle.photos[current.photoIndex] && !failedImages[current.id]}
+      <a
+        class="photo-link"
+        href={crmPath(`/viaturas/${current.id}`)}
+        aria-label={`Abrir ficha de ${vehicle.brand} ${vehicle.model}`}
+      ></a>
+    {/if}
     {#if current && failedImages[current.id]}<div class="empty-photo">
         <Star size={42} /><span>Fotografia indisponível</span>
       </div>{/if}
     <div class="photo-top">
-      <span class="photo-label">Mesmas fotografias da homepage</span>
       <div class="stats">
         {#if metrics}{@render metrics()}{/if}
         {#if stockCount !== undefined}<span
@@ -215,17 +221,17 @@
     background: var(--color-bg-1);
     position: relative;
   }
+  .hero-block.without-highlight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .without-highlight .hero-photo { display: none; }
+  .without-highlight h2 { font-size: clamp(24px, 3vw, 36px); }
   .hero-copy {
     padding: 32px;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    overflow: auto;
-  }
-  @media (min-width: 901px) {
-    .hero-copy {
-      contain: size;
-    }
+    container-type: inline-size;
   }
   .eyebrow {
     display: flex;
@@ -260,7 +266,7 @@
     font-size: 14px;
     line-height: 1.6;
     color: var(--color-text-muted);
-    margin: 15px 0 24px;
+    margin: 14px 0 20px;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -296,72 +302,54 @@
   }
   .specs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 10px;
     margin: auto 0 0;
   }
   .specs > div {
     display: flex;
-    gap: 12px;
+    gap: 8px;
     align-items: center;
-    color: var(--color-red);
-  }
-  .specs > div > span {
-    border-left: 1px solid var(--color-red);
-    padding-left: 12px;
     min-width: 0;
   }
-  strong {
-    font-family: var(--font-display);
-    font-size: 17px;
-    font-weight: 600;
+  .specs > div > span:last-child {
+    min-width: 0;
+  }
+  .spec-icon {
+    display: grid;
+    flex: 0 0 32px;
+    height: 32px;
+    place-items: center;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-control, var(--color-bg-0));
+    color: var(--color-red);
+  }
+  .specs strong {
+    display: block;
+    overflow-wrap: anywhere;
+    font: 650 16px/1.3 var(--font-sans);
+    font-variant-numeric: tabular-nums;
     color: var(--color-text);
+  }
+  @container (max-width: 265px) {
+    .specs {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
   }
   small {
     display: block;
     font-size: 11px;
     line-height: 1.5;
     color: var(--color-text-muted);
-    margin-top: 3px;
+    margin-top: 2px;
   }
   .links {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 28px;
-  }
-  .links a {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 11px 14px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-btn);
-    font-family: var(--font-display);
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    font-style: italic;
-    letter-spacing: 0.05em;
-  }
-  .links a:hover {
-    border-color: var(--color-red);
-  }
-  .links .public-view-link {
-    align-self: center;
-    align-items: center;
-    padding-block: 0;
-    min-height: 44px;
-    border: 0;
-    padding-inline: 0;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    font-weight: 500;
-    font-style: normal;
-    text-transform: none;
-    letter-spacing: 0;
-    text-decoration: none;
-    gap: 8px;
+    margin-top: 20px;
   }
   .public-view-text {
     position: relative;
@@ -381,16 +369,11 @@
   .public-view-link:is(:hover, :focus-visible) .public-view-text::after {
     width: 100%;
   }
-  .links .primary {
-    background: var(--color-red);
-    border-color: var(--color-red);
-    color: white;
-  }
   .hero-photo {
     position: relative;
     width: 100%;
     overflow: hidden;
-    align-self: start;
+    align-self: stretch;
     aspect-ratio: 1.5;
     max-height: 570px;
     background: var(--color-bg-2);
@@ -437,6 +420,14 @@
     background: linear-gradient(180deg, #0008, transparent 32%, transparent 65%, #0009);
     pointer-events: none;
   }
+  .photo-link {
+    position: absolute;
+    inset: 0;
+  }
+  .photo-link:focus-visible {
+    outline: 3px solid var(--color-red);
+    outline-offset: -3px;
+  }
   .photo-top,
   .photo-bottom {
     position: absolute;
@@ -447,18 +438,12 @@
     align-items: center;
     gap: 20px;
     color: white;
+    pointer-events: none;
   }
   .photo-top {
     top: 24px;
     align-items: flex-start;
-  }
-  .photo-label {
-    font-family: var(--font-mono);
-    font-size: 9px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    max-width: 180px;
-    line-height: 1.7;
+    justify-content: flex-end;
   }
   .stats {
     display: flex;
@@ -538,6 +523,7 @@
     border: 1px solid #fff3;
     border-radius: var(--radius-btn);
     padding: 4px;
+    pointer-events: auto;
   }
   .carousel-controls button {
     display: grid;
@@ -584,20 +570,10 @@
     .hero-copy {
       padding: 24px;
     }
-    .specs {
-      grid-template-columns: 1fr;
-      gap: 15px;
-    }
-    .photo-label {
-      display: none;
-    }
   }
-  @media (max-width: 900px) {
+  @media (max-width: 1050px) {
     .hero-block {
-      grid-template-columns: 1fr;
-    }
-    .specs {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .description {
       max-width: 600px;
@@ -629,7 +605,7 @@
     .specs {
       gap: 16px 10px;
     }
-    strong {
+    .specs strong {
       font-size: 15px;
     }
   }
@@ -640,11 +616,17 @@
   }
 
   .public-view-link {
+    display: inline-flex;
     align-self: center;
     align-items: center;
     min-height: 44px;
     padding-block: 0;
     gap: 8px;
+    color: var(--color-text-muted);
+    font-weight: 550;
+  }
+  .public-view-link:is(:hover, :focus-visible) {
+    color: var(--color-text);
   }
   .public-view-link:focus-visible :global(svg) {
     transform: translate(3px, -3px);

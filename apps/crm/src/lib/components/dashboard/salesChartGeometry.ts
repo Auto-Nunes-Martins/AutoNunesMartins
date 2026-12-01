@@ -1,8 +1,9 @@
-/** Straight monthly segments share the same integer scale as the labelled axis. */
+/** The curve passes through each month and stays within adjacent values. */
 export function salesChartGeometry(values: readonly number[]) {
   const maximum = Math.max(0, ...values);
-  const step = Math.max(1, Math.ceil(maximum / 4));
-  const ceiling = step * 4;
+  const intervals = maximum === 1 || maximum === 2 ? maximum + 1 : 4;
+  const step = Math.max(1, Math.ceil(maximum / intervals));
+  const ceiling = step * intervals;
   const points = values.map((value, index) => ({
     value,
     // Month columns are centred, including when the series has a single month.
@@ -10,14 +11,28 @@ export function salesChartGeometry(values: readonly number[]) {
     y: (1 - value / ceiling) * 176,
     percent: (value / ceiling) * 100,
   }));
-  const line = points
-    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(2)},${point.y.toFixed(2)}`)
-    .join(' ');
   const first = points[0];
   const last = points[points.length - 1];
+  const changes = points.slice(1).map((point, index) => point.y - points[index]!.y);
+  const tangents = points.map((_, index) => {
+    const before = changes[index - 1];
+    const after = changes[index];
+    if (before === undefined || after === undefined) return before ?? after ?? 0;
+    // At a peak, trough or plateau, a horizontal tangent avoids overshooting.
+    return before * after > 0 ? (2 * before * after) / (before + after) : 0;
+  });
+  const coordinate = (x: number, y: number) => `${x.toFixed(2)},${y.toFixed(2)}`;
+  const segments = points.slice(1).map((point, index) => {
+    const previous = points[index]!;
+    const dx = (point.x - previous.x) / 3;
+    const startControl = coordinate(previous.x + dx, previous.y + tangents[index]! / 3);
+    const endControl = coordinate(point.x - dx, point.y - tangents[index + 1]! / 3);
+    return `C${startControl} ${endControl} ${coordinate(point.x, point.y)}`;
+  });
+  const line = first ? [`M${coordinate(first.x, first.y)}`, ...segments].join(' ') : '';
   return {
     ceiling,
-    ticks: [ceiling, step * 3, step * 2, step, 0],
+    ticks: Array.from({ length: intervals + 1 }, (_, index) => ceiling - step * index),
     points,
     line,
     area:

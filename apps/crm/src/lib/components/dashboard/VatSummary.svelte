@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { DashboardPayload } from '$lib/server/dashboard';
   import { formatEUR } from '$lib/utils/format';
+  import { Receipt } from 'lucide-svelte';
+  import Panel from '$lib/components/common/Panel.svelte';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   let {
     data,
     monthKeys,
@@ -20,32 +23,29 @@
   const balance = $derived(Math.round((payable - deductible) * 100) / 100);
 </script>
 
-<section
-  class="border border-[var(--color-border)] bg-[var(--color-bg-1)] p-5 space-y-4 rounded-sm"
->
-  <div class="flex flex-wrap justify-between gap-3">
-    <h2 class="font-semibold">IVA estimado por período</h2>
-    <label class="text-[12px]"
+<Panel>
+  <PanelHeader icon={Receipt} title="IVA estimado por período" wrapTitle />
+  <div class="vat-content">
+    <label class="vat-period crm-field-caption"
       >Período <select
         bind:value={period}
-        class="bg-[var(--color-bg-2)] border border-[var(--color-border)] p-2"
+        class="bg-[var(--color-bg-2)] border border-[var(--color-border)] p-2 rounded-sm"
         ><option value="year">Ano atual</option><option value="all">Últimos 12 meses</option
         >{#each monthKeys as month}<option value={month}>{month}</option>{/each}</select
       ></label
     >
-  </div>
-  <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+  <dl class="vat-figures">
     <div>
-      <dt>IVA a pagar (vendas + comissões)</dt>
-      <dd class="num-value text-[24px]">{formatEUR(payable)}</dd>
+      <dt class="crm-field-caption">IVA a pagar (vendas + comissões)</dt>
+      <dd class="num-value">{formatEUR(payable)}</dd>
     </div>
     <div>
-      <dt>IVA a deduzir (despesas)</dt>
-      <dd class="num-value text-[24px]">{formatEUR(deductible)}</dd>
+      <dt class="crm-field-caption">IVA a deduzir (despesas)</dt>
+      <dd class="num-value">{formatEUR(deductible)}</dd>
     </div>
     <div>
-      <dt>{balance < 0 ? 'Crédito estimado' : 'Saldo estimado a entregar'}</dt>
-      <dd class="num-value text-[24px]">{formatEUR(Math.abs(balance))}</dd>
+      <dt class="crm-field-caption">{balance < 0 ? 'Crédito estimado' : 'Saldo estimado a entregar'}</dt>
+      <dd class="num-value vat-balance">{formatEUR(Math.abs(balance))}</dd>
     </div>
   </dl>
   <p class="text-[12px] text-[var(--color-text-muted)]">
@@ -56,4 +56,26 @@
       {data.pendingDocuments} registos com informação fiscal por confirmar no histórico global. Os componentes
       não documentados estão excluídos; este resumo é incompleto.
     </p>{/if}
-</section>
+  </div>
+</Panel>
+
+<style>
+  .vat-content {
+    display: grid;
+    gap: 16px;
+    padding: 18px 20px;
+  }
+  .vat-period { width: min(185px, 100%); }
+  .vat-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+    gap: 10px 16px;
+  }
+  .vat-figures > div { min-width: 0; }
+  .vat-figures dd {
+    margin-top: 3px;
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+  .vat-balance { color: var(--color-info); }
+</style>

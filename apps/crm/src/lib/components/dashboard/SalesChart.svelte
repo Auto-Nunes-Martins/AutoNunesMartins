@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChartNoAxesCombined } from 'lucide-svelte';
+  import { ChartColumn, ChartNoAxesCombined, Spline } from 'lucide-svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import { formatEUR, formatInt } from '$lib/utils/format';
@@ -9,16 +9,23 @@
   let { data }: { data: SalesChartData } = $props();
   const chart = $derived(salesChartGeometry(data.sold));
   const gradientId = $props.id();
+  let chartType = $state<'line' | 'bar'>('line');
   let selected = $state<number | null>(null);
   let hovered = $state<number | null>(null);
+  const selectedIndex = $derived(
+    selected !== null && selected < data.sold.length ? selected : data.sold.length - 1,
+  );
   const activeIndex = $derived(
-    hovered !== null && hovered < data.sold.length
-      ? hovered
-      : selected !== null && selected < data.sold.length
-        ? selected
-        : data.sold.length - 1,
+    hovered !== null && hovered < data.sold.length ? hovered : selectedIndex,
   );
   const activeMonth = $derived(data.months[activeIndex] ?? `Mês ${activeIndex + 1}`);
+  const monthFormat = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const activePeriod = $derived.by(() => {
+    const key = data.monthKeys[activeIndex];
+    return key && /^\d{4}-(0[1-9]|1[0-2])$/.test(key)
+      ? monthFormat.format(new Date(`${key}-01T00:00:00Z`))
+      : activeMonth;
+  });
 
   function moveSelection(event: KeyboardEvent, index: number) {
     let next = index;
@@ -40,57 +47,42 @@
     icon={ChartNoAxesCombined}
     iconClass="text-[var(--color-red)]"
     title="Vendas Mensais"
-    meta="ÚLTIMOS 12 MESES"
-  />
-
-  <dl class="totals">
-    <div>
-      <dt>Vendidos · ano atual</dt>
-      <dd>{formatInt(data.ytdSold)} <span>un.</span></dd>
-    </div>
-    <div>
-      <dt>Faturação · ano atual</dt>
-      <dd>{formatEUR(data.ytdRevenue)}</dd>
-    </div>
-    <div>
-      <dt>Margem média · ano atual</dt>
-      <dd>{data.ytdAvgMarginPct !== null ? `${data.ytdAvgMarginPct.toFixed(1)}%` : '—'}</dd>
-    </div>
-    <div>
-      <dt>Lucro das vendas · ano atual</dt>
-      <dd>{formatEUR(data.ytdProfit)}</dd>
-    </div>
-    <div>
-      <dt>Despesas operacionais · ano atual</dt>
-      <dd>{formatEUR(data.ytdOperatingExpenses)}</dd>
-    </div>
-    <div>
-      <dt>Resultado após despesas · ano atual</dt>
-      <dd>{formatEUR(data.ytdResultAfterExpenses)}</dd>
-    </div>
-  </dl>
+    meta="Últimos 12 meses"
+  >
+    {#snippet actions()}
+      <div class="chart-mode" role="group" aria-label="Tipo de gráfico">
+        <button type="button" aria-pressed={chartType === 'line'} onclick={() => (chartType = 'line')}>
+          <Spline size={15} aria-hidden="true" /> Linhas
+        </button>
+        <button type="button" aria-pressed={chartType === 'bar'} onclick={() => (chartType = 'bar')}>
+          <ChartColumn size={15} aria-hidden="true" /> Barras
+        </button>
+      </div>
+    {/snippet}
+  </PanelHeader>
 
   {#if data.sold.length === 0}
     <p class="empty">Sem vendas mensais disponíveis</p>
   {:else}
     <div class="chart-body">
-      <div class="chart-caption">
-        <span class="legend"><span aria-hidden="true"></span>Viaturas vendidas</span>
-        <span class="selection" aria-live="polite" aria-atomic="true">
-          <span>{activeMonth}</span>
-          <strong>{formatInt(data.sold[activeIndex] ?? 0)} un.</strong>
-          <span class="revenue"
-            >{data.revenue[activeIndex] !== undefined
-              ? formatEUR(String(data.revenue[activeIndex]))
-              : ''}</span
-          >
-        </span>
+      <div class="selection" aria-live="polite" aria-atomic="true">
+        <strong class="selected-period">{activePeriod}</strong>
+        <dl>
+          <div>
+            <dt>Viaturas vendidas</dt>
+            <dd class="num-value">{formatInt(data.sold[activeIndex] ?? 0)}</dd>
+          </div>
+          <div>
+            <dt>Faturação</dt>
+            <dd class="num-value">{data.revenue[activeIndex] === undefined ? '—' : formatEUR(data.revenue[activeIndex])}</dd>
+          </div>
+        </dl>
       </div>
       <div
         class="chart-scroll"
         aria-label="Vendas por mês. Selecione um mês para consultar o total e a faturação."
       >
-        <div class="plot" style={`--months: ${data.sold.length};`}>
+        <div class="plot" class:bar-plot={chartType === 'bar'} style={`--months: ${data.sold.length};`}>
           <div class="axis" aria-hidden="true">
             {#each chart.ticks as tick (tick)}<span>{tick}</span>{/each}
           </div>
@@ -102,31 +94,30 @@
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--color-red)" stop-opacity="0.34" />
-                <stop offset="100%" stop-color="var(--color-red)" stop-opacity="0.015" />
+                <stop offset="0%" stop-color="var(--color-red)" stop-opacity=".26" />
+                <stop offset="100%" stop-color="var(--color-red)" stop-opacity="0" />
               </linearGradient>
             </defs>
             {#each chart.ticks as tick, i (tick)}
               <line
                 x1="0"
                 x2="1000"
-                y1={i * 44}
-                y2={i * 44}
-                stroke="var(--color-border)"
-                stroke-dasharray={i === 4 ? undefined : '3 5'}
+                y1={i * 176 / (chart.ticks.length - 1)}
+                y2={i * 176 / (chart.ticks.length - 1)}
+                stroke={tick === 0 ? 'var(--color-border-strong)' : 'var(--color-border)'}
+                stroke-dasharray={tick === 0 ? undefined : '2 6'}
                 vector-effect="non-scaling-stroke"
               />
             {/each}
-            {#if chart.area}<path d={chart.area} fill={`url(#${gradientId})`} />{/if}
-            <path
-              d={chart.line}
-              fill="none"
-              stroke="var(--color-red)"
-              stroke-width="2.5"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-            />
+            {#if chartType === 'line'}
+              {#if chart.area}<path d={chart.area} fill={`url(#${gradientId})`} />{/if}
+              {#if chart.points[activeIndex]}
+                {@const x = chart.points[activeIndex].x}
+                <line class="month-guide" x1={x} x2={x} y1="0" y2="176"
+                  vector-effect="non-scaling-stroke" />
+              {/if}
+              <path class="sales-line" d={chart.line} fill="none" vector-effect="non-scaling-stroke" />
+            {/if}
           </svg>
           <div class="months" role="group" aria-label="Vendas mensais">
             {#each chart.points as point, i (i)}
@@ -135,9 +126,9 @@
                 type="button"
                 class="month"
                 class:active={i === activeIndex}
-                aria-pressed={i === (selected ?? data.sold.length - 1)}
+                tabindex={i === selectedIndex ? 0 : -1}
+                aria-pressed={i === selectedIndex}
                 aria-label={`${month}: ${point.value} ${point.value === 1 ? 'viatura vendida' : 'viaturas vendidas'}${data.revenue[i] !== undefined ? `; faturação ${formatEUR(String(data.revenue[i]))}` : ''}`}
-                title={`${month}: ${point.value} ${point.value === 1 ? 'venda' : 'vendas'}`}
                 onclick={() => {
                   selected = i;
                   hovered = null;
@@ -152,9 +143,15 @@
                 onpointerleave={() => (hovered = null)}
                 onkeydown={(event) => moveSelection(event, i)}
               >
-                <span class="point-track" aria-hidden="true">
-                  {#if i === activeIndex}<span class="crosshair"></span>{/if}
-                  <span class="point" style={`top: ${100 - point.percent}%;`}></span>
+                <span class="bar-track" aria-hidden="true">
+                  {#if chartType === 'bar'}
+                    <span class="month-bar" class:zero={point.value === 0} style:--bar-height={point.percent + '%'}></span>
+                    {#if i === activeIndex}
+                      <span class="bar-value" style:--bar-height={point.percent + '%'}>{formatInt(point.value)}</span>
+                    {/if}
+                  {:else}
+                    <span class="month-point" style:--point-position={100 - point.percent + '%'}></span>
+                  {/if}
                 </span>
                 <span class="month-label" aria-hidden="true">{month}</span>
               </button>
@@ -167,32 +164,103 @@
       {/if}
     </div>
   {/if}
+  <details class="year-summary">
+    <summary class="crm-text-disclosure">Ver totais do ano</summary>
+    <dl class="totals">
+      <div>
+        <dt>Vendidos · ano atual</dt>
+        <dd>{formatInt(data.ytdSold)} <span>un.</span></dd>
+      </div>
+      <div>
+        <dt>Faturação · ano atual</dt>
+        <dd>{formatEUR(data.ytdRevenue)}</dd>
+      </div>
+      <div>
+        <dt>Margem média · ano atual</dt>
+        <dd>{data.ytdAvgMarginPct !== null ? `${data.ytdAvgMarginPct.toFixed(1)}%` : '—'}</dd>
+      </div>
+      <div>
+        <dt>Lucro das vendas · ano atual</dt>
+        <dd>{formatEUR(data.ytdProfit)}</dd>
+      </div>
+      <div>
+        <dt>Despesas operacionais · ano atual</dt>
+        <dd>{formatEUR(data.ytdOperatingExpenses)}</dd>
+      </div>
+      <div>
+        <dt>Resultado após despesas · ano atual</dt>
+        <dd>{formatEUR(data.ytdResultAfterExpenses)}</dd>
+      </div>
+    </dl>
+  </details>
 </Panel>
 
 <style>
-  .totals {
+  .chart-mode {
     display: flex;
-    flex-wrap: wrap;
-    gap: 20px 36px;
-    margin: 0;
-    padding: 20px;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-0);
+  }
+  .chart-mode button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+    min-height: 34px;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius-btn) - 2px);
+    color: var(--color-text-muted);
+    font: 550 12px/1.35 var(--font-sans);
+  }
+  .chart-mode button[aria-pressed='true'] {
+    border-color: var(--color-border);
+    background: var(--color-bg-2);
+    color: var(--color-text);
+  }
+  .chart-mode button:focus-visible {
+    outline: 2px solid var(--color-red);
+    outline-offset: -2px;
+  }
+  @media (pointer: coarse) {
+    .chart-mode button { min-height: 44px; }
+  }
+  .sales-line {
+    stroke: var(--color-red);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .month-guide {
+    stroke: color-mix(in srgb, var(--color-red) 58%, var(--color-border));
+    stroke-dasharray: 4 4;
+  }
+  .year-summary {
+    padding: 14px 20px 16px;
+    border-top: 1px solid var(--color-border);
+  }
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    gap: 16px;
+    margin: 16px 0 2px;
   }
   dt {
-    color: var(--color-text-faint);
-    font-family: var(--font-mono);
-    font-size: 9px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    color: var(--color-text-muted);
+    font: 550 12px/1.45 var(--font-sans);
   }
   dd {
     margin: 7px 0 0;
     color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: 24px;
+    font-family: var(--font-sans);
+    font-size: 20px;
     font-weight: 600;
-    letter-spacing: -0.05em;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
+    overflow-wrap: anywhere;
   }
   .totals > div:first-child dd {
     color: var(--color-red);
@@ -203,70 +271,47 @@
     color: var(--color-text-faint);
     letter-spacing: 0;
   }
-  .chart-body {
-    padding: 0 20px 20px;
+  .chart-body,
+  .chart-scroll {
+    background: var(--color-control, var(--color-bg-0));
   }
-  .chart-caption {
+  .chart-body {
+    padding: 16px 20px 20px;
+  }
+  .selection {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    align-items: center;
-    gap: 8px 16px;
-    min-height: 36px;
+    gap: 8px 18px;
     margin-bottom: 16px;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--color-text-muted);
   }
-  .legend,
-  .selection {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+  .selected-period {
+    font: 650 15px/1.35 var(--font-sans);
   }
-  .legend > span {
-    width: 16px;
-    height: 2px;
-    background: var(--color-red);
+  .selected-period::first-letter { text-transform: uppercase; }
+  .selection dl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 20px;
+    margin: 0;
   }
-  .selection {
-    padding: 8px 10px;
-    color: #fff;
-    background: var(--color-red);
-    border-radius: 3px;
-    font-variant-numeric: tabular-nums;
-  }
-  .selection > span:first-child {
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-  .selection strong {
-    color: #fff;
-    font-weight: 600;
-  }
-  .revenue {
-    border-left: 1px solid rgba(255, 255, 255, 0.35);
-    padding-left: 8px;
-  }
-  :global([data-theme='light']) .selection {
-    background: var(--color-bg-3);
-    color: var(--color-text);
-  }
-  :global([data-theme='light']) .selection strong {
-    color: var(--color-text);
-  }
-  :global([data-theme='light']) .revenue {
-    border-color: var(--color-border-strong);
+  .selection dd {
+    margin-top: 2px;
+    font-size: 19px;
   }
   .chart-scroll {
     overflow-x: auto;
-    padding: 6px 3px 3px;
-    margin: -6px -3px -3px;
+    padding: 12px 10px 8px 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
   }
   .plot {
+    --month-min: 25px;
     position: relative;
-    height: 194px;
-    min-width: calc(var(--months) * 34px + 32px);
+    height: 222px;
+    min-width: calc(var(--months) * var(--month-min) + 32px);
   }
   .axis {
     position: absolute;
@@ -277,8 +322,8 @@
     flex-direction: column;
     justify-content: space-between;
     color: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
     text-align: right;
   }
   .axis span {
@@ -303,45 +348,84 @@
     min-width: 0;
     background: transparent;
     border: 0;
+    box-shadow: none;
     padding: 0;
     cursor: pointer;
     border-radius: 2px;
     color: var(--color-text-muted);
+    transition: background-color 140ms ease;
   }
   .month:focus-visible {
     outline: 2px solid var(--color-red);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
-  .point-track {
+  @media (hover: hover) {
+    .bar-plot .month:hover {
+      background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
+    }
+  }
+  .bar-plot .month:focus-visible {
+    background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
+  }
+  .bar-track {
     position: absolute;
     left: 0;
     right: 0;
     top: 8px;
     bottom: 26px;
   }
-  .point {
+  .month-point {
     position: absolute;
+    top: var(--point-position);
     left: 50%;
+    width: 7px;
+    height: 7px;
     transform: translate(-50%, -50%);
-    width: 6px;
-    height: 6px;
-    background: var(--color-bg-1);
-    border: 1.5px solid var(--color-red);
     border-radius: 50%;
+    border: 1.5px solid var(--color-red);
+    background: var(--color-bg-1);
+    transition: box-shadow 140ms ease, background-color 140ms ease;
   }
-  .month.active .point {
+  .month.active .month-point {
     width: 10px;
     height: 10px;
     background: var(--color-red);
-    border: 2px solid var(--color-bg-1);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-red) 25%, transparent);
+    border-color: var(--color-bg-1);
+    box-shadow: 0 0 0 1px var(--color-red),
+      0 0 0 5px color-mix(in oklab, var(--color-red) 22%, transparent);
   }
-  .crosshair {
+  .month-bar {
     position: absolute;
     left: 50%;
-    top: 0;
+    width: min(79%, 64px);
+    transform: translateX(-50%);
     bottom: 0;
-    border-left: 1px dashed color-mix(in oklab, var(--color-red) 35%, transparent);
+    height: var(--bar-height);
+    border-radius: 5px 5px 0 0;
+    background: linear-gradient(180deg,
+      var(--color-red),
+      color-mix(in oklab, var(--color-red-deep, var(--color-red)) 80%, var(--color-bg-2)));
+    transition: filter 140ms ease, box-shadow 140ms ease;
+  }
+  .month.active .month-bar:not(.zero) {
+    filter: brightness(1.28);
+    box-shadow: 0 0 13px color-mix(in oklab, var(--color-red) 42%, transparent);
+  }
+  .month-bar.zero {
+    height: 1px;
+    background: var(--color-border-strong);
+  }
+  .bar-value {
+    position: absolute;
+    left: 50%;
+    bottom: min(calc(var(--bar-height) + 6px), calc(100% - 17px));
+    transform: translateX(-50%);
+    z-index: 1;
+    color: var(--color-text);
+    font: 650 12px/1.2 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 4px var(--color-bg-0);
+    white-space: nowrap;
   }
   .month-label {
     position: absolute;
@@ -352,15 +436,13 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 11px;
     line-height: 1;
-    text-transform: uppercase;
     white-space: nowrap;
   }
   .month.active .month-label {
     color: var(--color-red);
-    font-weight: 600;
+    font-weight: 650;
   }
   .empty {
     margin: 0;
@@ -375,17 +457,13 @@
     font-size: 11px;
   }
   @media (max-width: 640px) {
-    .totals {
-      gap: 16px 24px;
-    }
     dd {
-      font-size: 21px;
+      font-size: clamp(16px, 4.8vw, 21px);
     }
     .plot {
-      height: 182px;
+      --month-min: 22px;
+      height: 188px;
     }
-    .chart-caption {
-      margin-bottom: 16px;
-    }
+    .chart-mode button { padding-inline: 8px; }
   }
 </style>

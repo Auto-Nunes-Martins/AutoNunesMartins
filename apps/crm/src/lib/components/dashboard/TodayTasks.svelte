@@ -141,13 +141,13 @@
       </button>
     {/snippet}
   </PanelHeader>
-  <div class="task-summary">
+  <div class="task-summary crm-list-stack">
     <span>{busy ? 'A atualizar…' : `${ordered.length} por tratar`}</span>
     {#if !busy && overdueCount > 0}<span class="overdue-summary">{overdueCount} em atraso</span>
     {:else}<span>Minhas e gerais</span>{/if}
   </div>
   <div
-    class="task-content"
+    class="task-content crm-list-stack"
     role="region"
     aria-label="Tarefas atuais · minhas e gerais"
     tabindex="-1"
@@ -275,7 +275,7 @@
     border: 1px solid var(--color-border);
     border-left: 3px solid var(--task-priority, var(--color-border));
     border-radius: var(--radius-btn);
-    background: color-mix(in srgb, var(--color-bg-2) 40%, transparent);
+    background: color-mix(in srgb, var(--color-bg-2) 40%, var(--color-bg-1));
   }
   .task-item:last-child {
     border-bottom: 1px solid var(--color-border);
@@ -338,6 +338,8 @@
     flex-shrink: 0;
     display: grid;
     place-items: center;
+    border-radius: 50%;
+    box-shadow: none;
     color: var(--color-text-muted);
     cursor: pointer;
   }
@@ -348,8 +350,9 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
   }
-  .complete-task:hover .check-target {
+  .complete-task:not(:disabled):is(:hover, :focus-visible) .check-target {
     color: var(--color-text);
     border-color: var(--color-text-muted);
     background: var(--color-bg-2);
@@ -463,6 +466,13 @@
   }
   a:focus-visible,
   button:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
+  .complete-task:focus-visible {
+    outline: none;
+  }
+  .complete-task:focus-visible .check-target {
     outline: 2px solid var(--color-text);
     outline-offset: 2px;
   }

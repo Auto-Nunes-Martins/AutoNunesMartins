@@ -20,6 +20,12 @@ describe('salesChartGeometry', () => {
     });
     expect(salesChartGeometry([0, 0]).points.map((point) => point.y)).toEqual([176, 176]);
   });
+  it('uses a tighter whole-vehicle scale for months with one or two sales', () => {
+    const one = salesChartGeometry([0, 1]);
+    expect(one.ticks).toEqual([2, 1, 0]);
+    expect(one.points.map((point) => point.percent)).toEqual([0, 50]);
+    expect(salesChartGeometry([1, 2]).ticks).toEqual([3, 2, 1, 0]);
+  });
   it('shows a single month with the same baseline as a flat series', () => {
     const single = salesChartGeometry([3]);
     expect(single.points[0]).toEqual({ value: 3, x: 500, y: 44, percent: 75 });
@@ -31,10 +37,11 @@ describe('salesChartGeometry', () => {
     expect(chart.ceiling).toBe(24);
     expect(chart.points.map((point) => point.y)).toEqual([88, 176, 0]);
   });
-  it('connects the actual monthly values with straight segments and closes the area at zero', () => {
+  it('passes through the observed values without overshooting a trough', () => {
     const chart = salesChartGeometry([4, 0, 2]);
-    expect(chart.line).toBe('M166.67,0.00 L500.00,176.00 L833.33,88.00');
+    expect(chart.line).toBe(
+      'M166.67,0.00 C277.78,58.67 388.89,176.00 500.00,176.00 C611.11,176.00 722.22,117.33 833.33,88.00',
+    );
     expect(chart.area).toBe(`${chart.line} L833.33,176 L166.67,176 Z`);
-    expect(chart.line).not.toMatch(/[CQ]/);
   });
 });

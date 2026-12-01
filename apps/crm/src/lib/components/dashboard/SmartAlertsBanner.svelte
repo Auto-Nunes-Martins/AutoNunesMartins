@@ -41,29 +41,47 @@
 </script>
 
 {#if hasAny}
-  <section class="grid grid-cols-1 md:grid-cols-3 gap-3">
-    {#each items as item, i (i)}
-      <a
-        href={item.href}
-        class="alert-card group flex items-center gap-3 px-4 py-3.5 border bg-[color-mix(in_oklab,var(--color-warning)_6%,var(--color-bg-1))] border-[color-mix(in_oklab,var(--color-warning)_30%,var(--color-border))] hover:bg-[color-mix(in_oklab,var(--color-warning)_10%,var(--color-bg-1))] transition-colors"
-        style="border-radius: var(--radius-card);"
-      >
-        <item.icon class="h-5 w-5 text-[var(--color-warning)] flex-shrink-0" />
-        <span class="h-5 w-[1.5px] bg-[var(--color-warning)] flex-shrink-0" aria-hidden="true"
-        ></span>
-        <span class="text-[13px] leading-relaxed text-[var(--color-text)] flex-1">{item.label}</span
-        >
-        <ChevronRight
-          class="h-3.5 w-3.5 text-[var(--color-text-faint)] group-hover:text-[var(--color-warning)] transition-colors flex-shrink-0"
-        />
+  <section class="grid grid-cols-1 md:grid-cols-3 gap-3" aria-label="Alertas do painel">
+    {#each items as item (item.href)}
+      <a href={item.href} class="alert-card status-surface" data-tone="warning">
+        <span class="symbol" aria-hidden="true"><item.icon size={17} /></span>
+        <span class="label">{item.label}</span>
+        <ChevronRight size={15} class="arrow" aria-hidden="true" />
       </a>
     {/each}
   </section>
 {/if}
 
 <style>
+  .alert-card {
+    --status-fade-strength: 8%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: var(--radius-card);
+  }
+  .symbol {
+    display: grid;
+    place-items: center;
+    flex: 0 0 34px;
+    height: 34px;
+    border-radius: var(--radius-btn);
+    background: color-mix(in srgb, var(--status-accent) 10%, transparent);
+    color: var(--status-accent);
+  }
+  .label { flex: 1; min-width: 0; font-size: 13px; font-weight: 550; line-height: 1.5; }
+  .alert-card :global(.arrow) { flex: none; color: var(--color-text-muted); }
+  .alert-card:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--status-accent) 42%, var(--color-border)); }
+  .alert-card:is(:hover, :focus-visible) :global(.arrow) { color: var(--status-accent); }
   .alert-card:focus-visible {
     outline: 2px solid var(--color-warning);
     outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .alert-card { transition: border-color 180ms ease; }
+    .alert-card :global(.arrow) { transition: color 180ms ease, transform 180ms ease; }
+    .alert-card:is(:hover, :focus-visible) :global(.arrow) { transform: translateX(2px); }
   }
 </style>
