@@ -65,6 +65,7 @@ model VehicleBrand {
 
 // ─── Vehicles ────────────────────────────────────────────────────────────
 model Vehicle {
+  facebookPosts   FacebookPublication[]
   tasks           Task[]
   id              String                   @id @default(cuid())
   brand           String
@@ -117,6 +118,27 @@ model Vehicle {
   @@index([brand, model])
   @@index([acquisitionDate])
   @@index([webPublished, status])
+}
+
+model FacebookPublication {
+  vehicleId   String
+  vehicle     Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  pageId      String
+  kind        String
+  state       String
+  requestId   String @db.Uuid
+  caption     String?
+  mediaIds    Json @default("[]")
+  galleryPaths Json?
+  dueAt       DateTime? @db.Timestamptz(3)
+  publishedAt DateTime? @db.Timestamptz(3)
+  remoteId    String?
+  detail      String?
+  token       String? @db.Uuid
+  leaseUntil  DateTime? @db.Timestamptz(3)
+
+  @@id([vehicleId, pageId, kind])
+  @@index([pageId, state, dueAt])
 }
 
 /// Durable Storage cleanup after deleting a vehicle; deliberately has no Vehicle FK.

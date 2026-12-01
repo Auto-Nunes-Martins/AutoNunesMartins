@@ -16,6 +16,7 @@ import publicVehiclesRouter from './routes/public/publicVehicles.js';
 import homepageHighlightsRouter from './routes/website/homepageHighlights.js';
 import vehicleCampaignsRouter from './routes/inventory/vehicleCampaigns.js';
 import vehicleWebPublicationRouter from './routes/inventory/vehicleWebPublication.js';
+import vehicleFacebookRouter from './routes/inventory/vehicleFacebook.js';
 import vehicleStatsRouter from './routes/inventory/vehicleStats.js';
 import vehicleExpensesRouter from './routes/inventory/vehicleExpenses.js';
 import vehiclePhotosRouter from './routes/inventory/vehiclePhotos.js';
@@ -101,6 +102,7 @@ app.get('/api/me', requireUser, (req: AuthedRequest, res: Response) => {
 app.use('/api/vehicles', vehicleStatsRouter);
 app.use('/api/vehicles', vehiclesRouter);
 app.use('/api/vehicles', vehicleWebPublicationRouter);
+app.use('/api/vehicles', vehicleFacebookRouter);
 app.use('/api/vehicles/:vehicleId/photos', vehiclePhotosRouter);
 app.use('/api/vehicle-expenses', vehicleExpensesRouter);
 app.use('/api/customers', customersRouter);

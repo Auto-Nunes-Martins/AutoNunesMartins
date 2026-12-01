@@ -3,9 +3,11 @@ import { getEnv } from './env.js';
 import { logger } from './logger.js';
 import { prisma } from './db.js';
 import { startVehiclePhotoCleanup } from './lib/server/vehiclePhotoCleanup.js';
+import { startFacebookWorker } from './lib/server/facebookService.js';
 import { startPhotoLifecycleCleanup } from './lib/server/photoLifecycleStore.js';
 const stopPhotoLifecycleCleanup = startPhotoLifecycleCleanup();
 const stopVehiclePhotoCleanup = startVehiclePhotoCleanup();
+const stopFacebookWorker = startFacebookWorker();
 
 const server = app.listen(getEnv().PORT, process.env.BACKEND_HOST || '0.0.0.0', () => {
   logger.info('Backend listening');
@@ -22,6 +24,7 @@ async function shutdown() {
   }, 15000);
   deadline.unref();
   server.close(async () => {
+    await stopFacebookWorker();
     await stopVehiclePhotoCleanup();
     await stopPhotoLifecycleCleanup();
 

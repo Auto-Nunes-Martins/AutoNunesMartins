@@ -12,3 +12,4 @@ export * from './brands.js';
 export * from './photoFraming.js';
 export * from './photoFramingBrowser.js';
 export * from './review.js';
+export * from './facebookPublication.js';
