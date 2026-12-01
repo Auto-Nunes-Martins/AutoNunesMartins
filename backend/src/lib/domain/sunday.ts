@@ -9,3 +9,9 @@ export function mostRecentSundayMidnight(now: Date = new Date()): Date {
   d.setDate(d.getDate() - d.getDay());
   return d;
 }
+
+export function nextSundayMidnight(now: Date): Date {
+  const sunday = mostRecentSundayMidnight(now);
+  sunday.setDate(sunday.getDate() + 7);
+  return sunday;
+}

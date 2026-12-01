@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   findUnique: vi.fn(),
   findFirst: vi.fn(),
+  findMany: vi.fn(),
   queryRaw: vi.fn(),
   update: vi.fn(),
   transaction: vi.fn(),
@@ -43,12 +44,14 @@ beforeEach(() => {
         create: mocks.create,
         findUnique: mocks.findUnique,
         findFirst: mocks.findFirst,
+        findMany: mocks.findMany,
         update: mocks.update,
       },
     }),
   );
   mocks.create.mockImplementation(async ({ data }) => ({ id: 'created', ...data }));
   mocks.findFirst.mockResolvedValue(null);
+  mocks.findMany.mockResolvedValue([]);
   mocks.update.mockImplementation(async ({ data }) => ({ id: 'task', title: 'Task', ...data }));
 });
 
@@ -279,7 +282,9 @@ describe('completion timestamps', () => {
       recurrence: 'NONE',
       completedAt: null,
     });
-    await changeTaskStatus('task', 'DONE', actor);
+    expect(await changeTaskStatus('task', 'DONE', actor)).toMatchObject({
+      nextCleanupDate: '2026-10-18',
+    });
     expect(mocks.update.mock.calls[0][0].data).toMatchObject({
       status: 'DONE',
       completedAt: tuesday,
@@ -293,5 +298,22 @@ describe('completion timestamps', () => {
     });
     await changeTaskStatus('task', 'TODO', actor);
     expect(mocks.update.mock.calls[1][0].data).toMatchObject({ status: 'TODO', completedAt: null });
+  });
+
+  it('reports the cleanup after a Sunday completion independently of the recurring date', async () => {
+    const { moveTask } = await import('./taskService.js');
+    vi.setSystemTime(new Date(2026, 9, 18, 12));
+    mocks.findUnique.mockResolvedValueOnce({
+      id: 'task',
+      title: 'Task',
+      status: 'TODO',
+      boardVersion: 1,
+      recurrence: 'MONTHLY',
+      dueDate: new Date(2026, 9, 15, 12),
+      completedAt: null,
+    });
+    const result = await moveTask('task', { status: 'DONE', expectedVersion: 1 }, actor);
+    expect(result).toMatchObject({ spawnedTaskId: 'created', nextCleanupDate: '2026-10-25' });
+    expect(new Date(result.nextOccurrenceDate!).getDate()).toBe(15);
   });
 });

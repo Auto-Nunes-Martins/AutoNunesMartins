@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import TaskForm from '$lib/components/task/TaskForm.svelte';
   import type { PageData } from './$types';
@@ -17,7 +17,7 @@
 
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Nova" accent=" Tarefa" size="lg" />
+    <PageTitle text="Nova" accent=" Tarefa" size="lg" />
   </div>
 
   <Panel>

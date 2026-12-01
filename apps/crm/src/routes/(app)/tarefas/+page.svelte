@@ -2,8 +2,8 @@
   import TaskChoiceFilters from '$lib/components/task/TaskChoiceFilters.svelte';
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
-  import { tick, untrack } from 'svelte';
-  import { CalendarClock, Plus, Search, X } from 'lucide-svelte';
+  import { tick, untrack, type ComponentType } from 'svelte';
+  import { CalendarClock, CircleCheck, Clock3, ListTodo, Plus, Search, X } from 'lucide-svelte';
   import { invalidateAll } from '$app/navigation';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
@@ -16,13 +16,17 @@
   } from 'svelte-dnd-action';
   import { flip } from 'svelte/animate';
   import { toast } from 'svelte-sonner';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import PageDate from '$lib/components/brand/PageDate.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import RecentActivityFeed from '$lib/components/dashboard/RecentActivityFeed.svelte';
+  import Pagination from '$lib/components/common/Pagination.svelte';
   import TaskCard from '$lib/components/task/TaskCard.svelte';
+  import TaskCleanupDescription from '$lib/components/task/TaskCleanupDescription.svelte';
   import { TASK_STATUS_LABELS } from '$lib/components/task/presentation';
   import {
     copyBoard,
@@ -32,7 +36,7 @@
     type TaskBoard,
   } from '$lib/components/task/board';
   import { reducedMotion } from '$lib/stores/reducedMotion';
-  import { formatDate, formatDateLong } from '$lib/utils/format';
+  import { formatDate } from '$lib/utils/format';
   import type { TaskDto } from '$lib/server/tasks';
   import type { Priority, TaskStatus } from '@anm/types';
   import type { PageData } from './$types';
@@ -43,13 +47,12 @@
 
   let { data }: Props = $props();
   const navigation = filterNavigation(() => $page.url);
-  const today = new Date();
 
-  const COLUMN_DEFS: { status: TaskStatus; label: string; color: string }[] = [
-    { status: 'TODO', label: 'A Fazer', color: 'var(--color-text-faint)' },
-    { status: 'IN_PROGRESS', label: 'Em Curso', color: 'var(--color-info)' },
-    { status: 'DONE', label: 'Concluído', color: 'var(--color-success)' },
-  ];
+  const COLUMN_DEFS = [
+    { status: 'TODO', label: 'A Fazer', color: 'var(--color-text-muted)', icon: ListTodo },
+    { status: 'IN_PROGRESS', label: 'Em Curso', color: 'var(--color-info)', icon: Clock3 },
+    { status: 'DONE', label: 'Concluído', color: 'var(--color-success)', icon: CircleCheck },
+  ] as const;
 
   // Local mutable copy of active (non-standby) tasks so DnD can update
   // positions optimistically.
@@ -104,7 +107,8 @@
     const item = [...(boardElement?.querySelectorAll<HTMLElement>('[data-task-id]') ?? [])].find(
       (node) => node.dataset.taskId === id,
     );
-    ((statusControl ? item?.querySelector('select') : item) ?? boardElement)?.focus({
+    const select = statusControl ? item?.querySelector('select') : undefined;
+    ((select?.getClientRects().length ? select : item) ?? boardElement)?.focus({
       preventScroll: true,
     });
   }
@@ -152,9 +156,8 @@
       if (!res.ok) throw new Error('Não foi possível guardar o estado.');
       saved = true;
       const result = (await res.json().catch(() => ({}))) as {
-        spawnedTaskId: string | null;
-        nextOccurrenceDate: string | null;
-        boardVersion: number;
+        nextCleanupDate?: string | null;
+        boardVersion?: number;
       };
       board = {
         ...board,
@@ -164,14 +167,23 @@
             : item,
         ),
       };
-      boardMessage =
-        task.status === status
+      const completed = status === 'DONE' && task.status !== 'DONE';
+      const title = completed
+        ? 'Tarefa concluída'
+        : task.status === status
           ? 'Ordem guardada.'
           : `Estado e posição guardados: ${TASK_STATUS_LABELS[status].toLowerCase()}.`;
-      if (result.spawnedTaskId && result.nextOccurrenceDate) {
-        boardMessage = `Tarefa concluída. Próxima ocorrência agendada para ${formatDate(result.nextOccurrenceDate)}.`;
-      }
-      toast.success(boardMessage);
+      const label = 'Limpeza de tarefas concluídas agendada para';
+      const date = result.nextCleanupDate;
+      const formattedDate = date ? formatDate(`${date}T00:00:00`) : '';
+      boardMessage = date ? `${title}. ${label} ${formattedDate}.` : title;
+      toast.success(title, {
+        classes: { toast: 'task-move-toast' },
+        ...(date && {
+          description: TaskCleanupDescription as unknown as ComponentType,
+          componentProps: { label, date, formattedDate },
+        }),
+      });
       try {
         await refreshBoard();
       } catch {
@@ -327,12 +339,11 @@
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
-      <ItalicHero text="Tarefas" size="lg" />
+      <PageTitle text="Tarefas" size="lg" />
       <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        {formatDateLong(today)}
+        <PageDate />
         <span class="text-[var(--color-text-faint)]">·</span>
         <span class="tabular-nums">{data.tasks.length} no quadro</span>
       </div>
@@ -385,28 +396,27 @@
           <button
             type="button"
             onclick={clearFilters}
-            class="inline-flex items-center gap-1.5 px-3 h-11 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] hover:text-[var(--color-red)] transition-colors"
+            class="inline-flex items-center gap-1.5 px-3 h-11 crm-field-caption hover:text-[var(--color-red)] transition-colors"
           >
             <X class="h-3 w-3" /> Limpar
           </button>
         {/if}
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <label class="text-[12px] text-[var(--color-text-muted)]"
-          >Mostrar
-          <select
-            class="ml-2 h-9 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] text-[var(--color-text)]"
-            value={data.filters.attention ?? ''}
-            onchange={(event) => {
-              navigation.set('attention', event.currentTarget.value);
-            }}
-            ><option value="">Todas as tarefas</option><option value="due"
-              >Prazo de hoje ou em atraso</option
-            ><option value="reminders">Lembretes de hoje</option></select
-          >
-        </label>
-      </div>
+      <label class="grid w-fit max-w-full gap-1.5 text-[12px] text-[var(--color-text-muted)]">
+        <span>Mostrar</span>
+        <select
+          class="h-9 min-w-0 px-3 rounded-[var(--radius-btn)] border border-[var(--color-border)] bg-[var(--color-bg-1)] text-[var(--color-text)]"
+          value={data.filters.attention ?? ''}
+          onchange={(event) => {
+            navigation.set('attention', event.currentTarget.value);
+          }}
+        >
+          <option value="">Todas as tarefas</option>
+          <option value="due">Prazo de hoje ou em atraso</option>
+          <option value="reminders">Lembretes de hoje</option>
+        </select>
+      </label>
       <TaskChoiceFilters
         priority={data.filters.priority}
         scope={currentScope}
@@ -419,16 +429,11 @@
   </Panel>
 
   {#if data.error}
-    <Panel>
-      <div
-        class="p-4 flex flex-wrap items-center gap-3 text-[var(--color-red)] text-[13px]"
-        role="alert"
-      >
-        <strong class="font-mono uppercase tracking-[0.12em] text-[10px]">Erro</strong>
-        <span>{data.error}</span>
+    <InlineNotice title={data.error}>
+      {#snippet actions()}
         <Button variant="outline" size="sm" onclick={verifyBoard}>Tentar novamente</Button>
-      </div>
-    </Panel>
+      {/snippet}
+    </InlineNotice>
   {/if}
 
   <!--
@@ -455,9 +460,9 @@
           <span class="flex items-center justify-center gap-1.5">
             <span class="h-2 w-2 rounded-full flex-shrink-0" style="background: {col.color};"
             ></span>
-            <span class="font-mono text-[10px] uppercase tracking-[0.15em]">{col.label}</span>
+            <span class="text-xs font-semibold">{col.label}</span>
           </span>
-          <span class="font-mono text-[10px] tabular-nums opacity-70 mt-0.5">
+          <span class="text-[11px] tabular-nums opacity-80 mt-0.5">
             {board[col.status].length}
           </span>
         </button>
@@ -467,11 +472,14 @@
 
   <!-- Kanban -->
   <div class="board-feedback">
-    <p id="board-instructions">
-      A ordem fica guardada; nas tarefas gerais é partilhada. Teclado: Espaço para mover, setas para
-      ordenar, Tab para mudar de coluna, Espaço para largar e Esc para cancelar.
-    </p>
-    <p role="status" aria-live="polite">{boardMessage}</p>
+    <details class="board-help">
+      <summary>Como mover tarefas</summary>
+      <p id="board-instructions">
+        Arrasta um cartão para mudar de coluna. <span class="md:hidden">No telemóvel, podes usar o seletor de estado. </span>No teclado, usa Espaço para iniciar e largar,
+        as setas para ordenar, Tab para mudar de coluna e Esc para cancelar. A ordem das tarefas gerais é partilhada.
+      </p>
+    </details>
+    <p class:sr-only={!boardMessage} role="status" aria-live="polite">{boardMessage}</p>
     {#if needsVerification}<Button
         variant="outline"
         size="sm"
@@ -480,7 +488,7 @@
       >{/if}
   </div>
   <div
-    class="grid grid-cols-1 md:grid-cols-3 gap-4"
+    class="task-board grid grid-cols-1 md:grid-cols-3 gap-4"
     bind:this={boardElement}
     tabindex="-1"
     role="region"
@@ -490,32 +498,22 @@
     }}
   >
     {#each COLUMN_DEFS as col (col.status)}
-      <div class={col.status === mobileColumn ? 'block' : 'hidden md:block'}>
-        <Panel>
-          <header
-            class="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border)]"
-          >
-            <div class="flex items-center gap-2.5">
-              <span class="h-2 w-2 rounded-full flex-shrink-0" style="background: {col.color};"
-              ></span>
-              <div class="h-[18px] w-[1.5px]" style="background: {col.color};"></div>
-              <h3 class="font-display text-[16px] font-bold italic uppercase tracking-[-0.01em]">
-                {col.label}
-              </h3>
+      <div class={col.status === mobileColumn ? 'block' : 'hidden md:block'} style:--lane-accent={col.color}>
+        <Panel class="task-lane">
+          <header class="lane-header">
+            <span class="lane-icon"><col.icon size={18} aria-hidden="true" /></span>
+            <div class="lane-title">
+              <h2>{col.label}</h2>
               {#if col.status === 'DONE'}
                 <span
-                  class="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] ml-1"
+                  class="lane-note"
                   title="A limpeza semanal elimina tarefas concluídas antes do último Domingo. Tarefas sem data de conclusão são preservadas."
                 >
-                  · limpa Dom
+                  Limpeza semanal
                 </span>
               {/if}
             </div>
-            <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] tabular-nums"
-            >
-              {board[col.status].length}
-            </span>
+            <span class="lane-count tabular-nums">{board[col.status].length}</span>
           </header>
 
           <div class="board-column">
@@ -578,12 +576,12 @@
             dragged. The X on each card cancels the upcoming occurrence.
           -->
             <div
-              class="px-3 pb-3 pt-1 border-t border-dashed border-[var(--color-border)] space-y-2.5"
+              class="lane-standby"
             >
               <div class="flex items-center gap-1.5 pt-1 pb-0.5">
                 <span class="h-1 w-1 rounded-full bg-[var(--color-text-faint)]"></span>
                 <span
-                  class="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-xs text-[var(--color-text-muted)]"
                 >
                   Agendadas · {standbyTasks.length}
                 </span>
@@ -609,8 +607,22 @@
     users a quick log of the latest moves. Extra top spacing puts visible
     breathing room between the board and the log.
   -->
-  <div class="mt-8">
-    <RecentActivityFeed items={data.taskActivity} title="Atividade de Tarefas" />
+  <div id="task-activity" class="mt-8 scroll-mt-20">
+    <RecentActivityFeed items={data.taskActivity?.items ?? []} title="Atividade das tarefas" taskBoard>
+      {#snippet footer()}
+        {#if data.taskActivity && data.taskActivity.pageCount > 1}
+          <Pagination
+            currentPage={data.taskActivity.page}
+            totalPages={data.taskActivity.pageCount}
+            pageSize={data.taskActivity.pageSize}
+            total={data.taskActivity.total}
+            pageParam="activityPage"
+            anchor="task-activity"
+            label="Paginação da atividade das tarefas"
+          />
+        {/if}
+      {/snippet}
+    </RecentActivityFeed>
   </div>
 </section>
 
@@ -630,21 +642,88 @@
 
 <style>
   .board-feedback {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px 16px;
     color: var(--color-text-muted);
     font-size: 12px;
+  }
+  .board-help summary {
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+  .board-help[open] p {
+    max-width: 62ch;
+    padding-block-start: 6px;
+    line-height: 1.55;
   }
   .board-feedback p {
     margin: 0;
   }
-  .board-feedback [role='status'] {
-    min-height: 20px;
-    margin-top: 6px;
+  .task-board :global(.task-lane) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .lane-header {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 65px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--lane-accent) 5%, var(--color-bg-1));
+  }
+  .lane-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+    color: var(--lane-accent);
+  }
+  .lane-title h2 {
+    font: 650 15px/1.3 var(--font-sans);
+  }
+  .lane-note {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-text-muted);
+    font-size: 11px;
+  }
+  .lane-count {
+    min-width: 29px;
+    padding: 3px 7px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    background: var(--color-control, var(--color-bg-0));
+    color: var(--color-text-muted);
+    font-weight: 600;
+    text-align: center;
   }
   .board-column {
     position: relative;
+    display: flex;
+    flex: 1;
+  }
+  .board-column,
+  .lane-standby {
+    background: var(--color-control, var(--color-bg-0));
+  }
+  .lane-standby {
+    display: grid;
+    gap: 10px;
+    padding: 10px 12px 12px;
+    border-top: 1px dashed var(--color-border);
   }
   .task-zone {
     display: flex;
+    flex: 1;
+    min-width: 0;
     flex-direction: column;
     gap: 10px;
   }
@@ -673,9 +752,7 @@
     opacity: 0.3;
   }
   /*
-    Segmented-control button. Mirrors the brand language: mono uppercase
-    label + red top rail when active (matching the sidebar's left-rail
-    active state and the bottom-nav's top-rail active state).
+    The active mobile tab uses the same top rail as the bottom navigation.
   */
   .tab-pill {
     position: relative;

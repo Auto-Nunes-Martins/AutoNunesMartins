@@ -106,14 +106,14 @@
   ];
 
   function label() {
-    return 'font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5';
+    return 'crm-field-caption mb-1.5';
   }
   function input() {
     return 'h-11 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors';
   }
 </script>
 
-<div class="space-y-6">
+<div class="task-form-shell space-y-6">
 <form
   id={formId}
   method="POST"
@@ -354,22 +354,40 @@
     border-color: var(--color-red);
   }
   .schedule {
-    border-block: 1px solid var(--color-border);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
   }
   .schedule summary {
+    width: 100%;
     min-height: 54px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: 0;
     cursor: pointer;
     list-style: none;
     font-weight: 600;
   }
-  .schedule summary { width: 100%; }
   .schedule summary::after { margin-inline-start: auto; }
   .schedule-body {
     display: grid;
     gap: 1rem;
-    padding-block: 0.4rem 1.25rem;
+    padding: 14px 12px 16px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-control, var(--color-bg-0));
+  }
+  /* The drag library attaches the moving card to the document during navigation. */
+  :global(body:has(.task-form-shell) > #dnd-action-dragged-el:has(.task-card)) {
+    visibility: hidden !important;
   }
   @media (prefers-reduced-motion: no-preference) {
+    @supports (interpolate-size: allow-keywords) and selector(::details-content) {
+      details.schedule::details-content {
+        transition-duration: 220ms;
+        transition-timing-function: ease-in-out;
+      }
+    }
     .composer .writing-area {
       animation: reveal 220ms cubic-bezier(0.333, 1, 0.667, 1);
     }

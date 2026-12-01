@@ -5,6 +5,10 @@ import { activityApi } from '$lib/server/activity';
 export const load: PageServerLoad = async (event) => {
   event.depends?.('crm:overview');
   const sp = event.url.searchParams;
+  const requestedActivityPage = Number(sp.get('activityPage') ?? 1);
+  const activityPage = Number.isSafeInteger(requestedActivityPage) && requestedActivityPage > 0
+    ? requestedActivityPage
+    : 1;
   const scopeRaw = sp.get('scope');
   const scope: TaskListParams['scope'] =
     scopeRaw === 'mine' || scopeRaw === 'general' ? scopeRaw : 'all';
@@ -26,21 +30,22 @@ export const load: PageServerLoad = async (event) => {
       activityApi.list(event, {
         type: 'TASK_CREATED,TASK_STATUS_CHANGED,TASK_COMPLETED',
         entityType: 'task',
-        pageSize: 20,
+        page: activityPage,
+        pageSize: 14,
       }),
     ]);
     return {
       tasks: tasks.items,
       users: users.items,
       filters: params,
-      taskActivity: activity.items,
+      taskActivity: activity,
     };
   } catch (err) {
     return {
       tasks: [],
       users: [],
       filters: params,
-      taskActivity: [],
+      taskActivity: null,
       error: (err as Error).message,
     };
   }

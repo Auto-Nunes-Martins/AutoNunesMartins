@@ -5,7 +5,7 @@ import type { TaskCreate, TaskMove, TaskStatus, TaskUpdate } from '@anm/types';
 import { prisma } from '../../db.js';
 import { emitActivity } from '../data/activity.js';
 import { cache } from '../data/cache.js';
-import { mostRecentSundayMidnight } from '../domain/sunday.js';
+import { mostRecentSundayMidnight, nextSundayMidnight } from '../domain/sunday.js';
 import { shiftRecurrence } from '../domain/task.js';
 import { logger } from '../../logger.js';
 import type { ActorContext } from './vehicleService.js';
@@ -205,25 +205,22 @@ async function applyTaskStatus(
   nextStatus: TaskStatus,
   actor: ActorContext,
   boardPosition: Prisma.Decimal,
-): Promise<{ spawnedTaskId: string | null; nextOccurrenceDate: string | null }> {
+) {
   const id = existing.id;
   if (existing.status === nextStatus) {
     await tx.task.update({
       where: { id },
       data: { boardPosition, boardVersion: { increment: 1 } },
     });
-    return { spawnedTaskId: null, nextOccurrenceDate: null };
+    return { spawnedTaskId: null, nextOccurrenceDate: null, nextCleanupDate: null };
   }
 
   // Track when a task became DONE so the auto-purge can find it.
   // Clear when moving away from DONE so the retention boundary resets if it
   // ever lands back in DONE.
-  const completedAt =
-    nextStatus === 'DONE' && existing.status !== 'DONE'
-      ? new Date()
-      : nextStatus !== 'DONE' && existing.status === 'DONE'
-        ? null
-        : existing.completedAt;
+  const flippedToDone = nextStatus === 'DONE';
+  const completion = flippedToDone ? new Date() : null;
+  const completedAt = existing.status === 'DONE' ? null : completion ?? existing.completedAt;
 
   const updated = await tx.task.update({
     where: { id },
@@ -233,7 +230,6 @@ async function applyTaskStatus(
   let spawnedTaskId: string | null = null;
   let nextOccurrenceDate: string | null = null;
 
-  const flippedToDone = nextStatus === 'DONE' && existing.status !== 'DONE';
   if (flippedToDone && existing.recurrence !== 'NONE') {
     const newDueDate = existing.dueDate
       ? shiftRecurrence(existing.dueDate, existing.recurrence)
@@ -287,14 +283,19 @@ async function applyTaskStatus(
     metadata: { from: existing.status, to: nextStatus },
   });
 
-  return { spawnedTaskId, nextOccurrenceDate };
+  const nextCleanupDate = completion
+    ? new Intl.DateTimeFormat('sv-SE').format(nextSundayMidnight(completion))
+    : null;
+  return { spawnedTaskId, nextOccurrenceDate, nextCleanupDate };
 }
 
 export async function changeTaskStatus(id: string, nextStatus: TaskStatus, actor: ActorContext) {
   const result = await prisma.$transaction(async (tx) => {
     await lockTaskBoard(tx);
     const existing = await visibleTask(tx, id, actor);
-    if (existing.status === nextStatus) return { spawnedTaskId: null, nextOccurrenceDate: null };
+    if (existing.status === nextStatus) {
+      return { spawnedTaskId: null, nextOccurrenceDate: null, nextCleanupDate: null };
+    }
     return applyTaskStatus(
       tx,
       existing,

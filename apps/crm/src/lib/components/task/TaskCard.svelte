@@ -1,6 +1,16 @@
 <script lang="ts">
-  import { CarFront, Calendar, CalendarClock, GripVertical, RotateCw, X } from 'lucide-svelte';
+  import {
+    CarFront,
+    Calendar,
+    CalendarClock,
+    GripVertical,
+    Pencil,
+    RotateCw,
+    UsersRound,
+    X,
+  } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
+  import { linkedRow } from '$lib/lists/linkedRow';
   import { formatDate } from '$lib/utils/format';
   import { taskPriority, TASK_STATUS_LABELS } from './presentation';
   import type { TaskDto } from '$lib/server/tasks';
@@ -62,10 +72,11 @@
 </script>
 
 <article
-  class="task-card"
+  class="task-card linked-row"
   class:is-standby={standby}
   class:is-pending={pending}
   aria-busy={pending}
+  use:linkedRow
   style:--priority={priority.color}
   style:--task-status={task.status === 'DONE'
     ? 'var(--color-success)'
@@ -73,114 +84,176 @@
       ? 'var(--color-info)'
       : 'var(--color-text-muted)'}
 >
-  <div class="card-heading">
-    <h4><a href={crmPath(`/tarefas/${task.id}/editar`)} use:preventDrag>{task.title}</a></h4>
-    {#if !standby}<GripVertical class="drag-grip" aria-hidden="true" />{/if}
-    {#if standby && ondelete}
-      <button
-        class="cancel-btn"
-        type="button"
+  <div class="card-body">
+    <div class="card-heading">
+      <h3>{task.title}</h3>
+      {#if !standby}
+        <span class="grip-handle" data-row-action aria-hidden="true">
+          <GripVertical class="drag-grip" />
+        </span>
+      {/if}
+      <a
+        class="row-link edit-task"
+        href={crmPath(`/tarefas/${task.id}/editar`)}
+        aria-label={`Editar tarefa: ${task.title}`}
+        title="Editar tarefa"
         use:preventDrag
-        onclick={ondelete}
-        {disabled}
-        aria-label={`Cancelar próxima ocorrência: ${task.title}`}
-        title="Cancelar próxima ocorrência"><X size={15} /></button
       >
+        <Pencil size={15} aria-hidden="true" />
+      </a>
+      {#if standby && ondelete}
+        <button
+          class="cancel-btn"
+          type="button"
+          use:preventDrag
+          onclick={ondelete}
+          {disabled}
+          aria-label={`Cancelar próxima ocorrência: ${task.title}`}
+          title="Cancelar próxima ocorrência"><X size={15} /></button
+        >
+      {/if}
+    </div>
+    {#if task.description}<p class="description">{task.description}</p>{/if}
+    {#if task.vehicle}
+      <a
+        class="task-vehicle"
+        href={crmPath(`/viaturas/${encodeURIComponent(task.vehicle.id)}`)}
+        use:preventDrag
+      >
+        <CarFront size={14} aria-hidden="true" />
+        <span>{task.vehicle.brand} {task.vehicle.model}</span>
+      </a>
     {/if}
-  </div>
-  {#if task.description}<p class="description">{task.description}</p>{/if}
-  {#if task.vehicle}
-    <a class="task-vehicle" href={crmPath(`/viaturas/${encodeURIComponent(task.vehicle.id)}`)} use:preventDrag><CarFront size={14} />Ver viatura · {task.vehicle.brand} {task.vehicle.model}</a>
-  {/if}
-  <div class="card-meta">
-    <span class="priority">{priority.label}</span>
-    {#if task.recurrence !== 'NONE'}<span class="recurrence"
-        ><RotateCw size={12} />{recurrenceLabels[task.recurrence]}</span
-      >{/if}
-    {#if task.dueDate}
-      <span class="due" class:overdue>
-        {#if standby}<CalendarClock size={13} />{:else}<Calendar size={13} />{/if}
-        {standby ? 'Agendada · ' : overdue ? 'Em atraso · ' : ''}{formatDate(task.dueDate)}
-      </span>
-    {/if}
+    <div class="card-meta">
+      <span class="priority">{priority.label}</span>
+      {#if task.recurrence !== 'NONE'}<span class="recurrence"
+          ><RotateCw size={12} />{recurrenceLabels[task.recurrence]}</span
+        >{/if}
+      {#if task.dueDate}
+        <span class="due" class:overdue>
+          {#if standby}<CalendarClock size={13} />{:else}<Calendar size={13} />{/if}
+          {standby ? 'Agendada · ' : overdue ? 'Em atraso · ' : ''}<time datetime={task.dueDate}
+            >{formatDate(task.dueDate)}</time
+          >
+        </span>
+      {/if}
+    </div>
   </div>
   <div class="card-footer">
-    {#if onstatuschange && !standby}
-      <label class="status-control" use:preventDrag>
-        <span class="sr-only">Estado de {task.title}</span>
-        <select
-          value={task.status}
-          disabled={disabled || pending}
-          onchange={(event) => onstatuschange?.(event.currentTarget.value as TaskStatus)}
-        >
-          {#each Object.entries(TASK_STATUS_LABELS) as [value, label]}<option {value}
-              >{label}</option
-            >{/each}
-        </select>
-      </label>
-    {:else}<span class="scheduled-label">Próxima ocorrência</span>{/if}
     <span class="assignee" title={task.assignee?.name ?? 'Geral · Sem responsável'}>
       {#if task.assignee?.imageUrl}
-        <img
-          src={task.assignee.imageUrl}
-          alt={task.assignee.name}
-          referrerpolicy="no-referrer"
-          loading="lazy"
-        />
+        <img src={task.assignee.imageUrl} alt="" referrerpolicy="no-referrer" loading="lazy" />
       {:else if task.assignee}
-        <span class="initials" aria-label={task.assignee.name}>{initials || 'A'}</span>
-      {:else}<span>Geral</span>{/if}
+        <span class="initials" aria-hidden="true">{initials || 'A'}</span>
+      {:else}
+        <span class="initials" aria-hidden="true"><UsersRound size={14} /></span>
+      {/if}
+      <span class="assignee-name">{task.assignee?.name ?? 'Geral'}</span>
     </span>
+    {#if onstatuschange && !standby}
+      <div class="status-control">
+        <label use:preventDrag>
+          <span class="sr-only">Estado de {task.title}</span>
+          <select
+            value={task.status}
+            disabled={disabled || pending}
+            onchange={(event) => onstatuschange?.(event.currentTarget.value as TaskStatus)}
+          >
+            {#each Object.entries(TASK_STATUS_LABELS) as [value, label] (value)}
+              <option {value}>{label}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
+    {:else}<span class="scheduled-label">Próxima ocorrência</span>{/if}
   </div>
 </article>
 
 <style>
-  .task-vehicle { display: inline-flex; align-items: center; gap: .4rem; width: fit-content; font-size: .8rem; color: var(--color-text-muted); }
-  .task-vehicle:hover, .task-vehicle:focus-visible { text-decoration: underline; color: var(--color-text); }
+  .task-vehicle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    max-width: 100%;
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+  .task-vehicle :global(svg) {
+    flex-shrink: 0;
+  }
+  .task-vehicle span {
+    overflow-wrap: anywhere;
+  }
+  .task-vehicle:hover,
+  .task-vehicle:focus-visible {
+    text-decoration: underline;
+    color: var(--color-text);
+  }
   .task-card {
+    --task-inner-radius: calc(var(--radius-card) + 2px);
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 16px;
     border: 1px solid var(--color-border);
-    border-left: 4px solid var(--priority);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-1);
-    cursor: grab;
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+    border-radius: calc(var(--task-inner-radius) + 1px);
+    background: var(--color-bg-elevated);
+    box-shadow: var(--shadow-panel, 0 2px 6px rgb(0 0 0 / 22%));
+    cursor: pointer;
+    transition: border-color 150ms ease;
   }
-  .task-card:hover {
-    border-top-color: var(--color-border-strong);
-    border-right-color: var(--color-border-strong);
-    border-bottom-color: var(--color-border-strong);
+  .task-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-inline-start: 3px solid var(--priority);
+    border-radius: var(--task-inner-radius);
+    pointer-events: none;
+  }
+  .task-card:hover,
+  .task-card:focus-within {
+    border-color: var(--color-border-strong);
+  }
+  .card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px 12px 11px;
+    border-start-start-radius: var(--task-inner-radius);
+    border-start-end-radius: var(--task-inner-radius);
+    background: color-mix(in srgb, var(--color-bg-elevated) 25%, var(--color-control, var(--color-bg-0)));
   }
   .card-heading {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: 4px;
   }
-  h4 {
+  h3 {
     flex: 1;
     min-width: 0;
-    margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.5;
+    margin: 3px 4px 0 0;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
     overflow-wrap: anywhere;
   }
-  h4 a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .grip-handle {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    min-width: 22px;
+    min-height: 28px;
+    cursor: grab;
   }
-  :global(.drag-grip) {
+  .grip-handle :global(.drag-grip) {
     width: 16px;
     height: 20px;
     flex-shrink: 0;
     color: var(--color-text-faint);
     opacity: 0.65;
+  }
+  .grip-handle:hover :global(.drag-grip) {
+    opacity: 1;
   }
   .description {
     margin: 0;
@@ -200,15 +273,24 @@
     flex-wrap: wrap;
     gap: 8px 10px;
     color: var(--color-text-muted);
-    font-size: 11px;
+    font-size: 12px;
   }
   .priority {
-    padding: 2px 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
     font-weight: 600;
-    color: var(--priority);
-    border: 1px solid color-mix(in srgb, var(--priority) 45%, transparent);
-    border-radius: 3px;
+    color: var(--color-text);
+    border-radius: 20px;
     background: color-mix(in srgb, var(--priority) 12%, transparent);
+  }
+  .priority::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--priority);
   }
   .recurrence,
   .due {
@@ -217,18 +299,28 @@
     gap: 5px;
   }
   .due {
+    margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
   }
   .overdue {
     color: var(--color-priority-urgent);
+    font-weight: 600;
   }
   .card-footer {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    border-top: 1px solid var(--color-border);
-    padding-top: 10px;
+    padding: 8px 12px;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
+  }
+  .status-control {
+    margin-inline-start: auto;
+  }
+  @media (min-width: 768px) {
+    .status-control {
+      display: none;
+    }
   }
   .status-control select {
     max-width: 100%;
@@ -246,15 +338,24 @@
   .assignee {
     display: inline-flex;
     align-items: center;
-    font-size: 11px;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
     color: var(--color-text-muted);
+  }
+  .assignee-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 25ch;
   }
   .assignee img,
   .initials {
-    height: 28px;
-    width: 28px;
+    height: 25px;
+    width: 25px;
+    flex-shrink: 0;
     border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-btn);
+    border-radius: 50%;
     object-fit: cover;
   }
   .initials {
@@ -266,36 +367,48 @@
     background: var(--color-bg-3);
   }
   .is-standby {
-    cursor: default;
     border-style: dashed;
-    background: var(--color-bg-2);
   }
+  .edit-task,
   .cancel-btn {
     width: 28px;
     height: 28px;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius-btn) + 2px);
+  }
+  .edit-task:hover {
+    background: var(--color-interaction-hover);
+    color: var(--color-text);
   }
   .cancel-btn:hover {
     color: var(--color-priority-urgent);
     border-color: currentColor;
   }
   .scheduled-label {
+    margin-inline-start: auto;
     font-size: 11px;
     color: var(--color-text-muted);
   }
   .is-pending {
     cursor: wait;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .task-card {
+      transition: none;
+    }
+  }
   @media (pointer: coarse) {
     .status-control select,
+    .edit-task,
     .cancel-btn {
       min-height: 44px;
     }
+    .edit-task,
     .cancel-btn {
       width: 44px;
     }
