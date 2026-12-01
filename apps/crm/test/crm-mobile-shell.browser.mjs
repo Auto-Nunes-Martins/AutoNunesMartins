@@ -578,6 +578,7 @@ for (const width of [1366, 390]) {
         await expect(savedToast).toContainText('BMW Série 3 Touring');
         await expect(savedToast).toContainText('9 dias');
         await expect(savedToast).toHaveAttribute('data-tone', 'success');
+        await expect(savedToast).toHaveCSS('background-image', /linear-gradient\(110deg/);
         await expect(savedToast).toContainText(/21\s*510,00/);
         await expect(savedToast).toContainText(/2390,00|2\s*390,00/);
         await savedToast.screenshot({ path: path.join(crm, '.svelte-kit', 'campaign-saved-' + width + '.png') });
@@ -1289,7 +1290,7 @@ function desktopHoverBorder(page) {
 }
 
 test(
-  'real CRM desktop list alignment and distinct panel animations',
+  'real CRM desktop list alignment and panel animations',
   { timeout: 90000 },
   async () => {
     const context = await openSession(1366);
@@ -1301,9 +1302,8 @@ test(
       });
       const rows = page.locator('table tbody tr');
       const identifiers = (row) => rows.nth(row).locator('.vehicle-identifiers');
-      await expect(identifiers(0)).toHaveText(
-        new RegExp(`${vehicle.licensePlate}\\s*·\\s*${vehicle.vin}`),
-      );
+      await expect(identifiers(0).locator('.vehicle-plate')).toHaveText(vehicle.licensePlate);
+      await expect(identifiers(0).locator('.vehicle-vin')).toHaveText(vehicle.vin);
       await expect(identifiers(1)).toHaveText(vehicle.licensePlate);
       await expect(identifiers(2)).toHaveText(vehicle.vin);
       await expect(identifiers(3)).toHaveCount(0);
@@ -1336,15 +1336,15 @@ test(
         page,
         '.tb-search-inline .gs-dropdown',
         () => field.focus(),
-        [0, 30, 90, 180, 240],
+        [0, 30, 75, 145],
       );
-      assert.deepEqual(opening.durations, [240]);
-      assert.ok(opening.frames[0].y < -5.8 && opening.frames[0].opacity < 0.02);
-      assert.ok(Math.abs(opening.frames[0].gap) < 0.1);
-      assert.ok(opening.frames[1].y > -5.3 && opening.frames[1].opacity > 0.25);
-      assert.ok(opening.frames[2].y > -3.5 && opening.frames[2].opacity > 0.7);
-      assert.ok(Math.abs(opening.frames[4].y) < 0.01 && opening.frames[4].opacity === 1);
-      assert.ok(Math.abs(opening.frames[4].gap - 6) < 0.1);
+      assert.deepEqual(opening.durations, [145]);
+      assert.ok(Math.abs(opening.frames[0].y + 4) < 0.1 && opening.frames[0].opacity < 0.02);
+      assert.ok(Math.abs(opening.frames[0].gap - 2) < 0.1);
+      assert.ok(opening.frames[1].y > -4 && opening.frames[1].opacity > 0.25);
+      assert.ok(opening.frames[2].y > -1 && opening.frames[2].opacity > 0.7);
+      assert.ok(Math.abs(opening.frames[3].y) < 0.01 && opening.frames[3].opacity === 1);
+      assert.ok(Math.abs(opening.frames[3].gap - 6) < 0.1);
       assert.ok(opening.frames.every((frame) => frame.height === opening.frames[0].height));
       await expect(dropdown).toHaveCSS('opacity', '1');
       await field.press('Escape');
@@ -1355,7 +1355,14 @@ test(
       await bell.hover();
       const hoverBorder = await desktopHoverBorder(page);
       await expect(bell).toHaveCSS('border-top-color', hoverBorder);
-      assert.deepEqual(await captureOpening(page, '.alerts-panel', () => bell.click()), [220]);
+      assert.deepEqual(await captureOpening(page, '.alerts-panel', () => bell.click()), [195]);
+      const alerts = page.locator('.alerts-panel');
+      const alertSurfaces = await alerts.evaluate((node) => ({
+        header: getComputedStyle(node.querySelector('header')).backgroundColor,
+        body: getComputedStyle(node.querySelector('.alerts-body')).backgroundColor,
+      }));
+      assert.equal(alertSurfaces.header, 'rgba(0, 0, 0, 0)');
+      assert.notEqual(alertSurfaces.body, alertSurfaces.header);
       await page.keyboard.press('Escape');
       await expect(page.locator('.alerts-panel')).toHaveCount(0);
       const quickTask = page.getByRole('button', { name: 'Tarefas rápidas', exact: true });
@@ -1364,7 +1371,7 @@ test(
       const quickPanel = page.getByRole('dialog', { name: 'Tarefas rápidas' });
       assert.deepEqual(
         await captureOpening(page, '.qt-panel:not(.is-mobile)', () => quickTask.click()),
-        [280],
+        [195],
       );
       await expect(quickPanel).toHaveCSS('opacity', '1');
       await quickPanel.getByRole('button', { name: 'Fechar', exact: true }).click();
@@ -1422,6 +1429,15 @@ test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000
     await expect(viewer.locator('.viewer-thumbnails')).toHaveCount(0);
     await viewer.getByRole('button', { name: 'Fechar fotografia' }).click();
     await expect(viewer).toBeHidden();
+
+    await page.setViewportSize({ width: 2560, height: 1100 });
+    const wide = await gallery.evaluate((preview) => {
+      const card = preview.closest('[data-photo-resolution-group]').getBoundingClientRect();
+      const frame = preview.getBoundingClientRect();
+      return { width: frame.width, height: frame.height, left: frame.left - card.left, right: card.right - frame.right };
+    });
+    assert.ok(wide.width > 966 && wide.height === 690, 'exercise a preview wider than its capped height permits by aspect ratio');
+    assert.ok(Math.abs(wide.left - wide.right) < 1, 'preview reaches both borders of the gallery');
   } finally {
     await context.close();
   }
@@ -1439,13 +1455,49 @@ test(
         timeout: 30000,
       });
       const sidebar = page.locator('.sidebar');
+      await expect(sidebar.locator('.crm-version-badge')).toHaveCount(0);
+      const toggleAndMeasure = async (targetWidth) => {
+        const trace = await sidebar.evaluate(async (rail, width) => {
+          const items = [...rail.querySelectorAll('.nav-item')];
+          const main = document.querySelector('.main-area');
+          const toggle = rail.querySelector('.sidebar-toggle');
+          const toggleGap = () => rail.getBoundingClientRect().right - toggle.getBoundingClientRect().right;
+          const position = (item) => {
+            const icon = item.querySelector('.nav-icon').getBoundingClientRect();
+            return [icon.x, icon.y, item.getBoundingClientRect().height];
+          };
+          const start = items.map(position);
+          const initialToggleGap = toggleGap();
+          let maxShift = 0;
+          let maxGap = 0;
+          let maxToggleGapShift = 0;
+          const deadline = performance.now() + 1500;
+          toggle.click();
+          do {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            items.forEach((item, index) => {
+              position(item).forEach((value, coordinate) => {
+                maxShift = Math.max(maxShift, Math.abs(value - start[index][coordinate]));
+              });
+            });
+            maxGap = Math.max(maxGap, Math.abs(main.getBoundingClientRect().left - rail.getBoundingClientRect().right));
+            maxToggleGapShift = Math.max(maxToggleGapShift, Math.abs(toggleGap() - initialToggleGap));
+          } while (rail.getBoundingClientRect().width !== width && performance.now() < deadline);
+          return { maxShift, maxGap, maxToggleGapShift, width: rail.getBoundingClientRect().width };
+        }, targetWidth);
+        assert.equal(trace.width, targetWidth);
+        assert.ok(trace.maxShift < 0.1, `Navigation icons or rows shifted by ${trace.maxShift}px`);
+        assert.ok(trace.maxGap < 1, `Main layout and sidebar moved ${trace.maxGap}px apart`);
+        assert.ok(trace.maxToggleGapShift < 1, `Sidebar toggle inset shifted by ${trace.maxToggleGapShift}px`);
+      };
       const minimize = sidebar.getByRole('button', { name: 'Colapsar menu' });
       await minimize.hover();
       const strongBorder = await desktopHoverBorder(page);
       await expect(minimize).toHaveCSS('border-top-color', strongBorder);
-      await minimize.click();
+      await toggleAndMeasure(68);
       await expect(sidebar).toHaveClass(/collapsed/);
       await page.setViewportSize({ width: 390, height: 740 });
+      await expect(page.locator('.main-area')).toHaveCSS('margin-left', '0px');
       const menu = page.getByRole('button', { name: 'Abrir menu' });
       await menu.click();
       await expect(sidebar).not.toHaveClass(/collapsed/);
@@ -1455,6 +1507,7 @@ test(
       await page.setViewportSize({ width: 1366, height: 740 });
       const expand = sidebar.getByRole('button', { name: 'Expandir menu' });
       await expect(expand).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('.main-area')).toHaveCSS('margin-left', '68px');
       await expect
         .poll(() =>
           sidebar.evaluate((node) => {
@@ -1464,7 +1517,7 @@ test(
           }),
         )
         .toBeLessThan(1);
-      await expand.click();
+      await toggleAndMeasure(240);
       await expect(minimize).toHaveAttribute('aria-expanded', 'true');
     } finally {
       await context.close();
@@ -1475,11 +1528,15 @@ test(
 async function checkVehicleEditPanels(page) {
   const panels = page.locator('.split-details > :is(.vehicle-field-panel, .characteristics-panel)');
   await expect(panels.getByRole('heading', { level: 2 })).toHaveText([
+    'Valores e aquisição',
     'Identificação da viatura',
     'Características e equipamento',
-    'Valores e aquisição',
     'Documentação e notas',
   ]);
+  assert.ok(await panels.first().evaluate(section => {
+    const photos = document.querySelector('.photo-draft');
+    return !!photos && Boolean(photos.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), 'prices and acquisition are the first fields after the photos');
   await expect(panels.getByText(/Campos obrigatórios|Dados internos do stock|Preencha apenas características/)).toHaveCount(0);
   const markers = await panels.locator('[name="model"], textarea[name="description"]').evaluateAll(fields =>
     fields.map(field => getComputedStyle(field.closest('label').firstElementChild, '::after').content),
@@ -1496,6 +1553,12 @@ async function checkVehicleEditPanels(page) {
   const destinations = page.getByRole('region', { name: 'Destinos de publicação' });
   const deletion = page.getByRole('region', { name: 'Eliminar viatura', exact: true });
   const website = destinations.getByRole('button', { name: 'Website · detalhes de publicação' });
+  await expect.poll(() => page.locator('#vehicle-edit-actions').evaluate(el =>
+    el.style.getPropertyValue('--vehicle-edit-dock'),
+  ), { timeout: 20_000 }).not.toBe('');
+  await expect(destinations.locator('.channel[aria-expanded="false"]')).toHaveCount(4);
+  await expect(deletion).toHaveCSS('background-image', /linear-gradient\(110deg/);
+  await website.click();
   await expect(website).toHaveAttribute('aria-expanded', 'true');
   await expect(destinations.getByRole('region', { name: 'Dados do website' })).toBeVisible();
 
@@ -1529,8 +1592,11 @@ async function checkVehicleEditPanels(page) {
     if (width === 1366) {
       await deletion.screenshot({ path: path.join(directory, 'eliminar-viatura-desktop.png'), style });
     }
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   }
+  await page.evaluate(() => {
+    window.dispatchEvent(new WheelEvent('wheel'));
+    scrollTo({ top: 0, behavior: 'instant' });
+  });
 }
 
 test('real CRM desktop sticky edit actions follow document scroll', { timeout: 90000 }, async () => {
@@ -1541,10 +1607,10 @@ test('real CRM desktop sticky edit actions follow document scroll', { timeout: 9
     const toolbar = page.locator('#vehicle-edit-actions');
     await expect(toolbar).toBeVisible();
     await checkVehicleEditPanels(page);
-    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress')), {timeout: 20000}).toBe('0');
+    await expect(toolbar).toHaveCSS('--vehicle-edit-dock', '0');
     const initial = await toolbar.boundingBox();
     await page.evaluate((top) => scrollTo(0, top - 12 + 90), initial.y);
-    await expect.poll(() => toolbar.evaluate(el => Number(el.style.getPropertyValue('--dock-progress')))).toBeCloseTo(.5, 1);
+    await expect.poll(() => toolbar.evaluate(el => Number(el.style.getPropertyValue('--vehicle-edit-dock')))).toBeCloseTo(.5, 1);
     await expect.poll(async () => (await toolbar.boundingBox()).width).toBeLessThan(initial.width - 3);
     const intermediate = (await toolbar.boundingBox()).width;
     for (const fraction of [.45, .9]) {
@@ -1555,7 +1621,7 @@ test('real CRM desktop sticky edit actions follow document scroll', { timeout: 9
       }).toBeLessThan(2);
     }
     await expect.poll(async () => (await toolbar.boundingBox()).width).toBeLessThan(intermediate - 3);
-    assert.equal(await toolbar.evaluate(el => getComputedStyle(el).transitionDuration.split(',')[0]), '0.52s');
+    assert.equal(await toolbar.evaluate(el => getComputedStyle(el).transitionDuration.split(',')[0]), '0.36s');
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(async () => Math.abs((await toolbar.boundingBox()).width - initial.width)).toBeLessThan(2);
     await expect(toolbar.getByRole('button', {name:'Guardar alterações'})).toBeDisabled();
@@ -1565,12 +1631,12 @@ test('real CRM desktop sticky edit actions follow document scroll', { timeout: 9
     await website.evaluate(element => {
       scrollTo({ top: scrollY + element.getBoundingClientRect().top - 220, behavior: 'instant' });
     });
-    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress'))).toBe('1');
+    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--vehicle-edit-dock'))).toBe('1');
     await page.reload();
-    await expect(website).toHaveAttribute('aria-expanded', 'true');
-    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress')), { timeout: 20000 }).toBe('1');
+    await expect(website).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--vehicle-edit-dock')), { timeout: 20000 }).toBe('1');
     const docked = await toolbar.boundingBox();
-    for (const expanded of ['false', 'true']) {
+    for (const expanded of ['true', 'false']) {
       await website.evaluate(element => {
         window.saveBarWidths = new Promise(resolve => {
           const bar = document.getElementById('vehicle-edit-actions');
@@ -1615,7 +1681,7 @@ async function checkMobileEditStatus(page) {
   const scrollDown = () => page.evaluate(() => scrollTo(0, 1100));
   await expect(toolbar).toHaveCSS('position', 'sticky');
   await checkVehicleEditPanels(page);
-  await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress')), {timeout: 20000}).not.toBe('');
+  await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--vehicle-edit-dock')), {timeout: 20000}).not.toBe('');
   await expect(save).toBeDisabled();
   await scrollDown();
   await expect(toolbar).toBeInViewport();
@@ -1742,13 +1808,14 @@ for (const [width, reduced] of [
       });
       await bell.tap();
       await expect(alerts).toBeInViewport();
-      await expect(alerts.getByRole('link', { name: /1 viatura em stock/ })).toBeVisible();
       await expect(alerts).toHaveCSS('opacity', '1');
       const opacities = await page.evaluate(() => window.alertFrames);
       assert.equal(
         opacities.some((value) => value > 0.03 && value < 0.97),
         !reduced,
       );
+      await alerts.getByRole('button', { name: /Em stock acima do prazo/ }).tap();
+      await expect(alerts.getByRole('link', { name: 'Ver viaturas' })).toHaveAttribute('href', '/viaturas?agedStock=true');
       await alerts.getByRole('button', { name: 'Fechar alertas' }).tap();
       await expect(bell).toBeFocused();
       await expect(alerts).toHaveCount(0);
@@ -2035,7 +2102,7 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
     await expect(page.locator('.tb-theme button')).toHaveCSS('border-radius', '50%');
     await expect(page.locator('.tb-theme button')).toHaveCSS('height', '44px');
     await expect(page.locator('.tb-add-label')).toHaveCSS('height', '44px');
-    await page.getByRole('link', { name: 'Adicionar Viatura', exact: true }).last().click();
+    await page.getByRole('link', { name: 'Adicionar viatura', exact: true }).last().click();
     await expect(page).toHaveURL(/\/viaturas\/nova$/);
     const mileage = page.locator('input[name="mileage"]');
     await expect(mileage).toHaveAttribute('type', 'text', { timeout: 30000 });

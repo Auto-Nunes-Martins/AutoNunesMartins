@@ -192,6 +192,10 @@ for (const width of [390, 1366])
         await expect(panel.getByRole('checkbox', { name: 'Publicar no Website' })).toBeChecked();
         const site = panel.getByRole('button', { name: 'Website · detalhes de publicação' });
         const social = panel.getByRole('button', { name: 'Facebook · detalhes de publicação' });
+        const destinations = panel.locator('.channel[aria-expanded]');
+        await expect(destinations).toHaveCount(4);
+        await expect(panel.locator('.channel[aria-expanded="true"]')).toHaveCount(0);
+        await site.click();
         await expect(site).toHaveAttribute('aria-expanded', 'true');
         await expect(panel.getByRole('link', { name: 'Ver ficha pública' })).toBeVisible();
         const shot = (name, locator = panel) =>
@@ -200,12 +204,9 @@ for (const width of [390, 1366])
             animations: 'disabled',
             style: '.edit-save-top{visibility:hidden!important}',
           });
-        const summary = panel.getByRole('group', {name:'Resumo dos destinos'});
-        await expect(summary).toHaveText('Publicado em');
-        await expect(summary.getByRole('img',{name:'Website publicado'})).toBeVisible();
-        await expect.poll(async () => (await summary.getByRole('img',{name:'Website publicado'}).boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(42);
-        await expect.poll(() => summary.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await panel.locator('.channels').evaluate(el => getComputedStyle(el).backgroundColor));
-        await expect(panel.locator('.destination-summary .planned')).toHaveCount(0);
+        await expect(header.getByRole('img', { name: 'Website' })).toBeVisible();
+        await expect(panel.getByRole('group', { name: 'Resumo dos destinos' })).toHaveCount(0);
+        await expect(site.locator('.channel-status')).toHaveClass(/sr-only/);
         await shot('website');
         await site.click();
         await shot('destinos');
@@ -269,41 +270,12 @@ for (const width of [390, 1366])
         assert.deepEqual(calls, []);
         failLookup = true;
         await fb.focus();
-        if (width === 1366) {
-          const widths = await fb.evaluate(async (control) => {
-            const summary = control.closest('.destinations').querySelector('.destination-summary');
-            const sampleToggle = async () => {
-              const samples = [summary.getBoundingClientRect().width];
-              const start = performance.now();
-              control.click();
-              do {
-                await new Promise(requestAnimationFrame);
-                samples.push(summary.getBoundingClientRect().width);
-              } while (performance.now() - start < 390 || (
-                performance.now() - start < 900 &&
-                summary.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')
-              ));
-              return samples;
-            };
-            return {
-              opening: await sampleToggle(),
-              closing: await sampleToggle(),
-              reopening: await sampleToggle(),
-            };
-          });
-          for (const [direction, samples] of Object.entries(widths)) {
-            const first = samples[0];
-            const last = samples.at(-1);
-            assert.ok(direction === 'closing' ? first - last > 40 : last - first > 40,
-              'Publication summary width when ' + direction + ': ' + first + ' → ' + last);
-            const [low, high] = [first, last].sort((a, b) => a - b);
-            assert.ok(samples.filter((sample) => sample > low + 5 && sample < high - 5).length >= 3,
-              'The publication summary changes its width gradually when ' + direction);
-          }
-        } else {
-          await fb.press('Space');
-        }
+        const heading = panel.locator(':scope > header');
+        const headingHeight = (await heading.boundingBox()).height;
+        await fb.press('Space');
         await expect(panel.getByText('Não foi possível confirmar a Página.')).toBeVisible();
+        await expect(social).toHaveAccessibleDescription('Ligação por confirmar');
+        assert.equal((await heading.boundingBox()).height, headingHeight);
         await expect(panel.getByRole('button', { name: 'Posts e agendamentos' })).toHaveAttribute('aria-expanded', 'false');
         await expect(panel.getByRole('button', { name: 'Tentar novamente', exact: true })).toHaveCount(1);
         await shot('facebook-pagina-indisponivel');
@@ -329,14 +301,7 @@ for (const width of [390, 1366])
           name: 'Rever texto e fotografias · Galeria da viatura',
         });
         await expect(panel.getByText('Todas as fotografias (20)')).toBeVisible();
-        await expect(summary.locator('.destination-label')).toHaveText(['Publicado em','A publicar']);
-        for (const group of await summary.locator('.destination-group').all()) {
-          const label = await group.locator('.destination-label').boundingBox();
-          const icon = await group.getByRole('img').first().boundingBox();
-          assert.ok(icon.x > label.x + label.width && Math.abs(icon.y + icon.height/2 - label.y - label.height/2) < 3);
-        }
-        await expect(summary.getByRole('img',{name:'Facebook selecionado para publicação'})).toBeVisible();
-        await expect(summary.getByRole('img',{name:'Facebook publicado'})).toHaveCount(0);
+        await expect(social).toHaveAccessibleDescription('Publicar ao guardar');
         await expect(page.locator('.edit-heading .published-channels').getByRole('img',{name:'Facebook'})).toHaveCount(0);
         await shot('facebook');
         await fb.focus();
@@ -439,6 +404,7 @@ for (const width of [390, 1366])
         await reviewGallery.click();
         assert.equal(await galleryText.inputValue(), 'Texto escolhido');
         await arrival.uncheck();
+        await expect(social).toHaveAccessibleDescription('Publicar galeria ao guardar');
         assert.equal(await page.locator('.timing').innerText(), 'Agora, ao confirmar');
         await gallery.uncheck();
         await expect(panel.getByRole('textbox')).toHaveCount(0);
@@ -458,10 +424,13 @@ for (const width of [390, 1366])
           false,
         );
         await send.click();
+        await expect(page.locator('[data-save-progress]')).toContainText('Gravação concluída');
+        const publications = panel.getByRole('button', { name: 'Posts e agendamentos' });
+        await expect(publications).toHaveAttribute('aria-expanded', 'false');
+        await publications.click();
         await page.getByText(/Agendada para/).waitFor();
         await expect(page.locator('.edit-heading .published-channels').getByRole('img',{name:'Facebook'})).toBeVisible();
-        await expect(summary.getByRole('img',{name:'Facebook selecionado para publicação'})).toHaveCount(0);
-        await expect(summary.getByRole('img',{name:'Facebook publicado'})).toBeVisible();
+        await expect(social).toHaveAccessibleDescription('Galeria agendada');
         assert.equal(
           await panel
             .getByRole('button', { name: 'Posts e agendamentos' })
@@ -471,7 +440,7 @@ for (const width of [390, 1366])
         await shot('historico', panel.locator('.facebook-body:visible'));
         await page.getByRole('button', { name: 'Cancelar galeria' }).click();
         await page.getByText('Cancelada no CRM.').waitFor();
-        const publications = panel.getByRole('button', { name: 'Posts e agendamentos' });
+        await expect(social).toHaveAccessibleDescription('Galeria cancelada');
         await publications.click();
         await expect(publications).toHaveAttribute('aria-expanded', 'false');
         failLookup = true;
@@ -673,29 +642,34 @@ test('Facebook retry shows progress until the post reaches a final state', { tim
   }
 });
 
-for (const publishOnWebsite of [true, false]) test(`Facebook and optional Website are staged until one save (Website: ${publishOnWebsite})`, { timeout: 90000 }, async () => {
-  const key = 'publish-together-' + publishOnWebsite;
+for (const websiteAction of ['publish', 'update', 'unchanged', 'private']) test(`Facebook and optional Website are staged until one save (Website: ${websiteAction})`, { timeout: 90000 }, async () => {
+  const key = 'publish-together-' + websiteAction;
   const saved = fixture();
+  const alreadyPublished = websiteAction === 'update' || websiteAction === 'unchanged';
+  if (alreadyPublished) Object.assign(saved.vehicle, { webPublished: true, publicSlug: 'vehicle-aaaaaaaaaaaa' });
   const context = await browser.newContext({ extraHTTPHeaders: { 'x-review-case': key } });
   const page = await context.newPage();
   const submissions = [];
   const facebookWrites = [];
-  let delivered = false;
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
   fixtureStates.set(key, saved);
   await page.route('**/facebook', (route) => {
     if (route.request().method() !== 'GET') facebookWrites.push(route.request().method());
     const posts = submissions.length ? [
-      { kind: 'arrival', state: delivered ? 'published' : 'queued', remoteId: delivered ? '123_1' : null,
-        publishedAt: delivered ? new Date().toISOString() : null, dueAt: null, detail: null },
-      { kind: 'gallery', state: delivered ? 'queued' : 'waiting', remoteId: null, publishedAt: null,
-        dueAt: delivered ? new Date(Date.now()+86400000).toISOString() : null, detail: null },
+      { kind: 'arrival', state: 'queued', remoteId: null,
+        publishedAt: null, dueAt: null, detail: null },
+      { kind: 'gallery', state: 'waiting', remoteId: null, publishedAt: null,
+        dueAt: null, detail: null },
     ] : [];
     return route.fulfill({ json: { page: { id: '123', name: 'Página de teste' }, posts } });
   });
-  await page.route('**/editar/save', (route) => {
+  await page.route('**/editar/save', async (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: saved });
     const data = route.request().postDataJSON();
     submissions.push(data);
+    await pending;
+    saved.vehicle.model = data.data.model;
     if (data.publication) {
       saved.vehicle.webPublished = data.publication.published;
       saved.vehicle.publicSlug = data.publication.published ? 'vehicle-aaaaaaaaaaaa' : null;
@@ -708,21 +682,25 @@ for (const publishOnWebsite of [true, false]) test(`Facebook and optional Websit
     const website = page.getByRole('checkbox', { name: 'Publicar no Website' });
     const facebook = page.getByRole('checkbox', { name: 'Facebook', exact: true });
     const save = page.getByRole('button', { name: 'Guardar alterações', exact: true });
-    await expect(website).not.toBeChecked();
+    await expect(website).toBeChecked({ checked: alreadyPublished });
     await expect(facebook).toBeEnabled();
     await expect(save).toBeDisabled();
     await facebook.check();
-    if (publishOnWebsite) await website.check();
-    const summary = page.getByRole('group', { name: 'Resumo dos destinos' });
-    await expect(summary.getByText('A publicar', { exact: true })).toBeVisible();
-    await expect(summary.getByRole('img', { name: /selecionado para publicação/ })).toHaveCount(publishOnWebsite ? 2 : 1);
+    if (websiteAction === 'publish') await website.check();
+    if (websiteAction === 'update') await page.locator('[name=model]').fill('Modelo atualizado');
+    const site = page.getByRole('button', { name: 'Website · detalhes de publicação' });
+    const social = page.getByRole('button', { name: 'Facebook · detalhes de publicação' });
+    await expect(social).toHaveAccessibleDescription('Publicar ao guardar');
+    await expect(site).toHaveAccessibleDescription({
+      publish: 'Publicar ao guardar', update: 'Anúncio por atualizar', unchanged: 'Publicado', private: 'Por publicar',
+    }[websiteAction]);
     assert.deepEqual(submissions, []);
     assert.deepEqual(facebookWrites, []);
     await page.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
     await page.getByText('Página · Página de teste', { exact: true }).waitFor();
     await save.click();
     await expect.poll(() => submissions.length).toBe(1);
-    if (publishOnWebsite) assert.equal(submissions[0].publication.published, true);
+    if (websiteAction === 'publish') assert.equal(submissions[0].publication.published, true);
     else assert.equal(submissions[0].publication, undefined);
     assert.equal(submissions[0].facebook.pageId, '123');
     assert.equal(submissions[0].facebook.arrival, null);
@@ -730,22 +708,35 @@ for (const publishOnWebsite of [true, false]) test(`Facebook and optional Websit
     assert.deepEqual(submissions[0].facebook.galleryPaths, [photo]);
     assert.deepEqual(facebookWrites, []);
     const report = page.locator('[data-save-progress]');
+    const actions = report.getByRole('group', { name: 'Ações de publicação' });
+    await expect(actions.getByText('A pedir publicação no Facebook', { exact: true })).toBeVisible();
+    await expect(actions.locator('svg.lucide-facebook')).toHaveCount(1);
+    if (websiteAction === 'publish') await expect(actions).toContainText('A publicar no Website');
+    else if (websiteAction === 'update') await expect(actions).toContainText('A atualizar o Website');
+    else await expect(actions).not.toContainText('Website');
+    await expect(actions).not.toContainText(/Instagram|OLX/);
+    release();
     await expect(report).toContainText('Gravação concluída');
-    await expect(report.getByText('Em fila', { exact: true })).toBeVisible();
-    await expect(report.getByText('A aguardar o anúncio', { exact: true })).toBeVisible();
-    if (publishOnWebsite) {
-      await expect(report.getByText('Website', { exact: true }).locator('..')).toContainText('Publicado');
-      const facebookPanel = page.getByRole('button', { name: 'Facebook · detalhes de publicação' });
-      await expect(facebookPanel).toHaveAttribute('aria-expanded', 'true');
-      await facebookPanel.click();
-      await expect(facebookPanel).toHaveAttribute('aria-expanded', 'false');
-      delivered = true;
-      await expect(report.getByText('Facebook · Anúncio de chegada', { exact: true }).locator('..'))
-        .toContainText('Publicado', { timeout: 12000 });
-      await expect(report.getByText('Facebook · Galeria da viatura', { exact: true }).locator('..')).toContainText('Agendada para');
-    } else await expect(report.getByText('Website', { exact: true })).toHaveCount(0);
+    await expect(actions).toContainText('Pedido registado');
+    if (websiteAction === 'publish') await expect(actions).toContainText('Publicado no Website');
+    else if (websiteAction === 'update') await expect(actions).toContainText('Website atualizado');
+    else await expect(actions).not.toContainText('Website');
+    if (websiteAction === 'update') {
+      await expect(actions.locator('svg.lucide-globe')).toHaveCount(1);
+      const toolbar = page.locator('#vehicle-edit-actions');
+      const disclosure = toolbar.locator('.edit-progress-disclosure');
+      await expect(disclosure).toHaveCSS('opacity', '1');
+      await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', 'save-destination-actions-desktop.png'), animations: 'disabled' });
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.getByRole('button', { name: 'Etapas', exact: true }).click();
+      await expect(actions).toContainText('Website atualizado');
+      assert.equal(await report.evaluate((panel) => panel.scrollWidth > panel.clientWidth), false);
+      await expect(disclosure).toHaveCSS('opacity', '1');
+      await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', 'save-destination-actions-mobile.png'), animations: 'disabled' });
+    }
     await expect(page).toHaveURL(origin + '/');
   } finally {
+    release();
     fixtureStates.delete(key);
     await context.close();
   }
@@ -903,7 +894,9 @@ for (const spaced of [true,false]) test(`description initialization and Undo pre
     assert.deepEqual(guards,{unsaved:expected,beforeUnload:expected});
   };
   try {
-    await page.goto(origin);
+    await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await page.waitForFunction(() => window.reviewReady, undefined, { timeout: 45_000 });
+    await page.getByRole('button', { name: 'Website · detalhes de publicação' }).click();
     const editor=page.locator('.editor-host [role="textbox"][contenteditable="true"]');
     await editor.waitFor();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -937,7 +930,7 @@ for (const spaced of [true,false]) test(`description initialization and Undo pre
 });
 
 for (const width of [1366,390]) test(`confirmed save stays at the progress panel with brief success feedback ${width}px`, {timeout:120000}, async()=>{
-  const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width,height:950},reducedMotion:width === 390 ? 'reduce' : 'no-preference'});
   const page=await context.newPage();
   const saved=fixture();
   let posts=0, release;
@@ -961,19 +954,86 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     const progress=page.locator('[data-save-progress]');
     const accent=()=>page.evaluate(()=>getComputedStyle(document.body).getPropertyValue('--edit-accent').trim());
     const token=(name)=>page.evaluate(name=>getComputedStyle(document.body).getPropertyValue(name).trim(),name);
+    const colorToken = (name) => page.evaluate((name) => {
+      const sample = document.createElement('span');
+      sample.style.color = getComputedStyle(document.body).getPropertyValue(name).trim();
+      return sample.style.color;
+    }, name);
+    const feedbackColors = () => page.evaluate(() => [
+      getComputedStyle(document.querySelector('.app-wedge')).backgroundColor,
+      getComputedStyle(document.querySelector('.header-ambient'), '::before').backgroundColor,
+      getComputedStyle(document.querySelector('#vehicle-edit-actions .edit-save')).borderInlineStartColor,
+      getComputedStyle(document.querySelector('.edit-progress-clip'), '::after').borderInlineStartColor,
+      getComputedStyle(document.querySelector('[data-save-progress] .save-icon')).color,
+    ]);
     await expect(toolbar).toHaveAttribute('data-tone','saved');
+    const website = page.getByRole('button', { name: 'Website · detalhes de publicação' });
+    await expect(website).toHaveAttribute('aria-expanded', 'false');
+    if (width === 1366) await website.click();
+    await expect(website).toHaveAttribute('aria-expanded', String(width !== 390));
+    await page.locator('.description-editor .editor-host [contenteditable]').waitFor({ state: 'attached' });
     await model.fill('Modelo guardado');
-    await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-    await toolbar.getByRole('button',{name:'Guardar alterações',exact:true}).click();
+    await page.evaluate(()=>scrollTo(0, Math.min(800, document.documentElement.scrollHeight - innerHeight)));
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const saveButton = toolbar.getByRole('button', { name: 'Guardar alterações', exact: true });
+    await expect(saveButton).toBeInViewport({ ratio: 1 });
+    await expect(toolbar).toHaveCSS('--vehicle-edit-dock', '1');
+    const buttonBounds = await saveButton.boundingBox();
+    const beforeSaveScroll = await page.evaluate(() => scrollY);
+    assert.ok(beforeSaveScroll > 500, 'the save button is used from the scrolled form');
+    await toolbar.evaluate((dock) => {
+      const bar = dock.querySelector('.edit-save');
+      const description = document.querySelector('.description-editor .editor-host [contenteditable]');
+      window.saveLayoutFrames = [];
+      const sample = () => {
+        const { y, height, width } = bar.getBoundingClientRect();
+        window.saveLayoutFrames.push({
+          y, height, width, scroll: scrollY, tone: dock.dataset.tone, sameEditor: description.isConnected,
+          anchoring: getComputedStyle(document.documentElement).overflowAnchor,
+          headingHeight: dock.closest('.vehicle-edit-page').querySelector('header').offsetHeight,
+        });
+        window.saveLayoutFrame = requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await page.mouse.click(buttonBounds.x + buttonBounds.width / 2, buttonBounds.y + buttonBounds.height / 2);
     await expect.poll(()=>posts).toBe(1);
     await expect(toolbar).toHaveAttribute('data-tone','saving');
+    const savingScroll = await page.evaluate(() => scrollY);
+    assert.ok(Math.abs(savingScroll - beforeSaveScroll) <= 5, `Starting the save changed scroll from ${beforeSaveScroll} to ${savingScroll}.`);
+    if (width === 390) {
+      const bounds = await toolbar.getByRole('button', { name: 'Etapas', exact: true }).boundingBox();
+      await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    }
     await expect(progress).toBeInViewport();
+    const disclosure = toolbar.locator('.edit-progress-disclosure');
+    await expect(disclosure).toHaveCSS('position', 'absolute');
     const progressScroll=await page.evaluate(()=>scrollY);
     release();
     await expect(toolbar).toHaveAttribute('data-tone','success');
-    assert.equal(await accent(),await token('--color-success'));
+    const confirmedAt = Date.now();
+    const green = await token('--color-success');
+    assert.equal(await accent(),green);
+    if (width === 1366) {
+      await expect(progress).toHaveCSS('transition-duration', '0.44s, 0.44s, 0.44s');
+      await expect(page.locator('.app-wedge')).toHaveCSS('transition-duration', '0.44s');
+      await expect(progress.locator('.save-icon svg')).toHaveCSS('animation-duration', '0.44s');
+    }
+    const greenColor = await colorToken('--color-success');
+    await expect.poll(feedbackColors).toEqual(Array(5).fill(greenColor));
     await expect(progress).toContainText('Gravação concluída');
     await expect(progress).toBeInViewport();
+    await expect(website).toHaveAttribute('aria-expanded', String(width !== 390));
+    const layoutFrames = await page.evaluate(() => {
+      cancelAnimationFrame(window.saveLayoutFrame);
+      return window.saveLayoutFrames;
+    });
+    const initialFrame = layoutFrames[0];
+    assert.ok(layoutFrames.length > 3 && layoutFrames.every((frame) => frame.sameEditor), 'saving keeps the Website editor mounted');
+    for (const property of ['y', 'height', 'width', 'scroll']) {
+      const shifted = layoutFrames.find((frame) => Math.abs(frame[property] - initialFrame[property]) > 5);
+      assert.ok(!shifted, `The ${property} of the docked save layout changed from ${initialFrame[property]} to ${shifted?.[property]} during ${shifted?.tone} (anchor ${shifted?.anchoring}, heading ${initialFrame.headingHeight} → ${shifted?.headingHeight}px).`);
+    }
     const finalScroll=await page.evaluate(()=>scrollY);
     assert.ok(Math.abs(finalScroll-progressScroll)<=5, `Scroll changed from ${progressScroll} to ${finalScroll}.`);
     await expect(model).toHaveValue('Modelo guardado');
@@ -981,30 +1041,459 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
     await expect(toolbar).toHaveAttribute('data-tone','saved');
     assert.equal(await accent(),await token('--color-text-faint'));
+    const pageGray = await colorToken('--color-text-faint');
+    const toolbarGray = await colorToken('--color-text-muted');
+    await expect.poll(feedbackColors).toEqual([pageGray, pageGray, toolbarGray, greenColor, greenColor]);
+    const toggle = toolbar.locator('.edit-progress-toggle');
+    const frame = toolbar.locator('.edit-progress-clip');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 11_000 });
+    assert.ok(Date.now() - confirmedAt >= 9_500, 'the completed stages stay open for ten seconds');
+    await expect(toggle).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    await expect(toggle).not.toHaveCSS('color', greenColor);
+    await expect(toggle.locator('.lucide-list-checks')).toHaveCSS('color', greenColor);
+    await expect(toggle).toHaveAccessibleDescription('Gravação concluída');
+    if (width === 1366) {
+      await expect(disclosure).toHaveCSS('transition-duration', '0.74s, 0.74s, 0.54s');
+      await expect.poll(() => frame.evaluate((panel) => panel.getBoundingClientRect().height)).toBe(0);
+      for (const opening of [true, false]) {
+        const samples = await toggle.evaluate(async (button) => {
+          const clip = document.querySelector('.edit-progress-clip');
+          const frames = [];
+          button.click();
+          const until = performance.now() + 540;
+          while (performance.now() < until) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            const border = getComputedStyle(clip, '::after');
+            frames.push([clip.getBoundingClientRect().height, border.borderBottomWidth, border.bottom]);
+          }
+          return frames;
+        });
+        const ends = samples.map(([height]) => height);
+        assert.ok(opening ? ends[0] < ends.at(-1) : ends[0] > ends.at(-1));
+        assert.ok(samples.some(([height, borderWidth, bottom]) =>
+          height > Math.min(...ends) + 2 && height < Math.max(...ends) - 2 && borderWidth === '1px' && bottom === '0px',
+        ), 'the lower border follows the frame before the animation finishes');
+      }
+    }
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(progress).toContainText('Gravação concluída');
+    await expect.poll(() => frame.evaluate((panel) => getComputedStyle(panel, '::after').borderInlineStartColor)).toBe(greenColor);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(disclosure).toHaveCSS('position', 'static');
+    await expect.poll(() => progress.evaluate((panel) => {
+      const form = document.querySelector('[data-edit-revision]:not([hidden])');
+      return form.getBoundingClientRect().top - panel.getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(0);
+    await expect(progress.locator('.step-marker').first()).toHaveCSS('width', '34px');
+    const heading = progress.locator('.save-heading');
+    const fullSize = await progress.boundingBox();
+    for (const target of [800, 0]) {
+      const frames = await progress.evaluate(async (panel, target) => {
+        const icon = panel.querySelector('.save-icon');
+        const marker = panel.querySelector('.step-marker');
+        window.scrollTo({ top: target, behavior: 'instant' });
+        const samples = [];
+        const until = performance.now() + 480;
+        while (performance.now() < until) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          samples.push([panel.offsetHeight, icon.getBoundingClientRect().width, marker.getBoundingClientRect().width]);
+        }
+        return samples;
+      }, target);
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(progress.locator('.step-marker').first()).toHaveCSS('width', target ? '28px' : '34px');
+      await expect(heading.locator('.save-detail')).toHaveCSS('opacity', target ? '0' : '1');
+      const resized = await progress.boundingBox();
+      if (target) assert.ok(resized.height < fullSize.height - 20, 'the sticky confirmation uses less height');
+      else assert.ok(Math.abs(resized.height - fullSize.height) <= 1, 'the full size returns at the top');
+      if (width === 1366) assert.ok(frames.some(([height, icon, marker]) =>
+        height < fullSize.height && icon > 32 && icon < 42 && marker > 28 && marker < 34,
+      ), 'the panel, confirmation icon and markers change size together while scrolling');
+    }
     assert.equal(await page.evaluate(()=>window.reviewHasUnsavedForms()),false);
     await expect(page.getByRole('link',{name:'Ver online',exact:true})).toHaveCount(0);
+    await model.fill('Novo rascunho');
+    await expect(toolbar).toHaveAttribute('data-tone', 'dirty');
+    await expect(toggle).toHaveCount(0);
+
+    const discard = toolbar.getByRole('button', { name: 'Descartar alterações', exact: true });
+    if (width === 1366) {
+      const opacities = await discard.evaluate(async (button) => {
+        const frames = [];
+        button.click();
+        const until = performance.now() + 330;
+        while (performance.now() < until) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const dialog = document.querySelector('.confirm-dialog[open]');
+          if (dialog) frames.push(Number(getComputedStyle(dialog).opacity));
+        }
+        return frames;
+      });
+      assert.ok(opacities.some(value => value > 0 && value < 1), 'the discard dialog fades in over multiple frames');
+    } else await discard.click();
+    const discardDialog = page.getByRole('dialog', { name: 'Descartar alterações?' });
+    await expect(discardDialog).toBeVisible();
+    const layout = await discardDialog.evaluate(dialog => {
+      const center = element => { const { left, width } = element.getBoundingClientRect(); return left + width / 2; };
+      const actions = dialog.querySelector('.dialog-actions');
+      return {
+        alignments: ['.dialog-title', '.dialog-message', '.dialog-icon', '.dialog-actions'].map(selector =>
+          Math.abs(center(dialog) - center(dialog.querySelector(selector))),
+        ),
+        divider: getComputedStyle(actions).borderTopWidth,
+        widths: [...actions.querySelectorAll('button')].map(button => button.getBoundingClientRect().width),
+      };
+    });
+    assert.ok(layout.alignments.every(offset => offset <= 1), 'the warning, text and actions share the center of the dialog');
+    assert.equal(layout.divider, '0px');
+    assert.ok(Math.abs(layout.widths[0] - layout.widths[1]) <= 1, 'both actions have equal room');
+    if (width === 390) assert.ok(await discardDialog.evaluate(dialog =>
+      Number.parseFloat(getComputedStyle(dialog).transitionDuration) < .001,
+    ), 'reduced motion opens the discard dialog immediately');
+    await page.keyboard.press('Escape');
+    await expect(discardDialog).toBeHidden();
+    await expect(model).toHaveValue('Novo rascunho');
   } finally {release();await context.close();}
 });
 
+for (const width of [390, 1366]) test(`photo removal progress follows the editor at ${width}px`, { timeout: 90000 }, async () => {
+  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const page = await context.newPage();
+  const saved = fixture();
+  let release, confirmSave;
+  let posted = false;
+  const pending = new Promise((resolve) => (release = resolve));
+  const confirmation = new Promise((resolve) => (confirmSave = resolve));
+  await page.route('**/editar/save', async (route) => {
+    if (route.request().method() !== 'POST') {
+      if (posted) await confirmation;
+      return route.fulfill({ json: saved });
+    }
+    const body = route.request().postDataJSON();
+    assert.deepEqual(body.photos, []);
+    assert.deepEqual(body.uploadedPhotos, []);
+    await pending;
+    saved.vehicle.photos = [];
+    saved.vehicle.updatedAt = '2026-10-28T00:00:01.000Z';
+    saved.signedPhotos = [];
+    posted = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const toolbar = page.locator('#vehicle-edit-actions');
+    const report = toolbar.locator('[data-save-progress]');
+    const steps = report.getByRole('list', { name: 'Etapas da gravação' });
+    const connections = () => steps.locator('li:not(:last-child)').evaluateAll((items) =>
+      items.map((item) => {
+        const fill = new DOMMatrix(getComputedStyle(item, '::after').transform);
+        return Math.min(fill.a, fill.d);
+      }),
+    );
+    await page.getByRole('button', { name: 'Eliminar fotografia 1', exact: true }).click();
+    await toolbar.getByRole('button', { name: 'Guardar alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar e guardar alterações', exact: true }).click();
+
+    const toggle = toolbar.locator('.edit-progress-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', String(width !== 390));
+    await page.evaluate(() => window.scrollBy(0, 450));
+    await expect(toggle).toHaveAttribute('aria-expanded', String(width !== 390));
+    if (width === 390) await toggle.click();
+    await expect(report.locator('[aria-current=step]')).toHaveText(/Atualizar galeria/);
+    await expect(report.locator('[aria-current=step] svg.lucide-images')).toHaveCount(1);
+    await expect(report).toContainText('A retirar uma fotografia da ficha.');
+    await expect.poll(connections).toEqual([1, 0]);
+    await expect(steps.locator('.step-marker').first()).toHaveCSS('width', '28px');
+    assert.ok(await steps.locator('li').nth(1).evaluate((step) =>
+      getComputedStyle(step, '::before').content !== 'none',
+    ));
+    await expect(report.getByRole('progressbar')).toHaveCount(0);
+    await expect(toggle).toHaveAccessibleName('Esconder etapas');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const compactStatus = toolbar.locator('.edit-state').getByRole('status');
+    await expect(compactStatus).toHaveText('A atualizar a galeria…');
+    await expect(compactStatus).toBeVisible();
+    assert.ok(await compactStatus.evaluate(status => getComputedStyle(status.parentElement, '::before').content !== 'none'));
+    const line = toolbar.locator('.edit-progress-line');
+    await expect(line).toBeVisible();
+    await expect(line).toHaveCSS('height', '2px');
+    const fill = () => line.locator('span').evaluate((segment) =>
+      Math.round(segment.getBoundingClientRect().width / segment.parentElement.getBoundingClientRect().width * 100),
+    );
+    await expect.poll(fill).toBe(33);
+    assert.ok(await line.evaluate((track) => {
+      const clip = track.parentElement;
+      const bar = clip.parentElement;
+      const frame = bar.getBoundingClientRect();
+      const edge = track.getBoundingClientRect();
+      const outer = getComputedStyle(bar);
+      const inner = getComputedStyle(clip);
+      const startRadius = inner.borderBottomLeftRadius.split(' ').map(value => parseFloat(value));
+      const radius = parseFloat(outer.borderBottomLeftRadius);
+      return edge.left >= frame.left + parseFloat(outer.borderLeftWidth) - .1 &&
+        edge.right <= frame.right - parseFloat(outer.borderRightWidth) + .1 &&
+        edge.bottom <= frame.bottom - parseFloat(outer.borderBottomWidth) + .1 &&
+        inner.overflow === 'hidden' &&
+        Math.abs(startRadius[0] - (radius - parseFloat(outer.borderLeftWidth))) < .1 &&
+        Math.abs(startRadius[1] - (radius - parseFloat(outer.borderBottomWidth))) < .1;
+    }), 'the compact progress is clipped to the rounded interior and clears the borders');
+    await expect(toggle).toBeInViewport();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(line.locator('span')).toHaveCSS('animation-name', 'none');
+    await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', `photo-removal-compact-${width}.png`) });
+    const accent = await line.locator('span').evaluate((segment) => getComputedStyle(segment).backgroundColor);
+    if (width === 390) {
+      await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+      await expect(line.locator('span')).not.toHaveCSS('background-color', accent);
+      await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', 'photo-removal-compact-light.png') });
+      await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      // Capture the trail frame by frame so a jump from empty to full can't pass.
+      const step = document.querySelector('[data-save-progress] ol li:nth-child(2)');
+      window.progressTrailFrames = [];
+      function record() {
+        const transform = new DOMMatrix(getComputedStyle(step, '::after').transform);
+        const fill = Math.min(transform.a, transform.d);
+        window.progressTrailFrames.push(fill);
+        if (fill < 1 && window.progressTrailFrames.length < 180) requestAnimationFrame(record);
+      }
+      record();
+    });
+    release();
+    await expect.poll(fill).toBe(67);
+    await toggle.click();
+    await expect(line).toHaveCount(0);
+    await expect.poll(() => toolbar.locator('.edit-progress-clip').evaluate((panel) =>
+      getComputedStyle(panel, '::after').borderInlineStartColor,
+    )).toBe(accent);
+    await expect(report.locator('[aria-current=step]')).toBeInViewport();
+    await expect(report.locator('[aria-current=step]')).toHaveText(/Confirmar gravação/);
+    await expect(report).toContainText('A conferir os dados guardados na ficha.');
+    await expect.poll(connections).toEqual([1, 1]);
+    assert.ok(await page.evaluate(() => window.progressTrailFrames.some((value) => value > 0 && value < 1)));
+    await expect(steps).toHaveCSS('grid-auto-flow', width === 390 ? 'row' : 'column');
+    await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', `photo-removal-progress-${width}.png`) });
+
+    await toggle.click();
+    confirmSave();
+    await expect.poll(fill).toBe(100);
+    await expect(line).toHaveClass(/\bfinished\b/);
+    await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', `photo-removal-confirmed-compact-${width}.png`) });
+    await toggle.click();
+    await expect(report).toContainText('Gravação concluída');
+    await expect(report).toContainText('1 fotografia removida da galeria.');
+    await expect.poll(connections).toEqual([1, 1]);
+    await expect(toolbar).toHaveAttribute('data-tone', 'saved');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  } finally {
+    release();
+    confirmSave();
+    await context.close();
+  }
+});
+
+for (const applied of [true, false]) test(`interrupted photo removal can be checked without resending (applied: ${applied})`, { timeout: 90000 }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const saved = fixture();
+  let submissions = 0;
+  await page.route('**/editar/save', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: saved });
+    submissions++;
+    if (applied || submissions === 2) {
+      saved.vehicle.photos = route.request().postDataJSON().photos;
+      saved.vehicle.updatedAt = '2026-10-28T00:00:01.000Z';
+      saved.signedPhotos = [];
+    }
+    return submissions === 1 ? route.abort() : route.fulfill({ json: { ok: true } });
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const report = page.locator('[data-save-progress]');
+    const save = page.getByRole('button', { name: 'Guardar alterações', exact: true });
+    const confirm = page.getByRole('button', { name: 'Confirmar e guardar alterações', exact: true });
+    await page.getByRole('button', { name: 'Eliminar fotografia 1', exact: true }).click();
+    await save.click();
+    await confirm.click();
+    await expect(report).toContainText('Gravação por confirmar');
+    await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Verificar versão guardada' }).click();
+    if (applied) {
+      await expect(report).toContainText('A galeria guardada coincide com esta edição.');
+      await expect(save).toBeDisabled();
+    } else {
+      await expect(report).toContainText('A galeria guardada continua igual.');
+      await expect(save).toBeEnabled();
+    }
+    assert.equal(submissions, 1);
+    assert.equal(saved.vehicle.photos.length, applied ? 0 : 1);
+    if (!applied) {
+      await save.click();
+      await confirm.click();
+      await expect(report).toContainText('1 fotografia removida da galeria.');
+      assert.equal(submissions, 2);
+      assert.equal(saved.vehicle.photos.length, 0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('a failed Website edit does not keep the previous save confirmation', { timeout: 90000 }, async () => {
+  const key = 'website-description-interrupted';
+  const saved = fixture('detail');
+  fixtureStates.set(key, saved);
+  const context = await browser.newContext({ extraHTTPHeaders: { 'x-review-case': key } });
+  const page = await context.newPage();
+  let submissions = 0;
+  await page.route('**/editar/save', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: saved });
+    submissions++;
+    if (submissions === 2) return route.abort();
+    saved.vehicle.publicDescription = route.request().postDataJSON().publication.description;
+    saved.vehicle.updatedAt = '2026-10-28T00:00:01.000Z';
+    return route.fulfill({ json: { ok: true } });
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const site = page.getByRole('button', { name: 'Website · detalhes de publicação' });
+    const header = page.locator('.edit-heading');
+    const editor = page.locator('.description-editor .editor-host [contenteditable="true"]');
+    const save = page.getByRole('button', { name: 'Guardar alterações', exact: true });
+    const previousSuccess = page.locator('.vehicle-success');
+    await expect(header.getByRole('img', { name: 'Website' })).toBeVisible();
+    await site.click();
+    await editor.fill('Primeira edição guardada.');
+    await expect(site).toHaveAccessibleDescription('Descrição por atualizar');
+    await expect(page.getByText('Ao guardar, esta descrição substitui a atual no Website.')).toBeVisible();
+    await save.click();
+    await expect(previousSuccess).toBeVisible();
+    await expect(site).toHaveAccessibleDescription('Publicado');
+    await editor.fill('Segunda edição interrompida.');
+    await expect(site).toHaveAccessibleDescription('Descrição por atualizar');
+    await save.click();
+    await expect(page.locator('[data-save-progress]')).toContainText('Gravação por confirmar');
+    await expect(page.locator('[data-save-progress]')).not.toContainText('Website atualizado');
+    await expect(site).toHaveAccessibleDescription('Alteração por confirmar');
+    await expect(previousSuccess).toHaveCount(0);
+    await expect(page.locator('[name=publicDescription]')).toHaveValue(/Segunda edição interrompida\./);
+    assert.match(saved.vehicle.publicDescription, /Primeira edição guardada/);
+  } finally {
+    fixtureStates.delete(key);
+    await context.close();
+  }
+});
+
 test('failed or unconfirmed saves retain edits and never return', {timeout:120000}, async()=>{
-  for (const failure of ['validation','atomic','unknown','confirmation','upload']) {
-    const context=await browser.newContext(),page=await context.newPage();let posted=false;
+  for (const failure of ['validation','atomic','description','unknown','confirmation','upload','stale','permission']) {
+    const context=await browser.newContext(),page=await context.newPage();
+    const saved = fixture();
+    let posts = 0, failedConfirmation = false;
     await page.addInitScript(()=>window.reviewFrom='/viaturas?q=BMW&page=2');
     await page.route('**/editar/save',async route=>{
-      if(route.request().method()==='POST') {posted=true;if(failure==='validation'||failure==='atomic')return route.fulfill({status:422,json:{issues:[{path:['data','model'],message:'Falha de teste. Rascunho mantido.'}]}});if(failure==='unknown')return route.abort();return route.fulfill({json:{ok:true}});}
-      if(posted&&failure==='confirmation')return route.fulfill({status:503,json:{error:'Indisponível'}});
-      return route.fulfill({json:fixture()});
+      if (route.request().method() === 'POST') {
+        posts++;
+        if (['validation','atomic','description'].includes(failure)) {
+          const field = failure === 'description' ? ['publication','description'] : ['data','model'];
+          return route.fulfill({ status: 422, json: { issues: [{ path: field, message: 'Falha de teste. Rascunho mantido.' }] } });
+        }
+        if (failure === 'permission') return route.fulfill({ status: 403, json: { error: 'Forbidden' } });
+        if (failure === 'unknown') return route.abort();
+        saved.vehicle.model = route.request().postDataJSON().data.model;
+        saved.vehicle.updatedAt = '2026-10-28T00:00:01.000Z';
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (failure === 'stale') {
+        saved.vehicle.updatedAt = '2026-10-28T00:00:01.000Z';
+        saved.vehicle.model = 'Versão mais recente';
+      }
+      if (posts && failure === 'confirmation' && !failedConfirmation) {
+        failedConfirmation = true;
+        return route.fulfill({ status: 503, json: { error: 'Indisponível' } });
+      }
+      return route.fulfill({ json: saved });
     });
     await page.route('**/photos',route=>route.fulfill({status:422,json:{error:'Falha de upload de teste'}}));
     try {
       await page.goto(origin);await page.waitForFunction(()=>window.reviewReady);await page.locator('[name=model]').fill('Rascunho protegido');
+      const website = page.getByRole('button', { name: 'Website · detalhes de publicação' });
+      if (failure === 'description') {
+        await expect(website).toHaveAttribute('aria-expanded', 'false');
+      }
       if(failure==='upload') {await page.locator('input[type=file]').first().setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC','base64')});}
       if (failure === 'atomic') await page.getByRole('checkbox', { name: 'Publicar no Website' }).check();
       await page.getByRole('button', { name: 'Guardar alterações' }).click();
-      await page.locator('[data-sonner-toast]').filter({hasText:/mantido|confirmar|guardadas|upload/}).waitFor();
-      assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);assert.equal(await page.locator('[name=model]').inputValue(),'Rascunho protegido');
+      await page.locator('[data-sonner-toast]').filter({hasText:/rascunho|confirmar|guardadas|upload|acesso/i}).waitFor();
+      assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
+      await expect(page.locator('[name=model]'), `the draft survives the ${failure} failure`).toHaveValue('Rascunho protegido');
       assert.equal(await page.locator('.vehicle-edit-page').isVisible(),true);
       if(failure==='validation'||failure==='atomic')await page.locator('.edit-errors').waitFor();
+      if (failure === 'validation') {
+        const label = page.locator('.edit-errors small').filter({ hasText: /^Identificação da viatura$/ });
+        const color = (name) => label.evaluate((node, name) => {
+          const sample = document.createElement('span');
+          sample.style.color = getComputedStyle(node).getPropertyValue(name).trim();
+          return sample.style.color;
+        }, name);
+        const errorRed = await color('--color-red-soft');
+        await expect(label).toHaveCSS('color', errorRed);
+        await expect(page.locator('.edit-errors button svg.lucide-arrow-up-right')).toHaveCSS('color', errorRed);
+        const toolbar = page.locator('#vehicle-edit-actions');
+        await expect.poll(() => toolbar.locator('.edit-state').evaluate((state) =>
+          getComputedStyle(state, '::before').backgroundColor,
+        )).toBe(errorRed);
+        await expect(toolbar.locator('.edit-progress-disclosure')).toHaveCSS('opacity', '1');
+        await page.locator('.edit-errors').screenshot({
+          path: path.join(appRoot, '.svelte-kit', 'save-validation-error.png'),
+          animations: 'disabled',
+        });
+      }
+      if (failure === 'description') {
+        await page.locator('.edit-errors button').getByText(/Descrição pública:/).click();
+        const editor = page.locator('.description-editor [contenteditable="true"]');
+        await expect(website).toHaveAttribute('aria-expanded', 'true');
+        await expect(editor).toBeFocused();
+        await expect(editor).toHaveAttribute('aria-invalid', 'true');
+        await expect.poll(async () => {
+          const field = await editor.boundingBox();
+          const toolbar = await page.locator('.edit-save-top').boundingBox();
+          return !!field && !!toolbar && field.y >= toolbar.y + toolbar.height;
+        }).toBe(true);
+      }
+      if (failure === 'upload') {
+        await page.locator('.edit-errors').getByRole('button', { name: /test\.png/ }).click();
+        await expect(page.locator('.photo-card[data-edit-issue-key="photos"]')).toBeFocused();
+      }
+      if (failure === 'confirmation') {
+        await page.getByRole('button', { name: 'Atualizar ficha', exact: true }).click();
+        await expect(page.locator('[data-save-progress]')).toContainText('Gravação concluída');
+        await expect(page.locator('[name=model]:visible')).toHaveValue('Rascunho protegido');
+        assert.equal(posts, 1, 'confirmation reads the saved record without submitting it again');
+      }
+      if (failure === 'unknown') {
+        await page.getByRole('button', { name: 'Verificar versão guardada' }).click();
+        await expect(page.locator('[data-save-progress]')).toContainText('A versão guardada continua igual');
+        await expect(page.locator('[name=model]')).toHaveValue('Rascunho protegido');
+        assert.equal(posts, 1);
+      }
+      if (failure === 'stale') {
+        await expect(page.locator('[data-save-progress]')).toContainText('A ficha mudou entretanto');
+        assert.equal(posts, 0);
+        await page.locator('#vehicle-edit-actions').getByRole('button', { name: 'Descartar alterações' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Descartar alterações' }).click();
+        await expect(page.locator('[name=model]:visible')).toHaveValue('Versão mais recente');
+      }
+      if (failure === 'permission')
+        await expect(page.locator('[data-save-progress]')).toContainText('A sua conta não tem acesso a esta ficha.');
     } finally {await context.close();}
   }
 });
@@ -1036,8 +1525,13 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     const stripColor = () => page.locator('.app-wedge').evaluate(el => getComputedStyle(el).backgroundColor);
     const glowColor = () => page.locator('.header-ambient').evaluate(el => getComputedStyle(el,'::before').backgroundColor);
     await expect(edit).toHaveAttribute('data-edit-tone','saved');
-    await expect.poll(stripColor).toBe(await glowColor());
-    const savedColor = await stripColor();assert.equal(await action().count(),1);assert.ok(!(await page.locator('.vehicle-edit-page').innerText()).includes('Todas as fotografias acompanham'));
+    const savedColor = await page.evaluate(() => {
+      const sample = document.createElement('span');
+      sample.style.color = getComputedStyle(document.body).getPropertyValue('--edit-accent').trim();
+      return sample.style.color;
+    });
+    await expect.poll(() => Promise.all([stripColor(), glowColor()])).toEqual([savedColor, savedColor]);
+    assert.equal(await action().count(),1);assert.ok(!(await page.locator('.vehicle-edit-page').innerText()).includes('Todas as fotografias acompanham'));
     const status=page.locator('.edit-heading .published-channels');await expect(status).toHaveCount(0);
     await expect(action()).not.toBeChecked();
     await expect(page.getByRole('checkbox', {name:'Facebook',exact:true})).toBeEnabled();
@@ -1046,7 +1540,7 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
         await expect(photos.getByText(/incompativel.txt.*Escolha JPEG/)).toBeVisible();
         await photos.getByRole('button', {name:'Fechar notificação de fotografias'}).click();
     const toolbar = page.locator('.edit-save-top');
-    await expect(toolbar.getByRole('button', {name:'Cancelar e voltar'})).toBeVisible();
+    await expect(toolbar.getByRole('button', {name:'Descartar alterações'})).toBeDisabled();
     await expect(toolbar.getByRole('button', {name:'Guardar alterações'})).toBeDisabled();
     await expect(page.getByRole('button', {name:'Guardar alterações',exact:true})).toHaveCount(1);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -1054,6 +1548,7 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     await expect(page.getByRole('link',{name:/Escolher destinos|Voltar às ações do topo/})).toHaveCount(0);
     await toolbar.screenshot({path:path.join(appRoot,`.svelte-kit/guardar-top-${width}-${theme}.png`)});
     assert.equal(await save().isDisabled(),true);assert.equal(await action().isDisabled(),false);await action().check();assert.equal(posts.length,0);await save().click();await page.waitForFunction(()=>!!document.querySelector('[name="salePrice"][aria-invalid=true]'));assert.equal(posts.length,1);await expect(status).toHaveCount(0);
+    await expect(toolbar.getByRole('button', { name: '1 ponto a rever' })).toHaveAttribute('aria-expanded', 'true');
     await page.locator('.edit-errors button').first().click();
     await expect(page.locator('[name="salePrice"]')).toBeFocused();
     await page.locator('[name="model"]').fill('Rascunho mantido');await page.locator('[name="salePrice"]').fill('18000');await expect(action()).toBeChecked();await save().click();await page.waitForFunction(()=>document.querySelector('.edit-heading .published-channels')?.textContent.includes('Publicado'));
@@ -1068,6 +1563,9 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     await priceInput.fill('');
     assert.equal(await priceInput.getAttribute('placeholder'),'Sob consulta');
     assert.equal(await page.locator('[name=priceOnRequest]').count(),0);
+    const websiteDetails = page.getByRole('button', { name: 'Website · detalhes de publicação' });
+    await expect(websiteDetails).toHaveAttribute('aria-expanded', 'false');
+    await websiteDetails.click();
     const preview=page.locator('.publication-preview > summary');
     if(width===1366){
       await preview.hover();
@@ -1088,39 +1586,100 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     assert.equal(posts.at(-1).data.salePrice,null);
     await load();
     assert.equal(await priceInput.inputValue(),'');
-    const removalSummary = page.getByRole('group', { name: 'Resumo dos destinos' });
     const beforeRemoval = posts.length;
     await action().uncheck();
-    await expect(removalSummary.getByText('A retirar', { exact: true })).toBeVisible();
-    await expect(removalSummary.getByRole('img', { name: 'Website a retirar ao guardar' })).toBeVisible();
-    await expect(removalSummary.getByRole('img', { name: 'Website publicado' })).toBeVisible();
+    await expect(websiteDetails).toHaveAccessibleDescription('Retirar ao guardar');
+    await expect(status.getByRole('img', { name: 'Website' })).toBeVisible();
     assert.equal(posts.length, beforeRemoval);
     await action().check();
-    await expect(removalSummary.getByText('A retirar', { exact: true })).toBeHidden();
+    await expect(websiteDetails).toHaveAccessibleDescription('Publicado');
     await page.locator('[name="model"]').fill('Alteração e retirada');
     await action().uncheck();
-    await expect(removalSummary.getByText('A retirar', { exact: true })).toBeVisible();
+    await expect(websiteDetails).toHaveAccessibleDescription('Retirar ao guardar');
     await save().click();await expect(status).toHaveCount(0);assert.equal(posts.at(-1).publication.published,false);assert.equal(posts.at(-1).data.model,'Alteração e retirada');await page.waitForFunction(()=>!document.querySelector('[data-error-field="published"]')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
     await load();await expect(status).toHaveCount(0);assert.equal(await page.locator('[name="model"]').inputValue(),'Alteração e retirada');
     // Publish without a dirty form must also perform one real save request.
     const before=posts.length;await action().check();assert.equal(posts.length,before);await save().click();
-    const online = page.locator('.vehicle-success').getByRole('link',{name:'Ver online'});
+    const savedToast = page.locator('.vehicle-success').filter({ has: page.getByRole('link', { name: 'Ver online', exact: true }) });
+    const online = savedToast.getByRole('link', { name: 'Ver online', exact: true });
     await expect(online).toBeVisible();
+    await expect(savedToast).toHaveCSS('background-image', /linear-gradient\(110deg/);
     await expect(online.locator('svg.lucide-arrow-up-right')).toHaveCount(1);
+    await expect(online.locator('svg')).toHaveAttribute('width', '16');
+    const cardLink = savedToast.getByRole('link', { name: /Abrir ficha da viatura no CRM/ });
+    await expect(cardLink).toHaveAttribute('href', `/viaturas/${id}`);
+    const linkColors = await savedToast.evaluate(card =>
+      [...card.querySelectorAll('a')].map(link => getComputedStyle(link).color),
+    );
+    assert.notEqual(linkColors[0], linkColors[1], 'the public link has its own color');
     await expect(online).toHaveCSS('text-decoration-line','none');
+    await expect(online).toHaveCSS('min-height', '28px');
+    await expect(online).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(online).toHaveCSS('border-top-width', '0px');
+    const layout = await online.evaluate(link => {
+      const sample = document.createElement('span');
+      sample.style.color = getComputedStyle(link).getPropertyValue('--color-text-muted').trim();
+      const linkBounds = link.getBoundingClientRect();
+      const copy = link.parentElement;
+      const copyBounds = copy.getBoundingClientRect();
+      const photo = copy.previousElementSibling.getBoundingClientRect();
+      const detail = document.createRange();
+      detail.selectNodeContents(copy.querySelector('small'));
+      return {
+        aligned: Math.abs(linkBounds.right - copyBounds.right) < 1,
+        topAligned: copy.querySelector('p').getBoundingClientRect().top <= photo.top + 1,
+        spaced: linkBounds.top - detail.getBoundingClientRect().bottom >= 8,
+        muted: getComputedStyle(link).color === sample.style.color,
+        restingWidth: getComputedStyle(link.querySelector('span'), '::after').width,
+      };
+    });
+    assert.deepEqual(layout, { aligned: true, topAligned: true, spaced: true, muted: true, restingWidth: '0px' });
     if(width===1366) {
+      await online.evaluate(link => {
+        const label = link.querySelector('span');
+        const icon = link.querySelector('svg');
+        window.onlineHoverFrames = [];
+        const sample = () => {
+          const line = getComputedStyle(label, '::after');
+          const arrow = new DOMMatrix(getComputedStyle(icon).transform);
+          window.onlineHoverFrames.push({ width: parseFloat(line.width), height: parseFloat(line.height), x: arrow.e, y: arrow.f });
+          window.onlineHoverFrame = requestAnimationFrame(sample);
+        };
+        sample();
+      });
       await online.hover();
-      await expect.poll(() => online.locator('span').evaluate(el => getComputedStyle(el,'::after').transform)).toBe('matrix(1, 0, 0, 1, 0, 0)');
-      await expect.poll(() => online.locator('svg').evaluate(el => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 3, -3)');
+      const labelWidth = await online.locator('span').evaluate(el => el.getBoundingClientRect().width);
+      await expect.poll(() => online.locator('span').evaluate(el =>
+        Math.abs(parseFloat(getComputedStyle(el, '::after').width) - el.getBoundingClientRect().width),
+      )).toBeLessThan(1);
+      await expect(online.locator('svg')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 4, 0)');
+      const frames = await page.evaluate(() => {
+        cancelAnimationFrame(window.onlineHoverFrame);
+        return window.onlineHoverFrames;
+      });
+      assert.ok(frames.some(frame => frame.width > 0 && frame.width < labelWidth - 1), 'the underline grows over multiple frames');
+      assert.ok(frames.every(frame => frame.height === 1 && frame.y === 0), 'the underline stays 1px high and the arrow never rises');
     }
     await expect(action()).toBeChecked();assert.equal(posts.length,before+1);assert.equal(posts.at(-1).publication.published,true);await page.waitForFunction(()=>!document.querySelector('[data-error-field="published"]')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
+    await savedToast.screenshot({path:path.join(appRoot,'.svelte-kit',`vehicle-publication-toast-${width}-${theme}.png`)});
+    const publicUrl = 'http://website.fixture/viaturas/vehicle-aaaaaaaaaaaa';
+    await context.route(publicUrl, route => route.fulfill({ contentType: 'text/html', body: '<h1>Ficha pública</h1>' }));
+    const popupPromise = page.waitForEvent('popup');
+    await online.click();
+    const popup = await popupPromise;
+    await expect(popup).toHaveURL(publicUrl);
+    await expect(page).toHaveURL(origin + '/');
+    await popup.close();
+    const photoBounds = await savedToast.locator('.vehicle-image').boundingBox();
+    await page.mouse.click(photoBounds.x + photoBounds.width / 2, photoBounds.y + photoBounds.height / 2);
+    await expect(page).toHaveURL(origin + `/viaturas/${id}`);
     await load();await page.locator('.edit-save-top').screenshot({path:path.join(appRoot,`.svelte-kit/direct-publication-${width}-${theme}.png`)});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await page.locator('form form').count(),0);
     await page.locator('[name="model"]').fill('Manter edição');
     await expect(edit).toHaveAttribute('data-edit-tone','dirty');
     await expect.poll(stripColor).not.toBe(savedColor);
     await expect.poll(async()=>await stripColor() === await glowColor()).toBe(true);
-    const dialog = page.getByRole('dialog',{name:'Confirmar alteração'});
-    const cancelTop = page.locator('.edit-save-top').getByRole('button',{name:'Cancelar e voltar',exact:true});
+    const dialog = page.getByRole('dialog',{name:'Descartar alterações?'});
+    const cancelTop = page.locator('.edit-save-top').getByRole('button',{name:'Descartar alterações',exact:true});
     await cancelTop.click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole('heading').click();
@@ -1132,9 +1691,19 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
     await expect(dialog).toBeHidden();
     assert.equal(await page.locator('[name="model"]').inputValue(),'Manter edição');
+    await action().uncheck();
+    await page.getByRole('button', { name: 'Eliminar fotografia 1', exact: true }).click();
+    const savesBeforeDiscard = posts.length;
     await cancelTop.click();
     await dialog.getByRole('button',{name:'Descartar alterações',exact:true}).click();
-    await page.waitForURL('**/viaturas/'+id);
+    await expect(page.locator('[name="model"]:visible')).toHaveValue(saved.vehicle.model);
+    await expect(toolbar.getByRole('status')).toHaveText('Alterações descartadas');
+    await expect(cancelTop).toBeDisabled();
+    await expect(page).toHaveURL(origin + '/');
+    await expect(action()).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Eliminar fotografia 1', exact: true })).toBeVisible();
+    assert.equal(posts.length, savesBeforeDiscard);
+    assert.equal(await page.evaluate(() => window.reviewHasUnsavedForms()), false);
     saved=fixture('?blocked=1');fixtureStates.set(key,saved);await load();const blockedPosts=posts.length;await action().check();await save().click();await page.waitForFunction(()=>!!document.querySelector('[data-edit-issue-key=published]'));assert.equal(posts.length,blockedPosts);await expect(status).toHaveCount(0);
     saved=fixture('?empty=1');saved.vehicle.salePrice=null;fixtureStates.set(key,saved);await load();await action().check();await save().click();await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();assert.equal(posts.length,blockedPosts);await expect(action()).toBeChecked();
     await save().click();await page.getByRole('button',{name:'Confirmar e guardar alterações',exact:true}).click();await page.waitForFunction(()=>!!document.querySelector('.edit-heading .published-channels [aria-label="Website"]'));assert.equal(posts.at(-1).publication.published,true);assert.equal(posts.at(-1).data.salePrice,null);assert.deepEqual(posts.at(-1).photos,[]);
@@ -1143,11 +1712,18 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
 });
 
 for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail expenses beside photos and financial readability ${width}px ${theme}`,{timeout:90000},async()=>{
-  const context=await browser.newContext({viewport:{width,height:950},isMobile:width===390,hasTouch:width===390});
-  const page=await context.newPage(),errors=[],posts=[];let data=fixture(),failOnce=true;
+  const key = `detail-expenses-${width}-${theme}`;
+  const context=await browser.newContext({viewport:{width,height:950},isMobile:width===390,hasTouch:width===390,extraHTTPHeaders:{'x-review-case':key}});
+  const page=await context.newPage(),errors=[],posts=[];let data=fixture('detail'),failOnce=true;
+  const [cover] = await reviewPhotos();
+  Object.assign(data.vehicle, { brand: 'Dacia', model: 'Jogger', year: 2023 });
+  data.signedPhotos[0].url = origin + '/qa/expense-cover.jpg';
+  Object.assign(data.vehicle.expenses[0], { vatDate: '2026-10-19', vatAmount: '22.44' });
+  fixtureStates.set(key, data);
   page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/qa/expense-cover.jpg')return route.fulfill(cover);
     if(request.method()==='POST'){
       const raw=request.postData(),body=Object.fromEntries([...String(raw).matchAll(/name="([^"]+)"\r\n\r\n([^\r]*)/g)].map(m=>[m[1],m[2]]));posts.push({action:url.search,body});
       if(url.search.includes('addExpense')){
@@ -1165,6 +1741,21 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail e
     const expense=page.locator('.expense-layout'),gallery=page.locator('.photo-preview').locator('..').locator('..').locator('..');
     const links=page.locator('.vehicle-actions a');assert.equal((await links.last().textContent()).trim(),'Vender viatura');assert.ok((await links.last().getAttribute('href')).endsWith('/vender'));assert.ok((await page.getByRole('link',{name:'Destacar viatura',exact:true}).getAttribute('href')).includes('viatura='+id));assert.equal(await expense.evaluate(n=>n.parentElement.classList.contains('vehicle-sidebar')&&(/Documentos pendentes|Sem pendências documentais/.test(n.previousElementSibling.textContent))),true);
     assert.equal(await expense.locator('h3').evaluate(n=>n.scrollWidth<=n.clientWidth),true,'expense heading is not truncated');assert.equal(await expense.locator('table').evaluate(n=>getComputedStyle(n).display),'block','narrow side column uses existing readable cards');
+    const recordedExpense = expense.locator('tbody tr').first();
+    assert.equal(await recordedExpense.locator('time').count(), 1);
+    assert.equal(await recordedExpense.locator('time').getAttribute('datetime'), '2026-10-19');
+    assert.doesNotMatch(await recordedExpense.innerText(), /IVA|Fiscal|Custo/);
+    await page.locator('.photo-preview img').first().evaluate(img => img.decode());
+    await page.screenshot({path:path.join(appRoot,`.svelte-kit/ficha-viatura-${width}-${theme}.png`), fullPage:true});
+    await recordedExpense.getByRole('button', { name: 'Editar despesa: Reparação confirmada' }).click();
+    const existingEdit = recordedExpense.locator('form');
+    assert.equal(await existingEdit.locator('input[type=date]').count(), 1);
+    assert.equal(await existingEdit.locator('[name=date]').inputValue(), '2026-10-19');
+    assert.equal(await existingEdit.locator('[name=recordedDate]').inputValue(), '2026-10-20');
+    assert.equal(await existingEdit.locator('[name=vatAmount]').isVisible(), false);
+    await existingEdit.getByText('Editar IVA da fatura', { exact: true }).click();
+    assert.equal(await existingEdit.locator('[name=vatAmount]').inputValue(), '22.44');
+    await existingEdit.getByRole('button', { name: 'Cancelar', exact: true }).click();
     assert.equal(await page.locator('.saved-visibility,.thumb-visibility').count(),0);
     assert.equal(await gallery.getByText('Foto principal',{exact:true}).count(),1);
     assert.ok(!/JPEG|Consulte as fotografias|No site/.test(await gallery.innerText()),'overview has no upload help or per-photo publication badges');
@@ -1185,7 +1776,7 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail e
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await expense.evaluate(n=>n.scrollWidth>n.clientWidth),false);
     await profit.screenshot({path:path.join(appRoot,`.svelte-kit/profit-card-${width}-${theme}.png`)});await expense.screenshot({path:path.join(appRoot,`.svelte-kit/detail-expenses-${width}-${theme}.png`)});
     assert.deepEqual(errors,[]);
-  }finally{await context.close();}
+  }finally{fixtureStates.delete(key);await context.close();}
 });
 
 for(const width of [1366,390])for(const theme of ['light','dark'])test(`website indicators and contextual highlight persistence ${width}px ${theme}`,{timeout:90000},async()=>{
@@ -1227,9 +1818,23 @@ test('save waits for local preparation, preserves appended queue and reuses stag
   const context=await browser.newContext(),page=await context.newPage();
   let saved=fixture(),uploads=0,saves=0,failOnce=true,workers=0,release;
   const gate=new Promise(resolve=>release=resolve);
+  let releaseBatchUpload, releaseSingleUpload;
+  const batchUpload = new Promise(resolve => (releaseBatchUpload = resolve));
+  const singleUpload = new Promise(resolve => (releaseSingleUpload = resolve));
   await page.route('**/*photoPreparation.worker*',async route=>{if(new URL(route.request().url()).searchParams.has('worker_file')){workers++;await gate;}return route.continue();});
   await page.route('**/photos/staging',route=>route.fulfill({json:{missingPaths:[]}}));
-  await page.route('**/photos',async route=>{uploads++;assert.equal(route.request().headers()['x-edit-stage'],'true');const uploadId=route.request().headers()['x-upload-id'];assert.ok(uploadId);return route.fulfill({json:{path:id+'/'+uploadId+'.webp'}});});
+  await page.route('**/photos',async route=>{
+    uploads++;
+    assert.equal(route.request().headers()['x-edit-stage'],'true');
+    const uploadId=route.request().headers()['x-upload-id'];
+    assert.ok(uploadId);
+    if (uploads === 2) {
+      await batchUpload;
+      return route.abort();
+    }
+    if (uploads === 5) await singleUpload;
+    return route.fulfill({json:{path:id+'/'+uploadId+'.webp'}});
+  });
   await page.route('**/editar/save',async route=>{
     if(route.request().method()==='POST'){
       saves++;const body=route.request().postDataJSON();
@@ -1248,21 +1853,69 @@ test('save waits for local preparation, preserves appended queue and reuses stag
     await page.locator('[name=model]').fill('Continuo a preencher durante preparação');
     assert.equal(uploads,0);assert.equal(saves,0);
     await page.locator('.edit-save-top button.primary').click();
-    await page.locator('[data-save-progress]').getByText('A preparar fotografias: 0 de 3…',{exact:true}).waitFor();
+    await page.locator('[data-save-progress]').getByText('No dispositivo',{exact:true}).waitFor();
+    const toolbar = page.locator('.edit-save-top');
+    const status = toolbar.locator('.edit-state').getByRole('status');
+    const toggle = toolbar.locator('.edit-progress-toggle');
+    await toggle.click();
+    await expect(status).toHaveText('A preparar fotografias…');
+    await expect(status).toBeVisible();
+    await toggle.click();
     assert.equal(uploads,0);assert.equal(saves,0);
-    const progressBox=await page.locator('[data-save-progress]').boundingBox(),toolbarBox=await page.locator('#vehicle-edit-actions').boundingBox();assert.ok(progressBox.y>=toolbarBox.y+toolbarBox.height,'sticky toolbar does not cover save progress');
+    const progressBox=await page.locator('[data-save-progress]').boundingBox(),toolbarBox=await page.locator('#vehicle-edit-actions .edit-save').boundingBox();assert.ok(progressBox.y>=toolbarBox.y+toolbarBox.height,'sticky toolbar does not cover save progress');
     await page.locator('[data-save-progress]').screenshot({path:path.join(appRoot,'.svelte-kit','photo-save-waiting.png')});
+    const panel = page.locator('[data-save-progress]');
+    const uploadMeter = panel.getByRole('progressbar', { name: 'Fotografias enviadas' });
     release();
+    await expect(uploadMeter).toHaveAttribute('aria-valuenow', '1');
+    await expect(uploadMeter).toHaveAttribute('aria-valuemax', '3');
+    await expect(panel.locator('.meter-label')).toHaveText('Envio para o CRM');
+    await expect(panel.locator('.meter-count')).toHaveText('1 de 3');
+    await expect(panel).toContainText('O CRM recebe os ficheiros e prepara os tamanhos da galeria.');
+    await toggle.click();
+    await expect(status).toHaveText('A enviar fotografias…');
+    await expect(status).toBeVisible();
+    assert.ok(await status.evaluate(label => getComputedStyle(label.parentElement, '::before').content !== 'none'));
+    await toggle.click();
+    releaseBatchUpload();
+    await expect(panel).toContainText('A galeria guardada continua igual. Envio confirmado para 1 de 3 fotografias.');
+    assert.equal(uploads,2);assert.equal(saves,0);assert.equal(saved.vehicle.photos.length,1);
+    await page.locator('.edit-save-top button.primary').click();
     await page.locator('[data-sonner-toast]').filter({hasText:'Falha de teste'}).waitFor();
-    assert.equal(uploads,3);assert.equal(saves,1);assert.equal(workers,3);
+    await expect(panel).toContainText('Envio confirmado para 3 de 3 fotografias.');
+    assert.equal(uploads,4);assert.equal(saves,1);assert.equal(workers,3);
     await page.locator('.edit-save-top button.primary').click();
     await expect.poll(async()=>({
       saves,feedback:await page.locator('[data-sonner-toast]').allTextContents(),
       errors:await page.locator('.edit-errors').allTextContents()
     }),{timeout:10000}).toMatchObject({saves:2,feedback:expect.arrayContaining([expect.stringMatching(/Alterações guardadas/)]),errors:[]});
-    assert.equal(uploads,3);assert.equal(saves,2);assert.equal(workers,3);
+    assert.equal(uploads,4);assert.equal(saves,2);assert.equal(workers,3);
     assert.equal(saved.vehicle.photos.length,4);
-  }finally{release();await context.close();}
+    await expect(page.locator('[data-save-progress]')).toContainText('Gravação concluída');
+    await expect(panel).toContainText('3 fotografias adicionadas à galeria.');
+    await expect(page.locator('[data-save-progress] .save-meter')).toHaveCount(0);
+
+    await input.setInputFiles({ name: 'single.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await page.locator('.edit-save-top button.primary').click();
+    await expect(uploadMeter).toHaveCount(1);
+    await expect.poll(() => uploadMeter.getAttribute('aria-valuenow')).toBeNull();
+    const segment = panel.locator('.save-meter .indeterminate');
+    await expect(panel.locator('.meter-count')).toHaveText('Em curso');
+    await expect(segment).toHaveCSS('animation-name', /photo-meter-travel/);
+    const transforms = await segment.evaluate(async (element) => {
+      const positions = new Set();
+      for (let frame = 0; frame < 8; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        positions.add(getComputedStyle(element).transform);
+      }
+      return positions.size;
+    });
+    assert.ok(transforms > 1, 'a single pending upload shows movement');
+    releaseSingleUpload();
+    await expect.poll(() => saves).toBe(3);
+    await expect(panel).toContainText('Gravação concluída');
+    await expect(panel.locator('.save-meter')).toHaveCount(0);
+  }finally{release();releaseBatchUpload();releaseSingleUpload();await context.close();}
 });
 
 test('sold vehicle keeps internal editing without showing publication controls', {timeout:120000}, async()=>{
