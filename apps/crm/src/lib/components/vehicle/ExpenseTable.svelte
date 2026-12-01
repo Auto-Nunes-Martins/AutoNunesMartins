@@ -4,9 +4,10 @@
   import '$lib/styles/expenseCards.css';
   import { enhance } from '$lib/auth/enhance';
   import { invalidateAll } from '$app/navigation';
-  import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-svelte';
+  import { Pencil, Plus, Trash2, Wallet } from 'lucide-svelte';
   import { toast } from 'svelte-sonner';
   import { formatDate, formatEUR } from '$lib/utils/format';
+  import { calculateInvoiceVat, invoiceVatRate } from '$lib/vehicles/invoiceVat';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import type { VehicleExpenseDto } from '$lib/server/vehicles';
@@ -23,6 +24,8 @@
   let submitting = $state(false);
   let editingId = $state<string | null>(null);
   let savingId = $state<string | null>(null);
+  let newAmount = $state('');
+  let editedAmount = $state('');
 
   const CATEGORIES: { value: VehicleExpenseCategory; label: string }[] = [
     { value: 'ACQUISITION', label: 'Aquisição' },
@@ -40,8 +43,9 @@
     return CATEGORIES.find((x) => x.value === c)?.label ?? c;
   }
 
-  function startEdit(id: string) {
-    editingId = id;
+  function startEdit(expense: VehicleExpenseDto) {
+    editedAmount = expense.amount;
+    editingId = expense.id;
   }
 
   function cancelEdit() {
@@ -52,28 +56,64 @@
   const addFormId = $props.id();
 </script>
 
-{#snippet vatFields(vat: string | null | undefined, date: string | null | undefined)}
-  <label class="flex flex-col text-[12px]"
-    >IVA da fatura (€)
+{#snippet expenseFields(expense?: VehicleExpenseDto)}
+  {@const date = expense?.date.slice(0, 10)}
+  {@const invoiceDate = expense?.vatDate?.slice(0, 10)}
+  {@const total = expense ? editedAmount : newAmount}
+  {@const vat = calculateInvoiceVat(total)}
+  {#if date && invoiceDate && date !== invoiceDate}
+    <input type="hidden" name="recordedDate" value={date} />
+  {/if}
+  <label class="expense-description">
+    <span class="crm-field-caption">Descrição</span>
     <input
-      name="vatAmount"
+      name="description"
+      required
       type="text"
-      inputmode="decimal"
+      value={expense?.description ?? ''}
+      placeholder="Troca de pneus"
+      class="expense-control"
+    />
+  </label>
+  <label>
+    <span class="crm-field-caption">Categoria</span>
+    <select name="category" required value={expense?.category ?? 'ACQUISITION'} class="expense-control">
+      {#each CATEGORIES as c (c.value)}
+        <option value={c.value}>{c.label}</option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    <span class="crm-field-caption">Total da fatura (€)</span>
+    <input
+      name="amount"
+      required
+      type="text"
       use:numericField={{ min: 0 }}
-      value={vat ?? ''}
-      placeholder="Por identificar"
-      class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)]"
-    />
-    <span>Indique o IVA efetivo, ou 0 se não tem IVA. Dedução de 100% para gestão.</span>
-  </label>
-  <label class="flex flex-col text-[12px]"
-    >Data fiscal da fatura
-    <DateInput
-      name="vatDate"
-      value={date?.slice(0, 10) ?? ''}
-      class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)]"
+      inputmode="decimal"
+      value={total}
+      oninput={(event) => {
+        if (expense) editedAmount = event.currentTarget.value;
+        else newAmount = event.currentTarget.value;
+      }}
+      placeholder="120,00"
+      class="expense-control tabular-nums"
     />
   </label>
+  <label>
+    <span class="crm-field-caption">Data</span>
+    <DateInput name="date" required value={invoiceDate ?? date ?? today} class="expense-control" />
+  </label>
+  <div class="expense-invoice-vat">
+    <span>IVA incluído ({invoiceVatRate}%)</span>
+    <output>{vat === null ? '—' : formatEUR(vat)}</output>
+  </div>
+  {#if isSoldLike}
+    <label class="expense-confirm inline-flex items-center gap-2 text-xs text-[var(--color-warning)]">
+      <input type="checkbox" name="confirmedOnSold" value="true" class="h-4 w-4 accent-[var(--color-red)]" />
+      Confirmo esta alteração e o recálculo do lucro da viatura vendida.
+    </label>
+  {/if}
 {/snippet}
 
 <section
@@ -84,19 +124,21 @@
     <PanelHeader
       icon={Wallet}
       title="Despesas"
-      meta={`${expenses.length} ${expenses.length === 1 ? 'REGISTO' : 'REGISTOS'}`}
+      meta={`${expenses.length} ${expenses.length === 1 ? 'registo' : 'registos'}`}
     >
       {#snippet actions()}
         <button
           type="button"
           aria-expanded={showForm}
-          aria-controls={addFormId}
-          onclick={() => (showForm = !showForm)}
-          class="inline-flex items-center gap-1.5 px-3 h-8 min-h-11 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] font-mono text-[10px] uppercase tracking-[0.2em] transition-colors"
-          style="border-radius: var(--radius-btn);"
+          aria-controls={showForm ? addFormId : undefined}
+          onclick={() => {
+            if (!showForm) newAmount = '';
+            showForm = !showForm;
+          }}
+          class="expense-toggle"
         >
-          <Plus class="h-3.5 w-3.5" />
-          Adicionar
+          <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+          {showForm ? 'Fechar' : 'Adicionar'}
         </button>
       {/snippet}
     </PanelHeader>
@@ -131,83 +173,7 @@
       }}
       class="border-b border-[var(--color-border)] p-4 expense-fields"
     >
-      <label class="flex flex-col">
-        <span
-          class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-        >
-          Categoria
-        </span>
-        <select
-          name="category"
-          required
-          class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
-        >
-          {#each CATEGORIES as c (c.value)}
-            <option value={c.value}>{c.label}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="expense-description flex flex-col">
-        <span
-          class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-        >
-          Descrição
-        </span>
-        <input
-          name="description"
-          required
-          type="text"
-          placeholder="Troca de pneus"
-          class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
-        />
-      </label>
-      <label class="flex flex-col">
-        <span
-          class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-        >
-          Total da fatura (€)
-        </span>
-        <input
-          name="amount"
-          required
-          type="text"
-          use:numericField={{ min: 0 }}
-          inputmode="decimal"
-          placeholder="120.00"
-          class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
-        />
-      </label>
-      <label class="flex flex-col">
-        <span
-          class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-        >
-          Data
-        </span>
-        <DateInput
-          name="date"
-          required
-          value={today}
-          class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
-        />
-      </label>
-      {@render vatFields(null, null)}
-      {#if isSoldLike}
-        <label
-          class="expense-confirm inline-flex items-center gap-2 text-[12px] text-[var(--color-warning)]"
-        >
-          <input
-            type="checkbox"
-            name="confirmedOnSold"
-            value="true"
-            class="h-4 w-4 accent-[var(--color-red)]"
-          />
-          Esta viatura já está vendida — confirmo a alteração e que o lucro será recalculado.
-        </label>
-      {/if}
+      {@render expenseFields()}
       <div class="expense-form-actions flex justify-end gap-2">
         <Button variant="ghost" size="sm" onclick={() => (showForm = false)}>Cancelar</Button>
         <Button variant="primary" size="sm" type="submit" loading={submitting}>Adicionar</Button>
@@ -217,7 +183,7 @@
 
   {#if expenses.length === 0}
     <div
-      class="p-8 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
+      class="px-4 py-5 text-sm text-[var(--color-text-muted)]"
     >
       Sem despesas registadas
     </div>
@@ -225,33 +191,33 @@
     <!-- Keyboard access to native horizontal scrolling. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
-      class="expense-table-wrap overflow-x-auto"
+      class="crm-list-scroll expense-table-wrap overflow-x-auto"
       tabindex="0"
       role="region"
       aria-label="Despesas da viatura"
     >
       <!-- Preserve table semantics when mobile rows use CSS grid. -->
       <!-- svelte-ignore a11y_no_redundant_roles -->
-      <table role="table" class="crm-table expense-table w-full text-[13px] min-w-[560px]">
+      <table role="table" class="crm-table crm-list-table expense-table w-full text-[13px] min-w-[560px]">
         <thead>
-          <tr class="border-b border-[var(--color-border)]">
+          <tr>
             <th
-              class="text-left px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-left px-4 py-2.5 text-xs font-medium text-[var(--color-text-muted)]"
             >
               Categoria
             </th>
             <th
-              class="text-left px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-left px-4 py-2.5 text-xs font-medium text-[var(--color-text-muted)]"
             >
               Descrição
             </th>
             <th
-              class="text-right px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-right px-4 py-2.5 text-xs font-medium text-[var(--color-text-muted)]"
             >
               Data
             </th>
             <th
-              class="text-right px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+              class="text-right px-4 py-2.5 text-xs font-medium text-[var(--color-text-muted)]"
             >
               Valor
             </th>
@@ -262,7 +228,7 @@
           {#each expenses as e (e.id)}
             {@const isEditing = editingId === e.id}
             {@const isSaving = savingId === e.id}
-            <tr class="border-b border-[var(--color-border)] hover:bg-white/[0.02]">
+            <tr>
               {#if isEditing}
                 <td data-column="edit" colspan="5" class="p-3 bg-[var(--color-bg-2)]">
                   <form
@@ -273,7 +239,7 @@
                       return async ({ result, update }) => {
                         savingId = null;
                         if (result.type === 'success') {
-                          toast.success('Despesa actualizada.');
+                          toast.success('Despesa atualizada.');
                           editingId = null;
                           await invalidateAll();
                           return;
@@ -296,153 +262,32 @@
                     class="expense-fields"
                   >
                     <input type="hidden" name="expenseId" value={e.id} />
-                    <label class="flex flex-col">
-                      <span
-                        class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-                      >
-                        Categoria
-                      </span>
-                      <select
-                        name="category"
-                        required
-                        value={e.category}
-                        class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-                        style="border-radius: var(--radius-btn);"
-                      >
-                        {#each CATEGORIES as c (c.value)}
-                          <option value={c.value}>{c.label}</option>
-                        {/each}
-                      </select>
-                    </label>
-                    <label class="expense-description flex flex-col">
-                      <span
-                        class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-                      >
-                        Descrição
-                      </span>
-                      <input
-                        name="description"
-                        required
-                        type="text"
-                        value={e.description}
-                        class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-                        style="border-radius: var(--radius-btn);"
-                      />
-                    </label>
-                    <label class="flex flex-col">
-                      <span
-                        class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-                      >
-                        Total da fatura (€)
-                      </span>
-                      <input
-                        name="amount"
-                        required
-                        type="text"
-                        use:numericField={{ min: 0 }}
-                        inputmode="decimal"
-                        value={e.amount}
-                        class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)]"
-                        style="border-radius: var(--radius-btn);"
-                      />
-                    </label>
-                    <label class="flex flex-col">
-                      <span
-                        class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-                      >
-                        Data
-                      </span>
-                      <DateInput
-                        name="date"
-                        required
-                        value={e.date.slice(0, 10)}
-                        class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-                        style="border-radius: var(--radius-btn);"
-                      />
-                    </label>
-
-                    {@render vatFields(e.vatAmount, e.vatDate)}
-                    {#if isSoldLike}
-                      <label
-                        class="expense-confirm inline-flex items-center gap-2 text-[12px] text-[var(--color-warning)]"
-                      >
-                        <input
-                          type="checkbox"
-                          name="confirmedOnSold"
-                          value="true"
-                          class="h-4 w-4 accent-[var(--color-red)]"
-                        />
-                        Viatura já vendida — confirmo a alteração e recálculo do lucro.
-                      </label>
-                    {/if}
-
+                    {@render expenseFields(e)}
                     <div class="expense-form-actions flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onclick={cancelEdit}
-                        class="inline-flex items-center justify-center h-10 w-10 border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)] transition-colors"
-                        style="border-radius: var(--radius-btn);"
-                        aria-label="Cancelar"
-                      >
-                        <X class="h-4 w-4" />
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isSaving}
-                        class="inline-flex items-center justify-center h-10 w-10 bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] text-white transition-colors disabled:opacity-50"
-                        style="border-radius: var(--radius-btn);"
-                        aria-label="Guardar"
-                      >
-                        {#if isSaving}
-                          <span
-                            class="inline-block h-3 w-3 rounded-full border-2 border-current border-r-transparent animate-spin"
-                          ></span>
-                        {:else}
-                          <Check class="h-4 w-4" />
-                        {/if}
-                      </button>
+                      <Button variant="ghost" size="sm" onclick={cancelEdit}>Cancelar</Button>
+                      <Button variant="primary" size="sm" type="submit" loading={isSaving}>Guardar</Button>
                     </div>
                   </form>
                 </td>
               {:else}
-                <td data-column="category" class="px-4 py-2.5">
-                  <span
-                    class="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-text-muted)]"
-                  >
-                    {categoryLabel(e.category)}
-                  </span>
+                <td data-column="category" class="px-4 py-2.5 text-[var(--color-text-muted)]">
+                  {categoryLabel(e.category)}
                 </td>
                 <td data-column="description" class="px-4 py-2.5">{e.description}</td>
-                <td
-                  data-column="date"
-                  class="px-4 py-2.5 font-mono text-[11px] text-right text-[var(--color-text-muted)]"
-                >
-                  {formatDate(e.date)}
-                  <div class="text-[10px]">
-                    Fiscal: {e.vatDate ? formatDate(e.vatDate) : 'Por confirmar'}
-                  </div>
+                <td data-column="date" class="px-4 py-2.5 text-right text-[var(--color-text-muted)]">
+                  <time datetime={(e.vatDate ?? e.date).slice(0, 10)}>{formatDate(e.vatDate ?? e.date)}</time>
                 </td>
-                <td data-column="amount" class="px-4 py-2.5 num-value text-[13.5px] text-right">
-                  <div>Total da fatura: {formatEUR(e.amount)}</div>
-                  <div class="text-[11px]">
-                    IVA da fatura: {e.vatAmount == null
-                      ? 'Por identificar'
-                      : formatEUR(e.vatAmount)}
-                  </div>
-                  <div class="text-[11px]">
-                    IVA dedutível: {e.vatAmount == null
-                      ? 'Por identificar'
-                      : formatEUR(e.vatAmount)}
-                  </div>
-                  <div class="text-[11px]">
-                    Custo: {formatEUR(Number(e.amount) - Number(e.vatAmount ?? 0))}
-                  </div>
+                <td data-column="amount" class="px-4 py-2.5 num-value text-right">
+                  {formatEUR(e.amount)}
+                  {#if e.vatAmount != null}
+                    <span class="expense-saved-vat">IVA {formatEUR(e.vatAmount)}</span>
+                  {/if}
                 </td>
                 <td data-column="actions" class="px-4 py-2.5">
                   <div class="flex items-center justify-end gap-1">
                     <button
                       type="button"
-                      onclick={() => startEdit(e.id)}
+                      onclick={() => startEdit(e)}
                       class="text-[var(--color-text-faint)] hover:text-[var(--color-text)] p-1.5 transition-colors"
                       aria-label={`Editar despesa: ${e.description}`}
                     >
@@ -503,19 +348,106 @@
 </section>
 
 <style>
+  .expense-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding-inline: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    color: var(--color-text);
+    font: 550 12px/1.3 var(--font-sans);
+    transition: background-color 180ms ease, border-color 180ms ease;
+  }
+  .expense-toggle:hover,
+  .expense-toggle[aria-expanded='true'] {
+    border-color: var(--color-border-strong);
+    background: var(--color-bg-2);
+  }
+  .expense-fields > label:not(.expense-confirm) {
+    display: grid;
+    gap: 5px;
+  }
+  .expense-fields :global(.expense-control) {
+    min-height: 42px;
+    padding-inline: 10px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-1);
+    color: var(--color-text);
+    font-size: 13px;
+  }
+  .expense-fields :global(.expense-control:focus-visible) {
+    outline: 1px solid var(--color-red);
+    outline-offset: 1px;
+  }
+  .expense-invoice-vat {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding-block-start: 10px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font: 500 12px/1.4 var(--font-sans);
+  }
+  .expense-invoice-vat output {
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  .expense-saved-vat {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-text-muted);
+    font: 500 11px/1.4 var(--font-sans);
+  }
+  .expense-table [data-column='date'] {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .expense-table [data-column='amount'] {
+    font-weight: 650;
+  }
+  @media (pointer: coarse) {
+    .expense-toggle {
+      min-height: 44px;
+    }
+  }
+  @container (width < 680px) {
+    .expense-table tbody tr {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .expense-table :is([data-column='category'], [data-column='date']) {
+      font-size: 12px;
+    }
+    .expense-table [data-column='date'] {
+      text-align: left;
+    }
+    .expense-table [data-column='amount'] {
+      align-self: start;
+      overflow-wrap: anywhere;
+    }
+  }
   @container (width < 480px) {
     .expense-heading > :global(div) > :global(div:first-child) {
       display: grid;
-      grid-template-columns: 18px 2px minmax(0, 1fr);
+      grid-template-columns: 30px minmax(0, 1fr);
       column-gap: 8px;
       row-gap: 3px;
     }
+    .expense-heading :global(.panel-icon) {
+      grid-row: 1 / 3;
+    }
     .expense-heading :global(h3) {
-      grid-column: 3;
+      grid-column: 2;
       grid-row: 1;
     }
     .expense-heading :global(h3 + span) {
-      grid-column: 3;
+      grid-column: 2;
       grid-row: 2;
       margin-left: 0;
     }

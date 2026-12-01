@@ -784,6 +784,7 @@
     position: relative;
   }
   .public-crop {
+    width: 100%;
     aspect-ratio: 1.4;
     max-height: 690px;
   }

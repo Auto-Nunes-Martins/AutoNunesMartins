@@ -5,6 +5,8 @@ import { expensesApi } from '$lib/server/vehicleExpenses';
 import { dashboardApi } from '$lib/server/dashboard';
 import { homepageHighlightStatus, type HighlightStatus } from '$lib/highlights/highlightStatus';
 import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
+import { normalizeDecimal } from '$lib/forms/numericField';
+import { calculateInvoiceVat } from '$lib/vehicles/invoiceVat';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -59,14 +61,18 @@ export const actions: Actions = {
   addExpense: async (event) => {
     const fd = await event.request.formData();
     const get = (k: string) => (fd.get(k) ?? '').toString();
+    const date = get('date');
+    const amount = normalizeDecimal(get('amount'));
+    const vatAmount = calculateInvoiceVat(amount);
+    if (vatAmount === null) return fail(400, { error: 'Indique um total válido para a fatura.' });
     const raw = {
       vehicleId: event.params.id,
       category: get('category'),
       description: get('description'),
-      amount: get('amount'),
-      vatAmount: get('vatAmount') || null,
-      vatDate: get('vatDate') || null,
-      date: get('date'),
+      amount,
+      vatAmount,
+      vatDate: get('vatDate') || date || null,
+      date,
       confirmedOnSold: fd.get('confirmedOnSold') === 'true',
     };
     const parsed = vehicleExpenseCreateSchema.safeParse(raw);
@@ -102,14 +108,20 @@ export const actions: Actions = {
     const expenseId = get('expenseId');
     if (!expenseId) return fail(400, { error: 'expenseId em falta' });
     const confirmedOnSold = fd.get('confirmedOnSold') === 'true';
+    const date = get('date');
+    const amount = normalizeDecimal(get('amount'));
+    const vatAmount = calculateInvoiceVat(amount);
+    if (vatAmount === null) {
+      return fail(400, { error: 'Indique um total válido para a fatura.', expenseId });
+    }
     const raw = {
       id: expenseId,
       category: get('category'),
       description: get('description'),
-      amount: get('amount'),
-      vatAmount: get('vatAmount') || null,
-      vatDate: get('vatDate') || null,
-      date: get('date'),
+      amount,
+      vatAmount,
+      vatDate: get('vatDate') || date || null,
+      date: get('recordedDate') || date,
       confirmedOnSold,
     };
     const parsed = vehicleExpenseUpdateSchema.safeParse(raw);

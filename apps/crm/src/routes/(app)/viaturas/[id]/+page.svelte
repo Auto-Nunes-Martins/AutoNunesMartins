@@ -8,11 +8,13 @@
     ArrowRightLeft,
     ArrowUpRight,
     Calendar,
+    CalendarPlus,
     Car,
     Check,
     FileText,
     Fuel as FuelIcon,
     Gauge,
+    History,
     Pencil,
     Star,
     Tag,
@@ -21,7 +23,7 @@
   import { websiteVisibility } from '$lib/vehicles/websiteVisibility';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
   import SpecRow from '$lib/components/brand/SpecRow.svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -74,6 +76,11 @@
   );
   const pendingCount = $derived(pendingDocs.length);
   const docsKnown = $derived(v.pendingDocFlags != null);
+  const deliveryLabels: Record<string, string> = {
+    PENDING: 'Entrega pendente',
+    SCHEDULED: 'Entrega agendada',
+    DELIVERED: 'Entregue',
+  };
 </script>
 
 <svelte:head>
@@ -82,9 +89,7 @@
 
 <section class="vehicle-detail pt-8 pb-12 space-y-6">
   <!-- Header -->
-  <div
-    class="vehicle-heading flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 lg:gap-6"
-  >
+  <div class="vehicle-heading crm-record-heading">
     <div class="header-status">
       <div class="vehicle-tags mb-2 flex flex-wrap items-center gap-2">
         <StatusBadge status={v.status} />
@@ -112,51 +117,25 @@
       <VehiclePublicationSummary vehicle={v} history={data.currentUser?.role === 'ADMIN' ? data.facebookHistory : undefined} />
     </div>
     <div class="min-w-0">
-      <div class="vehicle-title flex items-center gap-3">
-        <BrandLogo name={v.brand} size={40} /><ItalicHero
-          text={`${v.brand} `}
-          accent={v.model}
-          size="lg"
-        />
+      <div class="vehicle-title">
+        <div class="vehicle-brand-mark"><BrandLogo name={v.brand} size={36} /></div>
+        <div class="min-w-0">
+          <PageTitle text={`${v.brand} `} accent={v.model} size="lg" />
+          <p class="vehicle-dates">
+            <Calendar size={14} aria-hidden="true" />
+            <span>Adquirida em <time datetime={v.acquisitionDate.slice(0, 10)}>{formatDate(v.acquisitionDate)}</time></span>
+            {#if v.soldDate}
+              <span>Vendida em <time datetime={v.soldDate.slice(0, 10)}>{formatDate(v.soldDate)}</time></span>
+            {/if}
+          </p>
+        </div>
       </div>
-      <p
-        class="vehicle-dates mt-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
-      >
-        <span class="text-[var(--color-red)]">●</span>
-        Adquirida em {formatDate(v.acquisitionDate)}
-        {#if v.soldDate}
-          <span class="text-[var(--color-text-faint)]">·</span>
-          Vendida em {formatDate(v.soldDate)}
-        {/if}
-      </p>
-      {#if created || edited}
-        <dl
-          class="vehicle-record-times mt-2 hidden flex-wrap gap-x-5 gap-y-1 text-xs text-[var(--color-text-muted)] md:flex"
-        >
-          {#if created}
-            <div class="flex items-baseline gap-1.5">
-              <dt>Adicionada ao CRM</dt>
-              <dd><time datetime={v.createdAt}>{created}</time></dd>
-            </div>
-          {/if}
-          {#if edited}
-            <div
-              class="flex items-baseline gap-1.5"
-              title="Última alteração guardada na ficha, incluindo fotografias, estado e publicação"
-            >
-              <dt>Última edição</dt>
-              <dd><time datetime={v.updatedAt}>{edited}</time></dd>
-            </div>
-          {/if}
-        </dl>
-      {/if}
       {#if data.currentUser?.role !== 'ADMIN' && websiteVisibility(v).state === 'blocked'}
         <p class="vehicle-public-status mt-2 text-[13px] text-[var(--color-text-muted)]">
           {websiteVisibility(v).detail}
         </p>
       {/if}
     </div>
-    <div class="action-stack">
     <div class="vehicle-actions flex flex-wrap items-center gap-2">
       {#if websiteVisibility(v).visible && v.publicSlug}
         <a
@@ -214,7 +193,6 @@
         </Button>
       {/if}
     </div>
-    </div>
   </div>
 
 
@@ -235,15 +213,13 @@
         <div class="font-display font-semibold text-[14px]" style="color: var(--color-warning);">
           Esta viatura está em rascunho
         </div>
-        <div
-          class="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mt-0.5 normal-case tracking-normal"
-        >
+        <div class="mt-0.5 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
           Complete os dados e escolha se conclui apenas no CRM ou também publica no site. Enquanto
           estiver em rascunho não pode ser vendida nem aparece como disponível.
         </div>
       </div>
       <span
-        class="font-mono text-[10px] uppercase tracking-[0.18em] group-hover:translate-x-0.5 transition-transform flex-shrink-0"
+        class="text-xs font-semibold group-hover:translate-x-0.5 transition-transform flex-shrink-0"
         style="color: var(--color-warning);"
       >
         Completar ficha →
@@ -288,7 +264,7 @@
         </span>
       </div>
       <span
-        class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-warning)] group-hover:translate-x-0.5 transition-transform"
+        class="text-xs font-semibold text-[var(--color-warning)] group-hover:translate-x-0.5 transition-transform"
       >
         Ver venda →
       </span>
@@ -333,7 +309,7 @@
 
       {#if v.description?.trim()}<Panel>
           <PanelHeader icon={FileText} title="Notas" />
-          <div class="p-5 text-[14px] leading-relaxed text-[var(--color-text-muted)]">
+          <div class="vehicle-notes p-5 text-[14px] leading-relaxed text-[var(--color-text-muted)]">
             {v.description}
           </div>
         </Panel>{/if}
@@ -343,28 +319,24 @@
       <!-- Specs -->
       <Panel>
         <PanelHeader icon={Car} title="Especificações" />
-        <div class="p-5 grid grid-cols-2 gap-5">
-          <SpecRow icon={Calendar} label="Ano" value={String(v.year)} />
-          <SpecRow icon={Gauge} label="Quilometragem" value={formatKm(v.mileage)} />
+        <div class="vehicle-specs">
           <SpecRow
             icon={Tag}
             label="PVP"
             value={v.salePrice ? formatEUR(v.salePrice) : '—'}
-            valueClass="text-[var(--color-text)] font-bold"
+            valueClass="num-value"
           />
+          <SpecRow icon={Gauge} label="Quilometragem" value={formatKm(v.mileage)} />
+          <SpecRow icon={Calendar} label="Ano" value={String(v.year)} />
           <SpecRow icon={FuelIcon} label="Combustível" value={FUEL_LABELS[v.fuel] ?? v.fuel} />
         </div>
       </Panel>
 
       <section class="vehicle-document-status" aria-label="Documentação da viatura">
-        {#if !docsKnown}
+        {#if !docsKnown || pendingCount === 0}
           <div class="document-summary">
-            <p>Não foi possível confirmar as pendências documentais.</p>
-            <a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>
-          </div>
-        {:else if pendingCount === 0}
-          <div class="document-summary">
-            <p>Sem pendências documentais</p>
+            <FileText size={17} aria-hidden="true" />
+            <p>{docsKnown ? 'Sem pendências documentais' : 'Não foi possível confirmar as pendências documentais.'}</p>
             <a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>
           </div>
         {:else}
@@ -412,21 +384,19 @@
   {#if v.sale}
     {@const saleId = v.sale.id}
     <Panel>
-      <PanelHeader icon={Tag} title="Venda registada" meta={v.sale.deliveryStatus.toUpperCase()}>
+      <PanelHeader icon={Tag} title="Venda registada" meta={deliveryLabels[v.sale.deliveryStatus]} wrapTitle>
         {#snippet actions()}
           <Button variant="outline" size="sm" href={crmPath(`/vendas/${saleId}`)}>Ver venda</Button>
         {/snippet}
       </PanelHeader>
       <div class="p-5 grid grid-cols-1 md:grid-cols-3 gap-5 text-[14px]">
         <div>
-          <div
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-          >
+          <div class="crm-field-caption mb-1">
             Cliente
           </div>
           <a
             href={crmPath(`/clientes/${v.sale.customer.id}`)}
-            class="font-display font-semibold hover:text-[var(--color-red)] transition-colors"
+            class="font-semibold hover:text-[var(--color-red)] transition-colors"
           >
             {v.sale.customer.name}
           </a>
@@ -435,17 +405,13 @@
           </div>
         </div>
         <div>
-          <div
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-          >
+          <div class="crm-field-caption mb-1">
             Data
           </div>
-          <div class="font-mono">{formatDate(v.sale.saleDate)}</div>
+          <time datetime={v.sale.saleDate.slice(0, 10)}>{formatDate(v.sale.saleDate)}</time>
         </div>
         <div>
-          <div
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
-          >
+          <div class="crm-field-caption mb-1">
             Valor
           </div>
           <div class="num-value text-[18px]">
@@ -456,9 +422,141 @@
     </Panel>
   {/if}
   <VehicleDeletePanel id={v.id} brand={v.brand} model={v.model} blocked={!!v.sale} />
+  {#if created || edited}
+    <section class="vehicle-record-history" aria-label="Registo no CRM">
+      <dl class="vehicle-record-times">
+        {#if created}
+          <div>
+            <dt>
+              <span class="vehicle-record-icon" aria-hidden="true"><CalendarPlus size={16} /></span>
+              Adicionada ao CRM
+            </dt>
+            <dd><time datetime={v.createdAt}>{created}</time></dd>
+          </div>
+        {/if}
+        {#if edited}
+          <div title="Última alteração guardada na ficha, incluindo fotografias, estado e publicação">
+            <dt>
+              <span class="vehicle-record-icon" aria-hidden="true"><History size={16} /></span>
+              Última edição
+            </dt>
+            <dd><time datetime={v.updatedAt}>{edited}</time></dd>
+          </div>
+        {/if}
+      </dl>
+    </section>
+  {/if}
 </section>
 
 <style>
+  .vehicle-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 12px 20px;
+  }
+  .header-status {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+  .header-status .vehicle-tags {
+    margin: 0;
+  }
+  .vehicle-vin {
+    letter-spacing: 0.07em;
+  }
+  .vehicle-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .vehicle-brand-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+  }
+  .vehicle-dates {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 8px;
+    color: var(--color-text-muted);
+    font-size: 13px;
+  }
+  .vehicle-dates time {
+    color: var(--color-text);
+    font-weight: 550;
+  }
+  .vehicle-record-history {
+    padding-block-start: 16px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+  }
+  .vehicle-record-times {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px clamp(18px, 4vw, 44px);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .vehicle-record-times > div {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding-inline-start: 42px;
+  }
+  .vehicle-record-icon {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+  }
+  .vehicle-record-times dd {
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .vehicle-notes {
+    background: var(--color-control, var(--color-bg-0));
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .vehicle-specs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--color-border);
+  }
+  .vehicle-specs :global(.spec-row) {
+    padding: 14px 12px;
+    background: var(--color-bg-1);
+  }
+  @media (max-width: 1023px) {
+    .vehicle-heading {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .vehicle-actions {
+      width: 100%;
+    }
+  }
   @media (max-width: 767px) {
     .vehicle-detail {
       padding-top: 16px;
@@ -467,8 +565,11 @@
       gap: 12px;
     }
     .vehicle-title {
-      align-items: flex-start;
-      gap: 8px;
+      gap: 10px;
+    }
+    .vehicle-brand-mark {
+      width: 44px;
+      height: 44px;
     }
     .vehicle-title :global(h1) {
       min-width: 0;
@@ -481,10 +582,6 @@
     }
     .vehicle-vin {
       overflow-wrap: anywhere;
-      letter-spacing: 0.07em;
-    }
-    .vehicle-dates {
-      letter-spacing: 0.09em;
     }
     .vehicle-public-status {
       overflow-wrap: anywhere;
@@ -573,12 +670,15 @@
     margin-left: auto;
   }
   .document-summary {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 6px 0;
-    font-size: 12px;
+    gap: 10px;
+    padding: 4px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+    font-size: 13px;
     color: var(--color-text-muted);
   }
   .document-summary p {
@@ -632,15 +732,6 @@
   .vehicle-actions :global(.featured-vehicle-action) {
     border-color: var(--color-warning);
     color: var(--color-warning);
-  }
-  .vehicle-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px 16px; }
-  .header-status { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
-  .header-status .vehicle-tags { margin: 0; }
-  @media (max-width: 1023px) { .vehicle-heading { grid-template-columns: minmax(0,1fr); gap: 9px; } }
-  .action-stack { display: grid; gap: 7px; justify-items: end; min-width: 0; }
-  @media (max-width: 1023px) {
-    .action-stack { justify-items: start; }
-    .vehicle-actions { width: 100%; }
   }
   .public-view-link {
     align-self: center;

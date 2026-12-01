@@ -8,13 +8,15 @@
   import { page } from '$app/stores';
   import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-svelte';
   import { toast } from 'svelte-sonner';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import PageDate from '$lib/components/brand/PageDate.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
-  import { formatDate, formatDateLong, formatEUR } from '$lib/utils/format';
+  import { formatDate, formatEUR } from '$lib/utils/format';
   import type { OpExpenseCategory } from '@anm/types';
   import type { PageData } from './$types';
 
@@ -66,12 +68,11 @@
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
-      <ItalicHero text="Financeiro" size="lg" />
+      <PageTitle text="Financeiro" size="lg" />
       <div
-        class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        {formatDateLong(today)}
+        <PageDate date={today} />
       </div>
     </div>
     <!-- Desktop-only export menu; the user explicitly chooses the format. -->
@@ -88,7 +89,7 @@
     <div class="p-4 expense-filters">
       <label class="flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Pesquisar
         </span>
@@ -106,7 +107,7 @@
       </label>
       <label class="flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Categoria
         </span>
@@ -124,7 +125,7 @@
       </label>
       <label class="flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           De
         </span>
@@ -137,7 +138,7 @@
       </label>
       <label class="flex flex-col">
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+          class="crm-field-caption mb-1"
         >
           Até
         </span>
@@ -184,7 +185,7 @@
       >
         <label class="flex flex-col">
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+            class="crm-field-caption mb-1"
           >
             Categoria
           </span>
@@ -201,7 +202,7 @@
         </label>
         <label class="expense-description flex flex-col">
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+            class="crm-field-caption mb-1"
           >
             Descrição
           </span>
@@ -216,7 +217,7 @@
         </label>
         <label class="flex flex-col">
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+            class="crm-field-caption mb-1"
           >
             Valor (€)
           </span>
@@ -233,7 +234,7 @@
         </label>
         <label class="flex flex-col">
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+            class="crm-field-caption mb-1"
           >
             Data
           </span>
@@ -260,10 +261,10 @@
       </div>
     {:then exp}
       {#if '_error' in exp && exp._error}
-        <div class="p-4 text-[13px] text-[var(--color-red)]">{exp._error}</div>
+        <div class="p-4"><InlineNotice title={exp._error} /></div>
       {:else if exp.items.length === 0}
         <div
-          class="p-8 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="p-8 text-center crm-field-caption"
         >
           Sem despesas registadas
         </div>
@@ -271,33 +272,33 @@
         <!-- Keyboard access to native horizontal scrolling. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
-          class="expense-table-wrap overflow-x-auto"
+          class="crm-list-scroll expense-table-wrap overflow-x-auto"
           tabindex="0"
           role="region"
           aria-label="Despesas operacionais"
         >
           <!-- Preserve table semantics when mobile rows use CSS grid. -->
           <!-- svelte-ignore a11y_no_redundant_roles -->
-          <table role="table" class="crm-table expense-table w-full text-[13px] min-w-[640px]">
+          <table role="table" class="crm-table crm-list-table expense-table w-full text-[13px] min-w-[640px]">
             <thead>
-              <tr class="border-b border-[var(--color-border)]">
+              <tr>
                 <th
-                  class="text-left px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-left px-4 py-2.5"
                 >
                   Categoria
                 </th>
                 <th
-                  class="text-left px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-left px-4 py-2.5"
                 >
                   Descrição
                 </th>
                 <th
-                  class="text-right px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-right px-4 py-2.5"
                 >
                   Data
                 </th>
                 <th
-                  class="text-right px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="text-right px-4 py-2.5"
                 >
                   Valor
                 </th>
@@ -308,7 +309,7 @@
               {#each exp.items as e (e.id)}
                 {@const isEditing = editingId === e.id}
                 {@const isSaving = savingId === e.id}
-                <tr class="border-b border-[var(--color-border)] hover:bg-white/[0.02]">
+                <tr>
                   {#if isEditing}
                     <td data-column="edit" colspan="5" class="p-3 bg-[var(--color-bg-2)]">
                       <form
@@ -338,7 +339,7 @@
                         <input type="hidden" name="expenseId" value={e.id} />
                         <label class="flex flex-col">
                           <span
-                            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+                            class="crm-field-caption mb-1"
                           >
                             Categoria
                           </span>
@@ -356,7 +357,7 @@
                         </label>
                         <label class="expense-description flex flex-col">
                           <span
-                            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+                            class="crm-field-caption mb-1"
                           >
                             Descrição
                           </span>
@@ -371,7 +372,7 @@
                         </label>
                         <label class="flex flex-col">
                           <span
-                            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+                            class="crm-field-caption mb-1"
                           >
                             Valor (€)
                           </span>
@@ -388,7 +389,7 @@
                         </label>
                         <label class="flex flex-col">
                           <span
-                            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+                            class="crm-field-caption mb-1"
                           >
                             Data
                           </span>
@@ -431,7 +432,7 @@
                   {:else}
                     <td data-column="category" class="px-4 py-2.5">
                       <span
-                        class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+                        class="crm-field-caption"
                       >
                         {categoryLabel(e.category as OpExpenseCategory)}
                       </span>
@@ -439,7 +440,7 @@
                     <td data-column="description" class="px-4 py-2.5">{e.description}</td>
                     <td
                       data-column="date"
-                      class="px-4 py-2.5 font-mono text-[11px] text-right text-[var(--color-text-muted)]"
+                      class="px-4 py-2.5 tabular-nums text-[12px] text-right text-[var(--color-text-muted)]"
                     >
                       {formatDate(e.date)}
                     </td>
@@ -500,9 +501,9 @@
               <tr class="border-t border-[var(--color-border)] bg-[var(--color-bg-2)]">
                 <td
                   colspan="3"
-                  class="px-4 py-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] text-right"
+                  class="px-4 py-3 crm-field-caption text-right"
                 >
-                  Total ({exp.total} registos)
+                  Total ({exp.total} {exp.total === 1 ? 'registo' : 'registos'})
                 </td>
                 <td class="px-4 py-3 num-value text-[16px] text-right">
                   {formatEUR(exp.totalSum)}

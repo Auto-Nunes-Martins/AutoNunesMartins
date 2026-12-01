@@ -45,12 +45,12 @@
     ? 'color-mix(in oklab, var(--color-red) 40%, transparent)'
     : 'var(--color-border)'};"
 >
-  <PanelHeader icon={Receipt} title="Margem · IVA" meta={sale ? 'PERSISTIDO' : 'PROJEÇÃO'} />
+  <PanelHeader icon={Receipt} title="Margem · IVA" meta={sale ? 'Venda registada' : 'Projeção'} />
 
   <div class="profit-summary p-5 grid gap-4">
     <div>
       <div
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)] mb-1.5"
+        class="crm-field-caption mb-1.5"
       >
         Compra
       </div>
@@ -60,7 +60,7 @@
     </div>
     <div>
       <div
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)] mb-1.5"
+        class="crm-field-caption mb-1.5"
       >
         Custo das despesas
       </div>
@@ -70,7 +70,7 @@
     </div>
     <div>
       <div
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)] mb-1.5"
+        class="crm-field-caption mb-1.5"
       >
         Venda
       </div>
@@ -80,7 +80,7 @@
     </div>
     <div>
       <div
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)] mb-1.5"
+        class="crm-field-caption mb-1.5"
       >
         Margem
       </div>
@@ -94,7 +94,7 @@
   <div class="profit-results grid px-5 pb-5 gap-4 pt-1">
     <div class="border-t border-[var(--color-border)] pt-4">
       <div
-        class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)] mb-1.5"
+        class="crm-field-caption mb-1.5"
       >
         IVA da viatura
       </div>
@@ -106,7 +106,7 @@
     {#if hasCommission && effective}
       <div class="border-t border-[var(--color-border)] pt-4">
         <div
-          class="font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)] mb-1.5"
+          class="crm-field-caption mb-1.5"
         >
           Comissão líquida
         </div>
@@ -123,7 +123,7 @@
         : 'var(--color-border)'};"
     >
       <div
-        class="font-mono text-[10px] uppercase tracking-[0.25em] mb-1.5 {isLoss
+        class="crm-field-caption mb-1.5 {isLoss
           ? 'text-[var(--color-red)]'
           : 'text-[var(--color-text-faint)]'}"
       >
@@ -166,8 +166,11 @@
     font-size: 28px;
   }
   @media (max-width: 600px) {
+    .profit-summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     .profit-summary .num-value {
-      font-size: 18px;
+      font-size: 17px;
     }
     .profit-results .num-value {
       font-size: 22px;

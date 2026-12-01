@@ -23,10 +23,8 @@
 .expense-fields input[name='amount'] {
   max-width: 150px;
 }
-.expense-fields input[name='date'] {
-  max-width: 170px;
-}
-.expense-filters input[type='date'] {
+.expense-fields .crm-date-control,
+.expense-filters .crm-date-control {
   max-width: 170px;
 }
 .expense-fields .expense-confirm,
@@ -74,6 +72,15 @@
 .expense-action-label {
   display: none;
 }
+.expense-table [data-column='actions'] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.expense-table.crm-list-table > tbody > tr > td[data-column='edit'] {
+  padding: 12px;
+  background: var(--color-bg-2);
+}
 @container (min-width: 680px) {
   .expense-table th:first-child {
     width: 140px;
@@ -102,8 +109,9 @@
 }
 
 @container (width < 680px) {
-  .expense-table-wrap {
+  .expense-table-wrap.crm-list-scroll {
     overflow: visible;
+    padding: 8px;
   }
   .expense-table {
     display: block;
@@ -129,12 +137,22 @@
     gap: 2px 8px;
     min-width: 0;
     padding: 8px 10px;
-    border-bottom: 1px solid var(--color-border);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-1);
+  }
+  .expense-table tbody tr + tr {
+    margin-block-start: 6px;
   }
   .expense-table td {
     display: block;
     min-width: 0;
     padding: 0;
+  }
+  .expense-table.crm-list-table > tbody > tr > td {
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
   .expense-table [data-column='category'] {
     grid-area: 2 / 1;
@@ -157,9 +175,6 @@
     grid-area: 2 / 3;
   }
   .expense-table [data-column='actions'] button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     min-height: 44px;
     width: 44px;
     padding: 0;
@@ -174,8 +189,9 @@
   .expense-action-label {
     display: none;
   }
-  .expense-table [data-column='edit'] {
+  .expense-table.crm-list-table > tbody > tr > td[data-column='edit'] {
     grid-column: 1 / -1;
+    padding: 0;
     background: transparent;
   }
   .expense-table [data-column='edit'] :is(input, select, button) {
@@ -186,7 +202,7 @@
   }
   .expense-table tfoot {
     display: block;
-    padding: 0 12px 12px;
+    padding-block-start: 6px;
   }
   .expense-table tfoot tr {
     display: flex;

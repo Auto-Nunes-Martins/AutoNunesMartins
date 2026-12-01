@@ -34,7 +34,7 @@ const image='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.
 let currentTheme=$state('dark');
 let photos=$state(Array.from({length:12},(_,i)=>({path:'photo-'+i,url:image}))),selected=$state([]);
 const persisted=photos.map(p=>p.path);
-onMount(()=>{window.preparePhoto=preparePhoto;window.readyPhoto=readyPhoto;window.clearPhotos=()=>{photos=[];selected=[];};window.photoState=()=>photos.map(p=>({path:p.path,ready:!!p.preparedFile,error:p.preparationError,size:p.preparedFile?.size,type:p.preparedFile?.type}));window.waitPhotos=()=>Promise.all(photos.filter(p=>p.file).map(readyPhoto));window.showPreparedSaved=()=>vehicleSavedFeedback({title:"Fotografia guardada",brand:"Teste",model:"HEIC",year:2026,detail:"Pré-visualização preparada",photo:photos.find(p=>p.preparedFile)});window.setTheme=value=>{currentTheme=value;document.documentElement.dataset.theme=value;};window.photoOrder=()=>photos.map(p=>p.path);window.allPhotos=()=>selected;window.showSaved=(width,height)=>vehicleSavedFeedback({title:"Viatura adicionada ao CRM",brand:"Marca de demonstração",model:"ModeloComUmNomeMuitoCompridoSemEspaços".repeat(3),year:2026,detail:"A viatura e todas as fotografias foram guardadas com sucesso. ".repeat(3),photo:{url:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect width="100%" height="100%" fill="teal"/></svg>')}});window.dismissSaved=()=>toast.dismiss();});
+onMount(()=>{window.preparePhoto=preparePhoto;window.readyPhoto=readyPhoto;window.clearPhotos=()=>{photos=[];selected=[];};window.photoState=()=>photos.map(p=>({path:p.path,ready:!!p.preparedFile,error:p.preparationError,size:p.preparedFile?.size,type:p.preparedFile?.type}));window.waitPhotos=()=>Promise.all(photos.filter(p=>p.file).map(readyPhoto));window.showPreparedSaved=()=>vehicleSavedFeedback({vehicleId:"test-vehicle",title:"Fotografia guardada",brand:"Teste",model:"HEIC",year:2026,detail:"Pré-visualização preparada",photo:photos.find(p=>p.preparedFile)});window.setTheme=value=>{currentTheme=value;document.documentElement.dataset.theme=value;};window.photoOrder=()=>photos.map(p=>p.path);window.allPhotos=()=>selected;window.showSaved=(width,height)=>vehicleSavedFeedback({vehicleId:"test-vehicle",title:"Viatura adicionada ao CRM",brand:"Marca de demonstração",model:"ModeloComUmNomeMuitoCompridoSemEspaços".repeat(3),year:2026,detail:"A viatura e todas as fotografias foram guardadas com sucesso. ".repeat(3),photo:{url:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect width="100%" height="100%" fill="teal"/></svg>')}});window.dismissSaved=()=>toast.dismiss();});
 </script>
 <main style="max-width:1100px;margin:auto;padding-top:180px;padding-bottom:1600px">
 <form id="photo-form"></form><VehiclePhotoDraft bind:photos bind:selected {persisted} persistedCoverPath="photo-0" form="photo-form"/>
@@ -196,15 +196,27 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
       await page.locator('.vehicle-success img').waitFor();await page.waitForTimeout(400);
       const savedToast = page.locator('.vehicle-success');
       assert.equal(await savedToast.getAttribute('data-tone'), 'success');
+      assert.equal(await savedToast.locator('.copy p').evaluate(label => getComputedStyle(label).fontWeight), '700');
       const statusColors = await savedToast.locator('strong, .copy p, .copy small, .status-surface-icon').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
       assert.equal(new Set(statusColors).size, 1);
       const bounds=await page.locator('.vehicle-success').evaluate(root=>{
         const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
-        return {root:box(root),frame:box(root.querySelector('.vehicle-image')),image:box(root.querySelector('img')),copy:box(root.querySelector('.copy'))};
+        return {root:box(root),frame:box(root.querySelector('.vehicle-image')),image:box(root.querySelector('img')),badge:box(root.querySelector('.status-surface-icon')),copy:box(root.querySelector('.copy')),title:box(root.querySelector('.saved-title')),titleCopy:box(root.querySelector('.vehicle-link > span:first-child'))};
       });
       for(const child of [bounds.image,bounds.frame,bounds.copy])assert.ok(child.x>=bounds.root.x&&child.right<=bounds.root.right+1&&child.y>=bounds.root.y&&child.bottom<=bounds.root.bottom+1,'toast image and text stay inside card '+JSON.stringify(bounds));
       assert.ok(bounds.image.right<=bounds.frame.right+1&&bounds.image.bottom<=bounds.frame.bottom+1,'image stays in thumbnail frame');
+      assert.ok(bounds.frame.right < bounds.copy.x, 'vehicle details sit beside the thumbnail');
+      assert.ok(bounds.title.bottom < bounds.frame.y && bounds.title.x === bounds.frame.x, 'the toast title sits above the thumbnail');
+      assert.ok(bounds.titleCopy.right < bounds.badge.x &&
+        bounds.badge.bottom < bounds.frame.y, 'the success badge follows the heading above the thumbnail');
+      const cardLink = savedToast.getByRole('link', { name: /Abrir ficha da viatura no CRM/ });
+      assert.equal(await cardLink.getAttribute('href'), '/viaturas/test-vehicle');
+      assert.ok(await cardLink.evaluate(link => {
+        const photo = link.closest('.vehicle-success').querySelector('.vehicle-image').getBoundingClientRect();
+        return document.elementFromPoint(photo.left + photo.width / 2, photo.top + photo.height / 2) === link;
+      }), 'the thumbnail opens the CRM card link');
       assert.ok(bounds.root.right<=width&&bounds.root.x>=0,'toast stays inside viewport');
+      assert.equal(bounds.root.width, width === 1366 ? 488 : width - 32, 'the larger toast uses the available width');
       await page.screenshot({path:path.join(appRoot,'.svelte-kit',`vehicle-toast-${width}-${theme}.png`)});
       if(width===1366&&theme==='light'&&dimensions[0]===700){await page.mouse.move(0,0);await page.locator('.vehicle-success').waitFor({state:'detached',timeout:8500});}
       else{await page.evaluate(()=>window.dismissSaved());await page.locator('.vehicle-success').waitFor({state:'detached'});}
@@ -260,10 +272,10 @@ test('real HEIC fallback prepares a browser-decodable JPEG without an upload', {
     await page.route('**/*',route=>{if(route.request().method()==='POST')uploads++;return route.continue();});
     await page.goto(origin);await page.waitForFunction(()=>window.preparePhoto);
     await page.locator('input[type=file]').setInputFiles(process.env.HEIC_TEST_FILE);
-    await page.getByText('1 de 1 fotografias prontas',{exact:true}).waitFor({timeout:60000});
+    await page.getByText('Fotografia pronta a guardar',{exact:true}).waitFor({timeout:60000});
     const photo=(await page.evaluate(()=>window.photoState())).at(-1);
     assert.equal(photo.ready,true);assert.equal(photo.type,'image/jpeg');assert.ok(photo.size<20*1024*1024);assert.equal(uploads,0);
-    await page.evaluate(()=>window.waitPhotos());assert.equal(uploads,0);await page.waitForFunction(()=>document.querySelector('.notice-thumbnails img')?.naturalWidth>0);
+    await page.evaluate(()=>window.waitPhotos());assert.equal(uploads,0);
     await page.locator('.preparation-status').scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(appRoot,'.svelte-kit','photo-heic-ready.png')});
     await page.evaluate(()=>window.showPreparedSaved());await page.waitForFunction(()=>document.querySelector('.vehicle-success img')?.naturalWidth>0);
@@ -282,6 +294,7 @@ test('removing pending photos cancels work; errors can retry and a new batch res
     const input=page.locator('input[type=file]');
     await input.setInputFiles([{name:'pending-one.jpg',mimeType:'image/jpeg',buffer:jpeg},{name:'pending-two.jpg',mimeType:'image/jpeg',buffer:jpeg}]);
     await page.getByText('A preparar fotografias: 0 de 2',{exact:true}).waitFor();
+    assert.equal(await page.locator('.photo-draft progress, .photo-notice').count(),0);
     await page.getByRole('button',{name:'Eliminar fotografia 14',exact:true}).click();
     await page.getByRole('button',{name:'Eliminar fotografia 13',exact:true}).click();release();
     await page.waitForFunction(()=>window.photoState().length===12);assert.equal(await page.locator('.preparation-status').count(),0);
@@ -292,7 +305,7 @@ test('removing pending photos cancels work; errors can retry and a new batch res
     await page.locator('.preparation-error').getByRole('button',{name:'Remover',exact:true}).click();
     await page.evaluate(()=>window.clearPhotos());
     await input.setInputFiles(Array.from({length:21},(_,i)=>({name:'batch-'+i+'.jpg',mimeType:'image/jpeg',buffer:jpeg})));
-    await page.getByText('20 de 20 fotografias prontas',{exact:true}).waitFor({timeout:30000});
+    await page.getByText('20 fotografias prontas a guardar',{exact:true}).waitFor({timeout:30000});
     assert.equal((await page.evaluate(()=>window.photoState())).length,20);assert.equal(await input.isDisabled(),true);
     await page.locator('.organize-panel .photo-capacity').getByText(/Ficou uma fotografia por adicionar/).waitFor();
     assert.equal(await page.locator('.notice-reasons').count(), 0);
