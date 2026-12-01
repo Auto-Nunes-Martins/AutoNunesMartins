@@ -29,6 +29,7 @@ const invoke = (
   handle({
     event: {
       cookies,
+      route: { id: null },
       url: new URL('https://trial.onrender.com' + path),
       request: new Request('https://trial.onrender.com' + path, {
         method,
@@ -43,6 +44,7 @@ describe('CRM prefix and server security', () => {
     for (const action of [false, true]) {
       const result = await handle({
         event: {
+          route: { id: '/api/users' },
           url: new URL('https://trial.onrender.com/crm/api/users'),
           request: new Request('https://trial.onrender.com/crm/api/users', {
             headers: {
