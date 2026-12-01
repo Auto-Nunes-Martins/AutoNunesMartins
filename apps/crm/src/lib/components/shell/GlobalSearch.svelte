@@ -3,10 +3,14 @@
   import { crmPath } from '$lib/paths';
   import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
-  import { sineOut } from 'svelte/easing';
-  import { X } from 'lucide-svelte';
+  import { ChevronRight, ListChecks, X } from 'lucide-svelte';
+  import BrandCar from '$lib/components/brand/icons/BrandCar.svelte';
+  import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
+  import BrandReceipt from '$lib/components/brand/icons/BrandReceipt.svelte';
   import BrandSearch from '$lib/components/brand/icons/BrandSearch.svelte';
+  import BrandUsers from '$lib/components/brand/icons/BrandUsers.svelte';
   import { panelTransition } from './panelTransition';
+  import type { IconComponent } from '$lib/types/ui';
   import {
     searchShortcuts,
     safeSearchHit,
@@ -27,6 +31,12 @@
     customers: SearchHit[];
     tasks: SearchHit[];
     total: number;
+  };
+  const resultIcons: Partial<Record<string, IconComponent>> = {
+    viaturas: BrandCar,
+    clientes: BrandUsers,
+    tarefas: ListChecks,
+    vendas: BrandReceipt,
   };
   let query = $state(''),
     open = $state(false),
@@ -59,6 +69,18 @@
         ],
   );
   const flat = $derived(groups.flatMap((group) => group.hits));
+  const status = $derived(
+    error ||
+      (loading
+        ? 'A pesquisar…'
+        : !needle
+          ? ''
+          : !flat.length
+            ? 'Sem resultados para esta pesquisa.'
+            : flat.length === 1
+              ? '1 resultado'
+              : `${flat.length} resultados`),
+  );
   function cancelRequest() {
     clearTimeout(debounce);
     controller?.abort();
@@ -69,14 +91,6 @@
     open = false;
     cancelRequest();
     activeIndex = -1;
-  }
-  function searchDropdownTransition(node: Element) {
-    if (matchMedia('(max-width: 767px)').matches) return panelTransition(node);
-    return {
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240,
-      easing: sineOut,
-      css: (_t: number, u: number) => `opacity: ${1 - u * u}; transform: translateY(${-6 * u}px);`,
-    };
   }
   function clear() {
     cancelRequest();
@@ -286,7 +300,7 @@
     <div
       class="gs-dropdown"
       style="border-radius:var(--radius-card)"
-      transition:searchDropdownTransition
+      transition:panelTransition={{ compact: true }}
     >
       {#if !needle && recentHits.length}<div class="gs-recent-tools">
           <span>Histórico apenas desta sessão</span><button
@@ -298,16 +312,7 @@
             }}>Limpar recentes</button
           >
         </div>{/if}
-      <div role="status" class="gs-search-status">
-        {error ||
-          (loading
-            ? 'A pesquisar…'
-            : needle && !flat.length
-              ? 'Sem resultados para esta pesquisa.'
-              : !needle
-                ? 'Escolha um acesso rápido ou escreva para pesquisar.'
-                : `${flat.length} resultado(s).`)}
-      </div>
+      <div role="status" class="gs-search-status" class:sr-only={!status}>{status}</div>
       <div
         id={listId}
         role="listbox"
@@ -319,6 +324,9 @@
           <div class="gs-group" role="group" aria-label={group.label}>
             <div class="gs-group-header" aria-hidden="true">{group.label}</div>
             {#each group.hits as hit, localIndex (hit.href)}
+              {@const Icon = hit.href === '/viaturas/nova'
+                ? BrandPlus
+                : resultIcons[hit.href.split(/[/?#]/, 2)[1] ?? ''] ?? BrandSearch}
               {@const index =
                 groups.slice(0, groupIndex).reduce((count, item) => count + item.hits.length, 0) +
                 localIndex}
@@ -334,11 +342,12 @@
                 class="gs-item"
                 class:is-active={index === activeIndex}
               >
-                <BrandSearch class="gs-item-icon h-4 w-4" /><span class="gs-item-body"
-                  ><span class="gs-item-title">{hit.primary}</span>{#if hit.secondary}<span
-                      class="gs-item-sub">{hit.secondary}</span
-                    >{/if}</span
-                ><span aria-hidden="true">↗</span>
+                <span class="gs-item-icon" aria-hidden="true"><Icon class="h-4 w-4" /></span>
+                <span class="gs-item-body">
+                  <span class="gs-item-title">{hit.primary}</span>
+                  {#if hit.secondary}<span class="gs-item-sub">{hit.secondary}</span>{/if}
+                </span>
+                <ChevronRight class="gs-item-arrow" size={15} aria-hidden="true" />
               </button>
             {/each}
           </div>
@@ -355,11 +364,12 @@
   .gs-search-status,
   .gs-recent-tools {
     font-size: 12px;
-    padding: 10px 14px;
+    padding: 7px 14px 0;
     color: var(--color-text-muted);
   }
   .gs-recent-tools {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
   }
@@ -385,6 +395,7 @@
     transition: border-color 0.12s;
   }
   .gs-root {
+    --gs-list-max-height: max(64px, calc(56dvh - 149px));
     min-width: 0;
   }
   .gs-clear {
@@ -452,30 +463,24 @@
   }
 
   /* ─── Dropdown ──────────────────────────────────────────────────────── */
-  /* Same surface treatment as the input shell — translucent white-tint
-     over the page bg, same border, same radius — so the dropdown reads
-     as a continuation of the search field. */
   .gs-dropdown {
-    transform-origin: top right;
     position: absolute;
     left: 0;
     right: 0;
     top: calc(100% + 6px);
     z-index: 30;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.02) 100%),
-      var(--color-bg-0);
+    background: var(--color-bg-elevated);
     border: 1px solid var(--color-border);
     box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.5);
     overflow: hidden;
   }
   :global([data-theme='light']) .gs-dropdown {
-    background: var(--color-bg-elevated);
     box-shadow: var(--shadow-floating);
   }
 
   .gs-scroll {
-    max-height: 56vh;
+    max-height: var(--gs-list-max-height);
+    padding: 5px 6px 6px;
     overflow-y: auto;
   }
 
@@ -486,34 +491,55 @@
     padding-top: 4px;
   }
   .gs-group-header {
-    padding: 10px 14px 4px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--color-text-faint);
+    padding: 6px 8px 4px;
+    font: 600 12px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
   }
 
   /* ─── Items ─────────────────────────────────────────────────────────── */
   .gs-item {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     width: 100%;
-    padding: 8px 14px;
+    min-height: 44px;
+    padding: 6px 8px;
     text-align: left;
     color: var(--color-text);
     background: transparent;
     border: 0;
+    border-radius: 8px;
+    box-shadow: none;
     cursor: pointer;
   }
   .gs-item:hover,
   .gs-item.is-active {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--color-bg-2);
   }
-  .gs-item :global(.gs-item-icon) {
-    flex-shrink: 0;
+  .gs-item-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 30px;
+    height: 30px;
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    background: var(--color-control, var(--color-bg-0));
     color: var(--color-text-muted);
+  }
+  .gs-item :global(.gs-item-arrow) {
+    flex: none;
+    color: var(--color-text-faint);
+  }
+  .gs-item:is(:hover, .is-active) :global(.gs-item-arrow) {
+    color: var(--color-text);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gs-item {
+      transition: background-color 140ms ease;
+    }
+    .gs-item :global(.gs-item-arrow) {
+      transition: color 140ms ease;
+    }
   }
   .gs-item-body {
     display: flex;
@@ -523,6 +549,7 @@
   }
   .gs-item-title {
     font-size: 13.5px;
+    font-weight: 600;
     line-height: 1.25;
     color: var(--color-text);
     white-space: nowrap;
@@ -538,7 +565,4 @@
     text-overflow: ellipsis;
   }
 
-  /* ─── Empty / loading state ─────────────────────────────────────────── */
-
-  /* ─── Footer ────────────────────────────────────────────────────────── */
 </style>

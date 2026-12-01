@@ -488,15 +488,17 @@
 
 {#if shouldRender}
   <!-- Backdrop only on mobile — gives the bottom sheet its native feel. -->
-  {#if isMobile && (isOpen || isDragging) && mobileClipPct < 100}
+  {#if isMobile}
     <button
       type="button"
       class="qt-backdrop"
+      class:is-fully-closed={!isOpen && !isDragging}
+      inert={!isOpen}
       aria-label="Fechar"
       onclick={close}
       style="opacity: {((100 - mobileClipPct) / 100) * 0.55}; transition: {isDragging
         ? 'none'
-        : 'opacity ' + panelTiming};"
+        : 'opacity ' + panelTiming + ', visibility ' + panelTiming};"
     ></button>
   {/if}
 
@@ -539,8 +541,9 @@
         <div class="qt-grabber" aria-hidden="true"></div>
       {/if}
       <div class="qt-header-title">
-        <ListChecks class="h-[20px] w-[20px] text-[var(--color-text)]" />
-        <div class="qt-header-divider"></div>
+        <span class="qt-header-icon">
+          <ListChecks size={21} strokeWidth={2.4} aria-hidden="true" />
+        </span>
         <h3>{isMobile ? 'Nova tarefa' : 'Tarefas'}</h3>
       </div>
       <button type="button" class="qt-close crm-panel-close" onclick={close} aria-label="Fechar">
@@ -644,7 +647,7 @@
     {#if !isMobile}
       <section class="qt-list-section">
         <div class="qt-list-header">
-          <span class="qt-section-label">A Fazer</span>
+          <span class="qt-section-label">A fazer</span>
           <div class="qt-scope">
             {#each SCOPES as s (s.value)}
               {@const active = scope === s.value}
@@ -705,7 +708,7 @@
                           <span class="qt-row-assignee-name">{shortName(t.assignee.name)}</span>
                         </span>
                       {:else}
-                        <span class="qt-row-tag" title="Visível a todos">GERAL</span>
+                        <span class="qt-row-tag" title="Visível a todos">Geral</span>
                       {/if}
                     </div>
                   </div>
@@ -756,7 +759,7 @@
       inert={!isOpen}
       style:--qt-keyboard-inset={`${isOpen ? keyboardInset : 0}px`}
       style:opacity={1 - mobileClipPct / 100}
-      style="transform: translateY({isDragging ? mobileClipPct + '%' : isOpen ? '0px' : '10px'}) scale({1 - 0.012 * mobileClipPct / 100}); transition: {isDragging
+      style="transform: translateY({isDragging ? mobileClipPct + '%' : isOpen ? '0px' : '16px'}); transition: {isDragging
         ? 'none'
         : 'transform ' + panelTiming + ', opacity ' + panelTiming + ', visibility ' + panelTiming};"
     >
@@ -896,9 +899,6 @@
     overflow: hidden;
     will-change: transform, opacity;
   }
-  .qt-panel:not(.is-mobile) {
-    transform-origin: calc(100% - 28px) bottom;
-  }
   :global([data-theme='dark']) .qt-panel,
   :global(html:not([data-theme='light'])) .qt-panel {
     background: linear-gradient(180deg, #16161a 0%, #101012 100%);
@@ -928,7 +928,6 @@
     max-height: calc(100dvh - var(--qt-keyboard-inset, 0px) - 24px);
     border-radius: 20px 20px 0 0;
     will-change: auto;
-    transform-origin: center bottom;
     border-left: 0;
     border-right: 0;
     border-bottom: 0;
@@ -941,8 +940,6 @@
   :global([data-theme='light']) .qt-panel.is-mobile {
     box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.16);
   }
-  /* Drop the red header gradient + divider glow on mobile — too loud
-     against the bottom-nav transition. Keeps the brand divider thin. */
   .qt-panel.is-mobile .qt-header {
     background: transparent;
     /* Make room for the grabber handle above the title row. */
@@ -955,9 +952,6 @@
   }
   .qt-panel.is-mobile .qt-header:active {
     cursor: grabbing;
-  }
-  .qt-panel.is-mobile .qt-header-divider {
-    box-shadow: none;
   }
   /* The visual drag handle — a small horizontal pill centred at the top of
      the mobile header, like an iOS sheet grabber. */
@@ -972,7 +966,8 @@
     background: var(--color-border-strong);
     opacity: 0.85;
   }
-  .qt-panel.is-mobile.is-fully-closed {
+  .qt-panel.is-mobile.is-fully-closed,
+  .qt-backdrop.is-fully-closed {
     visibility: hidden;
     pointer-events: none;
   }
@@ -992,29 +987,25 @@
     gap: 12px;
     padding: 13px 14px;
     border-bottom: 1px solid var(--color-border);
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--color-red) 4%, transparent) 0%,
-      transparent 100%
-    );
   }
   .qt-header-title {
     display: flex;
     align-items: center;
     gap: 10px;
   }
-  .qt-header-divider {
-    width: 1.5px;
-    height: 20px;
-    background: var(--color-red);
-    box-shadow: 0 0 8px color-mix(in oklab, var(--color-red) 60%, transparent);
+  .qt-header-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-1);
+    color: var(--color-text);
   }
   .qt-header h3 {
-    font-family: var(--font-display);
-    font-size: 19px;
-    font-weight: 700;
-    font-style: italic;
-    text-transform: uppercase;
+    font: 650 18px/1.3 var(--font-sans);
     letter-spacing: -0.01em;
     line-height: 1;
     color: var(--color-text);
@@ -1022,15 +1013,17 @@
   }
   /* ───────── Quick-add form ───────── */
   .qt-add {
-    padding: 16px 14px;
-    border-bottom: 1px solid var(--color-border);
+    margin: 12px 14px;
+    padding: 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-control, var(--color-bg-0));
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
   .qt-panel.is-mobile .qt-add {
-    border-bottom: 0;
-    padding-bottom: 18px;
+    margin-inline: 12px;
   }
   .qt-input-wrap {
     display: flex;
@@ -1098,11 +1091,8 @@
     gap: 10px;
   }
   .qt-form-label {
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--color-text-faint);
+    font: 550 12px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
   }
   .qt-chips {
     display: flex;
@@ -1125,10 +1115,7 @@
     align-items: center;
     gap: 6px;
     padding: 5px 10px;
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+    font: 550 11px/1.35 var(--font-sans);
     color: var(--color-text-muted);
     background: transparent;
     border: 1px solid var(--color-border);
@@ -1226,12 +1213,8 @@
     min-height: 0;
   }
   .qt-section-label {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
     color: var(--color-text);
-    font-weight: 600;
+    font: 650 12px/1.35 var(--font-sans);
   }
   .qt-scope {
     display: flex;
@@ -1242,11 +1225,8 @@
   .qt-empty {
     padding: 22px 14px 26px;
     text-align: center;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--color-text-faint);
+    font-size: 12px;
+    color: var(--color-text-muted);
   }
   .qt-empty-err {
     color: var(--color-red);
@@ -1302,10 +1282,7 @@
     margin-top: 3px;
   }
   .qt-row-due {
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
   }
   .qt-row-due-red {
@@ -1345,15 +1322,11 @@
     background: linear-gradient(135deg, var(--color-red) 0%, var(--color-red-deep) 100%);
   }
   .qt-row-assignee-name {
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    letter-spacing: 0.06em;
+    font-size: 11px;
     color: var(--color-text-muted);
   }
   .qt-row-tag {
-    font-family: var(--font-mono);
-    font-size: 9px;
-    letter-spacing: 0.12em;
+    font-size: 10px;
     padding: 1px 5px;
     border: 1px solid var(--color-border-strong);
     color: var(--color-text-muted);
@@ -1414,10 +1387,7 @@
     justify-content: center;
     gap: 6px;
     height: 36px;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
+    font: 550 12px/1.35 var(--font-sans);
     color: var(--color-text-muted);
     text-decoration: none;
     border: 1px solid var(--color-border);
@@ -1467,8 +1437,8 @@
       min-height: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 20px;
-      gap: 20px;
+      padding: 14px;
+      gap: 16px;
     }
     .qt-panel.is-mobile .qt-input,
     .qt-panel.is-mobile .qt-assignee {
@@ -1485,7 +1455,7 @@
     }
     .qt-panel.is-mobile .qt-form-label {
       font-size: 11px;
-      letter-spacing: 0.06em;
+      letter-spacing: normal;
     }
     .qt-panel.is-mobile .qt-chips {
       gap: 8px;

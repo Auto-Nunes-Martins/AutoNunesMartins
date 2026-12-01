@@ -3,6 +3,8 @@
   import { afterNavigate, beforeNavigate, goto, invalidate, invalidateAll } from '$app/navigation';
   import { page } from '$app/stores';
   import { useClerkContext } from 'svelte-clerk';
+  import { TriangleAlert } from 'lucide-svelte';
+  import Button from '$lib/components/common/Button.svelte';
   import { crmPath, crmRoute } from '$lib/paths';
   import { hasUnsavedForms } from '$lib/forms/formFeedback';
   import {
@@ -147,16 +149,18 @@
 </script>
 
 {#if privatePage && ($crmSessionState === 'expired' || $crmSessionState === 'unavailable')}
-  <aside class="session-notice" role="alert">
-    <p>
-      {$crmSessionState === 'expired'
-        ? 'A sessão precisa de ser validada. As alterações por guardar mantêm-se nesta página.'
-        : 'Não foi possível validar a sessão. Verifique a ligação e tente novamente.'}
-    </p>
+  <aside class="session-notice status-surface" data-tone="warning">
+    <div class="notice-copy" role="alert">
+      <span class="notice-icon" aria-hidden="true"><TriangleAlert size={18} /></span>
+      <div>
+        <strong>{$crmSessionState === 'expired' ? 'A sessão precisa de ser validada' : 'Não foi possível validar a sessão'}</strong>
+        <p>{$crmSessionState === 'expired'
+          ? 'As alterações por guardar mantêm-se nesta página.'
+          : 'Verifique a ligação e tente novamente.'}</p>
+      </div>
+    </div>
     <div>
-      <button type="button" disabled={checking} onclick={() => recover(true, true)}
-        >Tentar novamente</button
-      >
+      <Button variant="outline" loading={checking} onclick={() => recover(true, true)}>Tentar novamente</Button>
       <a href={crmPath('/')} target="_blank" rel="noopener noreferrer">Entrar noutra janela</a>
     </div>
   </aside>
@@ -171,33 +175,36 @@
     transform: translateX(-50%);
     width: min(600px, calc(100% - 32px));
     padding: 16px;
-    border: 1px solid var(--color-warning);
-    border-radius: 6px;
-    background: var(--color-bg-1);
+    border-radius: var(--radius-card);
     color: var(--color-text);
-    box-shadow: 0 8px 24px #0003;
+    box-shadow: var(--shadow-floating, 0 12px 30px #0005);
   }
-  p {
-    margin: 0 0 12px;
-    font-size: 14px;
+  .notice-copy { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+  .notice-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    height: 32px;
+    color: var(--status-accent);
+    background: color-mix(in srgb, currentColor 11%, transparent);
+    border-radius: var(--radius-btn);
   }
-  .session-notice div {
+  strong { font-size: 14px; font-weight: 650; }
+  p { margin: 3px 0 0; color: var(--color-text-muted); font-size: 13px; }
+  .session-notice > div:last-child {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
     align-items: center;
   }
-  button,
   a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     font-size: 13px;
     padding: 8px 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 4px;
-    cursor: pointer;
-  }
-  button:focus-visible,
-  a:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: 3px;
+    color: var(--color-text-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 </style>

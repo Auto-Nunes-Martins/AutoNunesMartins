@@ -12,6 +12,7 @@ const source = readFileSync(
 );
 const code = compile(source, { generate: 'server' })
   .js.code.replace(/^import \* as \$ from 'svelte\/internal\/server';/m, 'const $=imports.server;')
+  .replace(/^import (\w+) from '[^']+';/gm, 'const $1 = imports.$1;')
   .replace(
     /^import\s*\{\s*([^}]+)\s*\}\s*from '[^']+';/gm,
     (_line, names: string) => `const {${names.replace(/\bas\b/g, ':')}}=imports;`,
@@ -38,6 +39,8 @@ function setup(state = 'ready') {
     useClerkContext: () => client,
     crmPath: (p: string) => p,
     crmRoute: (p: string) => p,
+    Button: () => undefined,
+    TriangleAlert: () => undefined,
     hasUnsavedForms: () => false,
     crmSessionState: writable(state),
     deferSessionNavigation: defer,

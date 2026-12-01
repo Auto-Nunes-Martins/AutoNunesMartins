@@ -293,6 +293,7 @@
         class="brand-link"
         aria-label="Ir para o painel"
         title="Ir para o painel"
+        inert={collapsed}
       >
         <div class="brand-content">
           <Wordmark size="sm" />
@@ -306,7 +307,7 @@
         aria-label={collapsed ? 'Expandir menu' : 'Colapsar menu'}
         aria-expanded={!collapsed}
       >
-        <ChevronLeft class="h-4 w-4 toggle-icon" />
+        <ChevronLeft class="h-[18px] w-[18px] toggle-icon" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -321,7 +322,7 @@
     <!-- Nav -->
     <nav class="nav-scroll">
       {#each sections as section (section.heading)}
-        <div class="nav-section">
+        <div class="nav-section" role="group" aria-label={section.heading}>
           <div class="nav-heading">{section.heading}</div>
           {#each section.items as item (item.href)}
             {@const active = isActive(item.href, $page.url.pathname)}
@@ -331,6 +332,7 @@
               href={item.href}
               class="nav-item"
               class:nav-item-active={active}
+              aria-current={active ? 'page' : undefined}
               title={collapsed ? item.label : undefined}
             >
               <item.icon class="nav-icon h-[18px] w-[18px] flex-shrink-0" />
@@ -372,18 +374,12 @@
         </div>
       </a>
       <SignOutButton class="sign-out" redirectUrl={crmPath('/')}>
-        <BrandLogout class="h-4 w-4" />
+        <span class="sr-only">Terminar sessão</span>
+        <BrandLogout class="h-[18px] w-[18px]" />
       </SignOutButton>
     </div>
   </div>
 
-  <!--
-    The toggle button used to live as a floating chip on the sidebar's right
-    edge, but because the sidebar uses `overflow: hidden` (so the inner box
-    clips during collapse) the chip got cut in half. The toggle now lives in
-    the topbar (top-left, before the breadcrumbs) where it's always fully
-    visible and accessible from any page.
-  -->
 </aside>
 
 <style>
@@ -398,7 +394,7 @@
     border-right: 1px solid var(--color-border);
     z-index: 5;
     overflow: hidden; /* clip the inner expanded box when collapsed */
-    transition: width 0.22s var(--ease-brand);
+    transition: width var(--sidebar-duration) var(--ease-brand);
   }
   .sidebar.collapsed {
     width: var(--sidebar-w-collapsed, 68px);
@@ -460,14 +456,22 @@
 
   /* ─── Brand block ───────────────────────────────────────────────────── */
   .brand-block {
+    --sidebar-control-size: 40px;
+    --sidebar-toggle-inset: calc((var(--sidebar-w-collapsed, 68px) - var(--sidebar-control-size)) / 2);
     position: relative;
     /* Reserve space on the right for the absolutely-positioned toggle so
        the wordmark never overlaps it in the expanded state. */
-    padding: 18px 56px 18px 22px;
+    padding: 18px calc(var(--sidebar-control-size) + 30px) 18px 22px;
     border-bottom: 1px solid var(--color-border);
     min-height: 72px;
     display: flex;
     align-items: center;
+  }
+  @media (min-width: 768px) {
+    .brand-block {
+      flex: 0 0 var(--crm-desktop-header-height);
+      padding-block: 0;
+    }
   }
   .brand-link {
     display: block;
@@ -501,8 +505,8 @@
     ─── Collapse/expand toggle ─────────────────────────────────────────
     The toggle is ALWAYS absolutely positioned. Its `left` value animates
     in sync with the sidebar's width transition:
-      • Expanded  → near the right edge of the brand block (~pixel 200)
-      • Collapsed → dead center of the 68px collapsed column (pixel 18)
+      • Expanded: same right inset as the collapsed toggle.
+      • Collapsed: centred in the 68px column.
     This way the button slides smoothly between positions instead of
     snapping when the class changes.
   */
@@ -511,25 +515,25 @@
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
-    left: calc(var(--sidebar-w, 240px) - 58px);
-    height: 36px;
-    width: 36px;
+    left: calc(var(--sidebar-w, 240px) - var(--sidebar-control-size) - var(--sidebar-toggle-inset));
+    height: var(--sidebar-control-size);
+    width: var(--sidebar-control-size);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     color: var(--color-text-muted);
     background: var(--color-bg-1);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
+    border-radius: 50%;
     cursor: pointer;
     transition:
-      left 0.22s var(--ease-brand),
+      left var(--sidebar-duration) var(--ease-brand),
       color 0.12s,
       border-color 0.12s,
       background 0.12s;
   }
   .sidebar.collapsed .sidebar-toggle {
-    left: calc((var(--sidebar-w-collapsed, 68px) - 36px) / 2);
+    left: var(--sidebar-toggle-inset);
   }
   .drawer-close {
     display: none;
@@ -570,7 +574,7 @@
   .sidebar-toggle :global(.toggle-icon) {
     transform: rotate(0deg);
     transform-origin: center;
-    transition: transform 0.22s var(--ease-brand);
+    transition: transform var(--sidebar-duration) var(--ease-brand);
   }
   .sidebar.collapsed .sidebar-toggle :global(.toggle-icon) {
     /* Flip the chevron so it points right (= "expand") when collapsed. */
@@ -590,19 +594,29 @@
   .nav-scroll {
     flex: 1;
     overflow-y: auto;
-    padding: 16px 0;
+    padding: 16px 0 8px;
   }
-  .nav-section {
-    margin-bottom: 20px;
+  .nav-section + .nav-section {
+    margin-top: 18px;
+  }
+  @media (min-width: 768px) {
+    .nav-scroll {
+      padding-block-start: var(--crm-desktop-meta-offset);
+    }
+    .nav-section + .nav-section {
+      margin-top: 22px;
+    }
+    .nav-section:first-child .nav-heading {
+      line-height: 19.5px;
+    }
   }
   .nav-heading {
     padding: 0 26px;
     margin-bottom: 6px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
+    font: 400 9.5px/1.45 var(--font-mono);
     letter-spacing: 0.3em;
     text-transform: uppercase;
-    color: var(--color-text-faint);
+    color: var(--color-text-muted);
     white-space: nowrap;
     transition: opacity 0.15s ease;
   }
@@ -616,9 +630,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    /* padding-left chosen so the 18px icon centers in the 68px collapsed
-       width: (68 - 18) / 2 = 25px. Icon never moves between states. */
-    padding: 10px 16px 10px 25px;
+    padding: 10px 19px 10px 25px;
     color: var(--color-text-muted);
     font-size: 13.5px;
     white-space: nowrap;
@@ -630,23 +642,27 @@
     color: var(--color-text);
     background: var(--color-interaction-hover);
   }
-  .nav-item-active {
+  .nav-item-active,
+  .nav-item-active:hover {
     color: var(--color-text);
     font-weight: 600;
-    background: color-mix(in oklab, var(--color-red) 8%, transparent);
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--color-red) 15%, transparent),
+      color-mix(in oklab, var(--color-red) 5%, transparent)
+    );
   }
   .nav-item-active::before {
     content: '';
     position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 2px;
+    inset: 0 auto 0 0;
+    width: 3px;
+    border-radius: 2px;
     background: var(--color-red);
-    box-shadow: 0 0 10px color-mix(in oklab, var(--color-red) 50%, transparent);
   }
-  :global([data-theme='light']) .nav-item-active::before {
-    box-shadow: none;
+  .nav-item:focus-visible {
+    outline: 2px solid var(--color-red);
+    outline-offset: -2px;
   }
 
   .nav-label {
@@ -657,23 +673,18 @@
     pointer-events: none;
   }
 
-  /*
-    Subtle count chip next to a nav item — matches the prototype's
-    `.sb-item .badge.dim` variant. Not a notification: just a quiet
-    monospace number showing inventory size. Faint white-tinted background,
-    muted text, sharp 2px corners. Brightens slightly when the row is
-    active (hovered or current page) but never goes red.
-  */
+  /* Inventory counts and pending tasks use the same badge geometry. */
   .nav-badge {
     margin-left: auto;
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 10px;
     font-weight: 500;
     line-height: 1;
     padding: 2px 6px;
     background: rgba(255, 255, 255, 0.06);
     color: var(--color-text-muted);
-    border-radius: 2px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
     transition:
       opacity 0.15s ease,
       color 0.12s,
@@ -705,11 +716,6 @@
     pointer-events: none;
   }
 
-  /*
-    Alert tone — brand red on white. Used for "action required" counts like
-    your open tasks. Overrides the dim defaults; the typography (mono 10px /
-    weight 500 / 2px corners) stays consistent.
-  */
   .nav-badge-alert {
     background: var(--color-red) !important;
     color: #fff !important;
@@ -726,7 +732,7 @@
   /* ─── User footer ───────────────────────────────────────────────────── */
   .user-footer {
     border-top: 1px solid var(--color-border);
-    padding: 14px 16px 14px 16px;
+    padding: 14px 16px;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -812,26 +818,35 @@
     text-overflow: ellipsis;
   }
   .user-role {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--color-text-faint);
-  }
-  :global(.sign-out) {
+    font: 500 11px/1.35 var(--font-sans);
     color: var(--color-text-muted);
-    padding: 8px;
-    transition:
-      color 0.12s,
-      opacity 0.15s ease;
-    flex-shrink: 0;
   }
-  :global(.sign-out:hover) {
+  .user-footer :global(.sign-out) {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text-muted);
+    transition:
+      background-color 140ms,
+      color 140ms,
+      opacity 150ms ease,
+      visibility 0s;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .user-footer :global(.sign-out:is(:hover, :focus-visible)) {
+    background: color-mix(in srgb, var(--color-red) 10%, transparent);
     color: var(--color-red);
   }
   .sidebar.collapsed :global(.sign-out) {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
+    transition-delay: 0s, 0s, 0s, 150ms;
   }
 
   /* Hide scrollbars but keep scroll behaviour */

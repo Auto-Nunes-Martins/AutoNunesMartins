@@ -50,9 +50,7 @@
   Bottom navigation — visible below md only. Sits above the red wedge (z:3),
   below the mobile sidebar drawer (z:40) so the drawer overlays everything.
 
-  Active item gets a 2px red top-rail with the same glow shadow as the
-  sidebar's left-rail active state — keeps a single brand language across
-  the two navigation surfaces.
+  The current page uses the same red accent as the sidebar.
 -->
 <nav class="bottom-nav" aria-label="Navegação principal">
   {#each items as item (item.href)}
@@ -68,7 +66,7 @@
       don't conflict.
     -->
     <div class="bn-cell" class:bn-cell-tasks={isTasks}>
-      <a href={item.href} class="bn-item" class:bn-item-active={active}>
+      <a href={item.href} class="bn-item" class:bn-item-active={active} aria-current={active ? 'page' : undefined}>
         <span class="bn-icon-wrap">
           <item.icon class="bn-icon" />
           {#if badge !== null && badge > 0 && !isTasks}
@@ -220,12 +218,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     height: 56px;
     color: var(--color-text-muted);
     text-decoration: none;
-    /* Stretch the active rail to the full cell width by removing default
-       button/anchor inline-block oddities. */
     width: 100%;
     transition:
       color 0.12s,
@@ -245,18 +241,11 @@
   .bn-item-active {
     color: var(--color-text);
   }
-  .bn-item-active::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 16px;
-    right: 16px;
-    height: 2px;
-    background: var(--color-red);
-    box-shadow: 0 0 10px color-mix(in oklab, var(--color-red) 50%, transparent);
-  }
   .bn-item-active :global(.bn-icon) {
     color: var(--color-red);
+  }
+  .bn-item-active .bn-icon-wrap {
+    background: color-mix(in oklab, var(--color-red) 13%, transparent);
   }
 
   .bn-icon-wrap {
@@ -264,19 +253,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 38px;
+    height: 26px;
+    border-radius: 999px;
   }
   :global(.bn-icon) {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     color: inherit;
   }
 
   .bn-label {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    line-height: 1;
+    font: 550 10px/1.2 var(--font-sans);
+  }
+  .bn-item-active .bn-label {
+    font-weight: 650;
   }
 
   /*
@@ -287,15 +278,16 @@
   */
   .bn-badge {
     position: absolute;
-    top: -6px;
-    right: -10px;
+    top: -3px;
+    right: -5px;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
     font-size: 9.5px;
     font-weight: 600;
     line-height: 1;

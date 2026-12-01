@@ -43,7 +43,7 @@
   .contacts { container-type: inline-size; padding: .85rem .9rem; border-bottom: 1px solid var(--color-border); }
   h4 { margin: 0 0 .55rem; font-size: .85rem; font-weight: 650; }
   ul { margin: 0; padding: 0; list-style: none; }
-  li { padding: .95rem .8rem .65rem; border: 1px solid var(--color-border); border-radius: .65rem; }
+  li { padding: .95rem .8rem .65rem; border: 1px solid var(--color-border); border-radius: .65rem; background: var(--color-bg-elevated); }
   li + li { margin-top: .45rem; }
   .heading { display: flex; min-height: 2.9rem; align-items: center; gap: .75rem; }
   .mail { display: grid; flex: none; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .5rem; background: color-mix(in srgb, var(--color-info) 12%, transparent); color: var(--color-info); }

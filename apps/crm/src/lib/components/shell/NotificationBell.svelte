@@ -12,6 +12,8 @@
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
   import AlertItemLink from './AlertItemLink.svelte';
+  import InlineNotice from '$lib/components/common/InlineNotice.svelte';
+  import Button from '$lib/components/common/Button.svelte';
   import type { AlertGroup, AlertItem, NotificationsPayload } from '$lib/server/notifications';
 
   let { isOpen = $bindable(false) }: { isOpen?: boolean } = $props();
@@ -183,7 +185,7 @@
     <BrandBell class="h-[16px] w-[16px]" />
     {#if badge > 0}
       <span
-        class="absolute -top-1 -right-1 min-w-[16px] h-[14px] px-[3px] flex items-center justify-center bg-[var(--color-warning)] text-[var(--color-bg-0)] font-mono text-[9.5px] font-semibold tabular-nums"
+        class="absolute -top-1 -right-1 min-w-[16px] h-[14px] px-[3px] flex items-center justify-center bg-[var(--color-warning)] text-[var(--color-bg-0)] text-[10px] font-semibold tabular-nums"
         style="border-radius: 3px;"
       >
         {badge > 99 ? '99+' : badge}
@@ -217,7 +219,7 @@
           <BrandBell class="h-[18px] w-[18px] text-[var(--color-text)]" />
           <div class="h-[18px] w-[1.5px] bg-[var(--color-red)]"></div>
           <h3
-            class="font-display text-[18px] font-bold italic uppercase tracking-[-0.01em] leading-none text-[var(--color-text)]"
+            class="font-display text-[19px] font-bold italic tracking-[-0.01em] leading-none text-[var(--color-text)]"
           >
             Alertas
           </h3>
@@ -241,26 +243,19 @@
       </header>
 
       <div class="alerts-body">
-      {#if loadError}<div role="status" class="px-4 py-3 text-sm">
-          <p>{loadError}</p>
-          <button type="button" class="underline min-h-11" onclick={() => void load()}
-            >Tentar novamente</button
-          >
+      {#if loadError}<div class="px-4 pt-3 pb-2">
+          <InlineNotice title={loadError} tone="warning">
+            {#snippet actions()}
+              <Button variant="outline" size="sm" onclick={() => void load()} loading={loading}>Tentar novamente</Button>
+            {/snippet}
+          </InlineNotice>
         </div>{/if}
 
       {#if loading && !data}
-        <div
-          class="p-6 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-        >
+        <div class="px-4 py-5 text-center text-[13px] text-[var(--color-text-muted)]" role="status">
           A carregar…
         </div>
-      {:else if !data}
-        <div
-          class="p-6 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-        >
-          Sem dados
-        </div>
-      {:else}
+      {:else if data}
         {#if badge === 0}
           <p class="empty-alerts"><Check size={16} /> Sem alertas pendentes</p>
         {/if}
@@ -349,7 +344,7 @@
   .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
   .alerts-close { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:var(--radius-btn); background:transparent; box-shadow:none; color:var(--color-text-muted); font-size:1rem; line-height:1; }
   @media (hover: hover) { .alerts-close:hover { color:var(--color-text); background:color-mix(in srgb,var(--color-text) 7%, transparent); } }
-  .pending-count { font: inherit; text-transform: uppercase; letter-spacing: .055em; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
+  .pending-count { margin-inline-start: auto; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
   .activity-actor { display: block; margin-top: .15rem; font-size: .74rem; color: var(--color-text-muted); }
   .group-items { padding: .25rem .25rem .3rem; }
   .group-items:not([hidden]) { display: grid; gap: .35rem; }
@@ -362,6 +357,10 @@
   .alert-row :global(svg:last-child) { color: var(--color-text-muted); }
   .alert-row b { font-variant-numeric: tabular-nums; font-size: .75rem; padding: .1rem .45rem; background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: .35rem; }
   .alert-row:hover, .alert-row:focus-visible { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .alert-row { transition: background-color 160ms ease; }
+    .alert-row :global(svg:last-child) { transition: transform 190ms var(--ease-brand); }
+  }
   .empty-alerts { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1.1rem; color: var(--color-text-muted); font-size: .85rem; }
 
   .alerts-panel {
@@ -369,10 +368,15 @@
     flex-direction: column;
     max-height: min(38rem, calc(100dvh - 6rem - env(safe-area-inset-bottom, 0px)));
     overflow: hidden;
-    transform-origin: top right;
   }
   .alerts-panel > header { flex: none; }
-  .alerts-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: .5rem; }
+  .alerts-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: .5rem;
+    background: var(--color-control, var(--color-bg-0));
+  }
   @media (max-width: 767px) {
     .alerts-panel { max-height: min(70dvh, calc(100dvh - 5.5rem - env(safe-area-inset-bottom, 0px))); }
     :global(.topbar) .alert-anchor {
@@ -381,7 +385,6 @@
     :global(.topbar) .alerts-panel {
       position: absolute;
       top: calc(100% + 7px);
-      transform-origin: top center;
     }
   }
   :global([data-theme='dark']) .panel-surface,

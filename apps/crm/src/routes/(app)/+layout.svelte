@@ -107,6 +107,9 @@
     --sidebar-w: 240px;
     --sidebar-w-collapsed: 68px;
     --sidebar-w-mobile: 280px;
+    --crm-desktop-header-height: 89px;
+    --crm-desktop-meta-offset: 28px;
+    --sidebar-duration: 220ms;
     --drawer-duration: 260ms;
   }
   .main-area {
@@ -114,7 +117,7 @@
     overflow-x: hidden;
     margin-left: var(--sidebar-w);
     min-height: 100vh;
-    transition: margin-left 0.2s var(--ease-brand);
+    transition: margin-left var(--sidebar-duration) var(--ease-brand);
   }
   /* Overflow clipping keeps the document as the sticky save bar's scroll container. */
   .main-area:global(:has(.vehicle-edit-page)), :global(body:has(.vehicle-edit-page)) { overflow-x: clip; }
@@ -128,8 +131,10 @@
     width: 100%;
     margin-inline: auto;
   }
-  :global(html[data-sidebar='collapsed']) .main-area {
-    margin-left: var(--sidebar-w-collapsed);
+  @media (min-width: 768px) {
+    :global(html[data-sidebar='collapsed']) .main-area {
+      margin-left: var(--sidebar-w-collapsed);
+    }
   }
 
   /* Below md: the sidebar becomes an off-canvas drawer, so the main area
@@ -140,6 +145,7 @@
     .main-area {
       margin-left: 0;
       overflow-x: clip;
+      transition: none;
     }
     .main-content {
       padding-left: 16px;

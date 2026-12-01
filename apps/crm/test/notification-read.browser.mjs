@@ -201,7 +201,7 @@ test('alerts show matching actions and the latest three activities on desktop an
       await expect(closeButton).toHaveText('×');
       await expect(closeButton).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
       await expect(closeButton).toHaveCSS('border-top-width','0px');
-      await expect(panel.locator('.pending-count')).toHaveCSS('text-transform','uppercase');
+      await expect(panel.locator('.pending-count')).toHaveCSS('text-transform','none');
       await expect(panel.getByRole('region',{name:'Atividade recente'}).getByRole('listitem')).toHaveCount(3);
       await expect(panel.getByText('Ver dashboard completo')).toHaveCount(0);
       assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);

@@ -6,6 +6,7 @@
   import { Menu, X } from 'lucide-svelte';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import BrandSearch from '$lib/components/brand/icons/BrandSearch.svelte';
+  import Button from '$lib/components/common/Button.svelte';
   import ThemeToggle from '$lib/components/brand/ThemeToggle.svelte';
   import NotificationBell from '$lib/components/shell/NotificationBell.svelte';
   import GlobalSearch from '$lib/components/shell/GlobalSearch.svelte';
@@ -200,7 +201,7 @@
 
 <div class="topbar-slot" class:scroll-hidden={scrollHidden && !pinned}>
   <header
-    class="topbar relative px-4 md:px-6 py-3 md:py-[22px] border-b border-[var(--color-border)]"
+    class="topbar relative px-4 py-3 border-b border-[var(--color-border)]"
     class:searching={mobileSearchOpen}
     bind:this={header}
   >
@@ -214,7 +215,7 @@
       <button
         id="crm-drawer-trigger"
         type="button"
-        class="tb-icbtn"
+        class="tb-icbtn tb-drawer-toggle"
         onclick={() => mobileDrawer.toggle()}
         aria-label="Abrir menu"
         aria-expanded={$mobileDrawer}
@@ -225,13 +226,10 @@
 
       <!-- Breadcrumbs (desktop) -->
       <div class="tb-breadcrumbs items-center gap-2" title={resolvedCrumbs.join(' / ')}>
-        <span class="h-1.5 w-1.5 bg-[var(--color-red)]"></span>
-        <div
-          class="crumb-trail flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em]"
-        >
+        <div class="crumb-trail flex items-center gap-2 text-[13px]">
           {#each resolvedCrumbs as crumb, i (i)}
             {#if i > 0}
-              <span class="text-[var(--color-text-faint)]">/</span>
+              <span class="crumb-divider" aria-hidden="true">›</span>
             {/if}
             <span
               class={i === resolvedCrumbs.length - 1
@@ -244,12 +242,10 @@
         </div>
       </div>
 
-      <!-- Mobile page title (replaces breadcrumb trail). Same red-dot prefix
-         and mono treatment so it reads as part of the same family. -->
+      <!-- Compact headers show the current page title. -->
       <div class="tb-page-title items-center gap-2 flex-1 min-w-0">
-        <span class="h-1.5 w-1.5 bg-[var(--color-red)] flex-shrink-0"></span>
         <span
-          class="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text)] font-semibold truncate"
+          class="text-[15px] text-[var(--color-text)] font-semibold truncate"
         >
           {pageTitle}
         </span>
@@ -281,17 +277,10 @@
         <NotificationBell bind:isOpen={notificationsOpen} />
 
         {#if showAddVehicle}
-          <!-- Desktop: full red CTA with italic uppercase label. Mobile:
-             icon-only red square so the brand red still anchors the topbar
-             without consuming a label's worth of width. -->
-          <a
-            href={crmPath('/viaturas/nova')}
-            class="tb-add-label inline-flex items-center gap-2 h-[44px] px-[18px] font-display font-semibold italic uppercase text-[13px] tracking-[0.01em] text-white bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] transition-colors"
-            style="border-radius: var(--radius-btn);"
-          >
+          <Button href={crmPath('/viaturas/nova')} class="tb-add-label">
             <BrandPlus class="h-4 w-4" />
-            Adicionar Viatura
-          </a>
+            Adicionar viatura
+          </Button>
           <a
             href={crmPath('/viaturas/nova')}
             class="tb-add-icon items-center justify-center h-[44px] w-[44px] text-white bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] transition-colors"
@@ -324,6 +313,26 @@
 <style>
   .topbar {
     container-type: inline-size;
+  }
+  @media (min-width: 768px) {
+    .topbar {
+      --topbar-gutter: 1.5rem;
+      display: grid;
+      align-content: center;
+      height: var(--crm-desktop-header-height);
+      padding-block: 0;
+      padding-inline: var(--topbar-gutter);
+      border-bottom-color: transparent;
+    }
+    .topbar::after {
+      content: '';
+      position: absolute;
+      inset-inline: var(--topbar-gutter);
+      inset-block-end: -1px;
+      height: 1px;
+      background: var(--color-border);
+      pointer-events: none;
+    }
   }
   .tb-normal > :not(.tb-actions),
   .tb-actions > :global(*) {
@@ -396,7 +405,7 @@
     transition: opacity 130ms ease 95ms;
   }
   .tb-search-expanded :global(.gs-scroll) {
-    max-height: min(56dvh, max(64px, calc(var(--tb-visible-height, 100dvh) - 150px)));
+    max-height: min(var(--gs-list-max-height), max(64px, calc(var(--tb-visible-height, 100dvh) - 150px)));
   }
   @media (min-width: 768px) {
     .tb-search-expanded {
@@ -452,6 +461,10 @@
   .crumb-trail > span {
     flex-shrink: 0;
   }
+  .crumb-divider {
+    color: var(--color-text-faint);
+    font-size: 15px;
+  }
   .crumb-trail > span:last-child {
     min-width: 0;
     flex-shrink: 1;
@@ -478,7 +491,7 @@
   @container (max-width: 900px) {
     .tb-breadcrumbs,
     .tb-search-inline,
-    .tb-add-label {
+    .tb-actions :global(.tb-add-label) {
       display: none;
     }
     .tb-page-title,
@@ -530,6 +543,9 @@
     color: var(--color-text);
     border-color: var(--color-border-strong);
     background: rgba(255, 255, 255, 0.025);
+  }
+  .tb-icbtn.tb-drawer-toggle {
+    border-radius: 50%;
   }
   :global([data-theme='light']) .tb-icbtn:hover {
     background: rgba(0, 0, 0, 0.025);
