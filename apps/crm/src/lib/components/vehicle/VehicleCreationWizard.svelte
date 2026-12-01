@@ -23,7 +23,7 @@
   } from '$lib/forms/vehicleEditErrors';
   import type { VehicleDetailResponse } from '$lib/server/vehicles';
   import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
-  import { listingDetailsFromForm, publicDraftFromForm, type EditPhoto } from './vehicleEditDraft';
+  import { listingDetailsFromForm, publicDraftFromForm, resolveFacebookSelection, type EditPhoto } from './vehicleEditDraft';
   import {
     creationDetailsIssues,
     creationStatus,
@@ -33,11 +33,11 @@
     type CreationAction,
   } from './creationFlow';
   import WebPublicationPanel from './WebPublicationPanel.svelte';
+  import type { FacebookSelection } from '@anm/types';
   import VehicleForm from './VehicleForm.svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import Button from '$lib/components/common/Button.svelte';
-  import { Trash2 } from 'lucide-svelte';
+  import { ArrowLeft, Trash2 } from 'lucide-svelte';
   import {
     isNewCreation,
     forgetCreation,
@@ -56,6 +56,10 @@
     intendedStatus?: 'AVAILABLE' | 'RESERVED' | 'DOCS_PENDING';
     draftOwner: string | null;
   } = $props();
+  let websitePublished = $state(untrack(() => vehicle.webPublished));
+  const completionAction = $derived(websitePublished ? 'publish' : 'crm');
+  let facebookEnabled = $state(false);
+  let facebookSelection = $state<FacebookSelection | null>(null);
   const baseline = untrack(() => JSON.parse(JSON.stringify(vehicle)) as VehicleDetailResponse);
   let initial = $state<NonNullable<ComponentProps<typeof VehicleForm>['initial']>>(
     untrack(() => ({
@@ -78,6 +82,8 @@
     preparedPhotos = $state(0),
     photoTotal = $state(0);
   let draftState = $state('');
+  let draftTone = $state<'saved' | 'saving' | 'error'>('saved');
+  const stepHeadingId = $props.id();
   let recoveredPublication = $state<ReturnType<typeof publicDraftFromForm> | undefined>();
   let autosave: ReturnType<typeof automaticDraft<Recovery>> | undefined;
   let unregister: (() => void) | undefined;
@@ -131,8 +137,7 @@
     needsReload = $state(false);
   let root: HTMLElement;
   let issues = $state<EditIssue[]>([]),
-    crmIssues = $state<EditIssue[]>([]),
-    publishIssues = $state<EditIssue[]>([]);
+    completionIssues = $state<EditIssue[]>([]);
   let message = $state(''),
     progress = $state(''),
     confirmNoPhoto = $state(false);
@@ -151,7 +156,7 @@
     const details = vehicleDetailsFromForm(internal);
     listingDetails = listingDetailsFromForm(internal);
     const publication = publicDraftFromForm(new FormData(current.publication));
-    publication.published = action === 'publish';
+    if (action !== 'draft') publication.published = action === 'publish';
     const principal = root.querySelector<HTMLElement>('.photo-card.is-cover')?.dataset.photoPath;
     const paths = principal
       ? [principal, ...photoDraft.map((photo) => photo.path).filter((path) => path !== principal)]
@@ -178,9 +183,8 @@
   async function refresh() {
     await tick();
     if (saving || cancelling || discarded || needsReload || !root?.isConnected) return;
-    crmIssues = snapshot('crm')?.errors ?? [];
-    publishIssues = snapshot('publish')?.errors ?? [];
-    if (!publishIssues.some((issue) => issue.key === 'photoPrincipal')) {
+    completionIssues = snapshot(completionAction)?.errors ?? [];
+    if (!completionIssues.some((issue) => issue.key === 'photoPrincipal')) {
       clearEditIssueMarks(root, ['photoPrincipal']);
       issues = issues.filter((issue) => issue.key !== 'photoPrincipal');
     }
@@ -233,7 +237,7 @@
             },
           };
           recoveredPublication = saved.publication;
-          step = saved.step;
+          step = window.location.hash === '#publicacao' ? 2 : saved.step;
           photoDraft = saved.photos.map((photo) => {
             const signed = photos.find((item) => item.path === photo.path);
             const localFile = photo.preparedFile ?? photo.file;
@@ -241,12 +245,13 @@
             if (localFile) urls.push(url);
             return { ...signed, ...photo, url };
           });
-          draftState = 'Rascunho recuperado neste dispositivo';
+          draftState = newCreation ? 'Dados recuperados neste dispositivo' : 'Rascunho recuperado neste dispositivo';
         } else if (saved) {
           message =
             'A ficha foi alterada desde o rascunho anterior. Mantivemos a versão atual do CRM.';
         }
       } catch {
+        draftTone = 'error';
         draftState = 'Não foi possível aceder ao rascunho automático';
       }
       if (disposed) return;
@@ -262,12 +267,13 @@
         remove: () => draftStorage.remove(recoveryKey),
         protected: protectForms,
         state: (value) => {
+          draftTone = value;
           draftState =
             value === 'saved'
-              ? 'Rascunho guardado neste dispositivo'
+              ? newCreation ? 'Dados guardados neste dispositivo' : 'Rascunho guardado neste dispositivo'
               : value === 'saving'
-                ? 'A guardar rascunho…'
-                : 'Não foi possível guardar o rascunho';
+                ? 'A guardar neste dispositivo…'
+                : 'Não foi possível guardar neste dispositivo';
         },
       });
       protectForms();
@@ -351,7 +357,7 @@
     step = next;
     await tick();
     autosave?.update();
-    root.querySelector<HTMLElement>('[data-step-heading]')?.focus();
+    document.getElementById(stepHeadingId)?.focus();
   }
   async function showIssues(next: EditIssue[]) {
     issues = next;
@@ -366,11 +372,14 @@
     await tick();
     focusEditIssue(root, issue);
   }
-  async function save(action: CreationAction, confirmed = false) {
+  async function save(confirmed = false) {
     if (saving || saveStarting || cancelling || discarded || needsReload) return;
     await tick();
     if (saving || saveStarting || cancelling || discarded || needsReload) return;
+    const action = completionAction;
     const draft = snapshot(action);
+    if (facebookEnabled && !facebookSelection) return;
+    const facebook = facebookEnabled ? facebookSelection : null;
     if (!draft) return;
     if (draft.errors.length) {
       await showIssues(draft.errors);
@@ -464,6 +473,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           expectedUpdatedAt: baseline.updatedAt,
+          ...(facebook ? { facebook: resolveFacebookSelection(facebook, resolve) } : {}),
           data: {
             ...draft.details,
             salePrice: draft.details.salePrice ?? null,
@@ -527,10 +537,12 @@
         photo: photoDraft.find((photo) => photo.path === draft.paths[0]),
         onlineUrl,
       };
-      await goto(crmPath(action === 'draft' ? '/viaturas' : `/viaturas/${baseline.id}`), {
+      const savedPath = `/viaturas/${baseline.id}`;
+      await goto(crmPath(savedPath + (facebook ? '/editar#publicacao-facebook' : '')), {
         invalidateAll: true,
       });
       vehicleSavedFeedback(savedFeedback);
+      if (result.facebookNotice) toast.message(result.facebookNotice);
     } catch (error) {
       if (committed || (sent && !responded)) needsReload = true;
       message = committed
@@ -564,22 +576,16 @@
         aria-current={step === 2 ? 'step' : undefined}
         disabled={saving || cancelling || discarded || needsReload}
         onclick={() => void changeStep(2)}
-        ><span>2</span><strong>Fotografias e website</strong></button
+        ><span>2</span><strong>Preparar a ficha</strong></button
       >
     </nav>
-    <p class="flow-note">
-      {baseline.status === 'DRAFT'
-        ? 'A ficha mantém-se em rascunho até escolher «Concluir no CRM» ou «Concluir e publicar».'
-        : 'Esta viatura já tem uma ficha no CRM. As alterações deste ecrã só são aplicadas na ação final escolhida.'}
-      Pode voltar ao passo 1 sem perder o que preencheu aqui.
-    </p>
     {#if saving}<VehicleSaveProgress
         phase={savePhase}
         completed={preparedPhotos}
         total={photoTotal}
         label={progress || 'A guardar a viatura…'}
       />{/if}
-    {#if issues.length}<div class="creation-errors" role="alert" tabindex="-1">
+    {#if issues.length}<div class="creation-errors status-surface" data-tone="danger" role="alert" tabindex="-1">
         <strong>Reveja os campos indicados:</strong>
         <ul>
           {#each issues as issue}<li>
@@ -588,13 +594,25 @@
         </ul>
         <p>As fotografias e os dados preenchidos foram mantidos.</p>
       </div>{/if}
-    <h2 data-step-heading tabindex="-1">
-      {step === 1 ? 'Dados da viatura' : 'Fotografias e website'}
-    </h2>
+    <header class="creation-step-header">
+      <div>
+        <h2 id={stepHeadingId} tabindex="-1">{step === 1 ? 'Dados da viatura' : 'Preparar a ficha'}</h2>
+        {#if step === 2}
+          <p class="flow-note">Adicione fotografias e escolha onde publicar. As escolhas são aplicadas ao concluir.</p>
+        {/if}
+      </div>
+      {#if step === 2}
+        <Button variant="outline" disabled={saving || cancelling || discarded || needsReload}
+          onclick={() => void changeStep(1)}><ArrowLeft size={16} aria-hidden="true" />Voltar aos dados</Button>
+      {/if}
+    </header>
     <!-- Keep both panels mounted: File/blob references, selection and editor history survive back/next. -->
     <div class:step-one={step === 1} class:step-two={step === 2}>
       <WebPublicationPanel
         {listingDetails}
+        bind:facebookEnabled
+        bind:facebookSelection
+        bind:draftPublished={websitePublished}
         creation
         recoveredDraft={recoveredPublication}
         unified
@@ -604,40 +622,37 @@
         onDiscardPrepared={(paths) => photoStaging.discard(paths)}
         bind:photoDraft
         disabled={saving || cancelling || discarded || needsReload}
-        onsaveall={() => void save('crm')}
+        onsaveall={() => { if (step === 2) void save(); }}
         onstatechange={() => void refresh()}
       >
         {#snippet vehicleDetails(characteristics)}
           <div class="creation-internal" hidden={step !== 1} inert={step !== 1}>
-            <Panel
-              ><div class="p-6">
-                <VehicleForm
-                  {initial}
-                  {characteristics}
-                  unified
-                  disabled={saving || cancelling || discarded || needsReload}
-                  onsaveall={() => void changeStep(2)}
-                  onstatechange={() => void refresh()}
-                />
-              </div></Panel
-            >
+            <VehicleForm
+              singlePanel
+              {initial}
+              {characteristics}
+              unified
+              disabled={saving || cancelling || discarded || needsReload}
+              onsaveall={() => void changeStep(2)}
+              onstatechange={() => void refresh()}
+            />
           </div>
         {/snippet}
       </WebPublicationPanel>
     </div>
-    {#if message}<p class="creation-errors" role="alert">{message}</p>{/if}
+    {#if message}<p class="creation-errors status-surface" data-tone="danger" role="alert">{message}</p>{/if}
     {#if needsReload}<a href={crmPath(`/viaturas/${baseline.id}`)}
         >Abrir ficha guardada para confirmar →</a
       >{/if}
-    <footer class="creation-footer">
-      {#if draftState}<p role="status">{draftState}</p>{/if}
-      {#if saving}<p role="status">{progress || 'A guardar…'}</p>{/if}
-      <div class="creation-actions">
+    <footer class="creation-footer editor-action-strip" data-state={saving || cancelling ? 'saving' : message || needsReload ? 'error' : draftTone}>
+      <p class="editor-action-status" role="status">{saving ? progress || 'A guardar…' : cancelling ? 'A cancelar…' : message || needsReload ? 'Rever alterações' : draftState || (newCreation ? 'Criação em curso' : baseline.status === 'DRAFT' ? 'Rascunho' : 'Alterações na viatura')}</p>
+      <div class="creation-actions editor-action-buttons">
         {#if baseline.status === 'DRAFT'}
-          {#if newCreation}<button
-              type="button"
+          {#if newCreation}<Button
+              variant="outline"
+              size="lg"
               disabled={saving || cancelling || discarded || needsReload}
-              onclick={() => (confirmCancel = true)}>Cancelar criação</button
+              onclick={() => (confirmCancel = true)}>Cancelar criação</Button
             >
           {:else}<Button
               variant="danger"
@@ -648,54 +663,25 @@
               <Trash2 size={15} aria-hidden="true" />Eliminar rascunho
             </Button>{/if}
         {/if}
-        {#if step === 1}<button
-            class="strong"
-            type="button"
-            disabled={saving || cancelling || discarded || needsReload}
-            onclick={() => void changeStep(2)}>Continuar para fotografias →</button
-          >
+        {#if step === 1}
+          <Button size="lg" disabled={saving || cancelling || discarded || needsReload}
+            onclick={() => void changeStep(2)}>Continuar</Button>
         {:else}
-          <button
-            type="button"
-            disabled={saving || cancelling || discarded || needsReload}
-            onclick={() => void changeStep(1)}>← Voltar ao passo 1</button
-          >
-          <button
-            class="strong"
-            type="button"
-            disabled={saving || cancelling || discarded || needsReload || crmIssues.length > 0}
-            aria-describedby="creation-requirements"
-            onclick={() => void save('crm')}>Concluir no CRM</button
-          >
-          <button
-            class="publish"
-            type="button"
-            disabled={saving || cancelling || discarded || needsReload || publishIssues.length > 0}
-            aria-describedby="creation-requirements"
-            onclick={() => void save('publish')}>Concluir e publicar</button
-          >
+          <Button size="lg" disabled={saving || cancelling || discarded || needsReload || completionIssues.length > 0 || (facebookEnabled && !facebookSelection)}
+            onclick={() => void save()}>Concluir</Button>
         {/if}
       </div>
     </footer>
-    {#if step === 2}<div id="creation-requirements" class="creation-requirements">
-        {#if crmIssues.length}<strong>Para concluir no CRM:</strong>
-          <ul>
-            {#each crmIssues as issue}<li>
-                <button type="button" onclick={() => void visitIssue(issue)}>{issue.message}</button
-                >
-              </li>{/each}
-          </ul>{/if}
-        {#if publishIssues.length}<strong>Para publicar no site:</strong>
-          <ul>
-            {#each publishIssues as issue}<li>
-                <button type="button" onclick={() => void visitIssue(issue)}>{issue.message}</button
-                >
-              </li>{/each}
-          </ul>{:else}<p>
-            Publicação pronta para validar ao guardar. Todas as fotografias da viatura serão
-            públicas.
-          </p>{/if}
-      </div>{/if}
+    {#if step === 2 && completionIssues.length}
+      <div class="creation-requirements" aria-live="polite">
+        <strong>Para concluir:</strong>
+        <ul>
+          {#each completionIssues as issue}<li>
+              <button type="button" onclick={() => void visitIssue(issue)}>{issue.message}</button>
+            </li>{/each}
+        </ul>
+      </div>
+    {/if}
   {:else}<p role="status">A recuperar rascunho…</p>{/if}
 </section>
 <ConfirmDialog
@@ -714,7 +700,7 @@
   message="A viatura ainda não tem fotografias. Será apresentada «Imagem indisponível». Pode voltar e adicionar fotografias ou confirmar a publicação sem imagem."
   confirmLabel="Publicar sem fotografia"
   cancelLabel="Voltar à seleção"
-  onconfirm={() => void save('publish', true)}
+  onconfirm={() => void save(true)}
 />
 
 <style>
@@ -753,56 +739,37 @@
     color: white;
   }
   .flow-note,
-  .creation-requirements,
-  .creation-footer p {
+  .creation-requirements {
     font-size: 13px;
     line-height: 1.6;
     color: var(--color-text-muted);
   }
-  h2 {
-    font-size: 22px;
-    font-weight: 600;
-  }
   .step-one :global(.photo-draft),
-  .step-one :global(.web-publication) {
+  .step-one :global(.publication-editor) {
     display: none;
   }
   .step-one :global(.photo-save-note) {
     display: none;
   }
-  .step-one :global(.editing-panels),
-  .step-two :global(.editing-panels) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .creation-footer {
-    border-top: 1px solid var(--color-border);
-    padding-top: 24px;
+  .step-two {
     display: grid;
-    gap: 16px;
+    gap: 24px;
   }
-  .creation-actions {
+  .creation-actions :global(button) { border-radius: var(--radius-btn); }
+  .creation-step-header {
     display: flex;
-    justify-content: flex-end;
-    gap: 12px;
     flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
   }
-  .creation-actions button {
-    min-height: 48px;
-    padding: 12px 20px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-btn);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+  .creation-step-header h2 {
+    font-size: clamp(20px, 2.5vw, 26px);
+    font-weight: 650;
+    scroll-margin-block: 82px;
   }
-  .creation-actions .strong {
-    background: var(--color-text);
-    color: var(--color-bg-0);
-  }
-  .creation-actions .publish {
-    background: var(--color-red);
-    color: white;
-    border-color: var(--color-red);
+  .creation-step-header .flow-note {
+    margin-top: 4px;
   }
   button:disabled {
     opacity: 0.45;
@@ -814,7 +781,6 @@
   }
   .creation-errors {
     padding: 16px;
-    border: 1px solid var(--color-warning);
     border-radius: var(--radius-btn);
     font-size: 13px;
     line-height: 1.6;
@@ -836,8 +802,8 @@
   }
   @media (max-width: 700px) {
     .creation-actions {
-      display: grid;
-      grid-template-columns: 1fr;
+      width: 100%;
+      justify-content: flex-end;
     }
     .wizard-steps {
       gap: 12px;

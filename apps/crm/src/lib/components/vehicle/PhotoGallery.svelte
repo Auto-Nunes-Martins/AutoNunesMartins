@@ -351,7 +351,7 @@
   class="overflow-hidden border border-[var(--color-border)] bg-[var(--color-bg-1)]"
   style="border-radius: var(--radius-card);"
 >
-  <PanelHeader icon={Camera} title="Fotografias" meta={`${photoCount} / 20`}>
+  <PanelHeader icon={Camera} title="Fotografias" metaCount meta={`${photoCount} / 20`}>
     {#snippet actions()}
       {#if editable}
         <label
@@ -380,11 +380,9 @@
       {/if}
     {/snippet}
   </PanelHeader>
-  {#if editable}<p class="px-4 py-3 text-xs text-[var(--color-text-muted)]">
-      {#if uploading}<span role="status" aria-live="polite">{uploadProgress}</span>{/if}
-      JPEG, PNG, WebP ou HEIC/HEIF · até 50 MB e 50 megapíxeis por fotografia. Preparação automática neste
-      dispositivo.
-    </p>{/if}
+  {#if editable && uploading}
+    <p class="px-4 py-3 text-xs text-[var(--color-text-muted)]" role="status" aria-live="polite">{uploadProgress}</p>
+  {/if}
 
   <div class:photo-workspace={!!editor}>
     <div>

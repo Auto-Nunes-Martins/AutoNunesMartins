@@ -1,6 +1,6 @@
 import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
 import { descriptionHtml } from '@anm/types/richDescription';
-import { galleryFramingSchema } from '@anm/types';
+import { galleryFramingSchema, type FacebookSelection } from '@anm/types';
 export type EditPhoto = SignedVariantPhoto & {
   file?: File;
   preparedFile?: File;
@@ -9,6 +9,10 @@ export type EditPhoto = SignedVariantPhoto & {
   uploadId?: string;
   uploadedPath?: string;
 };
+
+export function resolveFacebookSelection(selection: FacebookSelection, resolve: (path: string) => string) {
+  return selection.galleryPaths ? { ...selection, galleryPaths: selection.galleryPaths.map(resolve) } : selection;
+}
 
 export function listingDetailsFromForm(form: FormData) {
   const get = (key: string) => String(form.get(key) ?? '').trim();

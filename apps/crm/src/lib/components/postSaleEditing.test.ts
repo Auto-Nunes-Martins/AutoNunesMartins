@@ -28,6 +28,7 @@ const DateInput = component(source('./common/DateInput.svelte'), {
   ChevronRight: DateIcon,
 });
 const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
+  PanelHeader: component('<script>let {title} = $props();</script><h2>{title}</h2>'),
   BrandCombobox: component(
     '<script>let {value="",name="brand"}=$props();</script><input type="hidden" {name} {value}/>',
   ),
@@ -40,7 +41,8 @@ const Empty = component('<span></span>');
 const Panel = component('<script>let {children} = $props();</script>{@render children?.()}');
 const EditPage = component(source('../../routes/(app)/viaturas/[id]/editar/+page.svelte'), {
   VehicleForm,
-  WebsiteStatus: Empty,
+  VehiclePublicationSummary: Empty,
+  FacebookPublication: component('<script>let {historyOnly}=$props();</script>{#if historyOnly}<p>Histórico Facebook</p>{/if}'),
   websiteVisibility: () => ({ state: 'private' }),
   Panel,
   ItalicHero: Empty,
@@ -107,6 +109,7 @@ describe('post-sale vehicle editing UI', () => {
       expect(html).toContain('Guardar alterações');
       expect(html).not.toContain('Retirar do website');
       expect(html).not.toContain('Publicação no website');
+      expect(html).toContain('Histórico Facebook');
       expect(html).toContain('A viatura vendida não é apresentada no website');
     },
   );

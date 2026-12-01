@@ -19,7 +19,7 @@ import { load as detailLoad } from '../../routes/(app)/viaturas/[id]/+page.serve
 import { load as layoutLoad } from '../../routes/(app)/+layout.server';
 import { load as editLoad } from '../../routes/(app)/viaturas/[id]/editar/+page.server';
 import { load as draftLoad } from '../../routes/(app)/viaturas/nova/+page.server';
-const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) } } as any;
+const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}}) } as any;
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -120,6 +120,16 @@ describe('CRM load latency boundaries', () => {
     mocks.get.mockRejectedValue(new ApiError(404, null));
     await expect(detailLoad(event)).rejects.toMatchObject({ status: 404 });
     expect(mocks.photos).not.toHaveBeenCalled();
+  });
+  it('reads publication history only for administrators and keeps vehicle details available if the queue is unavailable', async()=>{
+    const viewer={...event,parent:async()=>({currentUser:{role:'VIEWER'}})};
+    expect(await ((await detailLoad(viewer)) as any).facebookHistory).toBeNull();
+    expect(mocks.api).not.toHaveBeenCalled();
+    mocks.api.mockRejectedValueOnce(new ApiError(503,null));
+    const result=(await detailLoad(event)) as any;
+    expect(result.vehicle.id).toBe('car');
+    expect(await result.facebookHistory).toBeNull();
+    expect(mocks.api).toHaveBeenCalledWith(event,'/api/vehicles/car/facebook');
   });
   it('starts both badge reads before /me resolves and preserves a successful badge on partial failure', async () => {
     const me = deferred<{ user: { id: string } }>();

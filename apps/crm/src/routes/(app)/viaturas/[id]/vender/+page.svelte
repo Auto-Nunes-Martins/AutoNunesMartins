@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
   import { numericField, normalizeDecimal } from '$lib/forms/numericField';
   import BrandCombobox from '$lib/components/vehicle/BrandCombobox.svelte';
   import { tradeInCreateSchema, licensePlatePtSchema } from '@anm/types';
@@ -1136,6 +1137,7 @@
       onsaved={customerCreated}
       oncancel={closeCustomer}
     />{/if}
+  <DialogDismiss ondismiss={() => closeCustomer()} />
 </dialog>
 
 <style>

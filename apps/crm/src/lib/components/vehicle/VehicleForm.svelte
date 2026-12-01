@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { CarFront, ClipboardList, Wallet } from 'lucide-svelte';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import { numericField } from '$lib/forms/numericField';
   import BrandCombobox from './BrandCombobox.svelte';
   import VehicleSpecGlyph from '../../../../../../shared/ui/VehicleSpecGlyph.svelte';
@@ -54,6 +56,7 @@
     disabled?: boolean;
     submitting?: boolean;
     unified?: boolean;
+    singlePanel?: boolean;
     onsaveall?: () => void;
     onstatechange?: (state: { dirty: boolean; valid: boolean }) => void;
     onsaved?: (location?: string) => void | Promise<void>;
@@ -73,6 +76,7 @@
     disabled = false,
     submitting = $bindable(false),
     unified = false,
+    singlePanel = false,
     onsaveall,
     onstatechange,
     onsaved,
@@ -220,245 +224,249 @@
     }}
     class="crm-form-layout space-y-6"
   >
-    <fieldset class="crm-form-sections" data-save-lock disabled={submitting || disabled}>
-      <div>
-        <h2 class="font-display font-semibold text-[18px]">Identificação da viatura</h2>
-        <p class="required-note"><span aria-hidden="true">*</span> Campos obrigatórios.</p>
-        <p class="text-[12px] text-[var(--color-text-muted)] mt-1">
-          Dados internos do stock. A publicação no site é configurada separadamente.
-        </p>
-      </div>
-      <div class="crm-compact-fields">
-        <label class="flex flex-col" style="--field-width: 180px">
-          <span class="{fieldLabelClass()} identification-label">Marca</span>
-          <BrandCombobox bind:value={draft.brand} />
-        </label>
-        <label class="flex flex-col" style="--field-width: 280px">
-          <span class="{fieldLabelClass()} identification-label">Modelo</span>
-          <input
-            name="model"
-            type="text"
-            required
-            bind:value={draft.model}
-            placeholder="Jogger"
-            class={inputClass()}
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-
-        <label class="flex flex-col" style="--field-width: 260px">
-          <span class="{fieldLabelClass()} identification-label">VIN · opcional</span>
-          <input
-            name="vin"
-            type="text"
-            maxlength="17"
-            minlength="17"
-            bind:value={draft.vin}
-            placeholder="WAUZZZ8K9CA000000"
-            class="{inputClass()} font-mono tracking-wider uppercase"
-            style="border-radius: var(--radius-btn); text-transform: uppercase;"
-          />
-        </label>
-        <label class="flex flex-col" style="--field-width: 180px">
-          <span
-            class="{fieldLabelClass()} identification-label plate-label"
-            title="Matrícula portuguesa"
-          >
-            Matrícula
-          </span>
-          <input
-            name="licensePlate"
-            type="text"
-            required
-            maxlength="10"
-            autocomplete="off"
-            spellcheck="false"
-            bind:value={draft.licensePlate}
-            onblur={onPlateBlur}
-            placeholder="AA-00-AA"
-            class="{inputClass()} font-mono tracking-[0.18em] uppercase"
-            style="border-radius: var(--radius-btn); text-transform: uppercase;"
-          />
-        </label>
-
-        <label class="flex flex-col" style="--field-width: 104px">
-          <span class="{fieldLabelClass()} identification-label"
-            ><VehicleSpecGlyph label="Ano" />Ano</span
-          >
-          <input
-            name="year"
-            type="text"
-            use:numericField={{ min: 1950, max: new Date().getFullYear() + 1 }}
-            onkeydown={submitNumberOnEnter}
-            inputmode="numeric"
-            required
-            bind:value={draft.year}
-            placeholder={String(new Date().getFullYear())}
-            class={inputClass()}
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <label class="flex flex-col" style="--field-width: 190px">
-          <span class="{fieldLabelClass()} identification-label"
-            ><VehicleSpecGlyph label="Combustível" />Combustível</span
-          >
-          <select
-            name="fuel"
-            required
-            bind:value={draft.fuel}
-            class={inputClass()}
-            style="border-radius: var(--radius-btn);"
-          >
-            <option value="" disabled>Combustível</option>
-            {#each FUELS as f (f.value)}
-              <option value={f.value}>{f.label}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="flex flex-col" style="--field-width: 150px">
-          <span class="{fieldLabelClass()} identification-label"
-            ><VehicleSpecGlyph label="Quilometragem" />Quilometragem</span
-          >
-          <input
-            name="mileage"
-            type="text"
-            use:numericField={{ min: 0, max: 2000000 }}
-            onkeydown={submitNumberOnEnter}
-            inputmode="numeric"
-            bind:value={draft.mileage}
-            class="{inputClass()} tabular-nums"
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <label class="flex flex-col" style="--field-width: 220px">
-          <span class="{fieldLabelClass()} identification-label"
-            ><VehicleSpecGlyph label="Estado" />Estado</span
-          >
-          {#if saleRecorded || initial.status === 'SOLD' || initial.status === 'DELIVERED' || initial.status === 'RETURNED'}
-            <input type="hidden" name="status" value={initial.status} />
-            <p class="text-[13px] text-[var(--color-text-muted)]">
-              {#if initial.status === 'RETURNED'}
-                Devolvida ao cliente · Ficha histórica fora do stock. Regularize uma nova aquisição
-                separadamente.
-              {:else}
-                {initial.status === 'DELIVERED' ? 'Entregue' : 'Vendido'} · Altere a entrega ou anule
-                a venda no detalhe da venda.
-              {/if}
-            </p>
-          {:else}
-            <select
-              name="status"
-              bind:value={draft.status}
-              class={inputClass()}
-              style="border-radius: var(--radius-btn);"
-            >
-              {#each STATUSES as s (s.value)}
-                <option value={s.value}>{s.label}</option>
-              {/each}
-            </select>
-          {/if}
-        </label>
-      </div>
-      {@render characteristics?.()}
-      <h2 class="font-display font-semibold text-[18px]">Valores e aquisição</h2>
-      <div class="crm-compact-fields">
-        <label class="flex flex-col" style="--field-width: 170px">
-          <span class={fieldLabelClass()}>Preço de compra (€)</span>
-          <input
-            name="purchasePrice"
-            type="text"
-            use:numericField={{ min: 0 }}
-            onkeydown={submitNumberOnEnter}
-            inputmode="decimal"
-            required
-            bind:value={draft.purchasePrice}
-            placeholder="14000.00"
-            class="{inputClass()} tabular-nums"
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <label class="flex flex-col" style="--field-width: 240px">
-          <span class={fieldLabelClass()}
-            >{saleRecorded ? 'Preço registado da venda (€)' : 'Preço de venda (PVP) (€)'}</span
-          >
-          <input
-            name="salePrice"
-            required={saleRecorded}
-            type="text"
-            use:numericField={{ min: 0 }}
-            onkeydown={submitNumberOnEnter}
-            inputmode="decimal"
-            bind:value={draft.salePrice}
-            placeholder={saleRecorded ? '17950.00' : 'Sob consulta'}
-            class="{inputClass()} tabular-nums"
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <label class="flex flex-col" style="--field-width: 170px">
-          <span class={fieldLabelClass()}>Aquisição</span>
-          <DateInput
-            name="acquisitionDate"
-            required
-            bind:value={draft.acquisitionDate}
-            class={inputClass()}
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-      </div>
-
-      {#if saleRecorded}
-        <p class="text-[13px] text-[var(--color-text-muted)]">
-          Correções dos preços de compra ou venda recalculam a venda, mantendo o tipo de comprador e
-          a comissão. A viatura vendida não é apresentada no website.
-        </p>
-      {/if}
-
-      <h2 class="font-display font-semibold text-[18px]">Notas e documentação</h2>
-      <!-- Description -->
-      <label class="flex flex-col">
-        <span class={fieldLabelClass()}>Notas</span>
-        <textarea
-          name="description"
-          rows="3"
-          placeholder="Histórico de manutenção, extras, observações…"
-          class="px-3 py-2 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
-          style="border-radius: var(--radius-btn);"
-          bind:value={draft.description}
-        ></textarea>
-      </label>
-
-      <fieldset id="documentos" class="document-checklist">
-        <legend>Documentos pendentes</legend>
-        <p>Assinale apenas o que falta regularizar nesta viatura.</p>
-        <div class="document-options">
-          {#each [{ key: 'financing', label: 'Financiamento' }, { key: 'imt', label: 'IMT' }, { key: 'registration', label: 'Registo' }, { key: 'docs', label: 'Documentação' }] as flag (flag.key)}
-            <label class="document-option">
-              <input
-                type="checkbox"
-                name={'pendingDocFlags.' + flag.key}
-                value="true"
-                bind:checked={draft.pendingDocFlags[flag.key as keyof typeof draft.pendingDocFlags]}
-              />
-              <span class="document-copy"
-                ><strong>{flag.label}</strong><span class="document-clear">Sem pendência</span><span
-                  class="document-pending">Por regularizar</span
-                ></span
-              >
+    <fieldset class="crm-form-sections" class:split-details={unified && !singlePanel} class:single-details={singlePanel} data-save-lock disabled={submitting || disabled}>
+      <section class="vehicle-field-panel">
+        <PanelHeader icon={CarFront} title="Identificação da viatura" level={2} />
+        <div class="vehicle-field-content">
+          <div class="crm-compact-fields">
+            <label class="flex flex-col" style="--field-width: 180px">
+              <span class="{fieldLabelClass()} identification-label">Marca</span>
+              <BrandCombobox bind:value={draft.brand} />
             </label>
-          {/each}
+            <label class="flex flex-col" style="--field-width: 280px">
+              <span class="{fieldLabelClass()} identification-label">Modelo</span>
+              <input
+                name="model"
+                type="text"
+                required
+                bind:value={draft.model}
+                placeholder="Jogger"
+                class={inputClass()}
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+
+            <label class="flex flex-col" style="--field-width: 260px">
+              <span class="{fieldLabelClass()} identification-label">VIN · opcional</span>
+              <input
+                name="vin"
+                type="text"
+                maxlength="17"
+                minlength="17"
+                bind:value={draft.vin}
+                placeholder="WAUZZZ8K9CA000000"
+                class="{inputClass()} font-mono tracking-wider uppercase"
+                style="border-radius: var(--radius-btn); text-transform: uppercase;"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 180px">
+              <span
+                class="{fieldLabelClass()} identification-label plate-label"
+                title="Matrícula portuguesa"
+              >
+                Matrícula
+              </span>
+              <input
+                name="licensePlate"
+                type="text"
+                required
+                maxlength="10"
+                autocomplete="off"
+                spellcheck="false"
+                bind:value={draft.licensePlate}
+                onblur={onPlateBlur}
+                placeholder="AA-00-AA"
+                class="{inputClass()} font-mono tracking-[0.18em] uppercase"
+                style="border-radius: var(--radius-btn); text-transform: uppercase;"
+              />
+            </label>
+
+            <label class="flex flex-col" style="--field-width: 104px">
+              <span class="{fieldLabelClass()} identification-label"
+                ><VehicleSpecGlyph label="Ano" />Ano</span
+              >
+              <input
+                name="year"
+                type="text"
+                use:numericField={{ min: 1950, max: new Date().getFullYear() + 1 }}
+                onkeydown={submitNumberOnEnter}
+                inputmode="numeric"
+                required
+                bind:value={draft.year}
+                placeholder={String(new Date().getFullYear())}
+                class={inputClass()}
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 190px">
+              <span class="{fieldLabelClass()} identification-label"
+                ><VehicleSpecGlyph label="Combustível" />Combustível</span
+              >
+              <select
+                name="fuel"
+                required
+                bind:value={draft.fuel}
+                class={inputClass()}
+                style="border-radius: var(--radius-btn);"
+              >
+                <option value="" disabled>Combustível</option>
+                {#each FUELS as f (f.value)}
+                  <option value={f.value}>{f.label}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="flex flex-col" style="--field-width: 150px">
+              <span class="{fieldLabelClass()} identification-label"
+                ><VehicleSpecGlyph label="Quilometragem" />Quilometragem</span
+              >
+              <input
+                name="mileage"
+                type="text"
+                use:numericField={{ min: 0, max: 2000000 }}
+                onkeydown={submitNumberOnEnter}
+                inputmode="numeric"
+                bind:value={draft.mileage}
+                class="{inputClass()} tabular-nums"
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 220px">
+              <span class="{fieldLabelClass()} identification-label"
+                ><VehicleSpecGlyph label="Estado" />Estado</span
+              >
+              {#if saleRecorded || initial.status === 'SOLD' || initial.status === 'DELIVERED' || initial.status === 'RETURNED'}
+                <input type="hidden" name="status" value={initial.status} />
+                <p class="text-[13px] text-[var(--color-text-muted)]">
+                  {#if initial.status === 'RETURNED'}
+                    Devolvida ao cliente · Ficha histórica fora do stock. Regularize uma nova aquisição
+                    separadamente.
+                  {:else}
+                    {initial.status === 'DELIVERED' ? 'Entregue' : 'Vendido'} · Altere a entrega ou anule
+                    a venda no detalhe da venda.
+                  {/if}
+                </p>
+              {:else}
+                <select
+                  name="status"
+                  bind:value={draft.status}
+                  class={inputClass()}
+                  style="border-radius: var(--radius-btn);"
+                >
+                  {#each STATUSES as s (s.value)}
+                    <option value={s.value}>{s.label}</option>
+                  {/each}
+                </select>
+              {/if}
+            </label>
+          </div>
         </div>
-      </fieldset>
+      </section>
+      {@render characteristics?.()}
+      <section class="vehicle-field-panel">
+        <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
+        <div class="vehicle-field-content">
+          <div class="crm-compact-fields">
+            <label class="flex flex-col" style="--field-width: 170px">
+              <span class={fieldLabelClass()}>Preço de compra (€)</span>
+              <input
+                name="purchasePrice"
+                type="text"
+                use:numericField={{ min: 0 }}
+                onkeydown={submitNumberOnEnter}
+                inputmode="decimal"
+                required
+                bind:value={draft.purchasePrice}
+                placeholder="14000.00"
+                class="{inputClass()} tabular-nums"
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 240px">
+              <span class={fieldLabelClass()}
+                >{saleRecorded ? 'Preço registado da venda (€)' : 'Preço de venda (PVP) (€)'}</span
+              >
+              <input
+                name="salePrice"
+                required={saleRecorded}
+                type="text"
+                use:numericField={{ min: 0 }}
+                onkeydown={submitNumberOnEnter}
+                inputmode="decimal"
+                bind:value={draft.salePrice}
+                placeholder={saleRecorded ? '17950.00' : 'Sob consulta'}
+                class="{inputClass()} tabular-nums"
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 170px">
+              <span class={fieldLabelClass()}>Aquisição</span>
+              <DateInput
+                name="acquisitionDate"
+                required
+                bind:value={draft.acquisitionDate}
+                class={inputClass()}
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+          </div>
+
+          {#if saleRecorded}
+            <p class="text-[13px] text-[var(--color-text-muted)]">
+              Correções dos preços de compra ou venda recalculam a venda, mantendo o tipo de comprador e
+              a comissão. A viatura vendida não é apresentada no website.
+            </p>
+          {/if}
+        </div>
+      </section>
+      <section class="vehicle-field-panel">
+        <PanelHeader icon={ClipboardList} title="Documentação e notas" level={2} />
+        <div class="vehicle-field-content">
+          <fieldset id="documentos" class="document-checklist">
+            <legend>Documentos pendentes</legend>
+            <p>Assinale apenas o que falta regularizar nesta viatura.</p>
+            <div class="document-options">
+              {#each [{ key: 'financing', label: 'Financiamento' }, { key: 'imt', label: 'IMT' }, { key: 'registration', label: 'Registo' }, { key: 'docs', label: 'Documentação' }] as flag (flag.key)}
+                <label class="document-option">
+                  <input
+                    type="checkbox"
+                    name={'pendingDocFlags.' + flag.key}
+                    value="true"
+                    bind:checked={draft.pendingDocFlags[flag.key as keyof typeof draft.pendingDocFlags]}
+                  />
+                  <span class="document-copy"
+                    ><strong>{flag.label}</strong><span class="document-clear">Sem pendência</span><span
+                      class="document-pending">Por regularizar</span
+                    ></span
+                  >
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+
+          <label class="notes-field flex flex-col">
+            <span class={fieldLabelClass()}>Notas</span>
+            <textarea
+              name="description"
+              rows="3"
+              placeholder="Histórico de manutenção, extras, observações…"
+              class="px-3 py-2 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
+              style="border-radius: var(--radius-btn);"
+              bind:value={draft.description}
+            ></textarea>
+          </label>
+        </div>
+      </section>
     </fieldset>
   </form>
 
   <!-- Actions -->
-  <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+  <div class="flex flex-wrap items-center justify-between gap-3" class:pt-2={!singlePanel} class:editor-action-strip={singlePanel && !unified} data-state={singlePanel && !unified && submitting ? 'saving' : undefined}>
     <div>
       {#if extraActions}
         {@render extraActions()}
       {/if}
     </div>
-    {#if !unified}<div class="ml-auto flex flex-wrap items-center gap-2">
+    {#if !unified}<div class="editor-action-buttons">
         {#if oncancel}<Button variant="ghost" onclick={oncancel} disabled={submitting || disabled}
             >{cancelLabel}</Button
           >
@@ -482,17 +490,41 @@
 </div>
 
 <style>
+  .vehicle-field-panel {
+    min-width: 0;
+  }
+  .vehicle-field-content {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    padding-block-start: 16px;
+  }
+  .single-details {
+    gap: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+  }
+  .single-details .vehicle-field-content,
+  .single-details :global(.vehicle-characteristics) {
+    padding: 16px clamp(22px, 3cqi, 30px) 20px;
+  }
+  .single-details :global(.vehicle-characteristics) { border-top: 0; }
+  .split-details > .vehicle-field-panel,
+  .split-details > :global(.characteristics-panel) {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+  }
+  .split-details .vehicle-field-content,
+  .split-details :global(.vehicle-characteristics) {
+    padding: clamp(14px, 2.4cqi, 24px);
+  }
+  .split-details :global(.vehicle-characteristics) {
+    border-top: 0;
+  }
   label:has(input[required], select[required], textarea[required]) > span:first-child::after {
     content: ' *';
-    color: var(--color-red);
-    font-weight: 700;
-  }
-  .required-note {
-    font-size: 12px;
-    margin-top: 8px;
-    color: var(--color-text-muted);
-  }
-  .required-note span {
     color: var(--color-red);
     font-weight: 700;
   }
@@ -509,10 +541,13 @@
   .document-checklist {
     scroll-margin-top: 96px;
     border: 0;
-    border-top: 1px solid var(--color-border);
-    padding: 18px 0 0;
+    padding: 0;
     margin: 0;
     min-width: 0;
+  }
+  .notes-field {
+    border-top: 1px solid var(--color-border);
+    padding-top: 16px;
   }
   .document-checklist legend {
     font-size: 15px;

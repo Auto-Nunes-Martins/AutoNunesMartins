@@ -8,20 +8,18 @@
   import { crmPath } from '$lib/paths';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
-  import { afterNavigate, goto, invalidateAll } from '$app/navigation';
-  import { vehicleEditReturn } from '$lib/vehicles/vehicleEditReturn';
+  import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import VehicleSaveProgress from '$lib/components/vehicle/VehicleSaveProgress.svelte';
   import { vehicleSavedFeedback } from '$lib/components/vehicle/vehicleSaveFeedback';
   import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import WebsiteStatus from '$lib/components/vehicle/WebsiteStatus.svelte';
+  import VehiclePublicationSummary from '$lib/components/vehicle/VehiclePublicationSummary.svelte';
   import { websiteVisibility } from '$lib/vehicles/websiteVisibility';
   import VehicleForm from '$lib/components/vehicle/VehicleForm.svelte';
   import VehicleDeletePanel from '$lib/components/vehicle/VehicleDeletePanel.svelte';
   import WebPublicationPanel from '$lib/components/vehicle/WebPublicationPanel.svelte';
+  import FacebookPublication from '$lib/components/vehicle/FacebookPublication.svelte';
   import { markFormSaved } from '$lib/forms/formFeedback';
-  import { mobileEditStatus } from '$lib/stores/mobileEditStatus';
   import {
     validateVehicleEdit,
     serverEditIssues,
@@ -34,11 +32,19 @@
     listingDetailsFromForm,
     publicDraftFromForm,
     publicEditKey,
+    resolveFacebookSelection,
     type EditPhoto,
   } from '$lib/components/vehicle/vehicleEditDraft';
   import type { VehicleDetailResponse } from '$lib/server/vehicles';
   import type { PageData } from './$types';
+  import { facebookKinds, facebookTitles, type FacebookHistory, type FacebookKind, type FacebookSelection } from '@anm/types';
+  import { publicationState } from '$lib/vehicles/facebookStatus';
   let { data }: { data: PageData } = $props();
+  let liveHistory = $state<{id: string; value: FacebookHistory}>();
+  const publicationHistory = $derived(liveHistory?.id === data.vehicle.id ? liveHistory.value : data.facebookHistory);
+  let facebookEnabled = $state(false);
+  let facebookSelection = $state<FacebookSelection | null>(null);
+  let facebookReceipt = $state('');
   let confirmationOpen = $state(false),
     confirmationMessage = $state(''),
     confirmationLabel = $state('Confirmar');
@@ -60,19 +66,25 @@
   onDestroy(() => answerConfirmation(false));
   let root: HTMLElement;
   let saveActions: HTMLElement;
-  let actionsAbove = $state(false);
+  let saveDockAnchor: HTMLElement;
+  let dockFrame = 0;
+  function updateSaveBarDocking() {
+    if (!saveActions || !saveDockAnchor || dockFrame) return;
+    dockFrame = requestAnimationFrame(() => {
+      dockFrame = 0;
+      const offset = Number.parseFloat(getComputedStyle(saveActions).top) || 0;
+      const distance = offset - saveDockAnchor.getBoundingClientRect().top;
+      const progress = Math.max(0, Math.min(1, distance / 180));
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      saveActions.style.setProperty('--dock-progress', String(reduced ? Number(progress > 0) : progress));
+    });
+  }
   const publicationEditorId = $props.id();
   let savePhase = $state(0),
     preparedPhotos = $state(0),
     photoTotal = $state(0);
   let deleting = $state(false);
-  let publicationIntent = $state<boolean | undefined>();
   const v = $derived(data.vehicle);
-  let returnDestination = untrack(() => crmPath(`/viaturas/${data.vehicle.id}`));
-  afterNavigate(({ from, to }) => {
-    if (to && from?.url.pathname !== to.url.pathname)
-      returnDestination = vehicleEditReturn(data.vehicle.id, to.url, from?.url);
-  });
   let baseline = $state<VehicleDetailResponse>(
     untrack(() => JSON.parse(JSON.stringify(data.vehicle))),
   );
@@ -90,6 +102,35 @@
   let message = $state(''),
     progress = $state('');
   let saveFailed = $state(false);
+  let saveFinished = $state(false);
+  let websiteOperation = $state<'publish' | 'remove' | null>(null);
+  let websiteConfirmed = $state(false);
+  let facebookPosts = $state<FacebookKind[]>([]);
+  let facebookOutcome = $state<'accepted' | 'rejected' | 'unknown' | null>(null);
+  const destinationProgress = $derived.by(() => {
+    const rows: { label: string; status: string }[] = [];
+    if (websiteOperation) {
+      const status = !saveFinished
+        ? savePhase < 3 ? 'A aguardar' : 'A confirmar'
+        : !websiteConfirmed ? 'Por confirmar'
+        : websiteOperation === 'remove' ? 'Retirado' : 'Publicado';
+      rows.push({ label: 'Website', status });
+    }
+    const history = liveHistory?.id === baseline.id ? liveHistory.value : undefined;
+    for (const kind of facebookPosts) {
+      const post = facebookOutcome === 'accepted' ? history?.posts.find((entry) => entry.kind === kind) : undefined;
+      const status = post ? publicationState(post)
+        : facebookOutcome === 'accepted' ? 'Pedido aceite'
+        : facebookOutcome === 'rejected' ? 'Pedido recusado'
+        : facebookOutcome === 'unknown' ? 'Pedido por confirmar'
+        : 'A aguardar gravação';
+      rows.push({ label: 'Facebook · ' + facebookTitles[kind], status });
+    }
+    return rows;
+  });
+  let recentlySaved = $state(false);
+  let successTimeout: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(successTimeout));
   let initialPublicKey = '';
   let editIssues = $state<EditIssue[]>([]);
   function editChanged(event: Event) {
@@ -110,49 +151,31 @@
   const photoDirty = $derived(
     JSON.stringify(photoDraft.map((photo) => photo.path)) !== JSON.stringify(baseline.photos),
   );
-  const dirty = $derived(internalDirty || publicDirty || photoDirty);
+  let websitePublished = $state(untrack(() => data.vehicle.webPublished));
+  const dirty = $derived(internalDirty || publicDirty || photoDirty || (!saleClosed && facebookEnabled));
+  const editTone = $derived(
+    saving ? 'saving' : needsReload || saveFailed ? 'error' : dirty ? 'dirty' : recentlySaved ? 'success' : 'saved',
+  );
   $effect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      actionsAbove = !!entry && !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
-    });
-    observer.observe(saveActions);
-    return () => {
-      observer.disconnect();
-      mobileEditStatus.set(null);
-    };
-  });
-  $effect(() => {
-    mobileEditStatus.set(
-      !actionsAbove
-        ? null
-        : saving
-          ? { text: 'A guardar…', tone: 'saving' }
-          : needsReload
-            ? { text: 'Confirme a gravação', tone: 'error' }
-            : saveFailed
-              ? { text: 'Rever alterações', tone: 'error' }
-              : dirty
-                ? { text: 'Alterações por guardar', tone: 'dirty' }
-                : {
-                    text: baseline.status === 'DRAFT' ? 'Rascunho guardado' : 'Tudo guardado',
-                    tone: 'saved',
-                  },
-    );
+    if (dirty) {
+      recentlySaved = false;
+      clearTimeout(successTimeout);
+    }
   });
   const removedCount = $derived(
     baseline.photos.filter((path) => !photoDraft.some((photo) => photo.path === path)).length,
   );
   function initialPhotos(): EditPhoto[] {
-    return data.vehicle.photos.map((path) => ({
-      path,
-      url: data.signedPhotos.find((photo) => photo.path === path)?.url ?? '',
-    }));
+    return data.vehicle.photos.map((path) =>
+      data.signedPhotos.find((photo) => photo.path === path) ?? {path, url:''}
+    );
   }
   let listingDetails = $state<ReturnType<typeof listingDetailsFromForm>>();
   function forms() {
+    const editor = root?.querySelector(`[data-edit-revision="${revision}"]`);
     return {
-      internal: root?.querySelector<HTMLFormElement>('form[data-edit-vehicle]'),
-      publication: root?.querySelector<HTMLFormElement>('form[data-edit-publication]'),
+      internal: editor?.querySelector<HTMLFormElement>('form[data-edit-vehicle]'),
+      publication: editor?.querySelector<HTMLFormElement>('form[data-edit-publication]'),
     };
   }
   function initial(vehicle: VehicleDetailResponse) {
@@ -194,7 +217,12 @@
   });
   onMount(() => {
     void rememberSavedForms();
-    return photoStaging.start();
+    updateSaveBarDocking();
+    const stopStaging = photoStaging.start();
+    return () => {
+      cancelAnimationFrame(dockFrame);
+      stopStaging();
+    };
   });
   async function freshState() {
     const response = await sessionFetch(crmPath(`/viaturas/${baseline.id}/editar/save`), {
@@ -206,17 +234,16 @@
       );
     return (await response.json()) as Pick<PageData, 'vehicle' | 'signedPhotos'>;
   }
-  async function saveAll(published?: boolean) {
-    if (saleClosed && published !== undefined) return;
-    const changingPublication = published !== undefined && published !== baseline.webPublished;
-    if (saving || deleting || needsReload || confirmationOpen || (!dirty && !changingPublication))
-      return;
+  async function saveAll() {
+    if (saving || deleting || needsReload || confirmationOpen || !dirty) return;
     const current = forms();
     if (!current.internal || !current.publication) return;
     const internal = new FormData(current.internal),
       publication = publicDraftFromForm(new FormData(current.publication));
     if (saleClosed) publication.published = false;
-    else if (published !== undefined) publication.published = published;
+    const changingPublication = !saleClosed && publication.published !== baseline.webPublished;
+    const wantsFacebook = !saleClosed && facebookEnabled;
+    const facebook = wantsFacebook ? facebookSelection : null;
     const get = (key: string) => String(internal.get(key) ?? '');
     const details = {
       brand: get('brand'),
@@ -249,6 +276,8 @@
       orderedPhotos,
       saleClosed,
     );
+    if (wantsFacebook && !facebook)
+      editIssues.push({ key: 'facebook', message: 'Reveja os posts do Facebook ou desative esse destino para guardar.' });
     markEditIssues(root, editIssues);
     if (editIssues.length) {
       saveFailed = true;
@@ -267,12 +296,19 @@
       !(await confirmEdit(warnings.join(' '), 'Confirmar e guardar alterações'))
     )
       return;
+    const publishing = (publicDirty || changingPublication) && publication.published;
+    const removing = changingPublication && !publication.published;
+    const previouslyPublished = baseline.webPublished;
+    websiteOperation = removing ? 'remove' : publishing ? 'publish' : null;
+    websiteConfirmed = false;
+    facebookPosts = facebook ? facebookKinds.filter((kind) => facebook[kind] !== undefined) : [];
+    facebookOutcome = null;
+    saveFinished = false;
     saving = true;
     saveFailed = false;
-    publicationIntent = published;
     savePhase = 0;
     preparedPhotos = 0;
-    photoTotal = 0;
+    photoTotal = photoDraft.filter((photo) => photo.file).length;
     await tick();
     const progressPanel = root.querySelector<HTMLElement>('[data-save-progress]');
     if (progressPanel) {
@@ -280,9 +316,6 @@
       progressPanel.style.scrollMarginTop = `${96 + (sticky ? saveActions.offsetHeight : 0)}px`;
       progressPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
-    const publishing = (publicDirty || changingPublication) && publication.published;
-    const removing = changingPublication && !publication.published;
-    const previouslyPublished = baseline.webPublished;
     message = '';
     let committed = false,
       confirmed = false,
@@ -351,6 +384,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           expectedUpdatedAt: baseline.updatedAt,
+          ...(facebook ? { facebook: resolveFacebookSelection(facebook, resolvePath) } : {}),
           data: details,
           photos: orderedPhotos.map(resolvePath),
           galleryFraming: Object.fromEntries(
@@ -380,11 +414,27 @@
         );
       }
       committed = true;
+      // The previous forms can stay connected while their publication controls transition out.
+      markFormSaved(current.internal);
+      markFormSaved(current.publication);
+      facebookReceipt = result.facebookNotice ?? '';
+      facebookOutcome = facebook
+        ? result.facebookOutcome === 'accepted' || result.facebookOutcome === 'rejected'
+          ? result.facebookOutcome
+          : 'unknown'
+        : null;
       listNavigationCache.clear();
       const saved = await freshState();
       data = { ...data, ...saved };
       baseline = JSON.parse(JSON.stringify(saved.vehicle));
       photoDraft = initialPhotos();
+      websiteConfirmed = removing ? !saved.vehicle.webPublished : websiteVisibility(saved.vehicle).visible;
+      if (facebook) facebookEnabled = false;
+      const previousEditor = current.internal.closest<HTMLElement>('[data-edit-revision]');
+      if (previousEditor) {
+        previousEditor.inert = true;
+        previousEditor.hidden = true;
+      }
       revision += 1;
       await invalidateAll().catch(() => {});
       message = removing
@@ -431,20 +481,19 @@
           ' Os ficheiros preparados continuam privados e serão reutilizados ao tentar novamente; não foram associados à viatura nem publicados.';
       toast.error(message);
     } finally {
+      saveFinished = confirmed;
       saving = false;
-      publicationIntent = undefined;
       progress = '';
       await tick();
       if (editIssues.length) markEditIssues(root, editIssues);
       if (committed) await rememberSavedForms();
     }
     if (confirmed) {
-      try {
-        await goto(returnDestination, { invalidateAll: true });
-      } catch {
-        toast.error('As alterações foram guardadas, mas não foi possível abrir a página anterior.');
-      }
+      recentlySaved = true;
+      clearTimeout(successTimeout);
+      successTimeout = setTimeout(() => (recentlySaved = false), 1600);
       if (savedFeedback) vehicleSavedFeedback(savedFeedback);
+      if (facebookReceipt) toast.message(facebookReceipt);
     }
   }
   async function discard() {
@@ -470,56 +519,41 @@
   }
 </script>
 
+<svelte:window onscroll={updateSaveBarDocking} onresize={updateSaveBarDocking} />
+
 <svelte:head
   ><title>Editar {data.vehicle.brand} {data.vehicle.model} · Auto Nunes Martins</title></svelte:head
 >
-<section class="vehicle-edit-page pt-8 pb-12 space-y-6" bind:this={root} oninput={editChanged}>
-  <div>
-    <a class="edit-back" href={crmPath(`/viaturas/${data.vehicle.id}`)}
-      >← Voltar à ficha da viatura</a
-    ><ItalicHero text="Editar" accent=" {data.vehicle.brand} {data.vehicle.model}" size="lg" />
+<section class="vehicle-edit-page pt-8 pb-12 space-y-6" data-edit-tone={editTone} bind:this={root} oninput={editChanged}>
+  <header>
+    <a class="edit-back" href={crmPath(`/viaturas/${data.vehicle.id}`)}>← Voltar à ficha da viatura</a>
+    <div class="edit-heading">
+      <ItalicHero text="Editar" accent=" {data.vehicle.brand} {data.vehicle.model}" size="lg" />
+      {#if !needsReload}<VehiclePublicationSummary vehicle={baseline} history={publicationHistory} />{/if}
+    </div>
     <p class="edit-note">
-      Edite a ficha e as fotografias. As escolhas de publicação no website também são aplicadas ao
-      guardar.
+      Edite a ficha e as fotografias. As escolhas de publicação no website também são aplicadas ao guardar.
     </p>
-  </div>
-  <div id="vehicle-edit-actions" class="edit-save edit-save-top" bind:this={saveActions}>
+  </header>
+  {#if !saleClosed && websiteVisibility(baseline).state === 'blocked' && baseline.webPublished}
+    <p class="edit-message">{websiteVisibility(baseline).detail}</p>
+  {/if}
+  <div class="save-dock-anchor" aria-hidden="true" bind:this={saveDockAnchor}></div>
+  <div id="vehicle-edit-actions" class="edit-save edit-save-top" data-tone={editTone} bind:this={saveActions}>
     <div class="edit-state">
       <p role="status">
         {saving
           ? progress || 'A guardar…'
           : needsReload
             ? 'Recarregue a ficha para continuar.'
-            : dirty
-              ? `Alterações por guardar${removedCount ? ` · ${removedCount} fotografia(s) por eliminar` : ''}`
-              : 'Sem alterações por guardar'}
+            : saveFailed
+              ? 'Rever alterações'
+              : dirty
+                ? `Alterações por guardar${removedCount ? ` · ${removedCount} fotografia(s) por eliminar` : ''}`
+                : editTone === 'success' ? 'Alterações guardadas' : 'Sem alterações por guardar'}
       </p>
-      {#if needsReload}<span class="publication-state publication-unknown"
-          >Publicação por confirmar · recarregue a ficha.</span
-        >{:else if !saleClosed}<WebsiteStatus vehicle={baseline} />{/if}
-      {#if !saleClosed && websiteVisibility(baseline).state === 'blocked'}<span
-          class="publication-state publication-warning">{websiteVisibility(baseline).detail}</span
-        >{/if}
     </div>
     <div class="edit-actions">
-      {#if !saleClosed}<button
-        type="button"
-        class="publication-action"
-        data-error-field="published"
-        disabled={saving || deleting || needsReload}
-        onclick={() => void saveAll(!baseline.webPublished)}
-        >{saving && publicationIntent !== undefined
-          ? publicationIntent
-            ? 'A publicar…'
-            : 'A retirar…'
-          : baseline.webPublished
-            ? dirty
-              ? 'Guardar e retirar do website'
-              : 'Retirar do website'
-            : dirty
-              ? 'Guardar e publicar no website'
-              : 'Publicar no website'}</button
-      >{/if}
       <button type="button" disabled={saving || deleting} onclick={discard}
         >Cancelar e voltar</button
       >
@@ -531,11 +565,14 @@
       >
     </div>
   </div>
-  {#if saving}<VehicleSaveProgress
+  {#if saving || saveFinished}<VehicleSaveProgress
       phase={savePhase}
       completed={preparedPhotos}
       total={photoTotal}
-      label={progress || 'A guardar as alterações…'}
+      finished={saveFinished}
+      showPhotoSteps={photoTotal > 0}
+      destinations={destinationProgress}
+      label={saveFinished ? 'Gravação concluída' : progress || 'A guardar as alterações…'}
     />{/if}
   {#if editIssues.length}<div class="edit-errors" role="alert">
       <strong>Não foi possível guardar. Corrija os seguintes pontos:</strong>
@@ -550,69 +587,55 @@
     </div>{/if}
   {#key revision}
     {@const values = initial(data.vehicle)}
-    <WebPublicationPanel
-      {listingDetails}
-      editorId={publicationEditorId}
-      hidePublication={saleClosed}
-      unified
-      managePhotos
-      vehicle={data.vehicle}
-      photos={data.signedPhotos}
-      onDiscardPrepared={(paths) => photoStaging.discard(paths)}
-      bind:photoDraft
-      disabled={saving || deleting || needsReload}
-      onsaveall={() => void saveAll()}
-      onstatechange={publicChanged}
-    >
-      {#snippet vehicleDetails(characteristics)}
-        <Panel
-          ><div class="p-6">
-            <VehicleForm
-              initial={values}
-              {characteristics}
-              saleRecorded={!!data.vehicle.sale}
-              unified
-              disabled={saving || deleting || needsReload}
-              onsaveall={() => void saveAll()}
-              onstatechange={(state) => {
-                internalDirty = state.dirty;
-                internalValid = state.valid;
-              }}
-            ></VehicleForm>
-            {#if data.vehicle.sale}<p class="edit-note">
-                A informação da viatura continua editável após a venda. Para alterar a entrega ou
-                devolver a viatura ao stock, <a
-                  class="underline"
-                  href={crmPath(`/vendas/${data.vehicle.sale.id}`)}>abra a venda registada</a
-                >.
-              </p>{/if}
-          </div></Panel
-        >
-      {/snippet}
-    </WebPublicationPanel>
+    <div class="grid min-w-0 gap-6" data-edit-revision={revision}>
+      <WebPublicationPanel
+        bind:draftPublished={websitePublished}
+        {listingDetails}
+        bind:facebookEnabled
+        bind:facebookSelection
+        {facebookReceipt}
+        {publicationHistory}
+        onhistory={(value) => liveHistory = {id: baseline.id, value}}
+        editorId={publicationEditorId}
+        hidePublication={saleClosed}
+        unified
+        managePhotos
+        vehicle={data.vehicle}
+        photos={data.signedPhotos}
+        onDiscardPrepared={(paths) => photoStaging.discard(paths)}
+        bind:photoDraft
+        disabled={saving || deleting || needsReload}
+        onsaveall={() => void saveAll()}
+        onstatechange={publicChanged}
+      >
+        {#snippet vehicleDetails(characteristics)}
+          <VehicleForm
+            initial={values}
+            {characteristics}
+            saleRecorded={!!data.vehicle.sale}
+            unified
+            disabled={saving || deleting || needsReload}
+            onsaveall={() => void saveAll()}
+            onstatechange={(state) => {
+              internalDirty = state.dirty;
+              internalValid = state.valid;
+            }}
+          ></VehicleForm>
+          {#if data.vehicle.sale}<p class="edit-note">
+              A informação da viatura continua editável após a venda. Para alterar a entrega ou
+              devolver a viatura ao stock, <a
+                class="underline"
+                href={crmPath(`/vendas/${data.vehicle.sale.id}`)}>abra a venda registada</a
+              >.
+            </p>{/if}
+        {/snippet}
+      </WebPublicationPanel>
+    </div>
   {/key}
+  {#if saleClosed}<FacebookPublication id={baseline.id} details={baseline} photos={[]} online={false} onhistory={(value) => liveHistory = {id: baseline.id, value}} historyOnly />{/if}
   {#if message}<p class="edit-message" role={needsReload || dirty ? 'alert' : 'status'}>
       {message}
     </p>{/if}
-  <div class="edit-save edit-save-bottom">
-    <p role="status">
-      {saving
-        ? progress || 'A guardar…'
-        : needsReload
-          ? 'Recarregue a ficha para continuar.'
-          : dirty
-            ? `Alterações por guardar${removedCount ? ` · ${removedCount} fotografia(s) por eliminar` : ''}.`
-            : 'Sem alterações por guardar.'}
-    </p>
-    <div>
-      <a class="edit-top-link" href="#vehicle-edit-actions">Voltar às ações do topo ↑</a><button
-        type="button"
-        class="primary"
-        disabled={saving || deleting || needsReload || !dirty}
-        onclick={() => void saveAll()}>{saving ? 'A guardar…' : 'Guardar alterações'}</button
-      >
-    </div>
-  </div>
   <VehicleDeletePanel
     id={v.id}
     brand={v.brand}
@@ -640,112 +663,39 @@
 />
 
 <style>
+  .vehicle-edit-page > :global(.vehicle-deletion) {
+    margin-block-start: 24px;
+  }
   .vehicle-edit-page {
     width: 100%;
     max-width: 1480px;
     margin-inline: auto;
     min-width: 0;
   }
-  .edit-save.edit-save-top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .edit-heading {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px 16px;
+    gap: 8px 24px;
+    justify-content: space-between;
+  }
+  .save-dock-anchor {
+    display: flow-root;
+    margin-block: clamp(26px, 4vw, 44px) 0;
+  }
+  .edit-save.edit-save-top {
     position: sticky;
+    margin-block-start: 0;
     top: var(--crm-sticky-offset, 76px);
     z-index: 15;
-    background: var(--color-bg-elevated);
-    box-shadow: 0 6px 18px #0001;
-    scroll-margin-top: 88px;
-    flex-wrap: wrap;
-  }
-  .edit-save-top .edit-state {
-    display: contents;
-  }
-  .edit-save-top .edit-state > p {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-  .edit-save-top .edit-state > :global(.website-status),
-  .edit-save-top .publication-unknown {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
-    max-width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-  }
-  .edit-save-top .publication-warning {
-    grid-column: 1 / -1;
-    grid-row: 3;
-  }
-  .edit-save-top .edit-actions {
-    grid-column: 2;
-    grid-row: 2;
-    align-items: stretch;
+    width: 100%;
+    --dock-width: min(calc(100% - 36px), 1160px);
+    max-width: calc(100% - (100% - var(--dock-width)) * var(--dock-progress, 0));
+    margin-inline: auto;
   }
   @media (max-width: 767px) {
-    .vehicle-edit-page {
-      padding-bottom: calc(3rem + 28px);
-    }
-    .edit-save.edit-save-top {
-      position: static;
-    }
-    .edit-save-bottom > p,
-    .edit-save-bottom button {
-      display: none;
-    }
-    :global(html:has(.vehicle-edit-page)) {
-      scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-    }
-  }
-  @media (max-width: 900px) {
-    .edit-save.edit-save-top {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .edit-save-top .edit-state > p,
-    .edit-save-top .edit-state > :global(.website-status),
-    .edit-save-top .publication-unknown,
-    .edit-save-top .publication-warning,
-    .edit-save-top .edit-actions {
-      grid-column: 1;
-      grid-row: auto;
-    }
-    .edit-save-top .edit-state > :global(.website-status),
-    .edit-save-top .publication-unknown {
-      justify-self: stretch;
-    }
-    .edit-save-top .edit-actions {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-    .edit-save-top .publication-action {
-      grid-column: 1 / -1;
-    }
-    .edit-save-top button {
-      width: 100%;
-    }
-  }
-  .publication-state {
-    font-size: 12px;
-    color: var(--color-text-muted);
-  }
-  .edit-actions {
-    flex-shrink: 0;
-  }
-  .publication-action {
-    font-weight: 600;
-    border-color: var(--color-red);
-  }
-  .edit-top-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    font-size: 13px;
-    color: var(--color-text-muted);
+    .vehicle-edit-page { padding-bottom: calc(3rem + 28px); }
+    :global(html:has(.vehicle-edit-page)) { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
   }
   .edit-errors {
     padding: 16px;
@@ -763,10 +713,22 @@
     text-align: left;
     border: 0;
     min-height: 44px;
-    padding: 6px 0;
+    padding: 6px 8px;
+    border-radius: var(--radius-btn);
     color: var(--color-text);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  .edit-errors button:is(:hover, :focus-visible) {
+    background: color-mix(in oklab, var(--color-warning) 9%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .edit-errors { animation: edit-alert-in 240ms ease-out; }
+    .edit-errors button { transition: background-color 230ms ease; }
+  }
+  @keyframes edit-alert-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
   .edit-errors p {
     color: var(--color-text-muted);
@@ -796,20 +758,60 @@
     padding: 14px;
   }
   .edit-save {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 16px;
-    padding: 18px;
-    background: var(--color-bg-1);
-    border: 1px solid var(--color-border);
+    gap: 14px 24px;
+    padding: clamp(16px, 2.2vw, 25px);
+    margin-block: clamp(26px, 4vw, 44px);
+    --save-surface: color-mix(in srgb, var(--edit-accent, var(--color-text-faint)) 8%, var(--color-bg-elevated));
+    background: var(--save-surface);
+    border: 1px solid var(--color-border-strong);
+    border-inline-start: 3px solid var(--color-text-muted);
     border-radius: var(--radius-card);
+    box-shadow: 0 7px 24px #0002, 0 2px 6px #0001;
   }
-  .edit-save > div {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
+  @supports (backdrop-filter: blur(12px)) {
+    .edit-save {
+      background: color-mix(in srgb, var(--save-surface) 90%, transparent);
+      backdrop-filter: blur(12px);
+    }
   }
+  .edit-save .edit-state { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .edit-save .edit-state p { color: var(--color-text); font-weight: 600; }
+  .edit-actions button { font-weight: 600; }
+  .edit-actions button.primary:enabled {
+    background: color-mix(in srgb, var(--color-red) 20%, transparent);
+    border-color: color-mix(in srgb, var(--color-red) 70%, var(--color-border));
+    color: var(--color-text);
+  }
+  .edit-actions button.primary:disabled {
+    opacity: 1;
+    background: var(--color-bg-2);
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+  }
+  .edit-actions button:not(.primary) {
+    background: var(--color-bg-2);
+    border-color: var(--color-border-strong);
+    color: var(--color-text);
+  }
+  @media (hover: hover) {
+    .edit-actions button.primary:enabled:hover {
+      background: color-mix(in srgb, var(--color-red) 29%, transparent);
+    }
+    .edit-actions button:not(.primary):enabled:hover {
+      background: color-mix(in srgb, var(--color-text) 8%, var(--color-bg-2));
+    }
+  }
+  .edit-save .edit-state::before { content: ''; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--edit-accent, var(--color-text-muted)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--edit-accent, var(--color-text-muted)) 20%, transparent); }
+  .edit-save:has(button.primary:enabled) { border-inline-start-color: var(--color-warning); }
+  .edit-save[data-tone='success'] { border-inline-start-color: var(--edit-accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .edit-save { transition: max-width 520ms cubic-bezier(.22, .7, .2, 1), background-color 180ms ease, border-color 180ms ease; }
+    .edit-save .edit-state::before { transition: background-color 180ms ease, box-shadow 180ms ease; }
+  }
+  .edit-actions { display: flex; gap: 8px; justify-content: flex-end; }
   button {
     min-height: 44px;
     padding: 10px 18px;
@@ -833,23 +835,9 @@
     outline-offset: 3px;
   }
   @media (max-width: 600px) {
-    .edit-save {
-      align-items: stretch;
-      flex-direction: column;
-    }
-    .edit-save > div {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-    }
-    .edit-save-top .edit-actions {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-    }
-    .edit-save-top .publication-action {
-      grid-column: 1 / -1;
-    }
-    .edit-save-top button {
-      width: 100%;
-    }
+    .edit-save.edit-save-top { --dock-width: calc(100% - 8px); }
+    .edit-save { grid-template-columns: minmax(0, 1fr); }
+    .edit-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .edit-actions button { padding-inline: 6px; }
   }
 </style>

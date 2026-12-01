@@ -1,10 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
-import { vehicleExpenseCreateSchema, vehicleExpenseUpdateSchema } from '@anm/types';
+import { vehicleExpenseCreateSchema, vehicleExpenseUpdateSchema, type FacebookHistory } from '@anm/types';
 import { vehiclesApi } from '$lib/server/vehicles';
 import { expensesApi } from '$lib/server/vehicleExpenses';
 import { dashboardApi } from '$lib/server/dashboard';
 import { homepageHighlightStatus, type HighlightStatus } from '$lib/highlights/highlightStatus';
-import { ApiError, rethrowAuthError } from '$lib/server/api';
+import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -42,7 +42,10 @@ export const load: PageServerLoad = async (event) => {
     void signedPhotos.catch(() => {});
     void isFeatured.catch(() => {});
 
-    return { vehicle, signedPhotos, isFeatured, homepageHighlight };
+    const facebookHistory = event.parent().then(({currentUser}) =>
+      currentUser?.role === 'ADMIN' ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`) : null
+    ).catch(() => null);
+    return { vehicle, signedPhotos, isFeatured, homepageHighlight, facebookHistory };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       throw error(404, 'Viatura não encontrada');

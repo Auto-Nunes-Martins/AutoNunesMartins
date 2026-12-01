@@ -1,0 +1,1479 @@
+<script lang="ts">
+  import '$lib/styles/vehicleStateTags.css';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { scale, slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { disclosureMotion } from '$lib/photos/reorderMotion';
+  import { reusablePhoto } from '$lib/photos/reusablePhoto';
+  import { revealPublication } from './revealPublication';
+  import FacebookPostComposer from './FacebookPostComposer.svelte';
+  import FacebookPostManagementPreview from './FacebookPostManagementPreview.svelte';
+  import {
+    Check,
+    ChevronDown,
+    Plus,
+    Minus,
+    Clock3,
+    ExternalLink,
+    Facebook,
+    Globe,
+    Globe2,
+    History,
+    Image as PhotoIcon,
+    Images,
+    Instagram,
+    Tag,
+    RefreshCw,
+    SlidersHorizontal,
+    Send,
+    CircleAlert,
+    X,
+  } from 'lucide-svelte';
+  import {
+    facebookCaption,
+    facebookKinds,
+    facebookTitles,
+    type FacebookDetails,
+    type FacebookHistory,
+    type FacebookKind,
+    type FacebookSelection,
+  } from '@anm/types';
+  import { facebookPostUrl, publicationState, publicationDate } from '$lib/vehicles/facebookStatus';
+  import { crmPath } from '$lib/paths';
+  import { sessionFetch } from '$lib/auth/session';
+  import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
+
+  let {
+    id,
+    details,
+    photos,
+    previewPhotos,
+    online,
+    website,
+    websiteToggle = false,
+    destinationsStartClosed = false,
+    websiteSaved = false,
+    websitePublished = $bindable(false),
+    formatPreview,
+    publicationHistory,
+    onhistory,
+    publicPhotoOverflow = false,
+    historyOnly = false,
+    receipt = '',
+    disabled = false,
+    enabled = $bindable(false),
+    selection = $bindable<FacebookSelection | null>(null),
+  }: {
+    id: string;
+    details: FacebookDetails;
+    photos: SignedVariantPhoto[];
+    previewPhotos?: SignedVariantPhoto[];
+    online: boolean;
+    website?: Snippet;
+    websiteToggle?: boolean;
+    destinationsStartClosed?: boolean;
+    websiteSaved?: boolean;
+    websitePublished?: boolean;
+    publicationHistory?: FacebookHistory | Promise<FacebookHistory | null>;
+    onhistory?: (value: FacebookHistory) => void;
+    formatPreview?: Snippet<['instagram' | 'olx']>;
+    publicPhotoOverflow?: boolean;
+    historyOnly?: boolean;
+    receipt?: string;
+    disabled?: boolean;
+    enabled?: boolean;
+    selection?: FacebookSelection | null;
+  } = $props();
+  const titles = { ...facebookTitles, link: 'Ligação «Ver todas as fotos»' };
+  let history = $state<FacebookHistory>();
+  let opened = $state(false),
+    working = $state(false),
+    loading = $state(false),
+    lookupFailed = $state(false),
+    commandError = $state('');
+  let requestId = $state('');
+  let cardsPreview = $state(false);
+  let retryingKind = $state<FacebookHistory['posts'][number]['kind'] | null>(null);
+  const historyReady = $derived(Boolean(history || lookupFailed || commandError));
+  const websitePending = $derived(websiteToggle ? websitePublished && !websiteSaved : !online);
+  const websiteRemoving = $derived(websiteToggle && websiteSaved && !websitePublished);
+  const websiteChanged = $derived(websiteToggle && websitePublished !== websiteSaved);
+  let checked = $state({ arrival: true, gallery: true });
+  let custom = $state<Partial<Record<FacebookKind, string>>>({});
+  let reviewing = $state<FacebookKind | null>(null);
+  type Destination = 'website' | 'facebook' | 'instagram' | 'olx';
+  let viewedSamples = $state({ instagram: false, olx: false });
+  let destination = $state<Destination | null>(untrack(() => destinationsStartClosed ? null : 'website'));
+  const previews = [
+    { key: 'instagram', label: 'Instagram', icon: Instagram },
+    { key: 'olx', label: 'OLX', icon: Tag },
+  ] as const;
+  let galleryOverride = $state<string[] | null>(null);
+  const galleryPaths = $derived(
+    enabled ? (galleryOverride ?? photos.map((photo) => photo.path)) : [],
+  );
+  function showDestination(value: Destination, button: HTMLButtonElement) {
+    const next = destination === value ? null : value;
+    if (next === 'instagram' || next === 'olx') viewedSamples[next] = true;
+    if (next === 'facebook') {
+      reviewing = null;
+      opened = false;
+    }
+    if (next === 'website') {
+      const preview = document
+        .getElementById(controlsId + '-website')
+        ?.querySelector<HTMLDetailsElement>('.publication-preview');
+      if (preview) preview.open = false;
+    }
+    destination = next;
+    void frameDisclosure(button);
+  }
+
+  function frameDisclosure(button: HTMLButtonElement) {
+    const panel = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    if (panel) revealPublication(button, panel);
+  }
+  const controlsId = $props.id();
+  let generation = 0;
+  const endpoint = $derived(crmPath('/viaturas/' + id + '/facebook'));
+  const available = (kind: FacebookKind) => !history?.posts?.some((post) => post.kind === kind);
+  const selected = (kind: FacebookKind) => checked[kind] && available(kind);
+  const invalidGallery = $derived(
+    selected('gallery') &&
+      (!galleryPaths.length ||
+        galleryPaths.some((path) => !photos.some((photo) => photo.path === path))),
+  );
+  const suggestions = $derived.by(() =>
+    enabled
+      ? {
+          arrival: facebookCaption('arrival', details),
+          gallery: facebookCaption('gallery', details),
+        }
+      : { arrival: '', gallery: '' },
+  );
+  const chosen = $derived(facebookKinds.filter(selected));
+  const problem = $derived(
+    !history
+      ? 'A confirmar a Página de destino.'
+      : !history.page
+        ? 'Ainda não há uma Página do Facebook ligada ao CRM.'
+        : !facebookKinds.some(available)
+          ? 'Os dois posts já têm um pedido. Consulte «Posts e agendamentos».'
+          : !chosen.length
+            ? 'Escolha um post ou desmarque Facebook.'
+            : !photos.length
+              ? 'Adicione pelo menos uma fotografia à ficha.'
+              : invalidGallery
+                ? 'Reveja a seleção da galeria e escolha fotografias disponíveis na ficha.'
+                : chosen.some((kind) => !(custom[kind] ?? suggestions[kind]).trim())
+                  ? 'Preencha a descrição de cada post selecionado.'
+                  : '',
+  );
+  $effect(() => {
+    selection =
+      enabled && !problem && !loading && !lookupFailed && !working && history?.page && requestId
+        ? {
+            requestId,
+            pageId: history.page.id,
+            ...(selected('gallery') ? { galleryPaths: [...galleryPaths] } : {}),
+            ...Object.fromEntries(chosen.map((kind) => [kind, custom[kind]?.trim() ?? null])),
+          }
+        : null;
+  });
+  async function load() {
+    const current = ++generation;
+    loading = true;
+    try {
+      const response = await sessionFetch(endpoint, { cache: 'no-store' });
+      if (!response.ok) throw Error();
+      const data = (await response.json()) as FacebookHistory;
+      if (current === generation) {
+        history = data;
+        onhistory?.(data);
+        lookupFailed = false;
+      }
+    } catch {
+      if (current === generation) lookupFailed = true;
+    } finally {
+      if (current === generation) loading = false;
+    }
+  }
+  async function retryLookup(button: HTMLButtonElement) {
+    const fallback = controlsId + (opened ? '-history-toggle' : '-facebook-opt-in');
+    await load();
+    await tick();
+    if (document.activeElement === document.body)
+      (button.isConnected ? button : document.getElementById(fallback))?.focus({ preventScroll: true });
+  }
+
+  function toggle(value: boolean) {
+    enabled = value;
+    reviewing = null;
+    if (value) {
+      checked = { arrival: true, gallery: true };
+      requestId = crypto.randomUUID();
+      void load();
+    }
+  }
+  function selectPost(kind: FacebookKind, value: boolean) {
+    checked[kind] = value;
+    if (!value && reviewing === kind) reviewing = null;
+  }
+  function showHistory() {
+    opened = !opened;
+    if (opened) void load();
+  }
+  onMount(() => {
+    if (previewPhotos && !enabled && new URLSearchParams(window.location.search).get('facebook') === 'cards') {
+      cardsPreview = true;
+      destination = 'facebook';
+      void load();
+    } else if (receipt || window.location.hash === '#publicacao-facebook') {
+      opened = true;
+      destination = 'facebook';
+      void load();
+    }
+    return () => {
+      generation++;
+    };
+  });
+  $effect(() => {
+    if (
+      (!receipt && (!opened || (!historyOnly && destination !== 'facebook'))) ||
+      working ||
+      lookupFailed ||
+      !history?.posts?.some((post) => ['preparing', 'queued', 'sending'].includes(post.state))
+    )
+      return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 5000);
+    return () => clearInterval(timer);
+  });
+  async function command(body: object) {
+    if (working || disabled) return;
+    generation++;
+    working = true;
+    loading = false;
+    commandError = '';
+    try {
+      const response = await sessionFetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || 'Não foi possível confirmar o pedido.');
+      history = data;
+      onhistory?.(data);
+      opened = true;
+      lookupFailed = false;
+    } catch (e) {
+      commandError = e instanceof Error ? e.message : 'Não foi possível concluir a ação. Consulte as publicações antes de repetir o pedido.';
+    } finally {
+      working = false;
+    }
+  }
+  async function retryPost(kind: FacebookHistory['posts'][number]['kind']) {
+    if (working || disabled) return;
+    retryingKind = kind;
+    try {
+      await command({ action: 'retry', kind, pageId: history?.page?.id });
+    } finally {
+      retryingKind = null;
+    }
+  }
+  async function chooseCardsPreview(open: boolean) {
+    if (open && (enabled || working || disabled)) return;
+    cardsPreview = open;
+    if (open && !history && !loading) void load();
+    await tick();
+    document.getElementById(controlsId + '-facebook-opener')?.focus({ preventScroll: true });
+  }
+  function revealDestinationGroup(node: HTMLElement) {
+    const summary = node.parentElement;
+    const stacked = summary && getComputedStyle(summary).display === 'grid';
+    return slide(node, { ...disclosureMotion(300), axis: stacked ? 'y' : 'x' });
+  }
+</script>
+
+<section id="publicacao-facebook" class="destinations" aria-labelledby={controlsId + '-title'}>
+  <header class="heading" class:has-summary={!historyOnly}>
+    <h3 id={controlsId + '-title'}><Send size={18} aria-hidden="true" /><span class="heading-divider" aria-hidden="true"></span>
+      {historyOnly ? 'Facebook' : 'Destinos de publicação'}
+    </h3>
+    {#if !historyOnly}
+      <div class="destination-summary-slot">
+        {#await history ?? publicationHistory}
+          {@render destinationSummary(false)}
+        {:then saved}
+          {@render destinationSummary(!!saved?.posts?.some((post) => post.kind !== 'link' && post.state === 'published'))}
+        {:catch}
+          {@render destinationSummary(false)}
+        {/await}
+      </div>
+    {/if}
+  </header>
+  {#if !historyOnly}
+    <div class="channels">
+      <div class="website-channel" class:has-toggle={websiteToggle}>
+        <button
+          type="button"
+          class="channel channel-opener"
+          id={controlsId + '-web-toggle'}
+          aria-label="Website · detalhes de publicação"
+          aria-describedby={controlsId + '-site-state'}
+          aria-controls={controlsId + '-website'}
+          aria-expanded={destination === 'website'}
+          onclick={(e) => showDestination('website', e.currentTarget)}
+        >
+          <span class="channel-icon website-icon"><Globe2 size={19} aria-hidden="true" /></span>
+          <span class="channel-info"><strong>Website</strong></span>
+          <span class="sr-only" id={controlsId + '-site-state'}>
+            {websiteChanged ? websitePublished ? 'Publicar ao guardar' : 'Retirar ao guardar' : online ? 'Publicado' : 'Por publicar'}
+          </span>
+          <ChevronDown class="chevron" size={16} aria-hidden="true" />
+        </button>
+        {#if websiteToggle}
+          <label class="opt-in">
+            <span>Publicar</span><span class="switch">
+              <input
+                type="checkbox"
+                aria-label="Publicar no Website"
+                data-error-field="published"
+                data-inline-error="off"
+                checked={websitePublished}
+                {disabled}
+                onchange={(event) => (websitePublished = event.currentTarget.checked)}
+              />
+              <span class="track" aria-hidden="true"></span>
+            </span>
+          </label>
+        {/if}
+      </div>
+      <div
+        class="fold"
+        data-website-panel
+        class:expanded={destination === 'website'}
+        id={controlsId + '-website'}
+        aria-labelledby={controlsId + '-web-toggle'}
+        inert={destination !== 'website'}
+      >
+        <div>
+          <div class="website-body">
+            {@render website?.()}
+          </div>
+        </div>
+      </div>
+      <div class="facebook-channel" class:cards-preview={cardsPreview}>
+        <button
+          type="button"
+          id={controlsId + '-facebook-opener'}
+          class="channel channel-opener"
+          aria-label={cardsPreview ? 'Facebook · gerir posts' : 'Facebook · detalhes de publicação'}
+          aria-controls={controlsId + '-facebook'}
+          aria-expanded={destination === 'facebook'}
+          onclick={(e) => showDestination('facebook', e.currentTarget)}
+        >
+          <span class="channel-icon facebook-icon"><Facebook size={19} aria-hidden="true" /></span>
+          <span class="channel-info"><strong>Facebook</strong></span>
+          {#if cardsPreview}
+            <span class="manage-label"><SlidersHorizontal size={15} aria-hidden="true" />Gerir posts <ChevronDown class="chevron" size={16} aria-hidden="true" /></span>
+          {:else}<ChevronDown class="chevron" size={16} aria-hidden="true" />{/if}
+        </button>
+        {#if !cardsPreview}<label class="opt-in"
+          ><span>Publicar</span><span class="switch">
+            <input
+              type="checkbox"
+              id={controlsId + '-facebook-opt-in'}
+              aria-label="Facebook"
+              data-error-field="facebook"
+              data-inline-error="off"
+              checked={enabled}
+              disabled={disabled || working}
+              onchange={(e) => toggle(e.currentTarget.checked)}
+            />
+            <span class="track" aria-hidden="true"></span>
+          </span></label
+        >{/if}
+      </div>
+      <div
+        class="fold"
+        id={controlsId + '-facebook'}
+        class:expanded={destination === 'facebook'}
+        inert={destination !== 'facebook'}
+      >
+        <div>
+          <div class="facebook-body">
+            {#if cardsPreview && previewPhotos}
+              <FacebookPostManagementPreview
+                history={history ?? (publicationHistory && 'posts' in publicationHistory ? publicationHistory : null)}
+                photos={previewPhotos} {details} {loading} unavailable={lookupFailed} onback={() => void chooseCardsPreview(false)}
+              />
+            {:else}
+            {#if enabled && lookupFailed && !opened}
+              {@render lookupNotice(false)}
+            {:else if enabled && !lookupFailed && history?.page}
+              <p class="page-name">Página · {history.page.name}</p>
+            {/if}
+            {#if enabled}
+              <div class="composer" transition:slide={disclosureMotion(320)}>
+                {#each facebookKinds as kind}
+                  {@const on = selected(kind)}
+                  {@const expanded = on && reviewing === kind}
+                  {@const reviewId = controlsId + '-review-' + kind}
+                  {@const detailId = controlsId + '-detail-' + kind}
+                  {@const thumbs =
+                    kind === 'arrival'
+                      ? photos.slice(0, 1)
+                      : galleryPaths
+                          .slice(0, 3)
+                          .flatMap((path) => photos.find((photo) => photo.path === path) ?? [])}
+                  {@const timeId = controlsId + '-timing-' + kind}
+                  <div class="post" class:current={expanded}>
+                    <div class="post-row">
+                      <label class="post-choice" title={'Selecionar ' + facebookTitles[kind]}>
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          disabled={disabled || working || !available(kind)}
+                          aria-label={facebookTitles[kind]}
+                          aria-describedby={on ? detailId + ' ' + timeId : detailId}
+                          onchange={(e) => selectPost(kind, e.currentTarget.checked)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        class="post-opener"
+                        id={reviewId + '-opener'}
+                        disabled={!on}
+                        aria-expanded={expanded}
+                        aria-controls={reviewId}
+                        aria-label={'Rever texto e fotografias · ' + facebookTitles[kind]}
+                        onclick={(event) => {
+                          reviewing = expanded ? null : kind;
+                          void frameDisclosure(event.currentTarget);
+                        }}
+                      >
+                        <span class="post-image" class:strip={thumbs.length > 1}>
+                          {#each thumbs as photo (photo.path)}
+                            {#if photo.url}<img
+                                use:reusablePhoto={{ photo }}
+                                alt=""
+                              />{:else}<PhotoIcon size={14} />{/if}
+                          {:else}<Images size={18} />{/each}
+                        </span>
+                        <span class="post-info">
+                          <strong>{facebookTitles[kind]}</strong>
+                          <span class="detail" id={detailId}
+                            >{kind === 'arrival'
+                              ? 'Fotografia principal'
+                              : galleryOverride === null
+                                ? 'Todas as fotografias (' + photos.length + ')'
+                                : galleryPaths.length +
+                                  ' de ' +
+                                  photos.length +
+                                  ' fotografias'}</span
+                          >
+                        </span>
+                        {#if on}<span
+                            class="timing"
+                            id={timeId}
+                            aria-live={kind === 'gallery' ? 'polite' : undefined}
+                          >
+                            <Clock3 size={13} />{kind === 'gallery' && selected('arrival')
+                              ? '24 horas após a confirmação do anúncio'
+                              : 'Agora, ao confirmar'}
+                          </span>{:else if !available(kind)}<span class="detail"
+                            >Pedido no histórico</span
+                          >{/if}
+                        <span class="review-symbol"
+                          >{#if expanded}<Minus size={15} />{:else}<Plus size={15} />{/if}</span
+                        >
+                      </button>
+                    </div>
+                    <div id={reviewId} inert={!expanded}>
+                      {#if expanded}<div class="review-body" transition:slide={disclosureMotion(320)}>
+                          <FacebookPostComposer
+                            {kind}
+                            pageName={history?.page?.name}
+                            {photos}
+                            paths={galleryPaths}
+                            caption={custom[kind] ?? suggestions[kind]}
+                            manual={custom[kind] !== undefined}
+                            disabled={disabled || working}
+                            oncaption={(text) => (custom[kind] = text)}
+                            onreset={() => {
+                              delete custom[kind];
+                            }}
+                            onpaths={(paths) => (galleryOverride = paths)}
+                          />
+                          {#if publicPhotoOverflow && kind === 'gallery'}<p class="help">
+                              Para o Facebook, estão disponíveis as primeiras 20 fotografias elegíveis da ficha.
+                            </p>{/if}
+                        </div>{/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+            {#if enabled && problem && !lookupFailed}
+              <div class="confirm"><p class="help" role="status">{problem}</p></div>
+            {/if}
+            {@render publicationHistoryPanel()}
+            {#if previewPhotos}
+              <button type="button" class="compare-cards" disabled={enabled || working || disabled}
+                onclick={() => void chooseCardsPreview(true)}>Experimentar gestão por post</button>
+            {/if}
+            {/if}
+          </div>
+        </div>
+      </div>
+      {#if formatPreview}
+        {#each previews as channel}
+          <div class="sample-row">
+            <button
+              type="button"
+              class="channel channel-opener sample-channel"
+              aria-label={channel.label + ' · pré-visualização'}
+              aria-expanded={destination === channel.key}
+              aria-controls={controlsId + '-' + channel.key}
+              onclick={(e) => showDestination(channel.key, e.currentTarget)}
+            >
+              <span
+                class="channel-icon"
+                class:instagram={channel.key === 'instagram'}
+                class:classified={channel.key === 'olx'}><channel.icon size={19} /></span
+              >
+              <span class="channel-info">
+                <strong>{channel.label}</strong>
+                <span id={controlsId + '-' + channel.key + '-state'}>Só pré-visualização</span>
+              </span>
+              <ChevronDown class="chevron" size={16} aria-hidden="true" />
+            </button>
+            <label class="opt-in">
+              <span class="switch">
+                <input
+                  type="checkbox"
+                  aria-label={'Publicar no ' + channel.label}
+                  aria-describedby={controlsId + '-' + channel.key + '-state'}
+                  disabled
+                />
+                <span class="track" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+          <div
+            id={controlsId + '-' + channel.key}
+            class="fold"
+            class:expanded={destination === channel.key}
+            inert={destination !== channel.key}
+          >
+            <div>
+              <div
+                class="sample-body"
+                class:instagram={channel.key === 'instagram'}
+                class:classified={channel.key === 'olx'}
+              >
+                {#if viewedSamples[channel.key]}<div>
+                    {@render formatPreview(channel.key)}
+                  </div>{/if}
+              </div>
+            </div>
+          </div>
+        {/each}
+      {/if}
+    </div>
+  {:else}{@render publicationHistoryPanel()}
+  {/if}
+</section>
+
+{#snippet destinationSummary(facebookLive: boolean)}
+  {#if online || facebookLive || websitePending || enabled || websiteRemoving}
+    <div class="destination-summary vehicle-publication-frame" role="group" aria-label="Resumo dos destinos" aria-live="polite">
+      {#if online || facebookLive}
+        <div class="destination-group">
+          <span class="destination-label">Publicado em</span>
+          <div class="destination-list">
+            {#if online}{@render destinationBadge('Website', 'published')}{/if}
+            {#if facebookLive}{@render destinationBadge('Facebook', 'published')}{/if}
+          </div>
+        </div>
+      {/if}
+      {#if websitePending || enabled}
+        <div class="destination-group" transition:revealDestinationGroup|global>
+          <span class="destination-label">A publicar</span>
+          <div class="destination-list">
+            {#if websitePending}{@render destinationBadge('Website', 'planned')}{/if}
+            {#if enabled}
+              {#if !websitePending}
+                {@render destinationBadge('Facebook', 'planned')}
+              {:else}
+                <span class="pending-slot" transition:slide|global={{ ...disclosureMotion(300), axis: 'x' }}>
+                  {@render destinationBadge('Facebook', 'planned')}
+                </span>
+              {/if}
+            {/if}
+          </div>
+        </div>
+      {/if}
+      {#if websiteRemoving}
+        <div class="destination-group" transition:revealDestinationGroup|global>
+          <span class="destination-label">A retirar</span>
+          <div class="destination-list">
+            {@render destinationBadge('Website', 'removing')}
+          </div>
+        </div>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet destinationBadge(channel: 'Website' | 'Facebook', state: 'published' | 'planned' | 'removing')}
+  {@const label = state === 'planned'
+    ? channel + ' selecionado para publicação'
+    : state === 'removing' ? channel + ' a retirar ao guardar' : channel + ' publicado'}
+  <span
+    class="summary-icon vehicle-publication-glyph"
+    class:web={channel === 'Website'}
+    class:fb={channel === 'Facebook'}
+    class:planned={state === 'planned'}
+    class:removing={state === 'removing'}
+    role="img"
+    aria-label={label}
+    title={label}
+    transition:scale|global={{
+      start: 0.72,
+      duration: disclosureMotion().duration ? 260 : 0,
+      easing: cubicOut,
+    }}
+  >
+    {#if channel === 'Website'}<Globe size={23} aria-hidden="true" />{:else}<Facebook
+        size={23}
+        aria-hidden="true"
+      />{/if}
+    {#if state === 'removing'}
+      <span class="removal-mark" aria-hidden="true"><Minus size={10} strokeWidth={2.5} /></span>
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet lookupNotice(forHistory: boolean)}
+  <div class="lookup-notice">
+    <p role="status">
+      {loading
+        ? 'A tentar novamente…'
+        : forHistory
+          ? 'Não foi possível carregar os posts.'
+          : 'Não foi possível confirmar a Página.'}
+    </p>
+    <button type="button" class="retry-lookup" disabled={loading || working} onclick={(event) => void retryLookup(event.currentTarget)}>
+      <RefreshCw size={13} aria-hidden="true" /> Tentar novamente
+    </button>
+  </div>
+{/snippet}
+
+{#snippet publicationHistoryPanel()}
+  {#if receipt}<p class="help" role="status">{receipt}</p>{/if}
+  <div class="history-section">
+    <button
+      type="button"
+      class="history-toggle"
+      id={controlsId + '-history-toggle'}
+      aria-expanded={opened}
+      aria-busy={opened && !historyReady}
+      aria-controls={opened && historyReady ? controlsId + '-history' : undefined}
+      onclick={showHistory}
+    >
+      <span class="history-icon"><History size={16} aria-hidden="true" /></span>
+      <strong>Posts e agendamentos</strong>
+      {#if opened && !historyReady}
+        <span class="history-loading"><RefreshCw size={15} aria-hidden="true" /></span>
+      {:else}
+        <ChevronDown size={15} aria-hidden="true" />
+      {/if}
+    </button>
+    {#if opened && !historyReady}
+      <span class="sr-only" role="status">A carregar posts…</span>
+    {/if}
+    {#if opened && historyReady}
+      <div id={controlsId + '-history'} class="history-panel" transition:slide={disclosureMotion(320)}>
+        {#if lookupFailed}{@render lookupNotice(true)}{/if}
+        {#if commandError}<p class="feedback" role="alert">{commandError}</p>{/if}
+        {#if history && (!lookupFailed || history.posts.length)}
+          <div class="history" aria-live="polite">
+            {#each history.posts.filter((post) => post.kind !== 'link' || !['waiting', 'cancelled'].includes(post.state)) as post (post.kind)}
+              {@const url = facebookPostUrl(post.remoteId)}
+              {@const retrying = retryingKind === post.kind}
+              {@const due = !post.dueAt || Date.parse(post.dueAt) <= Date.now()}
+              {@const inProgress = post.state === 'preparing' || post.state === 'sending' || (post.state === 'queued' && due)}
+              {@const busy = retrying || (!lookupFailed && inProgress)}
+              <div class="record" data-state={retrying ? 'queued' : post.state} data-progress={busy ? 'active' : undefined}>
+                <span class="record-icon" aria-hidden="true">
+                  {#if busy}<RefreshCw size={15} class="record-spinner" />
+                  {:else if post.state === 'failed' || post.state === 'review'}<CircleAlert
+                      size={15}
+                    />{:else if post.state === 'cancelled'}<X
+                      size={15}
+                    />{:else if post.state === 'published'}<Check size={15} />{:else}<Clock3
+                      size={15}
+                    />{/if}
+                </span>
+                <div class="record-info">
+                  <strong>{titles[post.kind]}</strong>
+                  <span>{retrying ? 'A pedir novo envio…' : publicationState(post)}</span>
+                  {#if post.publishedAt}<small>{publicationDate.format(new Date(post.publishedAt))}</small
+                    >{/if}
+                  {#if post.detail && !retrying}<p>{post.detail}</p>{/if}
+                </div>
+                <div class="record-actions">
+                  {#if url && post.kind !== 'link'}<a href={url} target="_blank" rel="noreferrer"
+                      >Abrir post <ExternalLink size={12} /></a
+                    >{/if}
+                  {#if post.kind === 'gallery' && ['waiting', 'queued', 'preparing', 'failed'].includes(post.state)}
+                    <button
+                      class="text-button"
+                      type="button"
+                      disabled={working || disabled}
+                      onclick={() => void command({ action: 'cancel', pageId: history?.page?.id })}
+                      >Cancelar galeria</button
+                    >
+                  {/if}
+                  {#if post.state === 'failed'}<button
+                      class="text-button"
+                      type="button"
+                      disabled={working || disabled}
+                      onclick={() => void retryPost(post.kind)}
+                      >{retrying ? 'A reenviar…' : post.kind === 'link'
+                        ? 'Tentar atualizar ligação'
+                        : 'Tentar enviar novamente'}</button
+                    >{/if}
+                  {#if post.state === 'review'}<button
+                      class="text-button"
+                      type="button"
+                      disabled={working || disabled}
+                      onclick={() =>
+                        void command({ action: 'reconcile', kind: post.kind, pageId: history?.page?.id })}
+                      >Verificar publicação na Página</button
+                    >{/if}
+                </div>
+              </div>
+            {:else}<p class="help">
+                {history.page
+                  ? 'Ainda não há posts publicados nem agendados para esta viatura.'
+                  : 'A Página do Facebook ainda não está configurada.'}
+              </p>{/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+<style>
+  .destinations {
+    --ease: cubic-bezier(0.22, 0.68, 0.12, 1);
+    scroll-margin-top: calc(var(--crm-sticky-offset, 76px) + 130px);
+    min-width: 0;
+    padding: clamp(12px, 2.4cqi, 28px);
+    display: grid;
+    gap: 14px;
+    color: var(--color-text);
+    background: var(--color-bg-1);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-card);
+  }
+  .destination-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    --summary-group-spacing: 19px;
+    max-width: 100%;
+    padding: var(--summary-block-padding) 13px;
+  }
+  .destination-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .destination-group + .destination-group {
+    margin-inline-start: var(--summary-group-spacing);
+  }
+  .destination-label {
+    color: var(--color-text);
+    font: 650 13px/1.3 var(--font-sans);
+    white-space: nowrap;
+  }
+  .destination-list {
+    display: flex;
+    align-items: center;
+    border-inline-start: 1px solid var(--color-border-strong);
+    padding-inline-start: 12px;
+  }
+  .destination-list > * + * {
+    margin-inline-start: 8px;
+  }
+  .pending-slot,
+  .summary-icon {
+    flex: none;
+  }
+  .pending-slot {
+    display: flex;
+  }
+  .summary-icon {
+    width: 44px;
+    height: var(--summary-icon-height);
+    box-shadow: 0 0 15px color-mix(in srgb, currentColor 21%, transparent);
+  }
+  .summary-icon.web {
+    color: var(--color-website);
+  }
+  .summary-icon.fb {
+    color: var(--color-info);
+  }
+  .summary-icon.planned {
+    border-style: dashed;
+    background: var(--color-bg-0);
+    box-shadow: 0 0 14px color-mix(in srgb, currentColor 16%, transparent);
+  }
+  .summary-icon.removing {
+    position: relative;
+    border: 1px dashed color-mix(in srgb, var(--color-warning) 68%, var(--color-border));
+    background: var(--color-bg-0);
+    box-shadow: none;
+  }
+  .removal-mark {
+    position: absolute;
+    inset-block-end: 3px;
+    inset-inline-end: 3px;
+    display: grid;
+    place-items: center;
+    width: 13px;
+    height: 13px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: var(--color-bg-0);
+    color: var(--color-warning);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .summary-icon.planned :global(svg) {
+      animation: destination-glow 360ms ease-out;
+    }
+    @keyframes destination-glow {
+      40% {
+        filter: drop-shadow(0 0 7px currentColor);
+      }
+    }
+  }
+  @container publication (max-width: 540px) {
+    .destination-summary { --summary-group-spacing: 13px; padding-inline: 10px; }
+    .destination-group { gap: 8px; }
+    .destination-list { padding-inline-start: 8px; }
+  }
+  @container publication (max-width: 450px) {
+    .destination-summary { display: grid; min-width: min(100%, 185px); }
+    .destination-group { display: grid; grid-template-columns: 86px minmax(0, 1fr); }
+    .destination-group + .destination-group { margin-inline-start: 0; margin-block-start: 8px; }
+  }
+  .heading,
+  .confirm,
+  .record-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .heading {
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .heading.has-summary {
+    --summary-icon-height: 43px;
+    --summary-block-padding: 9px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .destination-summary-slot {
+    display: grid;
+    align-items: center;
+    justify-items: end;
+    min-width: 0;
+    min-height: calc(var(--summary-icon-height) + 2 * var(--summary-block-padding) + 2px);
+  }
+  @container publication (max-width: 620px) {
+    .heading.has-summary { grid-template-columns: minmax(0, 1fr); }
+  }
+  .heading-divider { width: 1.5px; height: 18px; background: var(--color-red); flex: none; }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font: 650 clamp(19px, 2.3cqi, 25px)/1.2 var(--font-display);
+    margin: 0;
+  }
+  .channels {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-0);
+  }
+  .channel {
+    --accent: var(--color-website);
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    text-align: left;
+    padding: 11px clamp(10px, 1.6cqi, 20px);
+    border-radius: inherit;
+    cursor: pointer;
+  }
+  .channel-info,
+  .post-info {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .facebook-channel.cards-preview { padding-right: 0; }
+  .manage-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .compare-cards {
+    width: fit-content;
+    min-height: 40px;
+    padding: 0 8px;
+    border-radius: var(--radius-btn);
+    color: var(--color-info);
+    font-size: 12px;
+  }
+  .compare-cards:hover:not(:disabled) { background: var(--color-bg-2); }
+  .compare-cards:disabled { opacity: .5; cursor: not-allowed; }
+  .channel-info strong {
+    font: 650 17px/1.25 var(--font-display);
+  }
+  .channel-info > span,
+  .detail,
+  .help,
+  .record-info > :not(strong),
+  .page-name {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .help,
+  .page-name,
+  .feedback {
+    margin: 0;
+  }
+  .channel-icon {
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    background: color-mix(in srgb, currentColor 11%, transparent);
+    width: 37px;
+    height: 37px;
+    border-radius: 10px;
+  }
+  .website-channel.has-toggle,
+  .sample-row,
+  .facebook-channel {
+    display: flex;
+    align-items: center;
+    padding-right: 12px;
+  }
+  .website-channel.has-toggle,
+  .sample-row,
+  .facebook-channel {
+    gap: 10px;
+    border-radius: var(--radius-card);
+  }
+  .website-channel.has-toggle .opt-in,
+  .sample-row .opt-in,
+  .facebook-channel .opt-in {
+    padding-inline: 10px 0;
+    border-left: 1px solid var(--color-border);
+  }
+  .facebook-channel,
+  .sample-row {
+    border-top: 1px solid var(--color-border);
+  }
+  .website-channel.has-toggle .channel,
+  .sample-row .channel {
+    flex: 1;
+  }
+  .facebook-channel .channel {
+    --accent: var(--color-info);
+    flex: 1;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    position: relative;
+  }
+  .channel-info strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .channel :global(.chevron) {
+    color: var(--color-text-muted);
+  }
+  .channel[aria-expanded='true'] :global(.chevron) {
+    transform: rotate(180deg);
+  }
+  .channel:is(:hover, :focus-visible),
+  .channel[aria-expanded='true'] {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  .sample-channel:has(.instagram),
+  .sample-body.instagram {
+    --accent: light-dark(#af285e, #ff86ab);
+  }
+  .sample-channel:has(.classified),
+  .sample-body.classified {
+    --accent: var(--color-success);
+  }
+  .timing,
+  .text-button,
+  .record a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .opt-in {
+    display: flex;
+    flex: 0 0 103px;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    font: 600 12px var(--font-sans);
+    cursor: pointer;
+  }
+  .switch {
+    display: grid;
+    align-items: center;
+    width: 38px;
+    height: 44px;
+    position: relative;
+  }
+  .switch input:disabled {
+    cursor: not-allowed;
+  }
+  .opt-in:has(input:disabled) {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .track {
+    display: flex;
+    align-items: center;
+    padding: 2px;
+    width: 38px;
+    height: 21px;
+    pointer-events: none;
+    border: 1px solid var(--color-text-muted);
+    border-radius: 30px;
+    background: var(--color-bg-2);
+  }
+  .track::before {
+    content: '';
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+  }
+  .switch input:checked + .track {
+    background: var(--color-info);
+    border-color: var(--color-info);
+  }
+  .website-channel .switch input:checked + .track {
+    background: var(--color-website);
+    border-color: var(--color-website);
+  }
+  .switch input:checked + .track::before {
+    transform: translateX(17px);
+    background: var(--color-bg-0);
+  }
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+  }
+  .fold.expanded {
+    grid-template-rows: 1fr;
+    visibility: visible;
+  }
+  .fold > div {
+    min-height: 0;
+    overflow: clip;
+  }
+  .website-body,
+  .facebook-body,
+  .sample-body {
+    --accent: var(--color-info);
+    margin: 0 10px 14px clamp(28px, 3.2cqi, 39px);
+    padding: 8px clamp(8px, 1.4cqi, 18px) 8px;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 55%, var(--color-border));
+  }
+  .website-body {
+    --accent: var(--color-website);
+  }
+  .facebook-body {
+    display: grid;
+    gap: 9px;
+  }
+  .composer {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+  }
+  .post {
+    border-bottom: 1px solid var(--color-border);
+  }
+  .post-row {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-btn);
+  }
+  .post-row:has(.post-opener:enabled:hover),
+  .post-row:focus-within {
+    background: var(--color-bg-2);
+  }
+  .post.current .post-info strong {
+    color: var(--color-info);
+  }
+  .review-symbol {
+    grid-column: -2;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--color-text-muted);
+    background: var(--color-bg-2);
+  }
+  .post-row:hover .review-symbol,
+  .post.current .review-symbol {
+    color: var(--color-info);
+  }
+  .post-choice {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    flex: none;
+    cursor: pointer;
+  }
+  .post-choice input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--color-info);
+    cursor: pointer;
+  }
+  .post-opener {
+    flex: 1;
+    min-width: 0;
+    min-height: 69px;
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) minmax(90px, auto) auto;
+    gap: 12px;
+    padding: 9px 14px 9px 0;
+    text-align: left;
+    cursor: pointer;
+  }
+  .post-info strong {
+    font: 650 16px/1.25 var(--font-display);
+  }
+  .post-image {
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+    width: 72px;
+    aspect-ratio: 1.4;
+    border-radius: 5px;
+    color: var(--color-text-muted);
+    background: var(--color-bg-2);
+  }
+  .post-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+  .post-image.strip {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .timing {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .timing :global(svg) {
+    flex: none;
+    color: var(--color-info);
+  }
+  .review-body {
+    min-width: 0;
+  }
+  .confirm {
+    justify-content: flex-end;
+  }
+  .confirm .help {
+    flex: 1 1 210px;
+  }
+  .history-section {
+    padding-block-start: 8px;
+    border-top: 1px solid var(--color-border);
+  }
+  .history-toggle {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 6px 9px;
+    border-radius: var(--radius-btn);
+    text-align: left;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .history-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--color-info);
+    background: color-mix(in srgb, var(--color-info) 9%, transparent);
+    border-radius: var(--radius-btn);
+  }
+  .history-toggle strong { font-size: 13px; font-weight: 600; }
+  .history-toggle > :global(svg), .history-loading { color: var(--color-text-muted); }
+  .history-loading { width: 15px; height: 15px; }
+  @keyframes history-loading { to { transform: rotate(360deg); } }
+  .history-toggle[aria-expanded='true'] > :global(svg) { transform: rotate(180deg); }
+  .history-toggle:is(:hover, :focus-visible, [aria-expanded='true']) {
+    background: var(--color-bg-2);
+  }
+  .history-panel { min-width: 0; padding-block-start: 8px; }
+  .history-panel > :is(.feedback, .help) { padding: 4px 9px; }
+  .lookup-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    padding: 7px 10px;
+    border: 1px solid color-mix(in srgb, var(--color-info) 19%, var(--color-border));
+    border-radius: var(--radius-btn);
+    background: color-mix(in srgb, var(--color-info) 5%, var(--color-bg-0));
+  }
+  .lookup-notice p {
+    flex: 1 1 160px;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .retry-lookup {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    color: var(--color-info);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .retry-lookup:hover:not(:disabled) { text-decoration: underline; }
+  .text-button:hover,
+  .record a:hover {
+    color: var(--color-info);
+  }
+  .history {
+    display: grid;
+  }
+  .record {
+    display: grid;
+    position: relative;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px 12px;
+    padding: 9px 0;
+  }
+  .record:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    top: 32px;
+    bottom: -12px;
+    left: 12px;
+    width: 1px;
+    background: var(--color-border-strong);
+  }
+  .record-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--color-bg-2);
+    color: var(--color-text-muted);
+  }
+  .record[data-state='published'] .record-icon {
+    color: var(--color-success);
+  }
+  .record:is([data-state='failed'], [data-state='review']) .record-icon {
+    color: var(--color-warning);
+  }
+  .record[data-state='queued'] .record-icon {
+    color: var(--color-info);
+  }
+  .record-info {
+    display: grid;
+    gap: 2px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .record-actions {
+    gap: 8px;
+  }
+  .text-button,
+  .record a {
+    width: fit-content;
+    color: var(--color-text-muted);
+    font-weight: 600;
+    font-size: 12px;
+    min-height: 32px;
+    cursor: pointer;
+  }
+  .feedback {
+    color: var(--color-danger);
+    font-size: 13px;
+  }
+  button:disabled,
+  .post-choice:has(input:disabled) {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  :is(button, input, a):focus-visible,
+  .switch input:focus-visible + .track {
+    outline: 2px solid var(--color-info);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fold {
+      transition:
+        grid-template-rows 320ms cubic-bezier(0.45, 0, 0.55, 1),
+        visibility 0s 320ms;
+    }
+    .fold.expanded {
+      transition-delay: 0s;
+    }
+    .post,
+    .post-row,
+    .channel,
+    .facebook-channel,
+    .history-toggle,
+    .track {
+      transition:
+        background-color 240ms,
+        border-color 240ms,
+        color 240ms;
+    }
+    .history-loading, .record-icon :global(.record-spinner) { animation: history-loading 900ms linear infinite; }
+    .track::before,
+    .history-toggle > :global(svg) {
+      transition: transform 240ms var(--ease);
+    }
+  }
+  @container publication (max-width:700px) {
+    .post-opener {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 3px 10px;
+    }
+    .post-image {
+      grid-row: 1 / 3;
+    }
+    .post-info {
+      grid-column: 2;
+    }
+    .timing {
+      grid-column: 2;
+    }
+    .review-symbol {
+      grid-row: 1 / 3;
+    }
+  }
+  @container publication (max-width:480px) {
+    .channel {
+      gap: 8px;
+      min-height: 60px;
+      padding: 9px 8px;
+    }
+    .channel-icon {
+      width: 30px;
+      height: 32px;
+    }
+    .channel-info strong {
+      font-size: 16px;
+    }
+    .channel-info > span { font-size: 11px; }
+    .website-channel.has-toggle,
+    .sample-row,
+    .facebook-channel {
+      padding-right: 7px;
+    }
+    .opt-in {
+      flex: 0 0 52px;
+      flex-direction: column-reverse;
+      justify-content: center;
+      gap: 1px;
+      font-size: 11px;
+    }
+    .switch {
+      height: 23px;
+    }
+    .website-body,
+    .facebook-body,
+    .sample-body {
+      margin: 0 4px 10px 9px;
+      padding-inline: 7px 2px;
+    }
+    .post-opener {
+      gap: 3px 7px;
+      padding-right: 6px;
+    }
+    .post-choice {
+      width: 30px;
+    }
+    .post-image {
+      width: 40px;
+    }
+    .post-info strong {
+      font-size: 14px;
+    }
+    .record {
+      grid-template-columns: 26px minmax(0, 1fr);
+    }
+    .record-actions {
+      grid-column: 2;
+    }
+  }
+</style>

@@ -72,6 +72,7 @@ let campaignFixture = { revision: null, items: [] };
 let campaignReplaceBlocked = false;
 const campaignAdditions = [];
 const writes = [];
+let mobileEditVehicle;
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const close = async (server) => {
   if (!server?.listening) return;
@@ -203,7 +204,8 @@ before(async () => {
     if (url.pathname.endsWith('/photos/signed')) {
       return reply({ photos: photosFor(url.pathname.split('/')[3]) });
     }
-    if (url.pathname === '/api/vehicles/' + vehicleId) return reply(vehicle);
+    if (url.pathname === '/api/vehicles/' + vehicleId) return reply(mobileEditVehicle ?? vehicle);
+    if (url.pathname === '/api/vehicles/' + vehicleId + '/facebook') return reply({page:null, posts:[]});
     if (
       url.pathname === '/api/vehicles/' + galleryId ||
       url.pathname === '/api/vehicles/' + singlePhotoId ||
@@ -231,6 +233,12 @@ before(async () => {
     if (url.pathname === '/api/vehicles/' + vehicleId + '/edit' && req.method === 'PUT') {
       const body = await readBody(req);
       writes.push(body);
+      if (mobileEditVehicle) mobileEditVehicle = {
+        ...mobileEditVehicle,
+        ...body.data,
+        mileage: Number(body.data.mileage),
+        updatedAt: '2026-07-06T08:45:00.000Z',
+      };
       return reply({ ok: true });
     }
     if (url.pathname === '/api/vehicles' && req.method === 'POST') {
@@ -520,9 +528,10 @@ for (const width of [1366, 390]) {
         await expect(
           catalog.getByRole('button', { name: 'BMW Série 3 Touring adicionada' }),
         ).toBeDisabled();
-        await expect(card.locator('img')).toBeVisible();
-        await expect(card.locator('img')).toHaveCSS('object-position', position);
-        await assertPhotoFrame(card.locator('img'));
+        const cardPhoto = card.locator('img:not(.ribbon-fabric)');
+        await expect(cardPhoto).toBeVisible();
+        await expect(cardPhoto).toHaveCSS('object-position', position);
+        await assertPhotoFrame(cardPhoto);
         const price = card.getByLabel('Preço de desconto (€)', { exact: true });
         const ribbon = card.locator('.promotion-ribbon');
         await expect(ribbon).toHaveText('SALE');
@@ -568,6 +577,7 @@ for (const width of [1366, 390]) {
         const savedToast = page.locator('[data-site-save="campaign"]').last();
         await expect(savedToast).toContainText('BMW Série 3 Touring');
         await expect(savedToast).toContainText('9 dias');
+        await expect(savedToast).toHaveAttribute('data-tone', 'success');
         await expect(savedToast).toContainText(/21\s*510,00/);
         await expect(savedToast).toContainText(/2390,00|2\s*390,00/);
         await savedToast.screenshot({ path: path.join(crm, '.svelte-kit', 'campaign-saved-' + width + '.png') });
@@ -578,11 +588,48 @@ for (const width of [1366, 390]) {
         await expect(card.getByText(/\(Lisboa\)|sem comparação/)).toHaveCount(0);
         await expect(card.getByLabel('Duração (dias)')).toHaveValue('9');
         const removeButton = card.getByRole('button', { name: 'Remover BMW Série 3 Touring' });
-        const corner = await ribbon.boundingBox();
-        assert.ok(corner);
-        for (const control of [cardTitle, card.locator('img'), removeButton]) {
-          const box = await control.boundingBox();
-          assert.ok(box && (box.x + box.width <= corner.x || box.y >= corner.y + corner.height));
+        if (process.env.CAMPAIGN_PREVIEW === '1') {
+          await card.screenshot({
+            path: path.join(crm, '.svelte-kit', 'campaign-ribbon-layout-' + width + '.png'),
+            animations: 'disabled',
+            style: '.topbar, .bottom-nav, .qt-bubble, [data-sonner-toaster] { visibility: hidden !important; }',
+          });
+        }
+        for (const [name, control] of [['title', cardTitle], ['photo', cardPhoto], ['remove button', removeButton]]) {
+          const intersectsFabric = await control.evaluate((node, useText) => {
+            const wrapper = node.closest('.campaign-card').querySelector('.promotion-ribbon');
+            const fabric = wrapper.querySelector('.ribbon-fabric');
+            const clip = wrapper.getBoundingClientRect();
+            const bounds = fabric.getBoundingClientRect();
+            const scale = new DOMMatrix(getComputedStyle(wrapper).transform).a;
+            const rotation = new DOMMatrix(getComputedStyle(fabric.parentElement).transform);
+            const axes = [
+              [rotation.a, rotation.b, parseFloat(getComputedStyle(fabric).width) * scale / 2],
+              [rotation.c, rotation.d, parseFloat(getComputedStyle(fabric).height) * scale / 2],
+            ];
+            const centerX = (bounds.left + bounds.right) / 2;
+            const centerY = (bounds.top + bounds.bottom) / 2;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const boxes = useText ? [...range.getClientRects()] : [node.getBoundingClientRect()];
+
+            // The visible ribbon is a rotated strip clipped by a larger, transparent wrapper.
+            return boxes.some(box => {
+              const left = Math.max(box.left, clip.left);
+              const right = Math.min(box.right, clip.right);
+              const top = Math.max(box.top, clip.top);
+              const bottom = Math.min(box.bottom, clip.bottom);
+              if (left >= right || top >= bottom || right <= bounds.left ||
+                  left >= bounds.right || bottom <= bounds.top || top >= bounds.bottom) return false;
+              const dx = (left + right) / 2 - centerX;
+              const dy = (top + bottom) / 2 - centerY;
+              return axes.every(([x, y, halfLength]) => {
+                const halfProjection = (Math.abs(x) * (right - left) + Math.abs(y) * (bottom - top)) / 2;
+                return Math.abs(dx * x + dy * y) < halfLength + halfProjection;
+              });
+            });
+          }, name === 'title');
+          assert.equal(intersectsFabric, false, `${name} overlaps the visible promotion ribbon`);
         }
         await removeButton.focus();
         await expect(removeButton).toBeFocused();
@@ -1425,27 +1472,155 @@ test(
   },
 );
 
+async function checkVehicleEditPanels(page) {
+  const panels = page.locator('.split-details > :is(.vehicle-field-panel, .characteristics-panel)');
+  await expect(panels.getByRole('heading', { level: 2 })).toHaveText([
+    'Identificação da viatura',
+    'Características e equipamento',
+    'Valores e aquisição',
+    'Documentação e notas',
+  ]);
+  await expect(panels.getByText(/Campos obrigatórios|Dados internos do stock|Preencha apenas características/)).toHaveCount(0);
+  const markers = await panels.locator('[name="model"], textarea[name="description"]').evaluateAll(fields =>
+    fields.map(field => getComputedStyle(field.closest('label').firstElementChild, '::after').content),
+  );
+  assert.ok(markers[0].includes('*'));
+  assert.equal(markers[1], 'none');
+  const frames = await panels.evaluateAll((elements) => elements.map((element) => {
+    const { left, right } = element.getBoundingClientRect();
+    return { left, right, border: getComputedStyle(element).borderTopWidth };
+  }));
+  assert.ok(frames.every(({ left, right, border }) =>
+    left === frames[0].left && right === frames[0].right && border === '1px'));
+
+  const destinations = page.getByRole('region', { name: 'Destinos de publicação' });
+  const deletion = page.getByRole('region', { name: 'Eliminar viatura', exact: true });
+  const website = destinations.getByRole('button', { name: 'Website · detalhes de publicação' });
+  await expect(website).toHaveAttribute('aria-expanded', 'true');
+  await expect(destinations.getByRole('region', { name: 'Dados do website' })).toBeVisible();
+
+  const [panel, editor, deletePanel] = await Promise.all([
+    destinations.boundingBox(),
+    destinations.getByRole('region', { name: 'Dados do website' }).boundingBox(),
+    deletion.boundingBox(),
+  ]);
+  assert.ok(Math.abs(panel.x - deletePanel.x) < 2 && Math.abs(panel.width - deletePanel.width) < 2,
+    `Publication should fill the edit layout (${panel.width} vs ${deletePanel.width}px)`);
+  assert.ok(editor.width >= panel.width * 0.7, 'Website editor should have room to read its content');
+  const description = destinations.locator('.description-editor');
+  const previewButton = destinations.locator('.publication-preview > summary');
+  const publicLink = destinations.getByRole('link', { name: 'Ver ficha pública' });
+  const [descriptionBox, previewBox, linkBox] = await Promise.all(
+    [description, previewButton, publicLink].map(control => control.boundingBox()),
+  );
+  const title = description.getByRole('heading', { name: 'Descrição pública', exact: true });
+  await expect(title).toHaveCSS('font-size', '20px');
+  assert.ok(descriptionBox.y - editor.y >= 26, 'The description title has space above it');
+  assert.ok(previewBox.y >= descriptionBox.y + descriptionBox.height + 14, 'The preview follows the editor and its divider');
+  assert.ok(linkBox.y >= previewBox.y - 1, 'The live listing link remains in the lower area');
+  if (panel.width <= 480) assert.ok(previewBox.y + previewBox.height <= linkBox.y);
+  else assert.ok(Math.abs(previewBox.y - linkBox.y) < 2 && previewBox.x + previewBox.width <= linkBox.x);
+  await expect(destinations.getByText('Use apenas dados públicos', {exact: false})).toHaveCount(0);
+  if (process.env.EDIT_LAYOUT_PREVIEW === '1') {
+    const width = page.viewportSize().width;
+    const directory = path.join(crm, '.svelte-kit');
+    const style = '.topbar, .bottom-nav, .edit-save-top, .qt-bubble { visibility: hidden !important; }';
+    await destinations.screenshot({ path: path.join(directory, `destinos-edicao-${width}.png`), style });
+    if (width === 1366) {
+      await deletion.screenshot({ path: path.join(directory, 'eliminar-viatura-desktop.png'), style });
+    }
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  }
+}
+
+test('real CRM desktop sticky edit actions follow document scroll', { timeout: 90000 }, async () => {
+  const context = await openSession(1366);
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + '/viaturas/' + vehicleId + '/editar');
+    const toolbar = page.locator('#vehicle-edit-actions');
+    await expect(toolbar).toBeVisible();
+    await checkVehicleEditPanels(page);
+    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress')), {timeout: 20000}).toBe('0');
+    const initial = await toolbar.boundingBox();
+    await page.evaluate((top) => scrollTo(0, top - 12 + 90), initial.y);
+    await expect.poll(() => toolbar.evaluate(el => Number(el.style.getPropertyValue('--dock-progress')))).toBeCloseTo(.5, 1);
+    await expect.poll(async () => (await toolbar.boundingBox()).width).toBeLessThan(initial.width - 3);
+    const intermediate = (await toolbar.boundingBox()).width;
+    for (const fraction of [.45, .9]) {
+      await page.evaluate((fraction) => scrollTo(0, fraction * (document.documentElement.scrollHeight - innerHeight)), fraction);
+      await expect.poll(async () => {
+        const bounds = await toolbar.boundingBox();
+        return bounds && Math.abs(bounds.y - 12);
+      }).toBeLessThan(2);
+    }
+    await expect.poll(async () => (await toolbar.boundingBox()).width).toBeLessThan(intermediate - 3);
+    assert.equal(await toolbar.evaluate(el => getComputedStyle(el).transitionDuration.split(',')[0]), '0.52s');
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(async () => Math.abs((await toolbar.boundingBox()).width - initial.width)).toBeLessThan(2);
+    await expect(toolbar.getByRole('button', {name:'Guardar alterações'})).toBeDisabled();
+    await expect(page.getByRole('button', {name:'Guardar alterações', exact:true})).toHaveCount(1);
+
+    const website = page.getByRole('button', { name: 'Website · detalhes de publicação' });
+    await website.evaluate(element => {
+      scrollTo({ top: scrollY + element.getBoundingClientRect().top - 220, behavior: 'instant' });
+    });
+    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress'))).toBe('1');
+    await page.reload();
+    await expect(website).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress')), { timeout: 20000 }).toBe('1');
+    const docked = await toolbar.boundingBox();
+    for (const expanded of ['false', 'true']) {
+      await website.evaluate(element => {
+        window.saveBarWidths = new Promise(resolve => {
+          const bar = document.getElementById('vehicle-edit-actions');
+          const samples = [bar.getBoundingClientRect().width];
+          const start = performance.now();
+          function sample(now) {
+            samples.push(bar.getBoundingClientRect().width);
+            if (now - start < 650) requestAnimationFrame(sample);
+            else resolve(samples);
+          }
+          requestAnimationFrame(sample);
+        });
+        element.click();
+      });
+      await expect(website).toHaveAttribute('aria-expanded', expanded);
+      const widths = await page.evaluate(() => window.saveBarWidths);
+      assert.ok(widths.every(width => Math.abs(width - docked.width) < 2), 'Website disclosure should keep the save bar compact');
+    }
+  } finally {
+    await context.close();
+  }
+});
+
 async function checkMobileEditStatus(page) {
   let finishSave;
   let shouldFail = true;
+  let committed = false;
   await page.route('**/editar/save', async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
-    if (!shouldFail) return route.fulfill({ json: { ok: true } });
+    if (!shouldFail) {
+      committed = true;
+      return route.continue();
+    }
     await new Promise((resolve) => (finishSave = resolve));
     return route.fulfill({ status: 400, json: { error: 'Erro de gravação simulado.' } });
   });
   await page.goto(origin + '/viaturas/' + vehicleId + '/editar');
   const toolbar = page.locator('#vehicle-edit-actions');
-  const status = page.locator('.bn-edit-status');
+  const status = toolbar.getByRole('status');
   const mileage = page.locator('input[name="mileage"]');
   const save = toolbar.getByRole('button', { name: 'Guardar alterações', exact: true });
   const scrollDown = () => page.evaluate(() => scrollTo(0, 1100));
-  await expect(toolbar).toHaveCSS('position', 'static');
+  await expect(toolbar).toHaveCSS('position', 'sticky');
+  await checkVehicleEditPanels(page);
+  await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--dock-progress')), {timeout: 20000}).not.toBe('');
   await expect(save).toBeDisabled();
   await scrollDown();
-  await expect(toolbar).not.toBeInViewport();
-  await expect(status).toHaveText('Tudo guardado');
-  await expect(status.locator('[data-tone]')).toHaveAttribute('data-tone', 'saved');
+  await expect(toolbar).toBeInViewport();
+  await expect(status).toHaveText('Sem alterações por guardar');
+  await expect(toolbar).toHaveAttribute('data-tone', 'saved');
   const deleteButton = page.getByRole('button', { name: 'Eliminar viatura', exact: true });
   await expect
     .poll(async () => {
@@ -1464,31 +1639,39 @@ async function checkMobileEditStatus(page) {
       });
     })
     .toEqual({ fits: true, reachable: true });
-  await mileage.fill('91000');
-  await scrollDown();
+  await expect(mileage).toHaveValue('84250');
+  await mileage.press('ControlOrMeta+a');
+  await mileage.pressSequentially('91000');
+  await expect(mileage).toHaveValue('91000');
   await expect(status).toHaveText('Alterações por guardar');
-  await expect(status.locator('[data-tone]')).toHaveAttribute('data-tone', 'dirty');
+  await scrollDown();
+  await expect(toolbar).toHaveAttribute('data-tone', 'dirty');
   await expect(page.getByRole('button', { name: 'Guardar alterações', exact: true })).toHaveCount(
     1,
   );
-  assert.ok(await status.evaluate((node) => node.parentElement.matches('.bottom-nav')));
+  await expect(toolbar).toBeInViewport();
   await save.tap();
   const warning = page.getByRole('button', { name: 'Confirmar e guardar alterações' });
   await warning.tap();
   await expect.poll(() => Boolean(finishSave)).toBe(true);
   try {
     await scrollDown();
-    await expect(status).toHaveText('A guardar…');
+    await expect(toolbar).toHaveAttribute('data-tone', 'saving');
   } finally {
     finishSave();
   }
   await expect(status).toHaveText('Rever alterações');
-  await expect(status.locator('[data-tone]')).toHaveAttribute('data-tone', 'error');
+  await expect(toolbar).toHaveAttribute('data-tone', 'error');
   await expect(mileage).toHaveValue('91000');
   shouldFail = false;
   await save.tap();
   await warning.tap();
-  await expect(page).toHaveURL(new RegExp('/viaturas/' + vehicleId + '$'));
+  await expect.poll(() => committed).toBe(true);
+  await expect(page).toHaveURL(new RegExp('/viaturas/' + vehicleId + '$')).catch(async (error) => {
+    const dialogs = await page.getByRole('dialog').allTextContents();
+    const toasts = await page.locator('[data-sonner-toast]').allTextContents();
+    throw Error('After save: ' + JSON.stringify({dialogs, toasts}), {cause:error});
+  });
   await expect(status).toHaveCount(0);
 }
 
@@ -1609,11 +1792,25 @@ for (const [width, reduced] of [
   });
 }
 
-test('real CRM inventory puts the trade-in icon alongside the status', { timeout: 120000 }, async () => {
+test('real CRM inventory shows drafts above filtered stock and aligns the trade-in icon', { timeout: 120000 }, async () => {
   const context = await openSession(1366);
   try {
     const page = await context.newPage();
-    await page.goto(origin + '/viaturas?status=ALL');
+    await page.goto(origin + '/viaturas');
+    const draftsHeading = page.getByRole('heading', { name: 'Rascunhos', exact: true });
+    await expect(draftsHeading).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Completar ficha', exact: true })).toBeVisible();
+    await expect(page.locator('.topbar').getByRole('button', { name: 'Alertas', exact: true }))
+      .toContainText('1', { timeout: 30000 });
+    await page.getByRole('button', { name: 'Reservado', exact: true }).click();
+    await expect(page).toHaveURL(origin + '/viaturas?status=RESERVED');
+    await expect(draftsHeading).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Rascunho', exact: true }).click();
+    await expect(page).toHaveURL(origin + '/viaturas?status=DRAFT');
+    await expect(page.locator('table.crm-table tbody tr')).toHaveCount(1);
+    await expect(draftsHeading).toHaveCount(0);
+    await page.getByRole('button', { name: 'Disponível', exact: true }).click();
+    await expect(draftsHeading).toBeVisible();
     const icon = { name: 'Retoma', exact: true };
     const rows = page.locator('table.crm-table tbody tr');
     const state = rows.first().getByRole('cell').nth(5);
@@ -1638,8 +1835,18 @@ test('real CRM inventory puts the trade-in icon alongside the status', { timeout
 });
 
 for (const width of [320, 390]) {
+  test(`real CRM mobile sticky edit status at ${width}px`, { timeout: 90000 }, async () => {
+    const context = await openSession(width);
+    try {
+      mobileEditVehicle = {...vehicle};
+      await checkMobileEditStatus(await context.newPage());
+    } finally {
+      mobileEditVehicle = undefined;
+      await context.close();
+    }
+  });
   test(
-    `real CRM mobile vehicle rows and edit status at ${width}px`,
+    `real CRM mobile vehicle rows at ${width}px`,
     { timeout: 150000 },
     async () => {
       const context = await openSession(width);
@@ -1651,7 +1858,6 @@ for (const width of [320, 390]) {
           page.locator('.topbar').getByRole('button', { name: 'Alertas', exact: true }),
         ).toContainText('1', { timeout: 30000 });
         await checkVehicleRows(page, width);
-        await checkMobileEditStatus(page);
       } finally {
         await context.close();
       }

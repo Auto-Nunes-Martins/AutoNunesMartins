@@ -123,6 +123,9 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
     await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
     assert.equal(await page.locator('.drag-handle').count(),0);
     assert.equal(await page.getByRole('checkbox').count(),0);
+    const count = page.locator('.photo-draft .meta-count');
+    await count.filter({hasText:'12 / 20'}).waitFor();
+    assert.equal(await count.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
     const wheel=async target=>{
       await target.scrollIntoViewIfNeeded();await target.hover();const before=await page.evaluate(()=>scrollY);
       await page.mouse.wheel(0,230);await page.waitForTimeout(250);
@@ -132,6 +135,8 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
     await wheel(page.getByRole('button',{name:'Eliminar fotografia 3',exact:true}));
     await wheel(cards().nth(1).locator('.photo-footer'));
     const help=page.getByText('Como funciona a publicação?',{exact:true});
+    const motion = await help.evaluate(el => getComputedStyle(el.parentElement, '::details-content').transitionDuration);
+    assert.match(motion, /0\.12s/);
     await wheel(help);await help.click();await wheel(page.locator('.publication-help p'));await help.click();
     if(width===390){
       const image=cards().first().locator('img');await image.scrollIntoViewIfNeeded();
@@ -189,6 +194,10 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
     for(const dimensions of [[4000,700],[700,4000]]){
       await page.evaluate(([w,h])=>window.showSaved(w,h),dimensions);
       await page.locator('.vehicle-success img').waitFor();await page.waitForTimeout(400);
+      const savedToast = page.locator('.vehicle-success');
+      assert.equal(await savedToast.getAttribute('data-tone'), 'success');
+      const statusColors = await savedToast.locator('strong, .copy p, .copy small, .status-surface-icon').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
+      assert.equal(new Set(statusColors).size, 1);
       const bounds=await page.locator('.vehicle-success').evaluate(root=>{
         const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
         return {root:box(root),frame:box(root.querySelector('.vehicle-image')),image:box(root.querySelector('img')),copy:box(root.querySelector('.copy'))};
@@ -285,7 +294,8 @@ test('removing pending photos cancels work; errors can retry and a new batch res
     await input.setInputFiles(Array.from({length:21},(_,i)=>({name:'batch-'+i+'.jpg',mimeType:'image/jpeg',buffer:jpeg})));
     await page.getByText('20 de 20 fotografias prontas',{exact:true}).waitFor({timeout:30000});
     assert.equal((await page.evaluate(()=>window.photoState())).length,20);assert.equal(await input.isDisabled(),true);
-    await page.getByText('1 ficheiro não adicionado.',{exact:true}).waitFor();
+    await page.locator('.organize-panel .photo-capacity').getByText(/Ficou uma fotografia por adicionar/).waitFor();
+    assert.equal(await page.locator('.notice-reasons').count(), 0);
     await page.setViewportSize({width:390,height:844});await page.locator('.preparation-status').scrollIntoViewIfNeeded();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.screenshot({path:path.join(appRoot,'.svelte-kit','photo-preparation-mobile.png')});

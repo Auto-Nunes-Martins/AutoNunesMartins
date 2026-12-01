@@ -1,8 +1,8 @@
 import { crmPath } from '$lib/paths';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { vehicleCreateSchema } from '@anm/types';
+import { vehicleCreateSchema, type FacebookHistory } from '@anm/types';
 import { vehiclesApi } from '$lib/server/vehicles';
-import { ApiError, rethrowAuthError } from '$lib/server/api';
+import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
 import { webPublicationAction } from '$lib/server/webPublication';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -18,7 +18,10 @@ export const load: PageServerLoad = async (event) => {
           return [];
         }),
     ]);
-    return { vehicle, signedPhotos };
+    const facebookHistory = event.parent().then(({ currentUser }) =>
+      currentUser?.role === 'ADMIN' ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`) : null
+    ).catch(() => null);
+    return { vehicle, signedPhotos, facebookHistory };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       throw error(404, 'Viatura não encontrada');

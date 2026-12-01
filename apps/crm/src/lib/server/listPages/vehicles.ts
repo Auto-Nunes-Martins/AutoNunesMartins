@@ -31,12 +31,10 @@ export const load = (event: RequestEvent) => {
     }),
   );
 
-  // Fetch drafts in parallel without pagination, capped at 100 rows,
-  // which is sufficient for a small dealership. Show them in a highlighted
-  // section between the filters and main table so staff do not overlook
-  // vehicles awaiting publication.
+  // The separate draft panel is independent of inventory filters. The explicit
+  // draft view already lists drafts in the main, paginated table.
   const draftsPromise: Promise<VehicleListStream> =
-    params.status || params.agedStock
+    params.status === 'DRAFT'
       ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 100, totalPages: 0 })
       : vehiclesApi
           .list(event, {

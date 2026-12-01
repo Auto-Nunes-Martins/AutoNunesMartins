@@ -1,14 +1,14 @@
 // Actual edit page and components; requests and saved vehicles are isolated fixtures.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const id = 'c000000000000000000000001';
@@ -25,6 +25,823 @@ function fixture(query = '') {
     publicSpecifications:null,expenses:[{id:'expense-1',category:'REPAIR',description:'Reparação confirmada',amount:'120.00',date:'2026-10-20'}],expensesTotal:'120.00',figures:{margin:'9000.00',vatAmount:'1682.93',commission:'0.00',realProfit:'7197.07'} }, isFeatured:false,signedPhotos:empty?[]:[{path:photo,url:image}] };
 }
 const fixtureStates=new Map();
+const photoSources = [
+  'dacia',
+  'dacia_rear',
+  'dacia_side',
+  'dacia_gallery_04',
+  'dacia_gallery_05',
+  'dacia_gallery_06',
+];
+async function reviewPhotos() {
+  // Local screenshots use existing licensed demonstration photos. CI can use the six colour fixtures.
+  const { default: sharp } = await import('sharp');
+  return Promise.all(
+    photoSources.map(async (key, i) => {
+      const file = path.resolve(appRoot, '../../.cache/demo-cover-sources', key + '.jpg');
+      try {
+        return {
+          contentType: 'image/jpeg',
+          body: await sharp(await readFile(file))
+            .rotate()
+            .resize({ width: 780, withoutEnlargement: true })
+            .jpeg()
+            .toBuffer(),
+        };
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return {
+          contentType: 'image/svg+xml',
+          body: decodeURIComponent(image.split(',')[1]).replace(
+            'gray',
+            ['gray', 'silver', 'navy', 'tan', 'teal', 'maroon'][i],
+          ),
+        };
+      }
+    }),
+  );
+}
+// Sample actual viewport positions while the panel is still growing or shrinking.
+async function checkConcurrentScroll(button, selector) {
+  const frames = await button.evaluate(async (el, selector) => {
+    el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const start = window.scrollY;
+    const samples = [];
+    el.click();
+    const until = performance.now() + 520;
+    while (performance.now() < until) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      samples.push({ height: document.querySelector(selector)?.getBoundingClientRect().height ?? 0, moved: Math.abs(window.scrollY - start) });
+    }
+    return samples;
+  }, selector);
+  const heights = frames.map(frame => frame.height);
+  const min = Math.min(...heights), max = Math.max(...heights);
+  assert.ok(frames.some(frame => frame.height > min + 3 && frame.height < max - 3 && frame.moved > 3), 'viewport moves during the disclosure');
+}
+
+test('homepage framing follows the opening and closing panel', async () => {
+  const key = 'highlight-follow';
+  fixtureStates.set(key, {editor:{revision:null, items:[{vehicleId:id, photoPath:photo}], candidates:[{id,brand:'Dacia',model:'Jogger',year:2022,photoPaths:[photo]}]}});
+  const context = await browser.newContext({viewport:{width:1100,height:800},extraHTTPHeaders:{'x-review-case':key}});
+  try {
+    const page = await context.newPage();
+    await page.route('**/site/destaques/fotografias?*', route => route.fulfill({json:{photos:[{path:photo,url:image,width:400,height:240}]}}));
+    await page.goto(origin+'/site/destaques');
+    await page.addStyleTag({content:'main {padding-block: 900px !important}'});
+    const button = page.getByRole('button',{name:'Enquadrar',exact:true});
+    await button.waitFor();
+    await checkConcurrentScroll(button,'.framing-panel');
+    await checkConcurrentScroll(button,'.framing-panel');
+  } finally { fixtureStates.delete(key); await context.close(); }
+});
+
+for (const width of [390, 1366])
+  test(
+    `Facebook publication from a live Website listing at ${width}px`,
+    { timeout: 90000 },
+    async () => {
+      const key = 'facebook-' + width;
+      const saved = fixture('detail');
+      const images = await reviewPhotos();
+      saved.vehicle.brand = 'Dacia';
+      saved.vehicle.model = 'Jogger';
+      saved.vehicle.photos = Array.from({ length: 20 }, (_, i) =>
+        photo.replace('000000000002.webp', String(i + 1).padStart(12, '0') + '.webp'),
+      );
+      saved.signedPhotos = saved.vehicle.photos.map((path, i) => ({
+        path,
+        url: origin + '/qa/facebook-photos/' + i + '.jpg',
+        width: 780,
+        height: 520,
+      }));
+      saved.vehicle.publicSpecifications = { equipment: ['GPS'] };
+      fixtureStates.set(key, saved);
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        reducedMotion: width === 390 ? 'reduce' : 'no-preference',
+        extraHTTPHeaders: { 'x-review-case': key },
+      });
+      const page = await context.newPage(),
+        calls = [],
+        errors = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      let posts = [],
+        saves = 0,
+        failLookup = false;
+      await page.route('**/*', async (route) => {
+        const req = route.request(),
+          url = new URL(req.url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname.startsWith('/qa/facebook-photos/'))
+          return route.fulfill(images[Number.parseInt(path.basename(url.pathname), 10) % 6]);
+        if (url.pathname.endsWith('/editar/save')) {
+          if (req.method() === 'POST') {
+            saves++;
+            const { facebook, publication } = req.postDataJSON();
+            assert.equal(publication, undefined, 'Website stays published without a second publication');
+            assert.equal(facebook.gallery, 'Texto escolhido');
+            assert.deepEqual(
+              facebook.galleryPaths,
+              [3, 2, 4, 5, 6, 7].map((n) => saved.vehicle.photos[n - 1]),
+            );
+            assert.equal(facebook.arrival, null);
+            assert.equal(facebook.pageId, '123');
+            posts = [
+              { kind: 'arrival', state: 'published', publishedAt: new Date().toISOString(), remoteId: '123_1' },
+              { kind: 'gallery', state: 'queued', dueAt: new Date(Date.now() + 86400000).toISOString() },
+            ];
+            return route.fulfill({ json: { ok: true, facebookOutcome: 'accepted', facebookNotice: 'Pedido de publicação registado.' } });
+          }
+          return route.fulfill({ json: saved });
+        }
+        if (!url.pathname.endsWith('/facebook')) return route.continue();
+        calls.push(req.method());
+        if (failLookup && req.method() === 'GET') return route.fulfill({ status: 503 });
+        if (req.method() === 'POST') {
+          const value = req.postDataJSON();
+          assert.equal(value.action, 'cancel');
+          posts[1] = { kind: 'gallery', state: 'cancelled', detail: 'Cancelada no CRM.' };
+        }
+        return route.fulfill({ json: { page: { id: '123', name: 'Página de teste' }, posts } });
+      });
+      try {
+        const response = await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+        if (!response?.ok()) assert.fail(await response?.text());
+        await page.waitForFunction(() => window.reviewReady, undefined, { timeout: 60_000 });
+        if (width === 390)
+          await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+        const panel = page.locator('#publicacao-facebook');
+        const fb = page.getByRole('checkbox', { name: 'Facebook', exact: true });
+        const send = page.getByRole('button', { name: 'Guardar alterações', exact: true });
+        await expect(panel.getByRole('button', { name: /^Publicar no Facebook$/i })).toHaveCount(0);
+        assert.equal(await fb.isChecked(), false);
+        assert.deepEqual(calls, []);
+        const header = page.locator('.edit-heading');
+        await expect(header.getByRole('heading', {name:/Editar Dacia Jogger/})).toBeVisible();
+        if (width === 1366) {
+          const title = await header.getByRole('heading').boundingBox();
+          const channels = await header.locator('.published-channels').boundingBox();
+          assert.ok(Math.abs(title.y + title.height / 2 - channels.y - channels.height / 2) < 3);
+        }
+        const photos = page.locator('.photo-draft');
+        await expect(photos).not.toContainText(/sete dias|Licenças do conversor|50 MB/);
+        await expect(photos.locator('.organize-heading').getByRole('button',{name:'Escolher fotografias'})).toBeDisabled();
+        await expect(photos.locator('.organize-panel .photo-capacity')).toContainText('Limite de 20 fotografias');
+        await expect(photos.locator('.photo-notice')).toHaveCount(0);
+        await expect(panel.getByRole('checkbox', { name: 'Publicar no Website' })).toBeChecked();
+        const site = panel.getByRole('button', { name: 'Website · detalhes de publicação' });
+        const social = panel.getByRole('button', { name: 'Facebook · detalhes de publicação' });
+        await expect(site).toHaveAttribute('aria-expanded', 'true');
+        await expect(panel.getByRole('link', { name: 'Ver ficha pública' })).toBeVisible();
+        const shot = (name, locator = panel) =>
+          locator.screenshot({
+            path: path.join(appRoot, '.svelte-kit', `publicacao-${name}-${width}.png`),
+            animations: 'disabled',
+            style: '.edit-save-top{visibility:hidden!important}',
+          });
+        const summary = panel.getByRole('group', {name:'Resumo dos destinos'});
+        await expect(summary).toHaveText('Publicado em');
+        await expect(summary.getByRole('img',{name:'Website publicado'})).toBeVisible();
+        await expect.poll(async () => (await summary.getByRole('img',{name:'Website publicado'}).boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(42);
+        await expect.poll(() => summary.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await panel.locator('.channels').evaluate(el => getComputedStyle(el).backgroundColor));
+        await expect(panel.locator('.destination-summary .planned')).toHaveCount(0);
+        await shot('website');
+        await site.click();
+        await shot('destinos');
+        if (width === 1366) {
+          for (const name of ['Website','Facebook','Instagram','OLX']) {
+            const toggle = panel.getByRole('button',{name: new RegExp('^'+name+' ·')});
+            const directions = [];
+            for (const opening of [true,false]) {
+              const measure = await toggle.evaluate(async (button) => {
+                const fold = document.getElementById(button.getAttribute('aria-controls'));
+                await Promise.allSettled(fold.getAnimations().map(a => a.finished));
+                const samples = [];
+                button.click();
+                let start;
+                const finished = new Promise(resolve => {
+                  fold.addEventListener('transitionstart', function run(e) {
+                    if(e.target!==fold || e.propertyName!=='grid-template-rows') return;
+                    fold.removeEventListener('transitionstart',run);
+                    start = performance.now();
+                  });
+                  fold.addEventListener('transitionend', function end(e) {
+                    if(e.target!==fold || e.propertyName!=='grid-template-rows') return;
+                    fold.removeEventListener('transitionend',end);
+                    resolve(e.elapsedTime * 1000);
+                  });
+                });
+                let active=true;
+                const sample = () => {
+                  if(start != null) samples.push({ms:performance.now()-start,height:fold.getBoundingClientRect().height});
+                  if(active) requestAnimationFrame(sample);
+                };
+                requestAnimationFrame(sample);
+                const ms = await finished;
+                active=false;
+                return {ms, samples, full:Math.max(fold.getBoundingClientRect().height, ...samples.map(s=>s.height))};
+              });
+              assert.equal(measure.ms,320);
+              const half = measure.samples.reduce((best,s) => Math.abs(s.height/measure.full-.5)<Math.abs(best.height/measure.full-.5) ? s : best);
+              assert.ok(Math.abs(half.height/measure.full-.5)<.18, name+' has intermediate frames');
+              directions.push(Math.round(half.ms));
+            }
+            console.log(name+' · metade da altura ao abrir/fechar (ms): '+directions.join(' / '));
+            assert.ok(Math.abs(directions[0]-directions[1])<80,name+' has comparable opening and closing motion');
+          }
+        }
+        for (const channel of ['Instagram', 'OLX']) {
+          const previewSwitch = panel.getByRole('checkbox', { name: 'Publicar no ' + channel });
+          await expect(previewSwitch).toBeDisabled();
+          await expect(previewSwitch).not.toBeChecked();
+          await panel.getByRole('button', { name: channel + ' · pré-visualização' }).click();
+          const format = panel.getByRole('region', { name: 'Pré-visualização de ' + channel });
+          await expect(format.getByRole('img', { name: 'Fotografia 1 de 20' })).toBeVisible();
+          await format.getByRole('button', { name: 'Fotografia seguinte' }).click();
+          await expect(format.getByRole('img', { name: 'Fotografia 2 de 20' })).toBeVisible();
+          await expect(format.getByRole('checkbox')).toHaveCount(0);
+          if (width === 1366) await shot(channel.toLowerCase(), format);
+        }
+        assert.deepEqual(calls, []);
+        await social.click();
+        await expect(fb).not.toBeChecked();
+        assert.deepEqual(calls, []);
+        failLookup = true;
+        await fb.focus();
+        if (width === 1366) {
+          const widths = await fb.evaluate(async (control) => {
+            const summary = control.closest('.destinations').querySelector('.destination-summary');
+            const sampleToggle = async () => {
+              const samples = [summary.getBoundingClientRect().width];
+              const start = performance.now();
+              control.click();
+              do {
+                await new Promise(requestAnimationFrame);
+                samples.push(summary.getBoundingClientRect().width);
+              } while (performance.now() - start < 390 || (
+                performance.now() - start < 900 &&
+                summary.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')
+              ));
+              return samples;
+            };
+            return {
+              opening: await sampleToggle(),
+              closing: await sampleToggle(),
+              reopening: await sampleToggle(),
+            };
+          });
+          for (const [direction, samples] of Object.entries(widths)) {
+            const first = samples[0];
+            const last = samples.at(-1);
+            assert.ok(direction === 'closing' ? first - last > 40 : last - first > 40,
+              'Publication summary width when ' + direction + ': ' + first + ' → ' + last);
+            const [low, high] = [first, last].sort((a, b) => a - b);
+            assert.ok(samples.filter((sample) => sample > low + 5 && sample < high - 5).length >= 3,
+              'The publication summary changes its width gradually when ' + direction);
+          }
+        } else {
+          await fb.press('Space');
+        }
+        await expect(panel.getByText('Não foi possível confirmar a Página.')).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Posts e agendamentos' })).toHaveAttribute('aria-expanded', 'false');
+        await expect(panel.getByRole('button', { name: 'Tentar novamente', exact: true })).toHaveCount(1);
+        await shot('facebook-pagina-indisponivel');
+        const headerHeight = (await social.boundingBox()).height;
+        await social.click();
+        await expect(social).toHaveAttribute('aria-expanded', 'false');
+        assert.equal((await social.boundingBox()).height, headerHeight);
+        await social.click();
+        failLookup = false;
+        await panel.getByRole('button', { name: 'Tentar novamente', exact: true }).click();
+        await page.getByText('Página · Página de teste', { exact: true }).waitFor();
+        await expect(panel.getByRole('button', { name: 'Tentar novamente', exact: true })).toHaveCount(0);
+        const arrival = page.getByRole('checkbox', { name: 'Anúncio de chegada' });
+        const gallery = page.getByRole('checkbox', { name: 'Galeria da viatura' });
+        assert.equal(await arrival.isChecked(), true);
+        assert.equal(await gallery.isChecked(), true);
+        await page.getByText('24 horas após a confirmação do anúncio', { exact: true }).waitFor();
+        await expect(panel.getByRole('textbox')).toHaveCount(0);
+        const reviewArrival = panel.getByRole('button', {
+          name: 'Rever texto e fotografias · Anúncio de chegada',
+        });
+        const reviewGallery = panel.getByRole('button', {
+          name: 'Rever texto e fotografias · Galeria da viatura',
+        });
+        await expect(panel.getByText('Todas as fotografias (20)')).toBeVisible();
+        await expect(summary.locator('.destination-label')).toHaveText(['Publicado em','A publicar']);
+        for (const group of await summary.locator('.destination-group').all()) {
+          const label = await group.locator('.destination-label').boundingBox();
+          const icon = await group.getByRole('img').first().boundingBox();
+          assert.ok(icon.x > label.x + label.width && Math.abs(icon.y + icon.height/2 - label.y - label.height/2) < 3);
+        }
+        await expect(summary.getByRole('img',{name:'Facebook selecionado para publicação'})).toBeVisible();
+        await expect(summary.getByRole('img',{name:'Facebook publicado'})).toHaveCount(0);
+        await expect(page.locator('.edit-heading .published-channels').getByRole('img',{name:'Facebook'})).toHaveCount(0);
+        await shot('facebook');
+        await fb.focus();
+        await page.keyboard.press('Tab');
+        await expect(arrival).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(reviewArrival).toBeFocused();
+        if (width === 1366) await checkConcurrentScroll(reviewArrival,'[id$="-review-arrival"] .review-body');
+        else await reviewArrival.press('Enter');
+        const arrivalEditor = panel.locator(
+          '[id="' + (await reviewArrival.getAttribute('aria-controls')) + '"]',
+        );
+        const galleryEditor = panel.locator(
+          '[id="' + (await reviewGallery.getAttribute('aria-controls')) + '"]',
+        );
+        const arrivalText = panel.getByLabel('Descrição do anúncio');
+        const automatic = await arrivalText.inputValue();
+        const expectFramed = async (button, content) => {
+          await expect.poll(async () => button.evaluate((el, panelId) => {
+            const row = el.getBoundingClientRect();
+            const bottom = document.getElementById(panelId).getBoundingClientRect().bottom;
+            const top = (parseFloat(getComputedStyle(el).getPropertyValue('--crm-sticky-offset')) || 76) + (getComputedStyle(document.querySelector('.edit-save-top')).position === 'sticky' ? document.querySelector('.edit-save-top').getBoundingClientRect().height : 0) + 16;
+            return Math.abs(row.top - top - Math.max(0,(innerHeight - top - 16 - (bottom - row.top))/2));
+          }, await content.getAttribute('id'))).toBeLessThan(5);
+        };
+        await expect(arrivalEditor.locator('.tile img')).toHaveCount(1);
+        await expectFramed(reviewArrival, arrivalEditor);
+        await arrivalText.fill('Chegada em teste');
+        await expect(arrivalEditor.locator('.post-text')).toHaveText('Chegada em teste');
+        await panel.getByRole('button', { name: 'Repor proposta automática' }).click();
+        await expect(arrivalText).toHaveValue(automatic);
+        await reviewGallery.focus();
+        await reviewGallery.press('Space');
+        await expect(reviewArrival).toHaveAttribute('aria-expanded', 'false');
+        await expect(panel.getByRole('textbox')).toHaveCount(1);
+        await expectFramed(reviewGallery, galleryEditor);
+        await reviewArrival.click();
+        await expectFramed(reviewArrival, arrivalEditor);
+        await reviewGallery.click();
+        await expectFramed(reviewGallery, galleryEditor);
+        const galleryText = panel.getByLabel('Descrição do post de galeria');
+        assert.match(await galleryText.inputValue(), /GPS/);
+        await expect(galleryEditor.locator('.more')).toHaveText('+16');
+        const picker = galleryEditor.locator('.picker');
+        await expect(picker).toHaveAttribute('open', '');
+        await expect(picker.getByRole('button', { pressed: true })).toHaveCount(20);
+        assert.equal(
+          await picker.locator('.choices').evaluate((el) => el.scrollWidth > el.clientWidth),
+          false,
+        );
+        await picker.getByRole('button', { name: 'Limpar seleção de fotografias' }).click();
+        assert.equal(saves, 0);
+        const choose = (n) =>
+          picker.getByRole('button', { name: new RegExp('^Fotografia da ficha ' + n + ',') });
+        for (let n = 1; n <= 7; n++) {
+          await choose(n).press('Space');
+          await expect(galleryEditor.locator('.tile')).toHaveCount(Math.min(4, n));
+          if (n > 4) await expect(galleryEditor.locator('.more')).toHaveText('+' + (n - 4));
+          await galleryEditor
+            .locator('.tile img')
+            .evaluateAll((els) => Promise.all(els.map((el) => el.decode())));
+          if (width === 1366) await shot('mosaico-' + n, galleryEditor.locator('.preview'));
+        }
+        await shot('compositor', galleryEditor.locator('.editor'));
+        await choose(1).click();
+        await picker.getByLabel('Fotografia a mover').selectOption(saved.vehicle.photos[2]);
+        await picker.getByRole('button', { name: 'Mover fotografia para antes' }).press('Enter');
+        await expect(choose(3)).toHaveAttribute('aria-label', /posição 1/);
+        await expect(galleryEditor.locator('.tile img').first()).toHaveAttribute('src', /2[.]jpg$/);
+        if (width === 390) {
+          await page.setViewportSize({ width: 320, height: 750 });
+          assert.equal(await panel.evaluate((el) => el.scrollWidth > el.clientWidth), false);
+          assert.equal(
+            await picker.locator('.choices').evaluate((el) => el.scrollWidth > el.clientWidth),
+            false,
+          );
+          await page.setViewportSize({ width, height: 900 });
+        }
+        await galleryText.fill(Array(18).fill('Descrição completa da viatura.').join('\n'));
+        await expect.poll(() => galleryText.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+        await galleryText.fill('Texto escolhido');
+        await expect(galleryEditor.locator('.post-text')).toHaveText('Texto escolhido');
+        await social.click();
+        await social.click();
+        await expect(reviewGallery).toHaveAttribute('aria-expanded', 'false');
+        await reviewGallery.click();
+        await expect(galleryText).toHaveValue('Texto escolhido');
+        await site.click();
+        await expect(social).toHaveAttribute('aria-expanded', 'false');
+        await expect(fb).toBeChecked();
+        await expect(panel.getByRole('link', { name: 'Ver ficha pública' })).toBeVisible();
+        await social.click();
+        await expect(site).toHaveAttribute('aria-expanded', 'false');
+        await expect(reviewGallery).toHaveAttribute('aria-expanded', 'false');
+        await reviewGallery.click();
+        await expect(galleryText).toHaveValue('Texto escolhido');
+        await expect(choose(3)).toHaveAttribute('aria-label', /posição 1/);
+        await reviewGallery.click();
+        await expect(panel.getByRole('textbox')).toHaveCount(0);
+        await reviewGallery.click();
+        assert.equal(await galleryText.inputValue(), 'Texto escolhido');
+        await arrival.uncheck();
+        assert.equal(await page.locator('.timing').innerText(), 'Agora, ao confirmar');
+        await gallery.uncheck();
+        await expect(panel.getByRole('textbox')).toHaveCount(0);
+        await page.getByText('Escolha um post ou desmarque Facebook.').waitFor();
+        await send.click();
+        await expect(page.locator('.edit-errors')).toContainText('Reveja os posts do Facebook');
+        assert.equal(saves, 0);
+        await arrival.check();
+        assert.equal(await page.locator('.timing').innerText(), 'Agora, ao confirmar');
+        await gallery.check();
+        await reviewGallery.click();
+        assert.equal(await galleryText.inputValue(), 'Texto escolhido');
+        assert.equal(
+          await page
+            .locator('#publicacao-facebook')
+            .evaluate((el) => el.scrollWidth > el.clientWidth),
+          false,
+        );
+        await send.click();
+        await page.getByText(/Agendada para/).waitFor();
+        await expect(page.locator('.edit-heading .published-channels').getByRole('img',{name:'Facebook'})).toBeVisible();
+        await expect(summary.getByRole('img',{name:'Facebook selecionado para publicação'})).toHaveCount(0);
+        await expect(summary.getByRole('img',{name:'Facebook publicado'})).toBeVisible();
+        assert.equal(
+          await panel
+            .getByRole('button', { name: 'Posts e agendamentos' })
+            .getAttribute('aria-expanded'),
+          'true',
+        );
+        await shot('historico', panel.locator('.facebook-body:visible'));
+        await page.getByRole('button', { name: 'Cancelar galeria' }).click();
+        await page.getByText('Cancelada no CRM.').waitFor();
+        const publications = panel.getByRole('button', { name: 'Posts e agendamentos' });
+        await publications.click();
+        await expect(publications).toHaveAttribute('aria-expanded', 'false');
+        failLookup = true;
+        await publications.click();
+        await expect(panel.getByText('Não foi possível carregar os posts.')).toBeVisible();
+        await expect(panel.getByText('Cancelada no CRM.')).toBeVisible();
+        const retry = panel.getByRole('button', { name: 'Tentar novamente', exact: true });
+        await expect(retry).toHaveCount(1);
+        failLookup = false;
+        await retry.click();
+        await expect(retry).toHaveCount(0);
+        assert.equal(saves, 1);
+        assert.equal(calls.filter((method) => method === 'POST').length, 1);
+        assert.deepEqual(errors, []);
+      } finally {
+        fixtureStates.delete(key);
+        await context.close();
+      }
+    },
+  );
+for (const width of [1366, 390]) test(`the first expansion of Facebook posts waits for the initial result at ${width}px`, { timeout: 90000 }, async () => {
+  const key = 'first-facebook-history-' + width;
+  fixtureStates.set(key, fixture('detail'));
+  const context = await browser.newContext({ viewport: { width, height: 900 }, extraHTTPHeaders: { 'x-review-case': key } });
+  const page = await context.newPage();
+  let respond;
+  await page.route('**/facebook', async route => {
+    if (!respond) await new Promise(resolve => { respond = resolve; });
+    return route.fulfill({ json: {
+      page: { id: '123', name: 'Página de teste' },
+      posts: [
+        { kind: 'arrival', state: 'published', remoteId: '123_1' },
+        { kind: 'gallery', state: 'queued', dueAt: '2026-12-01T17:00:00.000Z' },
+      ],
+    } });
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
+    const posts = page.getByRole('button', { name: 'Posts e agendamentos', exact: true });
+    const area = page.locator('.history-panel');
+    await posts.click();
+    await expect.poll(() => Boolean(respond)).toBe(true);
+    await expect(posts).toHaveAttribute('aria-busy', 'true');
+    await expect(area).toHaveCount(0);
+    const topWhileWaiting = (await posts.boundingBox()).y;
+    respond();
+    await expect(area.getByText('Anúncio de chegada', { exact: true })).toBeVisible();
+    await expect(posts).toHaveAttribute('aria-busy', 'false');
+    await expect.poll(async () => Math.abs((await posts.boundingBox()).y - topWhileWaiting)).toBeLessThan(2);
+    await posts.click();
+    await expect(area).toHaveCount(0);
+    await posts.click();
+    await expect(area.getByText('Galeria da viatura', { exact: true })).toBeVisible();
+  } finally {
+    respond?.();
+    fixtureStates.delete(key);
+    await context.close();
+  }
+});
+
+for (const width of [390, 1366]) test(`Facebook post-management preview is reversible and submits no changes at ${width}px`, { timeout: 90000 }, async () => {
+  const key = 'facebook-management-preview-' + width;
+  const data = fixture('detail');
+  const images = await reviewPhotos();
+  data.vehicle.brand = 'Dacia';
+  data.vehicle.model = 'Jogger';
+  data.vehicle.photos = images.map((_, index) => photo.replace('000000000002.webp', String(index + 1).padStart(12, '0') + '.webp'));
+  data.signedPhotos = data.vehicle.photos.map((path, index) => ({ path, url: origin + '/qa/management/' + index, width: 780, height: 520 }));
+  fixtureStates.set(key, data);
+  const context = await browser.newContext({ viewport: { width, height: 940 }, reducedMotion: 'reduce', extraHTTPHeaders: { 'x-review-case': key } });
+  const page = await context.newPage();
+  const writes = [];
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (req.method() !== 'GET') {
+      writes.push(url.pathname);
+      return route.abort();
+    }
+    if (url.pathname.startsWith('/qa/management/')) return route.fulfill(images[Number(url.pathname.split('/').at(-1))]);
+    if (url.pathname.endsWith('/facebook')) return route.fulfill({ json: {
+      page: { id: '123', name: 'Página de demonstração' },
+      posts: [
+        { kind: 'arrival', state: 'published', remoteId: '123_1', dueAt: null },
+        { kind: 'gallery', state: 'queued', remoteId: null, dueAt: new Date(Date.now() + 86400000).toISOString() },
+      ],
+    } });
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
+    const normalToggle = page.getByRole('checkbox', { name: 'Facebook', exact: true });
+    await expect(normalToggle).toBeVisible();
+    const historyToggle = page.getByRole('button', { name: 'Posts e agendamentos' });
+    await historyToggle.click();
+    const originalHistory = page.locator('.history-panel');
+    await expect(originalHistory.getByText(/Agendada para/)).toBeVisible();
+    await page.locator('#publicacao-facebook').screenshot({ path: path.join(appRoot, '.svelte-kit', `facebook-gestao-atual-${width}.png`), animations: 'disabled', style: '.edit-save-top {visibility:hidden!important}' });
+    await historyToggle.click();
+    await page.getByRole('button', { name: 'Experimentar gestão por post' }).click();
+    const management = page.getByRole('region', { name: 'Pré-visualização da gestão de posts' });
+    const arrival = management.getByRole('region', { name: 'Anúncio de chegada' });
+    const gallery = management.getByRole('region', { name: 'Galeria da viatura' });
+    await expect(page.getByRole('button', { name: 'Facebook · gerir posts' })).toContainText('Gerir posts');
+    await expect(normalToggle).toHaveCount(0);
+    await expect(arrival.getByText('Publicado', { exact: true })).toBeVisible();
+    await expect(arrival.getByRole('link', { name: 'Abrir post' })).toHaveAttribute('href', 'https://www.facebook.com/123/posts/1');
+    await expect(gallery.getByText(/Agendada para/)).toBeVisible();
+    await page.locator('#publicacao-facebook').screenshot({ path: path.join(appRoot, '.svelte-kit', `facebook-gestao-preview-${width}.png`), animations: 'disabled', style: '.edit-save-top {visibility:hidden!important}' });
+    await gallery.getByRole('button', { name: 'Editar agendamento' }).click();
+    await gallery.getByLabel('Descrição do post de galeria').fill('Legenda de teste da galeria');
+    await gallery.getByRole('button', { name: /Fotografia da ficha 2/ }).click();
+    await expect(gallery.getByRole('button', { name: /Fotografia da ficha 2.*excluída/ })).toBeVisible();
+    await expect.poll(() => gallery.locator('.mosaic img').evaluateAll(nodes => nodes.filter(node => node.complete && node.naturalWidth > 0).length)).toBe(4);
+    await gallery.screenshot({ path: path.join(appRoot, '.svelte-kit', `facebook-gestao-editor-${width}.png`), animations: 'disabled', style: '.edit-save-top {visibility:hidden!important}' });
+    await gallery.getByRole('button', { name: 'Guardar simulação' }).click();
+    await expect(management.getByRole('status')).toHaveText('Alterações ao agendamento simuladas.');
+    await arrival.getByRole('button', { name: 'Editar publicação' }).click();
+    await arrival.getByLabel('Descrição do anúncio').fill('Legenda editada no exemplo');
+    await arrival.getByRole('button', { name: 'Guardar simulação' }).click();
+    await expect(arrival.getByText('Publicado', { exact: true })).toBeVisible();
+    await gallery.getByRole('button', { name: 'Cancelar envio' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Simular cancelamento' }).click();
+    await expect(gallery.getByText('Envio cancelado')).toBeVisible();
+    await arrival.getByRole('button', { name: 'Remover do Facebook' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Simular remoção' }).click();
+    await expect(arrival.getByRole('button', { name: 'Criar novo post' })).toBeVisible();
+    await arrival.getByRole('button', { name: 'Criar novo post' }).click();
+    await arrival.getByRole('button', { name: 'Simular publicação' }).click();
+    await expect(arrival.getByText('Publicado', { exact: true })).toBeVisible();
+    await management.getByRole('button', { name: 'Versão atual' }).click();
+    await expect(normalToggle).toBeVisible();
+    await expect(normalToggle).not.toBeChecked();
+    await expect(management).toHaveCount(0);
+    await page.getByRole('button', { name: 'Posts e agendamentos' }).click();
+    await expect(page.locator('.history-panel').getByText(/Agendada para/)).toBeVisible();
+    assert.deepEqual(writes, []);
+  } finally {
+    fixtureStates.delete(key);
+    await context.close();
+  }
+});
+
+test('Facebook retry shows progress until the post reaches a final state', { timeout: 90000 }, async () => {
+  const key = 'facebook-retry-progress';
+  fixtureStates.set(key, fixture('detail'));
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 }, extraHTTPHeaders: { 'x-review-case': key } });
+  const page = await context.newPage();
+  let state = 'failed', release, attempts = 0;
+  const commandPending = new Promise(resolve => { release = resolve; });
+  await page.route('**/facebook', async route => {
+    if (route.request().method() === 'POST') {
+      assert.equal(route.request().postDataJSON().action, 'retry');
+      attempts++;
+      await commandPending;
+      state = 'queued';
+    }
+    return route.fulfill({ json: {
+      page: { id: '123', name: 'Página de teste' },
+      posts: [
+        { kind: 'arrival', state, dueAt: null, remoteId: state === 'published' ? '123_1' : null },
+        { kind: 'gallery', state: 'queued', dueAt: new Date(Date.now()+86400000).toISOString() },
+      ],
+    } });
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
+    await page.getByRole('button', { name: 'Posts e agendamentos', exact: true }).click();
+    const history = page.locator('.history-panel');
+    const arrival = history.locator('.record').filter({ hasText: 'Anúncio de chegada' });
+    const gallery = history.locator('.record').filter({ hasText: 'Galeria da viatura' });
+    await arrival.getByRole('button', { name: 'Tentar enviar novamente' }).click();
+    await expect(arrival.getByRole('button', { name: 'A reenviar…' })).toBeDisabled();
+    await expect(arrival.getByText('A pedir novo envio…')).toBeVisible();
+    await expect(arrival).toHaveAttribute('data-progress', 'active');
+    release();
+    await expect(arrival.getByText('Em fila', { exact: true })).toBeVisible();
+    await expect(arrival).toHaveAttribute('data-progress', 'active');
+    await expect(gallery.getByText(/Agendada para/)).toBeVisible();
+    await expect(gallery.locator('.record-spinner')).toHaveCount(0);
+    state = 'preparing';
+    await expect(arrival.getByText('A preparar', { exact: true })).toBeVisible({ timeout: 9000 });
+    await expect(arrival).toHaveAttribute('data-progress', 'active');
+    state = 'published';
+    await expect(arrival.getByText('Publicado', { exact: true })).toBeVisible({ timeout: 9000 });
+    await expect(arrival.locator('.record-spinner')).toHaveCount(0);
+    assert.equal(attempts,1);
+  } finally {
+    release();
+    fixtureStates.delete(key);
+    await context.close();
+  }
+});
+
+for (const publishOnWebsite of [true, false]) test(`Facebook and optional Website are staged until one save (Website: ${publishOnWebsite})`, { timeout: 90000 }, async () => {
+  const key = 'publish-together-' + publishOnWebsite;
+  const saved = fixture();
+  const context = await browser.newContext({ extraHTTPHeaders: { 'x-review-case': key } });
+  const page = await context.newPage();
+  const submissions = [];
+  const facebookWrites = [];
+  let delivered = false;
+  fixtureStates.set(key, saved);
+  await page.route('**/facebook', (route) => {
+    if (route.request().method() !== 'GET') facebookWrites.push(route.request().method());
+    const posts = submissions.length ? [
+      { kind: 'arrival', state: delivered ? 'published' : 'queued', remoteId: delivered ? '123_1' : null,
+        publishedAt: delivered ? new Date().toISOString() : null, dueAt: null, detail: null },
+      { kind: 'gallery', state: delivered ? 'queued' : 'waiting', remoteId: null, publishedAt: null,
+        dueAt: delivered ? new Date(Date.now()+86400000).toISOString() : null, detail: null },
+    ] : [];
+    return route.fulfill({ json: { page: { id: '123', name: 'Página de teste' }, posts } });
+  });
+  await page.route('**/editar/save', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: saved });
+    const data = route.request().postDataJSON();
+    submissions.push(data);
+    if (data.publication) {
+      saved.vehicle.webPublished = data.publication.published;
+      saved.vehicle.publicSlug = data.publication.published ? 'vehicle-aaaaaaaaaaaa' : null;
+    }
+    return route.fulfill({ json: { ok: true, facebookOutcome: 'accepted', facebookNotice: 'Pedido de publicação registado.' } });
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const website = page.getByRole('checkbox', { name: 'Publicar no Website' });
+    const facebook = page.getByRole('checkbox', { name: 'Facebook', exact: true });
+    const save = page.getByRole('button', { name: 'Guardar alterações', exact: true });
+    await expect(website).not.toBeChecked();
+    await expect(facebook).toBeEnabled();
+    await expect(save).toBeDisabled();
+    await facebook.check();
+    if (publishOnWebsite) await website.check();
+    const summary = page.getByRole('group', { name: 'Resumo dos destinos' });
+    await expect(summary.getByText('A publicar', { exact: true })).toBeVisible();
+    await expect(summary.getByRole('img', { name: /selecionado para publicação/ })).toHaveCount(publishOnWebsite ? 2 : 1);
+    assert.deepEqual(submissions, []);
+    assert.deepEqual(facebookWrites, []);
+    await page.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
+    await page.getByText('Página · Página de teste', { exact: true }).waitFor();
+    await save.click();
+    await expect.poll(() => submissions.length).toBe(1);
+    if (publishOnWebsite) assert.equal(submissions[0].publication.published, true);
+    else assert.equal(submissions[0].publication, undefined);
+    assert.equal(submissions[0].facebook.pageId, '123');
+    assert.equal(submissions[0].facebook.arrival, null);
+    assert.equal(submissions[0].facebook.gallery, null);
+    assert.deepEqual(submissions[0].facebook.galleryPaths, [photo]);
+    assert.deepEqual(facebookWrites, []);
+    const report = page.locator('[data-save-progress]');
+    await expect(report).toContainText('Gravação concluída');
+    await expect(report.getByText('Em fila', { exact: true })).toBeVisible();
+    await expect(report.getByText('A aguardar o anúncio', { exact: true })).toBeVisible();
+    if (publishOnWebsite) {
+      await expect(report.getByText('Website', { exact: true }).locator('..')).toContainText('Publicado');
+      const facebookPanel = page.getByRole('button', { name: 'Facebook · detalhes de publicação' });
+      await expect(facebookPanel).toHaveAttribute('aria-expanded', 'true');
+      await facebookPanel.click();
+      await expect(facebookPanel).toHaveAttribute('aria-expanded', 'false');
+      delivered = true;
+      await expect(report.getByText('Facebook · Anúncio de chegada', { exact: true }).locator('..'))
+        .toContainText('Publicado', { timeout: 12000 });
+      await expect(report.getByText('Facebook · Galeria da viatura', { exact: true }).locator('..')).toContainText('Agendada para');
+    } else await expect(report.getByText('Website', { exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(origin + '/');
+  } finally {
+    fixtureStates.delete(key);
+    await context.close();
+  }
+});
+
+for (const width of [390, 1366, 1920])
+  test(
+    `Facebook publication summary on the vehicle detail at ${width}px`,
+    { timeout: 90000 },
+    async () => {
+      const key = 'publication-detail-' + width,
+        saved = fixture('detail');
+      const [cover] = await reviewPhotos();
+      saved.vehicle.brand = 'Dacia';
+      saved.vehicle.model = 'Jogger';
+      saved.vehicle.licensePlate = null;
+      saved.vehicle.vin = null;
+      saved.signedPhotos[0].url = origin + '/qa/detail-cover.jpg';
+      saved.currentUser = { role: 'ADMIN' };
+      const posts = [
+        { kind: 'arrival', state: 'published', remoteId: '123_456' },
+        { kind: 'gallery', state: 'queued', dueAt: new Date(Date.now() + 86400000).toISOString() },
+      ];
+      saved.facebookHistory = { page: { id: '123', name: 'Página de teste' }, posts };
+      fixtureStates.set(key, saved);
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        extraHTTPHeaders: { 'x-review-case': key },
+      });
+      const page = await context.newPage(),
+        panel = page.locator('.published-channels');
+      await page.route('**/*', (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        return url.pathname === '/qa/detail-cover.jpg' ? route.fulfill(cover) : route.continue();
+      });
+      async function load() {
+        await page.goto(origin + '/?detail');
+        await page.waitForFunction(() => window.reviewReady);
+        if (width === 390)
+          await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+        if (width === 1920)
+          await page
+            .locator('main')
+            .first()
+            .evaluate((el) => (el.style.maxWidth = 'none'));
+      }
+      async function capture(state) {
+        const heading = await page.locator('.vehicle-heading').boundingBox();
+        const y = Math.max(0, Math.floor(heading.y - 6));
+        await page.screenshot({
+          path: path.join(appRoot, '.svelte-kit', `publicacao-ficha-${state}-${width}.png`),
+          animations: 'disabled',
+          clip: {
+            x: 0,
+            y,
+            width,
+            height: Math.min(
+              900 - y,
+              Math.ceil(heading.height + Math.max(width === 390 ? 145 : 220, 80)),
+            ),
+          },
+        });
+      }
+      try {
+        await load();
+        await expect(panel).toHaveText('Publicado em');
+        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
+        await expect(panel.getByRole('img', {name:'Facebook'})).toBeVisible();
+        await expect(panel.locator('a, button, summary')).toHaveCount(0);
+        await expect(page.locator('.vehicle-actions').getByRole('link',{name:'Ver ficha pública'})).toBeVisible();
+        await capture('etiquetas');
+        for (const state of ['queued','failed','review','cancelled']) {
+          saved.facebookHistory.posts = [{kind:'gallery',state}];
+          await load();
+          await expect(panel.getByRole('img')).toHaveCount(1);
+        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
+        }
+        saved.facebookHistory = null;
+        await load();
+        await expect(panel.getByRole('img')).toHaveCount(1);
+        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
+        saved.currentUser = {role:'VIEWER'};
+        saved.facebookHistory = {page: {id:'123',name:'Página'}, posts};
+        await load();
+        await expect(panel.getByRole('img')).toHaveCount(1);
+        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
+        saved.vehicle.webPublished = false;
+        await load();
+        await expect(panel).toHaveCount(0);
+      } finally {
+        fixtureStates.delete(key);
+        await context.close();
+      }
+    },
+  );
 let directory, vite, server, browser, origin;
 before(async () => {
   await mkdir(path.join(appRoot,'.svelte-kit'),{recursive:true});
@@ -32,7 +849,7 @@ before(async () => {
   const write = (name,value) => writeFile(path.join(directory,name),value);
   await write('package.json','{"type":"module"}');
   await write('review.css',"@import '../../src/app.css';\n@source '../../src';");
-  await write('App.svelte',`<script>import {onMount} from 'svelte';import EditPage from '$edit';import DetailPage from '$detail';import HomepageHighlightsEditor from '$lib/components/vehicle/HomepageHighlightsEditor.svelte';import VehicleTable from '$lib/components/vehicle/VehicleTable.svelte';import {Toaster} from 'svelte-sonner';let {data,detail=false,mode=""}=$props();let returned=$state(false);onMount(()=>{const navigate=()=>returned=true;window.addEventListener("fixture-navigate",navigate);return()=>window.removeEventListener("fixture-navigate",navigate);});onMount(()=>{const refresh=()=>{if(window.reviewNextData)data=structuredClone(window.reviewNextData);};window.addEventListener('fixture-invalidate',refresh);return()=>window.removeEventListener('fixture-invalidate',refresh);});</script><main style="max-width:1280px;margin:auto;padding:96px 20px 40px">{#if returned}<h1>Destino confirmado</h1><p>{window.reviewSavedModel}</p>{:else if mode === "highlights"}<HomepageHighlightsEditor editor={data.editor} selectedVehicleId={data.selectedVehicleId}/>{:else if mode === "list"}<VehicleTable items={data.items}/>{:else if detail}<DetailPage {data}/>{:else}<EditPage {data}/>{/if}</main><Toaster/>`);
+  await write('App.svelte',`<script>import {onMount} from 'svelte';import EditPage from '$edit';import RedWedge from '$lib/components/brand/RedWedge.svelte';import DetailPage from '$detail';import HomepageHighlightsEditor from '$lib/components/vehicle/HomepageHighlightsEditor.svelte';import VehicleTable from '$lib/components/vehicle/VehicleTable.svelte';import {Toaster} from 'svelte-sonner';let {data,detail=false,mode=""}=$props();let returned=$state(false);onMount(()=>{const navigate=()=>returned=true;window.addEventListener("fixture-navigate",navigate);return()=>window.removeEventListener("fixture-navigate",navigate);});onMount(()=>{const refresh=()=>{if(window.reviewNextData)data=structuredClone(window.reviewNextData);};window.addEventListener('fixture-invalidate',refresh);return()=>window.removeEventListener('fixture-invalidate',refresh);});</script><RedWedge/><div class="header-ambient pointer-events-none" aria-hidden="true"></div><main style="max-width:1280px;margin:auto;padding:96px 20px 40px">{#if returned}<h1>Destino confirmado</h1><p>{window.reviewSavedModel}</p>{:else if mode === "highlights"}<HomepageHighlightsEditor editor={data.editor} selectedVehicleId={data.selectedVehicleId}/>{:else if mode === "list"}<VehicleTable items={data.items}/>{:else if detail}<DetailPage {data}/>{:else}<EditPage {data}/>{/if}</main><Toaster/>`);
   await write('client.js',`import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';import {hasUnsavedForms} from '$lib/forms/formFeedback';window.reviewHasUnsavedForms=hasUnsavedForms;hydrate(App,{target:document.querySelector('#app'),props:{data:window.reviewData,detail:window.reviewDetail,mode:window.reviewMode}});window.reviewReady=true;`);
   await write('ssr.js',`import {render} from 'svelte/server';import App from './App.svelte';export const html=(data,detail,mode)=>render(App,{props:{data,detail,mode}}).body;`);
   await write('paths.js',"export const base='';");
@@ -97,7 +914,17 @@ for (const spaced of [true,false]) test(`description initialization and Undo pre
     await editor.press('Control+End');await editor.pressSequentially(' Edição real');await assertDirty(true);
     await page.getByRole('button',{name:'Desfazer',exact:true}).click();await assertDirty(false);
     assert.equal(await page.locator('[name=publicDescription]').inputValue(),original);
-    await editor.press('Control+Home');await editor.press('ArrowRight');await editor.press('Control+Shift+ArrowRight');
+    // Exercise formatting and Undo on the same paragraph, including its saved edge spaces.
+    // Native word-navigation shortcuts can select an empty range after Undo restores the caret.
+    await editor.evaluate(el=>{
+      el.focus();
+      const range=document.createRange();
+      range.selectNodeContents(el.querySelector('p'));
+      const selection=window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await expect.poll(()=>page.evaluate(()=>document.getSelection()?.toString().trim())).toBe('Viatura de teste.');
     await page.getByRole('button',{name:'Negrito',exact:true}).click();await assertDirty(true);
     await page.getByRole('button',{name:'Desfazer',exact:true}).click();await assertDirty(false);
     assert.equal(await page.locator('[name=publicDescription]').inputValue(),original);
@@ -109,26 +936,54 @@ for (const spaced of [true,false]) test(`description initialization and Undo pre
   } finally {fixtureStates.delete(key);await context.close();}
 });
 
-for (const width of [1366,390]) test(`confirmed save returns safely with visible feedback ${width}px`, {timeout:120000}, async()=>{
-  for (const from of [`/viaturas/${id}`, '/viaturas?q=BMW&page=3&status=AVAILABLE', null, 'https://external.test/viaturas', `/viaturas/${id}/editar?/submit`]) {
-    const context=await browser.newContext({viewport:{width,height:950}}),page=await context.newPage();
-    let saved=fixture(),posts=0;
-    await page.addInitScript(value=>{window.reviewFrom=value;window.reviewSimulateNavigation=true;},from);
-    await page.route('**/editar/save',async route=>{
-      if(route.request().method()==='POST') {const body=route.request().postDataJSON();posts++;saved.vehicle={...saved.vehicle,...body.data,year:Number(body.data.year),mileage:Number(body.data.mileage),updatedAt:'2026-10-28T00:00:01.000Z'};await page.evaluate(model=>window.reviewSavedModel=model,saved.vehicle.model);return route.fulfill({json:{ok:true}});}
-      return route.fulfill({json:saved});
-    });
-    try {
-      await page.goto(origin);await page.waitForFunction(()=>window.reviewReady);await page.locator('[name=model]').fill('Modelo guardado');
-      await page.locator(width===390?'.edit-save:not(.edit-save-top) button.primary':'.edit-save-top button.primary').click();
-      await page.getByRole('heading',{name:'Destino confirmado'}).waitFor();
-      const navigation=await page.evaluate(()=>window.reviewNavigation);
-      assert.equal(navigation.href,from?.startsWith('/viaturas?')?from:`/viaturas/${id}`);
-      assert.equal(navigation.dirty,false,'unsaved guard is cleared before returning');assert.equal(navigation.options.invalidateAll,true);assert.equal(posts,1);
-      await page.getByText('Modelo guardado',{exact:true}).waitFor();await page.locator('[data-sonner-toast]').filter({hasText:'Alterações guardadas'}).waitFor();
-      assert.equal(await page.getByRole('link',{name:'Ver online ↗',exact:true}).count(),0,'private saves never offer a public link');
-    } finally {await context.close();}
-  }
+for (const width of [1366,390]) test(`confirmed save stays at the progress panel with brief success feedback ${width}px`, {timeout:120000}, async()=>{
+  const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
+  const page=await context.newPage();
+  const saved=fixture();
+  let posts=0, release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  await page.addInitScript(()=>{window.reviewSimulateNavigation=true;});
+  await page.route('**/editar/save',async route=>{
+    if(route.request().method()==='POST') {
+      const body=route.request().postDataJSON();
+      posts++;
+      await pending;
+      saved.vehicle={...saved.vehicle,...body.data,year:Number(body.data.year),mileage:Number(body.data.mileage),updatedAt:'2026-10-28T00:00:01.000Z'};
+      return route.fulfill({json:{ok:true}});
+    }
+    return route.fulfill({json:saved});
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(()=>window.reviewReady);
+    const toolbar=page.locator('.edit-save-top');
+    const model=page.locator('[name=model]');
+    const progress=page.locator('[data-save-progress]');
+    const accent=()=>page.evaluate(()=>getComputedStyle(document.body).getPropertyValue('--edit-accent').trim());
+    const token=(name)=>page.evaluate(name=>getComputedStyle(document.body).getPropertyValue(name).trim(),name);
+    await expect(toolbar).toHaveAttribute('data-tone','saved');
+    await model.fill('Modelo guardado');
+    await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    await toolbar.getByRole('button',{name:'Guardar alterações',exact:true}).click();
+    await expect.poll(()=>posts).toBe(1);
+    await expect(toolbar).toHaveAttribute('data-tone','saving');
+    await expect(progress).toBeInViewport();
+    const progressScroll=await page.evaluate(()=>scrollY);
+    release();
+    await expect(toolbar).toHaveAttribute('data-tone','success');
+    assert.equal(await accent(),await token('--color-success'));
+    await expect(progress).toContainText('Gravação concluída');
+    await expect(progress).toBeInViewport();
+    const finalScroll=await page.evaluate(()=>scrollY);
+    assert.ok(Math.abs(finalScroll-progressScroll)<=5, `Scroll changed from ${progressScroll} to ${finalScroll}.`);
+    await expect(model).toHaveValue('Modelo guardado');
+    await expect(page).toHaveURL(origin+'/');
+    assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
+    await expect(toolbar).toHaveAttribute('data-tone','saved');
+    assert.equal(await accent(),await token('--color-text-faint'));
+    assert.equal(await page.evaluate(()=>window.reviewHasUnsavedForms()),false);
+    await expect(page.getByRole('link',{name:'Ver online',exact:true})).toHaveCount(0);
+  } finally {release();await context.close();}
 });
 
 test('failed or unconfirmed saves retain edits and never return', {timeout:120000}, async()=>{
@@ -144,7 +999,8 @@ test('failed or unconfirmed saves retain edits and never return', {timeout:12000
     try {
       await page.goto(origin);await page.waitForFunction(()=>window.reviewReady);await page.locator('[name=model]').fill('Rascunho protegido');
       if(failure==='upload') {await page.locator('input[type=file]').first().setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC','base64')});}
-      if(failure==='atomic') {await page.locator('.publication-action').click();} else await page.locator('.edit-save-top button.primary').click();
+      if (failure === 'atomic') await page.getByRole('checkbox', { name: 'Publicar no Website' }).check();
+      await page.getByRole('button', { name: 'Guardar alterações' }).click();
       await page.locator('[data-sonner-toast]').filter({hasText:/mantido|confirmar|guardadas|upload/}).waitFor();
       assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);assert.equal(await page.locator('[name=model]').inputValue(),'Rascunho protegido');
       assert.equal(await page.locator('.vehicle-edit-page').isVisible(),true);
@@ -173,49 +1029,115 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     return route.continue();
   });
   const load=async()=>{await page.goto(origin,{waitUntil:'domcontentloaded',timeout:45000});await page.waitForFunction(()=>window.reviewReady,{},{timeout:45000});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.waitForTimeout(450);};
-  const action=()=>page.locator('.publication-action'),save=()=>page.locator('.edit-save-top button.primary');
+  const action=()=>page.getByRole('checkbox',{name:'Publicar no Website'}),save=()=>page.locator('.edit-save-top button.primary');
   try{
-    await load();assert.equal(await page.locator('.publication-editor').isVisible(),true);assert.equal(await page.locator('.publish-toggle,input[type=checkbox][data-error-field=published],.publication-trigger').count(),0);assert.ok(!(await page.locator('.vehicle-edit-page').innerText()).includes('Todas as fotografias acompanham'));
-    const status=page.locator('.edit-save-top .website-status');assert.match(await status.innerText(),/Não publicado/);assert.ok((await status.boundingBox()).y<950,'publication status is visible without scrolling');
-    assert.equal(await save().isDisabled(),true);assert.equal(await action().isDisabled(),false);await action().click();await page.waitForFunction(()=>!!document.querySelector('[name="salePrice"][aria-invalid=true]'));assert.equal(posts.length,1);assert.match(await status.innerText(),/Não publicado/);
-    await page.locator('[name="model"]').fill('Rascunho mantido');await page.locator('[name="salePrice"]').fill('18000');assert.match(await action().innerText(),/Guardar e publicar/);await action().click();await page.waitForFunction(()=>document.querySelector('.edit-save-top .website-status')?.textContent.includes('Publicado'));
-    assert.equal(posts.length,2);assert.equal(posts.at(-1).publication.published,true);assert.equal(posts.at(-1).data.model,'Rascunho mantido');assert.equal(posts.at(-1).data.salePrice,'18000');assert.equal('price' in posts.at(-1).publication,false);assert.equal(await page.locator('[name=publicPrice]').count(),0);assert.deepEqual(posts.at(-1).photos,[photo]);await page.waitForFunction(()=>!document.querySelector('.publication-action')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
-    await page.getByRole('link',{name:'Ver online ↗',exact:true}).first().waitFor();
-    assert.equal(await page.getByRole('link',{name:'Ver online ↗',exact:true}).first().getAttribute('href'),'http://website.fixture/viaturas/vehicle-aaaaaaaaaaaa');
-    assert.equal(await page.getByRole('link',{name:'Ver online ↗',exact:true}).first().getAttribute('target'),'_blank');
-    assert.match(await page.getByRole('link',{name:'Ver online ↗',exact:true}).first().getAttribute('rel'),/noopener/);
-    assert.equal((await page.evaluate(()=>window.reviewNavigation)).href,`/viaturas/${id}`);
-    await load();assert.match(await status.innerText(),/Publicado/);assert.equal(await action().innerText(),'Retirar do website');assert.equal(await page.locator('[name="model"]').inputValue(),'Rascunho mantido');
+    await load();assert.equal(await page.locator('.publication-editor').isVisible(),true);
+    const edit = page.locator('.vehicle-edit-page');
+    const stripColor = () => page.locator('.app-wedge').evaluate(el => getComputedStyle(el).backgroundColor);
+    const glowColor = () => page.locator('.header-ambient').evaluate(el => getComputedStyle(el,'::before').backgroundColor);
+    await expect(edit).toHaveAttribute('data-edit-tone','saved');
+    await expect.poll(stripColor).toBe(await glowColor());
+    const savedColor = await stripColor();assert.equal(await action().count(),1);assert.ok(!(await page.locator('.vehicle-edit-page').innerText()).includes('Todas as fotografias acompanham'));
+    const status=page.locator('.edit-heading .published-channels');await expect(status).toHaveCount(0);
+    await expect(action()).not.toBeChecked();
+    await expect(page.getByRole('checkbox', {name:'Facebook',exact:true})).toBeEnabled();
+    const photos = page.locator('.photo-draft');
+        await photos.locator('input[type=file]').setInputFiles({name:'incompativel.txt',mimeType:'text/plain',buffer:Buffer.from('teste')});
+        await expect(photos.getByText(/incompativel.txt.*Escolha JPEG/)).toBeVisible();
+        await photos.getByRole('button', {name:'Fechar notificação de fotografias'}).click();
+    const toolbar = page.locator('.edit-save-top');
+    await expect(toolbar.getByRole('button', {name:'Cancelar e voltar'})).toBeVisible();
+    await expect(toolbar.getByRole('button', {name:'Guardar alterações'})).toBeDisabled();
+    await expect(page.getByRole('button', {name:'Guardar alterações',exact:true})).toHaveCount(1);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(toolbar).toBeInViewport();
+    await expect(page.getByRole('link',{name:/Escolher destinos|Voltar às ações do topo/})).toHaveCount(0);
+    await toolbar.screenshot({path:path.join(appRoot,`.svelte-kit/guardar-top-${width}-${theme}.png`)});
+    assert.equal(await save().isDisabled(),true);assert.equal(await action().isDisabled(),false);await action().check();assert.equal(posts.length,0);await save().click();await page.waitForFunction(()=>!!document.querySelector('[name="salePrice"][aria-invalid=true]'));assert.equal(posts.length,1);await expect(status).toHaveCount(0);
+    await page.locator('.edit-errors button').first().click();
+    await expect(page.locator('[name="salePrice"]')).toBeFocused();
+    await page.locator('[name="model"]').fill('Rascunho mantido');await page.locator('[name="salePrice"]').fill('18000');await expect(action()).toBeChecked();await save().click();await page.waitForFunction(()=>document.querySelector('.edit-heading .published-channels')?.textContent.includes('Publicado'));
+    assert.equal(posts.length,2);assert.equal(posts.at(-1).publication.published,true);assert.equal(posts.at(-1).data.model,'Rascunho mantido');assert.equal(posts.at(-1).data.salePrice,'18000');assert.equal('price' in posts.at(-1).publication,false);assert.equal(await page.locator('[name=publicPrice]').count(),0);assert.deepEqual(posts.at(-1).photos,[photo]);await page.waitForFunction(()=>!document.querySelector('[data-error-field="published"]')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
+    await page.getByRole('link',{name:'Ver online',exact:true}).first().waitFor();
+    assert.equal(await page.getByRole('link',{name:'Ver online',exact:true}).first().getAttribute('href'),'http://website.fixture/viaturas/vehicle-aaaaaaaaaaaa');
+    assert.equal(await page.getByRole('link',{name:'Ver online',exact:true}).first().getAttribute('target'),'_blank');
+    assert.match(await page.getByRole('link',{name:'Ver online',exact:true}).first().getAttribute('rel'),/noopener/);
+    assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
+    await load();assert.match(await status.innerText(),/Publicado/);await expect(action()).toBeChecked();assert.equal(await page.locator('[name="model"]').inputValue(),'Rascunho mantido');
     const priceInput=page.locator('[name="salePrice"]');
     await priceInput.fill('');
     assert.equal(await priceInput.getAttribute('placeholder'),'Sob consulta');
     assert.equal(await page.locator('[name=priceOnRequest]').count(),0);
-    const preview=page.getByText('Pré-visualizar o anúncio',{exact:true});
+    const preview=page.locator('.publication-preview > summary');
     if(width===1366){
       await preview.hover();
       assert.equal(await preview.evaluate((element)=>getComputedStyle(element).boxShadow),'none');
-      assert.equal(await preview.evaluate((element)=>getComputedStyle(element).textDecorationLine),'underline');
+      assert.equal(await preview.evaluate((element)=>getComputedStyle(element).textDecorationLine),'none');
+      assert.match(await preview.evaluate((element)=>getComputedStyle(element,'::after').backgroundSize),/9px/);
+      assert.match(await preview.evaluate((element)=>getComputedStyle(element.parentElement,'::details-content').transitionDuration),/0\.12s/);
     }
     await preview.click();
-    assert.equal(await page.locator('.preview-price strong').innerText(),'Preço sob consulta');
+    await expect(page.locator('.publication-preview')).toHaveAttribute('open','');
+    await expect.poll(() => page.locator('.preview-price strong').innerText()).toBe('Preço sob consulta');
     const cover=page.locator('.preview-cover img');
     assert.equal(await cover.evaluate((img)=>getComputedStyle(img).objectPosition),width===390?'28% 75%':'72% 25%');
     assert.equal(await cover.evaluate((img)=>img.style.transform),width===390?'scale(1.1)':'scale(1.2)');
-    assert.equal(await cover.evaluate((img)=>getComputedStyle(img.parentElement).aspectRatio),width===390?'1.3 / 1':'1.5 / 1');
-    await save().click();
+    await expect.poll(() => cover.evaluate((img)=>getComputedStyle(img.parentElement).aspectRatio)).toBe(width===390?'1.3 / 1':'1.5 / 1');
+    await toolbar.getByRole('button',{name:'Guardar alterações'}).click();
     await page.waitForFunction(()=>document.querySelector('.edit-save-top button.primary')?.disabled);
     assert.equal(posts.at(-1).data.salePrice,null);
     await load();
     assert.equal(await priceInput.inputValue(),'');
-    await page.locator('[name="model"]').fill('Alteração e retirada');await action().click();await page.waitForFunction(()=>document.querySelector('.publication-action')?.textContent==='Publicar no website');assert.equal(posts.at(-1).publication.published,false);assert.equal(posts.at(-1).data.model,'Alteração e retirada');await page.waitForFunction(()=>!document.querySelector('.publication-action')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
-    await load();assert.match(await status.innerText(),/Não publicado/);assert.equal(await page.locator('[name="model"]').inputValue(),'Alteração e retirada');
+    const removalSummary = page.getByRole('group', { name: 'Resumo dos destinos' });
+    const beforeRemoval = posts.length;
+    await action().uncheck();
+    await expect(removalSummary.getByText('A retirar', { exact: true })).toBeVisible();
+    await expect(removalSummary.getByRole('img', { name: 'Website a retirar ao guardar' })).toBeVisible();
+    await expect(removalSummary.getByRole('img', { name: 'Website publicado' })).toBeVisible();
+    assert.equal(posts.length, beforeRemoval);
+    await action().check();
+    await expect(removalSummary.getByText('A retirar', { exact: true })).toBeHidden();
+    await page.locator('[name="model"]').fill('Alteração e retirada');
+    await action().uncheck();
+    await expect(removalSummary.getByText('A retirar', { exact: true })).toBeVisible();
+    await save().click();await expect(status).toHaveCount(0);assert.equal(posts.at(-1).publication.published,false);assert.equal(posts.at(-1).data.model,'Alteração e retirada');await page.waitForFunction(()=>!document.querySelector('[data-error-field="published"]')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
+    await load();await expect(status).toHaveCount(0);assert.equal(await page.locator('[name="model"]').inputValue(),'Alteração e retirada');
     // Publish without a dirty form must also perform one real save request.
-    const before=posts.length;await action().click();await page.waitForFunction(()=>document.querySelector('.publication-action')?.textContent==='Retirar do website');assert.equal(posts.length,before+1);assert.equal(posts.at(-1).publication.published,true);await page.waitForFunction(()=>!document.querySelector('.publication-action')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
+    const before=posts.length;await action().check();assert.equal(posts.length,before);await save().click();
+    const online = page.locator('.vehicle-success').getByRole('link',{name:'Ver online'});
+    await expect(online).toBeVisible();
+    await expect(online.locator('svg.lucide-arrow-up-right')).toHaveCount(1);
+    await expect(online).toHaveCSS('text-decoration-line','none');
+    if(width===1366) {
+      await online.hover();
+      await expect.poll(() => online.locator('span').evaluate(el => getComputedStyle(el,'::after').transform)).toBe('matrix(1, 0, 0, 1, 0, 0)');
+      await expect.poll(() => online.locator('svg').evaluate(el => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 3, -3)');
+    }
+    await expect(action()).toBeChecked();assert.equal(posts.length,before+1);assert.equal(posts.at(-1).publication.published,true);await page.waitForFunction(()=>!document.querySelector('[data-error-field="published"]')?.disabled&&document.querySelector('.edit-save-top button.primary')?.disabled);
     await load();await page.locator('.edit-save-top').screenshot({path:path.join(appRoot,`.svelte-kit/direct-publication-${width}-${theme}.png`)});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await page.locator('form form').count(),0);
-    await page.locator('[name="model"]').fill('Manter edição');await page.getByRole('button',{name:'Cancelar e voltar',exact:true}).click();await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();assert.equal(await page.locator('[name="model"]').inputValue(),'Manter edição');await page.getByRole('button',{name:'Cancelar e voltar',exact:true}).click();await page.getByRole('button',{name:'Descartar alterações',exact:true}).click();await page.waitForURL('**/viaturas/'+id);
-    saved=fixture('?blocked=1');fixtureStates.set(key,saved);await load();const blockedPosts=posts.length;await action().click();await page.waitForFunction(()=>!!document.querySelector('[data-edit-issue-key=published]'));assert.equal(posts.length,blockedPosts);assert.match(await status.innerText(),/Não publicado/);
-    saved=fixture('?empty=1');saved.vehicle.salePrice=null;fixtureStates.set(key,saved);await load();await action().click();await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();assert.equal(posts.length,blockedPosts);assert.equal(await page.locator('[name=published]').inputValue(),'false');
-    await action().click();await page.getByRole('button',{name:'Confirmar e guardar alterações',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.edit-save-top .website-status')?.textContent.includes('sem fotografias'));assert.equal(posts.at(-1).publication.published,true);assert.equal(posts.at(-1).data.salePrice,null);assert.deepEqual(posts.at(-1).photos,[]);
+    await page.locator('[name="model"]').fill('Manter edição');
+    await expect(edit).toHaveAttribute('data-edit-tone','dirty');
+    await expect.poll(stripColor).not.toBe(savedColor);
+    await expect.poll(async()=>await stripColor() === await glowColor()).toBe(true);
+    const dialog = page.getByRole('dialog',{name:'Confirmar alteração'});
+    const cancelTop = page.locator('.edit-save-top').getByRole('button',{name:'Cancelar e voltar',exact:true});
+    await cancelTop.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('heading').click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(4,4);
+    await expect(dialog).toBeHidden();
+    await expect(cancelTop).toBeFocused();
+    await cancelTop.click();
+    await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
+    await expect(dialog).toBeHidden();
+    assert.equal(await page.locator('[name="model"]').inputValue(),'Manter edição');
+    await cancelTop.click();
+    await dialog.getByRole('button',{name:'Descartar alterações',exact:true}).click();
+    await page.waitForURL('**/viaturas/'+id);
+    saved=fixture('?blocked=1');fixtureStates.set(key,saved);await load();const blockedPosts=posts.length;await action().check();await save().click();await page.waitForFunction(()=>!!document.querySelector('[data-edit-issue-key=published]'));assert.equal(posts.length,blockedPosts);await expect(status).toHaveCount(0);
+    saved=fixture('?empty=1');saved.vehicle.salePrice=null;fixtureStates.set(key,saved);await load();await action().check();await save().click();await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();assert.equal(posts.length,blockedPosts);await expect(action()).toBeChecked();
+    await save().click();await page.getByRole('button',{name:'Confirmar e guardar alterações',exact:true}).click();await page.waitForFunction(()=>!!document.querySelector('.edit-heading .published-channels [aria-label="Website"]'));assert.equal(posts.at(-1).publication.published,true);assert.equal(posts.at(-1).data.salePrice,null);assert.deepEqual(posts.at(-1).photos,[]);
     assert.deepEqual(errors,[]);
   }finally{fixtureStates.delete(key);await context.close();}
 });
@@ -306,7 +1228,8 @@ test('save waits for local preparation, preserves appended queue and reuses stag
   let saved=fixture(),uploads=0,saves=0,failOnce=true,workers=0,release;
   const gate=new Promise(resolve=>release=resolve);
   await page.route('**/*photoPreparation.worker*',async route=>{if(new URL(route.request().url()).searchParams.has('worker_file')){workers++;await gate;}return route.continue();});
-  await page.route('**/photos',async route=>{uploads++;assert.equal(route.request().headers()['x-edit-stage'],'true');assert.ok(route.request().headers()['x-upload-id']);return route.fulfill({json:{path:id+'/new-'+uploads+'.jpg'}});});
+  await page.route('**/photos/staging',route=>route.fulfill({json:{missingPaths:[]}}));
+  await page.route('**/photos',async route=>{uploads++;assert.equal(route.request().headers()['x-edit-stage'],'true');const uploadId=route.request().headers()['x-upload-id'];assert.ok(uploadId);return route.fulfill({json:{path:id+'/'+uploadId+'.webp'}});});
   await page.route('**/editar/save',async route=>{
     if(route.request().method()==='POST'){
       saves++;const body=route.request().postDataJSON();
@@ -333,7 +1256,10 @@ test('save waits for local preparation, preserves appended queue and reuses stag
     await page.locator('[data-sonner-toast]').filter({hasText:'Falha de teste'}).waitFor();
     assert.equal(uploads,3);assert.equal(saves,1);assert.equal(workers,3);
     await page.locator('.edit-save-top button.primary').click();
-    await page.locator('[data-sonner-toast]').filter({hasText:'Alterações guardadas'}).waitFor();
+    await expect.poll(async()=>({
+      saves,feedback:await page.locator('[data-sonner-toast]').allTextContents(),
+      errors:await page.locator('.edit-errors').allTextContents()
+    }),{timeout:10000}).toMatchObject({saves:2,feedback:expect.arrayContaining([expect.stringMatching(/Alterações guardadas/)]),errors:[]});
     assert.equal(uploads,3);assert.equal(saves,2);assert.equal(workers,3);
     assert.equal(saved.vehicle.photos.length,4);
   }finally{release();await context.close();}
@@ -368,12 +1294,13 @@ test('sold vehicle keeps internal editing without showing publication controls',
   try {
     await page.goto(origin,{waitUntil:'domcontentloaded',timeout:45000});
     await page.waitForFunction(()=>window.reviewReady,{},{timeout:45000});
-    assert.equal(await page.locator('.publication-action').count(),0);
+    await expect(page.getByRole('checkbox', {name:'Publicar no Website'})).toHaveCount(0);
     assert.equal(await page.locator('.publication-editor').isVisible(),false);
     assert.equal(await page.locator('[name="salePrice"]').inputValue(),'17500');
     await page.locator('[name="model"]').fill('Modelo corrigido');
     await page.locator('.edit-save-top button.primary').click();
-    await page.waitForFunction(()=>window.reviewNavigation?.href?.includes('/viaturas/'));
+    await expect(page.locator('[data-save-progress]')).toContainText('Gravação concluída');
+    assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
     assert.equal(posts.length,1);
     assert.equal(posts[0].data.model,'Modelo corrigido');
     assert.equal('publication' in posts[0],false);

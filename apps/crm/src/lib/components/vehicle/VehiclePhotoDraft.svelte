@@ -28,6 +28,7 @@
     onDiscardPrepared?: (paths: string[]) => Promise<void>;
     framing?: Record<string, GalleryPhotoFraming>;
   } = $props();
+  let capacitySkipped = $state(0);
   let notice = $state<{ accepted: EditPhoto[]; rejected: string[] } | null>(null);
   let fileInput: HTMLInputElement;
   let uploadButton: HTMLButtonElement;
@@ -111,10 +112,12 @@
     const accepted: EditPhoto[] = [],
       rejected: string[] = [];
     const previousCount = photos.length;
-    for (const file of Array.from(input.files ?? [])) {
+    const files = Array.from(input.files ?? []);
+    capacitySkipped = 0;
+    for (const [index, file] of files.entries()) {
       if (photos.length >= 20) {
-        rejected.push(`${file.name}: máximo de 20 fotografias atingido.`);
-        continue;
+        capacitySkipped = files.length - index;
+        break;
       }
       try {
         validatePhoto(file);
@@ -134,7 +137,7 @@
     }
     input.value = '';
     if (photos.length > previousCount) revealPath = photos[photos.length - 1]!.path;
-    notice = { accepted, rejected };
+    notice = accepted.length || rejected.length ? { accepted, rejected } : null;
   }
   async function reorder(paths: string[]) {
     photos = paths.map((path) => photos.find((photo) => photo.path === path)!);
@@ -180,27 +183,8 @@
 </script>
 
 <section class="photo-draft">
-  <p class="text-xs text-muted px-5 pt-4">
-    Fotografias preparadas por guardar podem ser retomadas durante sete dias. Ao guardar, passam a
-    fazer parte da galeria.
-  </p>
-  <PanelHeader icon={Camera} title="Fotografias" meta={`${photos.length} / 20`} />
+  <PanelHeader icon={Camera} title="Fotografias" metaCount meta={`${photos.length} / 20`} />
   <div class="draft-content">
-    <div class="draft-toolbar">
-      <p>
-        JPEG, PNG, WebP ou HEIC/HEIF · até 50 MB e 50 megapíxeis por fotografia. Preparação
-        automática neste dispositivo; envio apenas ao guardar.
-      </p>
-      <button
-        bind:this={uploadButton}
-        type="button"
-        class="upload-button"
-        disabled={disabled || photos.length >= 20}
-        aria-controls={uploadId}
-        onclick={() => fileInput.click()}
-        ><Upload size={17} aria-hidden="true" />Escolher fotografias</button
-      >
-    </div>
     <input
       id={uploadId}
       bind:this={fileInput}
@@ -211,11 +195,6 @@
       disabled={disabled || photos.length >= 20}
       onchange={pick}
     />
-    <p class="decoder-notice">
-      <a href={crmPath('/licenses/photo-decoder.txt')} target="_blank" rel="noreferrer"
-        >Licenças do conversor HEIC/HEIF</a
-      >
-    </p>
     {#if newPhotos.length}
       <aside class="preparation-status" role="status" aria-live="polite" aria-atomic="true">
         <strong
@@ -273,12 +252,9 @@
                 ? 'ficheiro não adicionado'
                 : 'ficheiros não adicionados'}.
             </p>
-            <details>
-              <summary>Ver motivo{notice.rejected.length > 1 ? 's' : ''}</summary>
-              <ul>
-                {#each notice.rejected as reason}<li>{reason}</li>{/each}
-              </ul>
-            </details>{/if}
+            <ul class="notice-reasons">
+              {#each notice.rejected as reason}<li>{reason}</li>{/each}
+            </ul>{/if}
         </div>
         <button
           type="button"
@@ -330,8 +306,19 @@
       </div>
       <div class="organize-panel">
         <div class="organize-heading">
-          <h3>Organizar fotografias</h3>
-          <p>As alterações só são aplicadas <strong>ao guardar</strong>.</p>
+          <div>
+            <h3>Organizar fotografias</h3>
+            <p>As alterações só são aplicadas <strong>ao guardar</strong>.</p>
+          </div>
+          <button
+            bind:this={uploadButton}
+            type="button"
+            class="upload-button"
+            disabled={disabled || photos.length >= 20}
+            aria-controls={uploadId}
+            onclick={() => fileInput.click()}
+            ><Upload size={17} aria-hidden="true" />Escolher fotografias</button
+          >
         </div>
         <PublicPhotoPicker
           dense
@@ -362,15 +349,16 @@
               disabled={disabled || photos.length >= 20}
               aria-controls={uploadId}
               onclick={() => fileInput.click()}
-              ><Plus size={30} strokeWidth={1.3} aria-hidden="true" /><strong
+              ><Plus size={34} strokeWidth={1.6} aria-hidden="true" /><strong
                 >Adicionar fotografias</strong
-              ><span
-                >{photos.length >= 20 ? 'Limite de 20 atingido' : 'Escolher uma ou várias'}</span
               ></button
             >{/snippet}
         </PublicPhotoPicker>
-        {#if photos.length >= 20}<p class="upload-feedback" role="status">
-            Limite de 20 fotografias atingido.
+        {#if photos.length >= 20}<p class="photo-capacity" role="status">
+            <strong>Limite de 20 fotografias atingido.</strong>
+            {#if capacitySkipped === 1}Ficou uma fotografia por adicionar.
+            {:else if capacitySkipped > 1}Ficaram {capacitySkipped} fotografias por adicionar.
+            {:else}Remova uma fotografia para adicionar outra.{/if}
           </p>{:else if addedCount && !notice}<p class="upload-feedback" role="status">
             {addedCount}
             {addedCount === 1 ? 'fotografia nova por guardar' : 'fotografias novas por guardar'}
@@ -381,14 +369,6 @@
 </section>
 
 <style>
-  .decoder-notice {
-    font-size: 10px;
-    margin: -12px 0 16px;
-  }
-  .decoder-notice a {
-    text-decoration: underline;
-    color: var(--color-text-faint);
-  }
   .preparation-status {
     padding: 16px;
     margin-bottom: 20px;
@@ -444,7 +424,7 @@
     overflow: hidden;
   }
   .draft-content {
-    padding: 24px;
+    padding: 28px 24px 24px;
     container-type: inline-size;
     container-name: vehicle-photos;
   }
@@ -515,16 +495,7 @@
     font-size: 12px;
     color: var(--color-text-muted);
   }
-  .draft-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-  .draft-toolbar p {
-    font-size: 11px;
-  }
+  .organize-heading .upload-button { margin-inline-start: auto; }
   .organize-panel {
     min-width: 0;
   }
@@ -576,11 +547,15 @@
     cursor: pointer;
   }
   .add-photo-card strong {
-    font-size: 13px;
+    font-size: clamp(14px, 2.7cqi, 17px);
+    line-height: 1.25;
     color: var(--color-text);
   }
-  .add-photo-card span {
-    font-size: 11px;
+  .add-photo-card :global(svg) {
+    flex: none;
+    width: clamp(27px, 5cqi, 35px);
+    height: clamp(27px, 5cqi, 35px);
+    color: var(--color-red);
   }
   .add-photo-card:hover {
     border-color: var(--color-red);
@@ -648,16 +623,19 @@
   .notice-copy strong {
     color: var(--color-text);
   }
-  .notice-copy details {
+  .photo-capacity {
+    padding: 10px 13px;
+    margin-top: 10px;
+    border: 1px solid color-mix(in srgb, var(--color-warning) 48%, var(--color-border));
+    border-radius: var(--radius-btn);
+    background: color-mix(in srgb, var(--color-warning) 10%, var(--color-bg-1));
+    color: var(--color-text);
+  }
+  .notice-reasons {
+    overflow-wrap: anywhere;
+    margin-top: 5px;
     font-size: 12px;
-    color: var(--color-text-muted);
-    margin-top: 6px;
-  }
-  .notice-copy summary {
-    cursor: pointer;
-    padding: 6px 0;
-  }
-  .notice-copy ul {
+    color: var(--color-text);
     padding-left: 18px;
     list-style: disc;
     overflow-wrap: anywhere;
@@ -676,12 +654,15 @@
     color: var(--color-text-muted);
     cursor: pointer;
   }
-  .notice-close:focus-visible,
-  .notice-copy summary:focus-visible {
+  .notice-close:focus-visible {
     outline: 2px solid var(--color-red);
     outline-offset: 3px;
   }
   .organize-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
     margin-bottom: 18px;
   }
   @media (max-width: 760px) {
@@ -691,13 +672,6 @@
     .photo-workbench {
       grid-template-columns: 1fr;
       gap: 20px;
-    }
-    .draft-toolbar {
-      flex-wrap: wrap;
-      align-items: flex-start;
-    }
-    .draft-toolbar p {
-      flex-basis: 100%;
     }
     .upload-button {
       font-size: 12px;
@@ -721,9 +695,6 @@
     }
     figcaption span {
       font-size: 11px;
-    }
-    .add-photo-card strong {
-      font-size: 12px;
     }
   }
   @media (max-width: 480px) {

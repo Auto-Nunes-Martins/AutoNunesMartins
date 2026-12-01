@@ -221,7 +221,7 @@
     </div>
   {/if}
 {/if}
-{#if staged && allowed.length}<details class="publication-help"><summary>Como funciona a publicação?</summary><p class="hint">Ao publicar a viatura, todas as fotografias guardadas ficam visíveis no site, pela mesma ordem e com a mesma foto principal. Adicionar, ordenar e eliminar só é aplicado ao guardar. Retirar a viatura do site oculta todas as fotografias. O caixote elimina a fotografia da viatura.</p></details>{/if}
+{#if staged && allowed.length}<details class="publication-help"><summary class="crm-text-disclosure">Como funciona a publicação?</summary><p class="hint">Ao publicar a viatura, todas as fotografias guardadas ficam visíveis no site, pela mesma ordem e com a mesma foto principal. Adicionar, ordenar e eliminar só é aplicado ao guardar. Retirar a viatura do site oculta todas as fotografias. O caixote elimina a fotografia da viatura.</p></details>{/if}
 
 <style>
   .framing-editor {
@@ -401,14 +401,7 @@
     padding-top: 14px;
     border-top: 1px solid var(--color-border);
   }
-  .publication-help summary {
-    display: list-item;
-    width: fit-content;
-    padding: 6px 0;
-    color: var(--color-text-muted);
-    font-size: 12px;
-    cursor: pointer;
-  }
+  .publication-help summary { font-size: 12px; color: var(--color-text-muted); }
   @media (hover: hover) {
     .photo-card:hover {
       border-color: var(--color-text-muted);

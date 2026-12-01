@@ -5,11 +5,17 @@
     completed = 0,
     total = 0,
     label,
+    finished = false,
+    showPhotoSteps = true,
+    destinations = [],
   }: {
     phase?: number;
     completed?: number;
     total?: number;
     label: string;
+    finished?: boolean;
+    showPhotoSteps?: boolean;
+    destinations?: { label: string; status: string }[];
   } = $props();
   const stages = [
     'Verificar ficha',
@@ -19,9 +25,30 @@
   ];
 </script>
 
-<aside data-save-progress class="save-progress" role="status" aria-live="polite" aria-atomic="true">
-  <div class="save-heading"><LoaderCircle size={20} class="save-spinner" /><div><strong>{label}</strong><p>{(phase === 1 || phase === 2) && total ? `${completed} de ${total} fotografias ${phase === 1 ? 'preparadas no dispositivo' : 'enviadas'}.` : phase === 0 ? 'A confirmar a versão mais recente da viatura.' : 'A confirmar os dados e as escolhas de publicação.'}</p></div></div>
-  <ol aria-label="Etapas da gravação">{#each stages as stage, index}<li class:current={phase === index} class:done={phase > index} aria-current={phase === index ? 'step' : undefined}><span>{#if phase > index}<Check size={12} />{:else}{index + 1}{/if}</span>{stage}</li>{/each}</ol>
+<aside data-save-progress class="save-progress" class:finished role="status" aria-live="polite" aria-atomic="true">
+  <div class="save-heading">
+    {#if finished}<Check size={20} aria-hidden="true" />{:else}<LoaderCircle size={20} class="save-spinner" aria-hidden="true" />{/if}
+    <div>
+      <strong>{label}</strong>
+      {#if !finished}<p>{(phase === 1 || phase === 2) && total ? `${completed} de ${total} fotografias ${phase === 1 ? 'preparadas no dispositivo' : 'enviadas'}.` : phase === 0 ? 'A confirmar a versão mais recente da viatura.' : 'A guardar e a confirmar os dados.'}</p>{/if}
+    </div>
+  </div>
+  <ol aria-label="Etapas da gravação">
+    {#each stages as stage, index}
+      {#if showPhotoSteps || (index !== 1 && index !== 2)}
+        <li class:current={!finished && phase === index} class:done={finished || phase > index} aria-current={!finished && phase === index ? 'step' : undefined}>
+          <span>{#if finished || phase > index}<Check size={12} aria-hidden="true" />{:else}{showPhotoSteps || index === 0 ? index + 1 : 2}{/if}</span>{stage}
+        </li>
+      {/if}
+    {/each}
+  </ol>
+  {#if destinations.length}
+    <dl class="save-destinations" aria-label="Estado por destino">
+      {#each destinations as destination (destination.label)}
+        <div><dt>{destination.label}</dt><dd>{destination.status}</dd></div>
+      {/each}
+    </dl>
+  {/if}
   {#if (phase === 1 || phase === 2) && total}<progress max={total} value={completed} aria-label="Fotografias preparadas"></progress>{/if}
 </aside>
 
@@ -44,6 +71,24 @@
     margin-top: 2px;
     color: var(--color-red);
   }
+  .finished { border-left-color: var(--color-border-strong); }
+  .finished .save-heading :global(svg) { color: var(--color-success); }
+  .save-destinations {
+    display: grid;
+    gap: 10px;
+    margin: 16px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
+    font-size: 13px;
+  }
+  .save-destinations > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+  }
+  dt { font-weight: 600; }
+  dd { color: var(--color-text-muted); }
   .save-heading strong {
     font-size: 15px;
     font-weight: 600;

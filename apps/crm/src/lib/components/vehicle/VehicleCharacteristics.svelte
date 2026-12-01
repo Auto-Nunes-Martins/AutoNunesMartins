@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { SlidersHorizontal } from 'lucide-svelte';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import { numericField } from '$lib/forms/numericField';
   import VehicleSpecGlyph from '../../../../../../shared/ui/VehicleSpecGlyph.svelte';
   let {
@@ -30,15 +32,13 @@
       equipment: string;
     };
   } = $props();
+  const titleId = $props.id();
 </script>
 
-<fieldset class="vehicle-characteristics crm-form-layout" data-vehicle-specifications {disabled}>
-  <legend>Características e equipamento</legend>
+<div class="characteristics-panel">
+  <PanelHeader icon={SlidersHorizontal} title="Características e equipamento" level={2} wrapTitle focusTarget={titleId} />
+  <fieldset class="vehicle-characteristics crm-form-layout" data-vehicle-specifications aria-labelledby={titleId} {disabled}>
   <input type="hidden" name="specificationsPresent" {form} value="true" />
-  <p class="note">
-    Preencha apenas características e equipamento confirmados nesta viatura. Os campos vazios não
-    aparecem no site.
-  </p>
   <div class="fields crm-compact-fields">
     <label style="--field-width: 180px"
       ><span class="spec-field-label"><VehicleSpecGlyph label="Caixa" />Transmissão</span><select
@@ -135,6 +135,7 @@
     ></textarea></label
   >
 </fieldset>
+</div>
 
 <style>
   :is(input, select, textarea):focus-visible {
@@ -156,11 +157,7 @@
     min-width: 0;
     margin: 0;
   }
-  .vehicle-characteristics legend {
-    font-size: 18px;
-    font-weight: 600;
-    padding: 0;
-  }
+  .characteristics-panel { min-width: 0; }
   .number-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 140px));
@@ -227,12 +224,6 @@
     border-top: 1px solid var(--color-border);
     padding: 16px 0 0;
     min-width: 0;
-  }
-  .note {
-    font-size: 12px;
-    color: var(--color-text-muted);
-    line-height: 1.7;
-    margin: 15px 0;
   }
   small {
     font-size: 11px;

@@ -139,9 +139,9 @@ for (const width of [390, 1366])
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
         );
         await page.goto(origin);
-        await page.getByRole('button', { name: 'Guardar e continuar', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Continuar', exact: true }).waitFor();
         await page.waitForTimeout(100);
-        await page.getByRole('button', { name: 'Guardar e continuar', exact: true }).click();
+        await page.getByRole('button', { name: 'Continuar', exact: true }).click();
         const summary = page.locator('[data-form-error-summary]');
         await summary.waitFor();
         assert.equal(await page.locator('[data-form-error-summary]').count(), 1);
@@ -166,7 +166,7 @@ for (const width of [390, 1366])
         await brand.fill('Dacia');await page.getByRole('option',{name:'Dacia',exact:true}).click();
         assert.equal(await summary.getByRole('link', { name: /^Marca:/ }).count(), 0);
         await page.locator('[name="year"]').fill('1900');
-        await page.getByRole('button', { name: 'Guardar e continuar', exact: true }).click();
+        await page.getByRole('button', { name: 'Continuar', exact: true }).click();
         assert((await summary.locator('a').allTextContents()).includes('Ano: O mínimo é 1950.'));
         assert.equal(await brand.inputValue(), 'Dacia');
         await page.evaluate(() =>
@@ -214,7 +214,7 @@ for (const width of [390, 1366])
               error: 'Já existe uma viatura com esta matrícula.',
             }),
         );
-        await page.getByRole('button', { name: 'Guardar e continuar', exact: true }).click();
+        await page.getByRole('button', { name: 'Continuar', exact: true }).click();
         await page.waitForFunction(() =>
           document
             .querySelector('[data-form-error-summary]')

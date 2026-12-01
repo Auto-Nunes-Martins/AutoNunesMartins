@@ -1,9 +1,10 @@
 <script lang="ts">
+  import DialogDismiss from '../common/DialogDismiss.svelte';
   import { normalizeDecimal } from '$lib/forms/numericField';
-  import { ArrowUpRight, ImageOff } from 'lucide-svelte';
+  import { ArrowUpRight, Eye, ImageOff } from 'lucide-svelte';
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { photoAttrs, type SignedVariantPhoto } from '$lib/photos/vehicleImage';
-  import { framingStyle, photoFraming, type GalleryPhotoFraming } from '@anm/types';
+  import { framingStyle, photoFraming, type FacebookHistory, type FacebookSelection, type GalleryPhotoFraming } from '@anm/types';
   import { sessionFetch } from '$lib/auth/session';
   import { invalidateAll } from '$app/navigation';
   import { PUBLIC_WEBSITE_URL } from '$env/static/public';
@@ -28,6 +29,10 @@
     showFormErrors,
   } from '$lib/forms/formFeedback';
   import PublicPhotoPicker from './PublicPhotoPicker.svelte';
+  import PublicationFormatPreview from './PublicationFormatPreview.svelte';
+  import { revealPublication } from './revealPublication';
+  import FacebookPublication from './FacebookPublication.svelte';
+  import { isVehiclePhotoPath } from '../../../../../../shared/vehiclePhotoPrincipal.mjs';
   import { formatInt } from '$lib/utils/format';
   import { toast } from 'svelte-sonner';
   import { publicVehicleUrl, publishedVehicleUrl } from '$lib/utils/publicVehicleUrl';
@@ -39,6 +44,7 @@
     photos = [],
     managePhotos = false,
     vehicleDetails,
+    draftPublished = $bindable(false),
     disabled = false,
     busy = $bindable(false),
     unified = false,
@@ -50,11 +56,17 @@
     recoveredDraft,
     editorId,
     hidePublication = false,
+    facebookEnabled = $bindable(false),
+    facebookReceipt = '',
+    publicationHistory,
+    onhistory,
+    facebookSelection = $bindable<FacebookSelection | null>(null),
   }: {
     vehicle: VehicleDetailResponse;
     listingDetails?: ReturnType<typeof listingDetailsFromForm>;
     photos?: SignedVariantPhoto[];
     managePhotos?: boolean;
+    draftPublished?: boolean;
     vehicleDetails?: Snippet<[Snippet]>;
     disabled?: boolean;
     busy?: boolean;
@@ -67,6 +79,11 @@
     recoveredDraft?: ReturnType<typeof publicDraftFromForm>;
     editorId?: string;
     hidePublication?: boolean;
+    facebookEnabled?: boolean;
+    facebookReceipt?: string;
+    publicationHistory?: FacebookHistory | Promise<FacebookHistory | null>;
+    onhistory?: (history: FacebookHistory) => void;
+    facebookSelection?: FacebookSelection | null;
   } = $props();
   const brand = $derived(listingDetails?.brand || vehicle.brand);
   const model = $derived(listingDetails?.model || vehicle.model);
@@ -124,7 +141,6 @@
   const publicationFormId = $props.id();
   let loadedVehicle = '';
   let formValid = $state(false);
-  let draftPublished = $state(false);
   let specs = $state({
     version: '',
     powerHp: '',
@@ -138,6 +154,14 @@
   const cover = $derived(
     (unified ? photoDraft : photos).find((photo) => photo.path === selected[0]),
   );
+  const eligiblePhotos = $derived.by(() => {
+    const seen = new Set<string>();
+    return photoDraft.filter((photo) => {
+      if (seen.has(photo.path) || (!photo.file && !isVehiclePhotoPath(vehicle.id, photo.path))) return false;
+      seen.add(photo.path);
+      return true;
+    });
+  });
   let pending = $state(false);
   $effect(() => {
     busy = pending || photoBusy || photoDragging || framingBusy;
@@ -145,20 +169,9 @@
   let message = $state('');
   let confirmationDialog: HTMLDialogElement;
   let cancelButton: HTMLButtonElement;
-  let confirmButton: HTMLButtonElement;
   let publicationForm: HTMLFormElement;
   let confirmationOrigin: HTMLElement | null = null;
   let confirmedWithoutPhoto = false;
-  function confirmationKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Tab') return;
-    if (event.shiftKey && document.activeElement === cancelButton) {
-      event.preventDefault();
-      confirmButton.focus();
-    } else if (!event.shiftKey && document.activeElement === confirmButton) {
-      event.preventDefault();
-      cancelButton.focus();
-    }
-  }
   function cancelConfirmation() {
     confirmedWithoutPhoto = false;
     confirmationDialog.close();
@@ -236,7 +249,7 @@
     transmission = saved.transmission;
     specs = saved.specs;
     selected = saved.selected;
-    draftPublished = creation ? false : vehicle.webPublished;
+    draftPublished = (creation ? recoveredDraft?.published : undefined) ?? vehicle.webPublished;
   }
   const draftKey = $derived(
     publicationDraftKey({
@@ -258,6 +271,7 @@
     const locked = pending || disabled;
     const photoOrder = unified ? photoDraft.map((photo) => photo.path).join('|') : '';
     draftPublished;
+    facebookEnabled;
     void tick().then(() => {
       if (!publicationForm) return;
       if (!unified && !changed && !locked) markFormSaved(publicationForm);
@@ -407,26 +421,23 @@
   {/if}
 
   <div class="publication-editor" id={editorId} hidden={hidePublication}>
-    <section class="web-publication" aria-labelledby="web-publication-title">
-      <div class="heading">
+    <div id="publicacao" class="publication-anchor"></div>
+    {#snippet publicLink(slug: string)}
+      <a class="public-view-link" href={publicVehicleUrl(PUBLIC_WEBSITE_URL, slug)}
+        target="_blank" rel="noopener noreferrer" aria-label="Ver ficha pública">
+        <span class="public-view-text">Ver ficha pública</span><ArrowUpRight size={16} aria-hidden="true" />
+      </a>
+    {/snippet}
+    {#snippet websiteEditor()}
+    <section class="web-publication" class:embedded={unified} aria-label="Dados do website">
+      {#if !unified || websiteVisibility(vehicle).state === 'blocked'}<div class="heading">
         <div>
-          <h2 id="web-publication-title" tabindex="-1">Publicação no website</h2>
-          {#if creation}<p class="publication-status">
-              Escolha uma das ações finais para guardar ou publicar.
-            </p>{:else}<WebsiteStatus {vehicle} />{#if !websiteVisibility(vehicle).visible}<p
-                class="publication-status"
-              >
-                {websiteVisibility(vehicle).detail}
-              </p>{/if}{/if}
+          {#if !unified}<h2 id="web-publication-title" tabindex="-1">Publicação no website</h2><WebsiteStatus {vehicle} />{/if}
+          {#if websiteVisibility(vehicle).state === 'blocked'}<p class="publication-status">
+            {websiteVisibility(vehicle).detail}
+          </p>{/if}
         </div>
-        {#if websiteVisibility(vehicle).visible && vehicle.publicSlug}<a
-            class="public-view-link"
-            href={publicVehicleUrl(PUBLIC_WEBSITE_URL, vehicle.publicSlug)}
-            target="_blank"
-            rel="noopener noreferrer"
-            ><span class="public-view-text">Ver ficha pública</span>
-            <ArrowUpRight size={16} aria-hidden="true" /></a
-          >{/if}
+        {#if !unified && websiteVisibility(vehicle).visible && vehicle.publicSlug}{@render publicLink(vehicle.publicSlug)}{/if}
         {#if vehicle.webPublished && !unified}<form
             method="POST"
             action="?/webPublication"
@@ -437,7 +448,7 @@
               disabled={disabled || pending || photoBusy || photoDragging}>Remover do site</button
             >
           </form>{/if}
-      </div>
+      </div>{/if}
       <form
         id={publicationFormId}
         class="crm-form-layout"
@@ -468,22 +479,15 @@
           <input type="hidden" name="operation" value="publish" />
           {#if unified}
             <input type="hidden" name="published" value={String(draftPublished)} />
+            <input type="hidden" name="facebookOptIn" value={String(facebookEnabled)} />
           {/if}
-          <h3 class="publication-group-title">Dados do anúncio</h3>
+          {#if !unified}<h3 class="publication-group-title">Dados do anúncio</h3>{/if}
           <DescriptionEditor
             bind:value={description}
             disabled={disabled || pending}
             required={!hidePublication && !creation && (!unified || draftPublished)}
           />
-          {#if creation}<p class="note">
-              <span class="required-marker" style="color:var(--color-red)" aria-hidden="true"
-                >*</span
-              > A descrição pública é obrigatória apenas para «Concluir e publicar». As características
-              opcionais podem ficar vazias.
-            </p>{/if}
-          <p class="note">
-            Visível no website. Não inclua notas internas, matrícula, VIN ou dados pessoais.
-          </p>
+          {#if creation}<p class="note">A descrição é obrigatória para publicar no Website.</p>{/if}
           {#if !managePhotos}<fieldset>
               <legend>Fotografias da viatura</legend>
               <p class="note">
@@ -502,53 +506,6 @@
                 pending={disabled || pending || photoBusy || framingBusy}
               />
             </fieldset>{/if}
-          <details class="publication-help">
-            <summary>Como funciona a publicação</summary>
-            <p class="note">
-              Retirar do site não altera o estado nem a venda. As viaturas reservadas aparecem como
-              «Reservada».
-              {unified
-                ? '«Guardar alterações» aplica os dados, as fotografias e a publicação em conjunto.'
-                : 'Guarde primeiro as alterações à ficha interna.'}
-            </p>
-          </details>
-          <details class="publication-preview">
-            <summary class="crm-text-disclosure">Pré-visualizar o anúncio</summary>
-            <div class="preview-card">
-              <div class="preview-cover">
-                {#if cover}
-                  <img
-                    {...photoAttrs(cover, 800, '(max-width:700px) 90vw, 600px')}
-                    use:reusablePhoto={{ photo: cover }}
-                    style={framingStyle(framing[cover.path])}
-                    use:photoFraming={{ framing: framing[cover.path] }}
-                    loading="lazy"
-                    alt={`${brand} ${model} — fotografia principal`}
-                  />
-                {:else}
-                  <div class="preview-empty"><ImageOff size={24} aria-hidden="true" /> Imagem indisponível</div>
-                {/if}
-              </div>
-              <div class="preview-overview">
-                <h3>{brand}<br />{model}</h3>
-                {#if specs.version}<p class="preview-version">{specs.version}</p>{/if}
-                <p class="preview-price">
-                  <span>Preço da viatura</span>
-                  <strong>{price && numericPrice > 0 && !hiddenPrice
-                    ? priceFormatter.format(numericPrice)
-                    : 'Preço sob consulta'}</strong>
-                </p>
-                <dl class="preview-specs">
-                  <div><dt>Ano</dt><dd>{year}</dd></div>
-                  <div><dt>Quilómetros</dt><dd>{mileage == null ? 'Sob consulta' : formatInt(mileage)}</dd></div>
-                  <div><dt>Combustível</dt><dd>{fuelLabels[fuel] ?? fuel}</dd></div>
-                </dl>
-              </div>
-              {#if descriptionText(description)}
-                <div class="preview-description"><RichDescription value={description} /></div>
-              {/if}
-            </div>
-          </details>
           <div class="requirements" aria-live="polite">
             {#if !eligible}<p>
                 Requer estado Disponível ou Reservado, sem venda registada.
@@ -560,6 +517,51 @@
                 Sem fotografias na viatura, será pedida confirmação para publicar com «Imagem
                 indisponível».
               </p>{/if}
+          </div>
+          <div class="publication-preview-tools">
+            <details class="publication-preview" ontoggle={(e) => {
+              const box = e.currentTarget;
+              if (box.open && box.firstElementChild instanceof HTMLElement) revealPublication(box.firstElementChild, box, 120);
+            }}>
+              <summary class="crm-text-disclosure"><Eye size={17} /><span>Pré-visualizar o anúncio</span></summary>
+              <div class="preview-card">
+                <div class="preview-cover">
+                  {#if cover}
+                    <img
+                      {...photoAttrs(cover, 800, '(max-width:700px) 90vw, 600px')}
+                      use:reusablePhoto={{ photo: cover }}
+                      style={framingStyle(framing[cover.path])}
+                      use:photoFraming={{ framing: framing[cover.path] }}
+                      loading="lazy"
+                      alt={`${brand} ${model} — fotografia principal`}
+                    />
+                  {:else}
+                    <div class="preview-empty"><ImageOff size={24} aria-hidden="true" /> Imagem indisponível</div>
+                  {/if}
+                </div>
+                <div class="preview-overview">
+                  <h3>{brand}<br />{model}</h3>
+                  {#if specs.version}<p class="preview-version">{specs.version}</p>{/if}
+                  <p class="preview-price">
+                    <span>Preço da viatura</span>
+                    <strong>{price && numericPrice > 0 && !hiddenPrice
+                      ? priceFormatter.format(numericPrice)
+                      : 'Preço sob consulta'}</strong>
+                  </p>
+                  <dl class="preview-specs">
+                    <div><dt>Ano</dt><dd>{year}</dd></div>
+                    <div><dt>Quilómetros</dt><dd>{mileage == null ? 'Sob consulta' : formatInt(mileage)}</dd></div>
+                    <div><dt>Combustível</dt><dd>{fuelLabels[fuel] ?? fuel}</dd></div>
+                  </dl>
+                </div>
+                {#if descriptionText(description)}
+                  <div class="preview-description"><RichDescription value={description} /></div>
+                {/if}
+              </div>
+            </details>
+            {#if unified && websiteVisibility(vehicle).visible && vehicle.publicSlug}
+              <div class="website-public-link">{@render publicLink(vehicle.publicSlug)}</div>
+            {/if}
           </div>
           {#if !unified}<p class="note" role="status">
               {publicationDirty
@@ -586,6 +588,39 @@
       </form>
       <p role="status" aria-live="polite">{message}</p>
     </section>
+    {/snippet}
+    {#snippet formatPreview(channel: 'instagram' | 'olx')}
+      <PublicationFormatPreview {channel} photos={eligiblePhotos.slice(0, 20)}
+        title={[brand, model, specs.version].filter(Boolean).join(' ')}
+        facts={[String(year || ''), mileage != null && mileage !== '' ? formatInt(mileage) + ' km' : '', fuelLabels[fuel] ?? fuel]}
+        price={price && numericPrice > 0 && !hiddenPrice ? priceFormatter.format(numericPrice) : 'Preço sob consulta'}
+        description={descriptionText(description)} />
+    {/snippet}
+    {#if unified && !hidePublication}
+      <FacebookPublication
+        id={vehicle.id}
+        online={!creation && websiteVisibility(vehicle).visible}
+        website={websiteEditor}
+        {formatPreview}
+        websiteToggle
+        destinationsStartClosed={creation || vehicle.status === 'DRAFT'}
+        websiteSaved={vehicle.webPublished}
+        bind:websitePublished={draftPublished}
+        {publicationHistory}
+        {onhistory}
+        publicPhotoOverflow={facebookEnabled && eligiblePhotos.length > 20}
+        {disabled}
+        receipt={facebookReceipt}
+        bind:enabled={facebookEnabled}
+        bind:selection={facebookSelection}
+        photos={facebookEnabled ? eligiblePhotos.slice(0, 20) : []}
+        previewPhotos={import.meta.env.DEV && !creation ? eligiblePhotos.slice(0, 20) : undefined}
+        details={{ brand, model, year, mileage, fuel, version: specs.version,
+          equipment: facebookEnabled || (import.meta.env.DEV && !creation) ? specs.equipment.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [] }}
+      />
+    {:else}
+      {@render websiteEditor()}
+    {/if}
   </div>
 </div>
 
@@ -594,7 +629,6 @@
   bind:this={confirmationDialog}
   aria-labelledby="publication-confirm-title"
   aria-describedby="publication-confirm-description"
-  onkeydown={confirmationKeydown}
   oncancel={(event) => {
     event.preventDefault();
     cancelConfirmation();
@@ -607,14 +641,17 @@
   </p>
   <div class="confirmation-actions">
     <button type="button" bind:this={cancelButton} onclick={cancelConfirmation}>Cancelar</button
-    ><button type="button" class="primary" bind:this={confirmButton} onclick={confirmPublication}
+    ><button type="button" class="primary" onclick={confirmPublication}
       >Publicar mesmo assim</button
     >
   </div>
+  <DialogDismiss ondismiss={cancelConfirmation} />
 </dialog>
 
 <style>
+  .publication-anchor {scroll-margin-top:calc(var(--crm-sticky-offset,76px) + 130px);}
   .publication-editor {
+    container: publication / inline-size;
     min-width: 0;
     scroll-margin-top: 190px;
   }
@@ -634,6 +671,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
+    width: 100%;
     max-width: 1480px;
     margin-inline: auto;
     align-items: start;
@@ -655,15 +693,6 @@
     font-size: 12px;
     color: var(--color-text-muted);
     margin-top: 5px;
-  }
-  .publication-help {
-    font-size: 12px;
-    color: var(--color-text-muted);
-    margin: 8px 0 16px;
-  }
-  .publication-help summary {
-    cursor: pointer;
-    width: fit-content;
   }
   .publication-intro {
     margin: 10px 0 0;
@@ -756,6 +785,10 @@
   form {
     margin-top: 20px;
   }
+  .web-publication.embedded { padding: 4px 0 10px; border: 0; background: transparent; }
+  .embedded .heading { align-items:center; flex-direction:row; padding:0; margin:0; border:0; }
+  .embedded > form { margin-top: 0; }
+  .embedded .heading + form { margin-top: 12px; }
   .heading form {
     margin: 0;
   }
@@ -786,13 +819,38 @@
     font-size: 13px;
     padding: 0 5px;
   }
+  .publication-preview-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    margin-block: clamp(18px, 2.4cqi, 26px) 8px;
+    padding-block-start: clamp(14px, 2cqi, 20px);
+    border-block-start: 1px solid var(--color-border);
+  }
   .publication-preview {
-    margin-block: 20px;
-    border-block: 1px solid var(--color-border);
+    grid-area: 1 / 1 / 2 / -1;
+    min-width: 0;
   }
-  .publication-preview > summary {
-    font-size: 13px;
+  .website-public-link {
+    grid-area: 1 / 2;
   }
+  .website-public-link .public-view-link { min-height: 40px; }
+  @container publication (max-width: 480px) {
+    .publication-preview-tools {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 3px;
+    }
+    .website-public-link {
+      grid-area: 2 / 1;
+      justify-self: start;
+    }
+    .website-public-link .public-view-link { font-size: 12px; gap: 5px; }
+    .publication-preview > summary { padding-inline: 8px; gap: 5px; }
+    .publication-preview > summary > span { white-space: normal; }
+  }
+
+  .publication-preview > summary { min-height: 40px; font-size: 13px; }
+  .publication-preview summary:focus-visible { outline: 2px solid var(--color-website); outline-offset: 2px; }
   .preview-card {
     display: grid;
     grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
@@ -905,6 +963,7 @@
     color: var(--color-text-muted);
     margin-bottom: 14px;
   }
+  .requirements:empty { display: none; }
   button {
     min-height: 44px;
     border: 1px solid var(--color-border);

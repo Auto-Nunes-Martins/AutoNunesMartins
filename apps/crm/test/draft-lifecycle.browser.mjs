@@ -93,7 +93,7 @@ test('cancel is present in both wizard steps; confirmation keeps edits; server f
   const {context,page}=await setup();
   try{
     await expect(page.getByRole('button',{name:'Cancelar criação',exact:true})).toBeVisible();
-    await page.getByRole('button',{name:'← Voltar ao passo 1',exact:true}).click();
+    await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
     await page.locator('[name=model]').fill('Edição preservada');
     await page.getByRole('button',{name:'Cancelar criação',exact:true}).click();
     await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();
@@ -116,7 +116,7 @@ test('refresh retains new-creation provenance; leave without saving really delet
       // Remove fixture bootstrap marker before refresh: the production session registry must carry it.
       await page.evaluate(()=>history.replaceState({},'','/viaturas/nova?viatura='+window.fixtureVehicle.id));
       await page.reload();
-      await page.getByRole('button',{name:'← Voltar ao passo 1',exact:true}).click();
+      await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
       await page.evaluate(()=>window.failDraftWrite=true);
       await page.locator('[name=model]').fill('Alteração por descartar');
       await page.getByRole('button',{name:'Ir para a lista',exact:true}).click();
@@ -125,6 +125,97 @@ test('refresh retains new-creation provenance; leave without saving really delet
       assert.equal(deletes.length,created?1:0);
     }finally{await context.close();}
   }
+});
+test('initial and resumed vehicle creation use a single surface with inset fields', {timeout:120000},async()=>{
+  for(const resumed of [false,true]){
+    const {context,page}=await setup(resumed ? '?viatura='+id : '');
+    try{
+      if(resumed) await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
+      const surface=page.locator('fieldset.single-details');
+      await expect(surface).toHaveCount(1);
+      for(const width of [1280,390]){
+        await page.setViewportSize({width,height:900});
+        const heading=surface.getByRole('heading',{name:'Identificação da viatura'});
+        await expect(heading).toBeVisible();
+        const layout=await surface.evaluate(node=>{
+          const firstSection=node.querySelector('.vehicle-field-panel');
+          const icon=firstSection.querySelector('svg').getBoundingClientRect();
+          const input=node.querySelector('[name=model]').getBoundingClientRect();
+          return {
+            contentInset: input.left-icon.left,
+            outline: getComputedStyle(node).borderTopWidth,
+            innerOutlines: [...node.children].map(section=>getComputedStyle(section).borderTopWidth)
+          };
+        });
+        assert.ok(layout.contentInset>=4,'Section icon begins before the field columns.');
+        assert.equal(layout.outline,'1px');
+        assert.ok(layout.innerOutlines.every(border=>border==='0px'),'Sections share one outline.');
+        if(!resumed&&process.env.DRAFT_REVIEW_SCREENSHOTS){
+          await mkdir(process.env.DRAFT_REVIEW_SCREENSHOTS,{recursive:true});
+          await surface.screenshot({path:path.join(process.env.DRAFT_REVIEW_SCREENSHOTS,`adicionar-viatura-dados-${width}.png`)});
+        }
+      }
+    }finally{await context.close();}
+  }
+});
+test('second step separates the photo and publication sections on desktop and mobile', {timeout:120000},async()=>{
+  const {context,page}=await setup();
+  try{
+    const photos=page.locator('.step-two .photo-draft');
+    const publication=page.locator('.step-two .publication-editor');
+    const back=page.getByRole('button',{name:'Voltar aos dados',exact:true});
+    const finish=page.getByRole('button',{name:'Concluir',exact:true});
+    await expect(page.getByRole('heading',{name:'Preparar a ficha',exact:true})).toBeVisible();
+    const destinationOpeners=page.locator('#publicacao-facebook .channel-opener');
+    await expect(destinationOpeners).toHaveCount(4);
+    await expect(page.locator('#publicacao-facebook .channel-opener[aria-expanded="true"]')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Eliminar rascunho',exact:true})).toHaveCount(0);
+    for(const width of [1280,390]){
+      await page.setViewportSize({width,height:900});
+      await expect(photos).toBeVisible();
+      await expect(publication).toBeVisible();
+      const photoBounds=await photos.boundingBox();
+      const publicationBounds=await publication.boundingBox();
+      assert.ok(publicationBounds.y-photoBounds.y-photoBounds.height>=24);
+      assert.ok((await back.boundingBox()).y < photoBounds.y);
+      const finishBounds=await finish.boundingBox();
+      assert.ok(finishBounds.x>=0&&finishBounds.x+finishBounds.width<=width);
+    }
+  }finally{await context.close();}
+});
+test('the publication header keeps its height when destination selections appear and clear', {timeout:120000},async()=>{
+  const {context,page}=await setup();
+  try{
+    const panel=page.locator('#publicacao-facebook');
+    const summary=panel.getByRole('group',{name:'Resumo dos destinos'});
+    const website=panel.getByRole('checkbox',{name:'Publicar no Website'});
+    const facebook=panel.getByRole('checkbox',{name:'Facebook',exact:true});
+    const geometry=()=>panel.evaluate(node=>{
+      const header=node.querySelector('.heading').getBoundingClientRect();
+      return {
+        height:header.height,
+        titleTop:node.querySelector('h3').getBoundingClientRect().top-header.top,
+        channelsTop:node.querySelector('.channels').getBoundingClientRect().top-header.top
+      };
+    });
+    for(const width of [320,390,590,1280]){
+      await page.setViewportSize({width,height:900});
+      await expect(summary).toHaveCount(0);
+      const initial=await geometry();
+      await website.check();
+      await expect(summary.getByText('A publicar',{exact:true})).toBeVisible();
+      assert.deepEqual(await geometry(),initial);
+      await facebook.check();
+      await expect(summary.getByRole('img',{name:'Facebook selecionado para publicação'})).toBeVisible();
+      assert.deepEqual(await geometry(),initial);
+      await website.uncheck();
+      await expect(facebook).toBeChecked();
+      assert.deepEqual(await geometry(),initial);
+      await facebook.uncheck();
+      await expect(summary).toHaveCount(0);
+      assert.deepEqual(await geometry(),initial);
+    }
+  }finally{await context.close();}
 });
 test('first step cancel only clears local draft, and leaving normally preserves a persisted creation', {timeout:120000},async()=>{
   let fixture=await setup('');
@@ -151,8 +242,8 @@ test('successful first-step response registers the new draft, including a subseq
     },{...vehicle,status:'AVAILABLE'});
     await page.getByRole('combobox',{name:'Marca',exact:true}).fill('BMW');
     await page.getByRole('option',{name:'BMW',exact:true}).click();
-    await page.getByRole('button',{name:'Guardar e continuar',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Concluir no CRM',exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Continuar',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Concluir',exact:true})).toBeVisible();
     await page.reload();
     await expect(page.getByRole('button',{name:'Cancelar criação',exact:true})).toBeVisible();
     await page.getByRole('button',{name:'Cancelar criação',exact:true}).click();
@@ -213,7 +304,7 @@ test('save in flight blocks cancellation and route leaving until it settles', {t
   const {context,page}=await setup();
   try{
     holdSave=true;
-    await page.getByRole('button',{name:'Concluir no CRM',exact:true}).click();
+    await page.getByRole('button',{name:'Concluir',exact:true}).click();
     await expect(page.getByRole('button',{name:'Cancelar criação',exact:true})).toBeDisabled();
     await page.getByRole('button',{name:'Ir para a lista',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Lista de viaturas'})).toHaveCount(0);assert.equal(deletes.length,0);
@@ -221,6 +312,149 @@ test('save in flight blocks cancellation and route leaving until it settles', {t
     await expect(page.getByRole('button',{name:'Cancelar criação',exact:true})).toBeEnabled();
   }finally{releaseSave?.();await context.close();}
 });
+for (const choice of ['crm', 'website', 'unconfigured', 'both', 'gallery', 'arrival', 'facebook-only'])
+  test(
+    `Facebook publication choice in the creation wizard: ${choice}`,
+    { timeout: 90000 },
+    async () => {
+      const context = await browser.newContext(),
+        page = await context.newPage();
+      const writes = [],
+        social = [];
+      let staged;
+      vehicle.photos = [id + '/00000000-0000-4000-8000-000000000002.webp'];
+      try {
+        await page.route('**/*', async (route) => {
+          const req = route.request(),
+            url = new URL(req.url());
+          if (url.origin !== origin) return route.abort();
+          if (req.method() === 'POST' && url.pathname.endsWith('/photos')) {
+            staged = id + '/' + req.headers()['x-upload-id'] + '.webp';
+            return route.fulfill({ json: { path: staged } });
+          }
+          if (url.pathname.endsWith('/facebook')) {
+            social.push(req.method());
+            return route.fulfill({
+              json: {
+                page: choice === 'unconfigured' ? null : { id: '123', name: 'Página de teste' },
+                posts: [],
+              },
+            });
+          }
+          if (url.pathname.endsWith('/editar/save') && req.method() === 'POST') {
+            writes.push(req.postDataJSON());
+            return route.fulfill({
+              json: {
+                ok: true,
+                ...(writes[0].facebook ? { facebookNotice: 'Pedido registado.' } : {}),
+              },
+            });
+          }
+          return route.continue();
+        });
+        await page.goto(origin + '/viaturas/nova?viatura=' + id);
+        const website = page.getByRole('checkbox', { name: 'Publicar no Website' });
+        const fb = page.getByRole('checkbox', { name: 'Facebook', exact: true });
+        await expect(website).not.toBeChecked();
+        await expect(fb).not.toBeChecked();
+        const publishOnWebsite = choice !== 'crm' && choice !== 'facebook-only';
+        if (publishOnWebsite) await website.check();
+        if (choice === 'website') {
+          await page.getByRole('button', { name: 'Voltar aos dados' }).click();
+          await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+          await expect(website).toBeChecked();
+          await expect(page.getByText('Rascunho guardado neste dispositivo')).toBeVisible();
+          await page.reload();
+          await expect(website).toBeChecked();
+        }
+        if (choice !== 'crm' && choice !== 'website') {
+          await expect(
+            page.getByRole('button', { name: 'Website · detalhes de publicação' }),
+          ).toHaveAttribute('aria-expanded', 'false');
+          await page.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
+        }
+        if (choice === 'unconfigured') {
+          await fb.check();
+          await expect(page.getByText('Ainda não há uma Página do Facebook ligada ao CRM.')).toBeVisible();
+          await fb.uncheck();
+        } else if (choice === 'both') {
+          await fb.check();
+          const panel = page.locator('#publicacao-facebook');
+          await expect(panel.getByRole('textbox')).toHaveCount(0);
+          await expect(panel.locator('.timing')).toHaveText([
+            'Agora, ao confirmar',
+            '24 horas após a confirmação do anúncio',
+          ]);
+          await panel
+            .getByRole('button', { name: 'Rever texto e fotografias · Galeria da viatura' })
+            .click();
+          await expect(panel.getByLabel('Descrição do post de galeria')).toBeVisible();
+          await panel
+            .getByLabel('Descrição do post de galeria')
+            .fill('Descrição escolhida na criação');
+          await panel.getByRole('button', { name: 'Website · detalhes de publicação' }).click();
+          const editor = panel.locator('[contenteditable=true]').first();
+          await editor.fill('Descrição guardada no Website.');
+          await panel.getByRole('button', { name: 'Facebook · detalhes de publicação' }).click();
+          const review = panel.getByRole('button', { name: 'Rever texto e fotografias · Galeria da viatura' });
+          await expect(review).toHaveAttribute('aria-expanded', 'false');
+          await review.click();
+          await expect(panel.getByLabel('Descrição do post de galeria')).toHaveValue(
+            'Descrição escolhida na criação',
+          );
+        } else if (choice === 'gallery' || choice === 'arrival' || choice === 'facebook-only') {
+          if (choice === 'gallery') {
+            const png = await page.evaluate(() => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 400;
+              canvas.height = 250;
+              return canvas.toDataURL('image/png').split(',')[1];
+            });
+            await page
+              .locator('input[type=file]')
+              .first()
+              .setInputFiles({
+                name: 'galeria-fixture.png',
+                mimeType: 'image/png',
+                buffer: Buffer.from(png, 'base64'),
+              });
+          }
+          await fb.check();
+          await page
+            .getByRole('checkbox', {
+              name: choice === 'gallery' ? 'Anúncio de chegada' : 'Galeria da viatura',
+            })
+            .uncheck();
+          await expect(page.locator('.timing')).toHaveText('Agora, ao confirmar');
+        }
+        assert.equal(writes.length, 0, 'Choosing destinations must not save the vehicle.');
+        await page.getByRole('button', { name: 'Concluir', exact: true }).click();
+        await expect.poll(() => writes.length).toBe(1);
+        assert.equal(writes[0].publication.published, publishOnWebsite);
+        if (choice === 'crm' || choice === 'website' || choice === 'unconfigured') {
+          assert.deepEqual(social, choice === 'unconfigured' ? ['GET'] : []);
+          assert.equal('facebook' in writes[0], false);
+        } else if (choice === 'both') {
+          assert.equal(writes[0].facebook.arrival, null);
+          assert.equal(writes[0].facebook.gallery, 'Descrição escolhida na criação');
+          assert.deepEqual(writes[0].facebook.galleryPaths, vehicle.photos);
+          assert.match(writes[0].publication.description, /Descrição guardada no Website/);
+        } else {
+          assert.deepEqual(social, ['GET']);
+          assert.equal(writes[0].facebook[choice === 'facebook-only' ? 'arrival' : choice], null);
+          if (choice === 'gallery') {
+            assert.ok(staged);
+            assert.deepEqual(writes[0].facebook.galleryPaths, [...vehicle.photos, staged]);
+            assert.deepEqual(writes[0].uploadedPhotos, [staged]);
+          } else assert.equal(writes[0].facebook.galleryPaths, undefined);
+          assert.equal((choice === 'gallery' ? 'arrival' : 'gallery') in writes[0].facebook, false);
+        }
+      } finally {
+        vehicle.photos = [];
+        await context.close();
+      }
+    },
+  );
 test('selected photos remain local until save and cancelling cannot trigger a late upload', {timeout:120000},async()=>{
   const {context,page}=await setup();let uploads=0;
   page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/photos'))uploads++;});

@@ -63,7 +63,9 @@ export function loadListPage<K extends Kind, P extends object>(
   const key = JSON.stringify([kind, filters]);
   const list = cache.request<Lists[K]>(key, async () => (await response).list, failure);
   const drafts = cache.request<VehicleListStream>(
-    key + ':drafts',
+    kind === 'vehicles' && event.url.searchParams.get('status') !== 'DRAFT'
+      ? 'vehicles:draft-panel'
+      : key + ':drafts',
     async () =>
       (await response).drafts ?? { items: [], total: 0, page: 1, pageSize: 100, totalPages: 0 },
     failure,

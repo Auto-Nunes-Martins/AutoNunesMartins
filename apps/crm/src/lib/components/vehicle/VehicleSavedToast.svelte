@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { Check, Car } from 'lucide-svelte';
+  import { ArrowUpRight, Check, Car } from 'lucide-svelte';
   let {
     title,
     label,
@@ -22,40 +22,36 @@
   });
 </script>
 
-<div class="vehicle-success">
-  <div class="vehicle-image">{#if imageUrl && !failed}<img src={imageUrl} alt="" onerror={() => failed = true} />{:else}<Car size={25} />{/if}<span><Check size={12} /></span></div>
-  <div class="copy"><strong>{title}</strong><p>{label}</p><small>{detail}</small>{#if onlineUrl}<a href={onlineUrl} target="_blank" rel="noopener noreferrer">Ver online ↗</a>{/if}</div>
+<div class="vehicle-success status-surface" data-tone="success">
+  <div class="vehicle-image">{#if imageUrl && !failed}<img src={imageUrl} alt="" onerror={() => failed = true} />{:else}<Car size={25} />{/if}<span class="status-surface-icon"><Check size={12} aria-hidden="true" /></span></div>
+  <div class="copy"><strong>{title}</strong><p>{label}</p><small>{detail}</small>{#if onlineUrl}<a href={onlineUrl} target="_blank" rel="noopener noreferrer"><span>Ver online</span><ArrowUpRight size={15} aria-hidden="true" /></a>{/if}</div>
 </div>
 
 <style>
   .vehicle-success {
     display: flex;
     align-items: center;
-    gap: 14px;
-    width: min(390px, calc(100vw - 40px));
+    gap: 15px;
+    width: min(420px, calc(100vw - 40px));
     max-width: 100%;
     min-width: 0;
     padding: 18px;
     padding-right: 36px;
     box-sizing: border-box;
     overflow: hidden;
-    background: var(--color-bg-elevated);
-    color: var(--color-text);
-    border: 1px solid var(--color-border-strong);
     border-radius: 8px;
     box-shadow: 0 12px 32px #0003;
   }
   .vehicle-image {
     position: relative;
-    flex: 0 0 76px;
+    flex: 0 0 104px;
     display: grid;
     place-items: center;
-    width: 76px;
-    height: 58px;
+    width: 104px;
+    aspect-ratio: 4 / 3;
     overflow: hidden;
     background: var(--color-bg-2);
     border-radius: 4px;
-    color: var(--color-text-muted);
   }
   img {
     position: absolute;
@@ -75,9 +71,7 @@
     place-items: center;
     width: 21px;
     height: 21px;
-    background: #226c45;
-    color: white;
-    border: 2px solid var(--color-bg-elevated);
+    border: 2px solid var(--status-surface);
     border-radius: 50%;
   }
   .copy {
@@ -99,22 +93,36 @@
     display: block;
     font-size: 11px;
     line-height: 1.45;
-    color: var(--color-text-muted);
   }
   a {
     display: inline-flex;
     align-items: center;
     min-height: 36px;
     margin-top: 6px;
+    gap: 5px;
     font-size: 12px;
     font-weight: 600;
-    color: var(--color-red);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: inherit;
+    text-decoration: none;
   }
+  a > span { position: relative; }
+  a > span::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -2px;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  a:is(:hover,:focus-visible) > span::after { transform: scaleX(1); }
+  @media (prefers-reduced-motion: no-preference) {
+    a > span::after { transition: transform 420ms ease; }
+    a :global(svg) { transition: transform 220ms ease; }
+    a:is(:hover,:focus-visible) :global(svg) { transform: translate(3px, -3px); }
+  }
+
   a:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: 3px;
     border-radius: 3px;
   }
   @media (max-width: 480px) {
@@ -123,9 +131,9 @@
       padding: 16px;
     }
     .vehicle-image {
-      flex-basis: 64px;
-      width: 64px;
-      height: 58px;
+      flex-basis: 68px;
+      width: 68px;
+      aspect-ratio: 1;
     }
   }
 </style>

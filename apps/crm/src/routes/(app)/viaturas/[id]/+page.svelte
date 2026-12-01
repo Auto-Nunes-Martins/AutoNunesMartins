@@ -17,7 +17,7 @@
     Star,
     Tag,
   } from 'lucide-svelte';
-  import WebsiteStatus from '$lib/components/vehicle/WebsiteStatus.svelte';
+  import VehiclePublicationSummary from '$lib/components/vehicle/VehiclePublicationSummary.svelte';
   import { websiteVisibility } from '$lib/vehicles/websiteVisibility';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
   import SpecRow from '$lib/components/brand/SpecRow.svelte';
@@ -85,10 +85,9 @@
   <div
     class="vehicle-heading flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 lg:gap-6"
   >
-    <div class="min-w-0">
+    <div class="header-status">
       <div class="vehicle-tags mb-2 flex flex-wrap items-center gap-2">
         <StatusBadge status={v.status} />
-        <WebsiteStatus vehicle={v} compact />
         {#if v.licensePlate}
           <!-- Stylized Portuguese license plate with the authentic blue prefix. -->
           <span
@@ -109,31 +108,10 @@
           >
             VIN {v.vin}
           </span>{/if}
-        <span class="featured-slot">
-          {#await highlightStatus}
-            <span class="highlight-loading">A verificar destaque…</span>
-          {:then status}
-            {#if status === 'live' || status === 'hidden'}
-              <span
-                class="highlight-status vehicle-state-chip"
-                class:highlight-hidden={status === 'hidden'}
-                title={status === 'live'
-                  ? 'Esta viatura aparece no carrossel publicado da homepage e nos destaques do painel.'
-                  : 'Está na seleção guardada, mas não aparece no carrossel público. Reveja a publicação e a fotografia escolhida.'}
-              >
-                <Star
-                  size={14}
-                  aria-hidden="true"
-                  fill={status === 'live' ? 'currentColor' : 'none'}
-                />{status === 'live' ? 'Em destaque' : 'Destaque oculto'}
-              </span>
-            {:else if status === 'unknown'}<span class="highlight-loading"
-                >Destaque por confirmar</span
-              >{/if}
-          {:catch}<span class="highlight-loading">Destaque por confirmar</span>
-          {/await}
-        </span>
       </div>
+      <VehiclePublicationSummary vehicle={v} history={data.currentUser?.role === 'ADMIN' ? data.facebookHistory : undefined} />
+    </div>
+    <div class="min-w-0">
       <div class="vehicle-title flex items-center gap-3">
         <BrandLogo name={v.brand} size={40} /><ItalicHero
           text={`${v.brand} `}
@@ -172,12 +150,13 @@
           {/if}
         </dl>
       {/if}
-      {#if websiteVisibility(v).state === 'blocked'}
+      {#if data.currentUser?.role !== 'ADMIN' && websiteVisibility(v).state === 'blocked'}
         <p class="vehicle-public-status mt-2 text-[13px] text-[var(--color-text-muted)]">
           {websiteVisibility(v).detail}
         </p>
       {/if}
     </div>
+    <div class="action-stack">
     <div class="vehicle-actions flex flex-wrap items-center gap-2">
       {#if websiteVisibility(v).visible && v.publicSlug}
         <a
@@ -235,7 +214,9 @@
         </Button>
       {/if}
     </div>
+    </div>
   </div>
+
 
   <!-- The DRAFT banner always appears first for an inventory vehicle that is not ready for sale because its price is missing. The CTA opens the publication flow, which requires a price and description. -->
   {#if v.status === 'DRAFT'}
@@ -648,31 +629,19 @@
     color: var(--color-warning);
     background: color-mix(in srgb, var(--color-warning) 7%, transparent);
   }
-  .highlight-status {
-    color: var(--color-warning);
-    background: color-mix(in srgb, var(--color-warning) 10%, var(--color-bg-1));
-    border: 1px solid color-mix(in srgb, var(--color-warning) 45%, transparent);
-  }
-  .highlight-hidden {
-    color: var(--color-text-muted);
-    background: var(--color-bg-2);
-    border-color: var(--color-border-strong);
-  }
-  .highlight-loading {
-    font: 11px var(--font-mono);
-    color: var(--color-text-muted);
-  }
   .vehicle-actions :global(.featured-vehicle-action) {
     border-color: var(--color-warning);
     color: var(--color-warning);
   }
-  .featured-slot {
-    display: inline-flex;
-    min-width: 130px;
-    min-height: 22px;
-    align-items: center;
+  .vehicle-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px 16px; }
+  .header-status { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+  .header-status .vehicle-tags { margin: 0; }
+  @media (max-width: 1023px) { .vehicle-heading { grid-template-columns: minmax(0,1fr); gap: 9px; } }
+  .action-stack { display: grid; gap: 7px; justify-items: end; min-width: 0; }
+  @media (max-width: 1023px) {
+    .action-stack { justify-items: start; }
+    .vehicle-actions { width: 100%; }
   }
-
   .public-view-link {
     align-self: center;
     align-items: center;

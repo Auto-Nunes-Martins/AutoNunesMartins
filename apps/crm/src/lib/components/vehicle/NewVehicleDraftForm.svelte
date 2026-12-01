@@ -109,10 +109,10 @@
               docs: saved['pendingDocFlags.docs'] === 'true',
             },
           };
-          status = 'Rascunho recuperado neste dispositivo';
+          status = 'Dados recuperados neste dispositivo';
         }
       } catch {
-        status = 'Não foi possível aceder ao rascunho automático';
+        status = 'Não foi possível recuperar os dados neste dispositivo';
       }
       if (disposed) return;
       ready = true;
@@ -128,10 +128,10 @@
         state: (value) => {
           status =
             value === 'saved'
-              ? 'Rascunho guardado neste dispositivo'
+              ? 'Dados guardados neste dispositivo'
               : value === 'saving'
-                ? 'A guardar rascunho…'
-                : 'Não foi possível guardar o rascunho';
+                ? 'A guardar neste dispositivo…'
+                : 'Não foi possível guardar neste dispositivo';
         },
       });
       markFormSaved(form());
@@ -153,10 +153,11 @@
 <div bind:this={root} oninput={changed} onchange={changed}>
   {#if ready}
     <VehicleForm
+      singlePanel
       {initial}
       bind:submitting
       disabled={cancelling}
-      submitLabel="Guardar e continuar"
+      submitLabel="Continuar"
       onsaved={completed}
       cancelLabel="Cancelar criação"
       oncancel={() => (confirmCancel = true)}

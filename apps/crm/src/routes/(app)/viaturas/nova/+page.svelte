@@ -1,6 +1,5 @@
 <script lang="ts">
   import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
   import NewVehicleDraftForm from '$lib/components/vehicle/NewVehicleDraftForm.svelte';
   import VehicleCreationWizard from '$lib/components/vehicle/VehicleCreationWizard.svelte';
   import type { PageData } from './$types';
@@ -33,7 +32,7 @@
       <li aria-current={data.vehicle ? 'step' : undefined}>
         <span>2</span>
         <div>
-          <strong>Fotografias e website</strong><small
+          <strong>Preparar a ficha</strong><small
             >Prepare a apresentação e escolha se publica</small
           >
         </div>
@@ -47,14 +46,10 @@
         draftOwner={data.draftOwner}
       />{/key}
   {:else}
-    <Panel>
-      <div class="p-6">
-        <NewVehicleDraftForm draftOwner={data.draftOwner} />
-      </div>
-    </Panel>
+    <NewVehicleDraftForm draftOwner={data.draftOwner} />
     <p class="text-sm text-[var(--color-text-muted)]">
-      Guardar e continuar cria um rascunho, fora do stock definitivo. No passo seguinte pode
-      adicionar fotografias e escolher se conclui apenas no CRM ou também publica no website.
+      Ao continuar, é criado um rascunho fora do stock definitivo. No passo seguinte pode
+      adicionar fotografias e escolher onde publicar.
     </p>
   {/if}
   {/key}

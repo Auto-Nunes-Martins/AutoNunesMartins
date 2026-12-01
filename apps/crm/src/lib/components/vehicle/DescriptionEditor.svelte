@@ -205,11 +205,11 @@
 </script>
 
 <div class="description-editor" class:locked={disabled} class:invalid={tooLong}>
-  <label class="editor-label" for={id + '-field'}
-    >Descrição pública{#if required}<span style="color:var(--color-red)" aria-hidden="true">
-        *</span
-      >{/if}</label
-  >
+  <h4 class="editor-title">
+    <label for={id + '-field'}>
+      Descrição pública{#if required}<span class="required-mark" aria-hidden="true"> *</span>{/if}
+    </label>
+  </h4>
   {#if editor}
     <div class="editor-toolbar" role="toolbar" aria-label="Formatar descrição pública">
       <button
@@ -404,15 +404,16 @@
   .description-editor {
     position: relative;
     min-width: 0;
-    margin-block: 18px;
+    margin-block: clamp(26px, 3cqi, 36px) 18px;
   }
-  .editor-label {
-    display: block;
-    color: var(--color-text-muted);
-    font: 10px/1.5 var(--font-mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    margin-bottom: 6px;
+  .editor-title {
+    margin: 0 0 10px;
+    color: var(--color-text);
+    font: 650 20px/1.2 var(--font-display);
+  }
+  .required-mark {
+    color: var(--color-red);
+    font-size: .78em;
   }
   .editor-toolbar {
     display: flex;
@@ -465,7 +466,7 @@
     background: var(--color-bg-0);
     resize: vertical;
     overflow: auto;
-    min-height: 240px;
+    min-height: 232px;
     max-height: 640px;
   }
   .editor-host:focus-within {
@@ -473,7 +474,7 @@
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
   }
   .editor-host :global(.tiptap) {
-    min-height: 238px;
+    min-height: 230px;
     padding: 14px 16px;
     outline: none;
     font: 14px/1.8 var(--font-sans);
@@ -514,6 +515,9 @@
     color: var(--color-red);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  textarea:not(.storage) {
+    block-size: calc(9lh + 10px);
   }
   .storage {
     position: absolute !important;

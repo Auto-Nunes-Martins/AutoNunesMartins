@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Trash2 } from 'lucide-svelte';
+  import { Trash2, TriangleAlert } from 'lucide-svelte';
   import VehicleDeleteDialog from './VehicleDeleteDialog.svelte';
   let {
     id,
@@ -23,9 +23,9 @@
   let confirmationOpen = $state(false);
 </script>
 
-<section class="vehicle-deletion" aria-label="Eliminar viatura">
+<section class="vehicle-deletion status-surface" data-tone="danger" aria-label="Eliminar viatura">
   <div>
-    <h2>{draftOnly ? 'Eliminar rascunho' : 'Eliminar viatura'}</h2>
+    <h2><TriangleAlert size={16} aria-hidden="true" />{draftOnly ? 'Eliminar rascunho' : 'Eliminar viatura'}</h2>
     <p>
       {blocked
         ? 'A eliminação está indisponível enquanto existir uma venda associada.'
@@ -33,6 +33,7 @@
     </p>
   </div>
   <button
+    class="status-surface-action"
     type="button"
     onclick={() => (confirmationOpen = true)}
     disabled={blocked || disabled || busy}
@@ -62,48 +63,24 @@
     justify-content: space-between;
     gap: 20px;
     padding: 20px;
-    border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
   }
   h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 14px;
     font-weight: 600;
-    color: var(--color-text);
     margin: 0 0 6px;
   }
+  h2 :global(svg) {
+    flex: none;
+  }
   p {
-    color: var(--color-text-muted);
     font-size: 12px;
     line-height: 1.7;
     max-width: 75ch;
     margin: 0;
-  }
-  button {
-    flex-shrink: 0;
-  }
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 42px;
-    padding: 10px 14px;
-    border: 1px solid color-mix(in oklab, var(--color-red) 40%, var(--color-border));
-    border-radius: var(--radius-btn);
-    color: var(--color-red);
-    background: transparent;
-    font-size: 12px;
-    transition: background-color 140ms;
-  }
-  button:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-red) 8%, transparent);
-  }
-  button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: 4px;
   }
   @media (max-width: 600px) {
     .vehicle-deletion {

@@ -25,7 +25,7 @@ function component(source: string, imports: Record<string, unknown> = {}) {
       /^import \{ isValidNIF \} from '@anm\/types';/m,
       'const isValidNIF = imports.isValidNIF;',
     )
-    .replace(/^import \{ ([^}]+) \} from 'lucide-svelte';/m, 'const { $1 } = imports;')
+    .replace(/^import \{\s*([^}]+?)\s*\} from 'lucide-svelte';/m, 'const { $1 } = imports;')
     .replace(/^import (\w+) from ['"][^'"]+['"];/gm, 'const $1 = imports.$1;')
     .replace(/^import\s+\{[^}]+\}\s+from '\$lib\/forms\/formFeedback';/m, '')
     .replace(/^import \{ numericField \} from '\$lib\/forms\/numericField';/m, '')
@@ -36,7 +36,8 @@ function component(source: string, imports: Record<string, unknown> = {}) {
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const Button = component(source('./common/Button.svelte'));
-const CustomerForm = component(source('./customer/CustomerForm.svelte'), { Button });
+const PanelHeader = component('<script>let {title} = $props();</script><h2>{title}</h2>');
+const CustomerForm = component(source('./customer/CustomerForm.svelte'), { Button, PanelHeader });
 const DateIcon = component('<svg></svg>');
 const DateInput = component(source('./common/DateInput.svelte'), {
   CalendarDays: DateIcon,
@@ -44,12 +45,20 @@ const DateInput = component(source('./common/DateInput.svelte'), {
   ChevronRight: DateIcon,
 });
 const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
+  PanelHeader,
   BrandCombobox: component(
     '<script>let {value="",name="brand"}=$props();</script><input type="hidden" {name} {value}/>',
   ),
   Button,
   DateInput,
   VehicleSpecGlyph: DateIcon,
+});
+
+const TaskForm = component(source('./task/TaskForm.svelte'), {
+  Button,
+  DateInput,
+  PanelHeader,
+  CalendarDays: DateIcon,
 });
 
 type Element = { name: string; attributes: any[]; ancestors: Element[] };
@@ -88,12 +97,41 @@ function owner(button: Element, nodes: Element[]): Element | undefined {
     : [...button.ancestors].reverse().find((node) => node.name === 'form');
 }
 
+it('gives customer and task editing the same save strip without nesting delete forms', () => {
+  const WithDelete = component(
+    '<script>import Form from "./Form.svelte"; let {options} = $props();</script><Form {...options}>{#snippet extraActions()}<form action="?/delete"><button type="submit">Eliminar</button></form>{/snippet}</Form>',
+    { Form: TaskForm },
+  );
+  const customer = render(CustomerForm, { props: { editing: true } }).body;
+  const task = render(WithDelete, { props: { options: { users: [] } } }).body;
+  expect(customer).toContain('Dados do cliente');
+  expect(task).toContain('Detalhes da tarefa');
+  for (const html of [customer, task]) {
+    expect(html).toContain('editor-action-strip');
+    expect(html).toContain('Sem alterações por guardar');
+  }
+  const nodes = elements(task);
+  const update = nodes.find(node => node.name === 'form' && attribute(node, 'action') === '?/submit')!;
+  const deletion = nodes.find(node => node.name === 'form' && attribute(node, 'action') === '?/delete')!;
+  expect(deletion.ancestors).not.toContain(update);
+  expect(nodes.some(node => node.name === 'button' && attribute(node, 'type') === 'submit' && owner(node, nodes) === update)).toBe(true);
+});
+
 describe.each([
   { name: 'CustomerForm', Form: CustomerForm, cancel: '/clientes', route: 'clientes' },
   { name: 'VehicleForm', Form: VehicleForm, cancel: '/viaturas', route: 'viaturas' },
 ])('$name independent actions', ({ Form, cancel, route }) => {
   it('keeps create fields and the external save button associated with the edit form', () => {
-    const nodes = elements(render(Form, {}).body);
+    const html = render(Form, {}).body;
+    const nodes = elements(html);
+    if (route === 'viaturas') {
+      const checklist = nodes.findIndex((node) => attribute(node, 'id') === 'documentos');
+      const notes = nodes.findIndex((node) => attribute(node, 'name') === 'description');
+      expect(checklist).toBeGreaterThanOrEqual(0);
+      expect(notes).toBeGreaterThan(checklist);
+      expect(html).not.toContain('Campos obrigatórios.');
+      expect(html).not.toContain('Dados internos do stock.');
+    }
     const forms = nodes.filter((node) => node.name === 'form');
     expect(forms).toHaveLength(1);
     expect(attribute(forms[0]!, 'action')).toBe('?/submit');
@@ -122,12 +160,14 @@ describe.each([
       const ConfirmDialog = component(source('./common/ConfirmDialog.svelte'), {
         Button,
         AlertTriangle: Trash2,
+        DialogDismiss: component('<button type="button" aria-label="Fechar">×</button>'),
       });
       const VehicleDeleteDialog = component(source('./vehicle/VehicleDeleteDialog.svelte'), {
         ConfirmDialog,
       });
       const DeletePanel = component(source('./vehicle/VehicleDeletePanel.svelte'), {
         Trash2,
+        TriangleAlert: Trash2,
         VehicleDeleteDialog,
       });
       const Wrapper = component(

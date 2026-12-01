@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { disclosureMotion, followDisclosure } from '$lib/photos/reorderMotion';
 import { descriptionText } from '@anm/types/richDescription';
 import { vehicleUpdateSchema, licensePlatePtSchema, publicSpecificationsSchema } from '@anm/types';
 import type { publicDraftFromForm } from '$lib/components/vehicle/vehicleEditDraft';
@@ -212,16 +213,23 @@ export function clearEditIssueMarks(root: HTMLElement, keys?: string[]) {
 export function focusEditIssue(root: HTMLElement, issue: EditIssue) {
   const field = fieldFor(root, issue.key, issue.photoPath);
   if (!field) return;
+  const closed = field.closest<HTMLElement>('[data-website-panel][inert]');
+  if (closed) {
+    document.getElementById(closed.getAttribute('aria-labelledby') ?? '')?.click();
+    requestAnimationFrame(() => {
+      if (field.isConnected && !closed.inert) focusEditIssue(root, issue);
+    });
+    return;
+  }
   for (let parent = field.parentElement; parent; parent = parent.parentElement)
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   if (!field.hasAttribute('tabindex') && !field.matches('button,input,select,textarea,a[href]'))
     field.tabIndex = -1;
   field.focus({ preventScroll: true });
-  field.scrollIntoView({
-    block: 'center',
-    inline: 'nearest',
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-  });
+  const toolbar = root.querySelector<HTMLElement>('.edit-save-top');
+  const toolbarHeight = toolbar?.getBoundingClientRect().height ?? 0;
+  const top = Number.parseFloat(getComputedStyle(root).getPropertyValue('--crm-sticky-offset'));
+  followDisclosure(field, field, (Number.isFinite(top) ? top : 76) + toolbarHeight + 16, disclosureMotion(400).duration);
 }
 export function markEditIssues(root: HTMLElement, issues: EditIssue[], focus = true) {
   clearEditIssueMarks(root);
@@ -231,6 +239,7 @@ export function markEditIssues(root: HTMLElement, issues: EditIssue[], focus = t
     const error = document.createElement('span');
     error.id = `vehicle-edit-error-${++nextId}`;
     error.className = 'crm-field-error';
+    if (field.dataset.inlineError === 'off') error.classList.add('sr-only');
     error.textContent = issue.message;
     field.dataset.editError = error.id;
     field.dataset.editIssueKey = issue.key;
