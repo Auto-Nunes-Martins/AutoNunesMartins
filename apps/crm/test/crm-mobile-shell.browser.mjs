@@ -1609,6 +1609,33 @@ for (const [width, reduced] of [
   });
 }
 
+test('real CRM lists drafts above stock independently of the inventory filter', { timeout: 120000 }, async () => {
+  const context = await openSession(1366);
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + '/viaturas');
+    const draftsHeading = page.getByRole('heading', { name: 'Rascunhos', exact: true });
+    const completeDraft = page.getByRole('link', { name: 'Completar ficha', exact: true });
+    const stockTable = page.locator('table.crm-table');
+    await expect(draftsHeading).toBeVisible();
+    await expect(completeDraft).toBeVisible();
+    await expect(stockTable).toBeVisible();
+    assert((await draftsHeading.boundingBox()).y < (await stockTable.boundingBox()).y);
+
+    await page.goto(origin + '/viaturas?status=RESERVED');
+    await expect(completeDraft).toBeVisible();
+
+    await page.goto(origin + '/viaturas?status=DRAFT');
+    await expect(stockTable.locator('tbody tr')).toHaveCount(1);
+    await expect(draftsHeading).toHaveCount(0);
+
+    await page.goto(origin + '/viaturas?status=AVAILABLE');
+    await expect(completeDraft).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test('real CRM inventory puts the trade-in icon alongside the status', { timeout: 120000 }, async () => {
   const context = await openSession(1366);
   try {

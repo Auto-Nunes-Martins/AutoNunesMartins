@@ -89,6 +89,24 @@ describe('universal list navigation loads', () => {
     )) as any;
     expect(get<any>(other.listView).value).toBeUndefined();
   });
+  it('keeps the draft panel visible when changing inventory filters', async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({ list: list('available'), drafts: list('draft') }));
+    const initial = (await vehicles(event('viaturas'))) as any;
+    await initial.drafts;
+
+    let resolve!: (response: Response) => void;
+    mocks.fetch.mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
+    const reserved = (await vehicles(event('viaturas', '?status=RESERVED'))) as any;
+    expect(get<any>(reserved.draftsView).value).toEqual(list('draft'));
+    expect(get<any>(reserved.listView).value).toBeUndefined();
+    resolve(Response.json({ list: list('reserved'), drafts: list('draft') }));
+    await reserved.drafts;
+
+    mocks.fetch.mockResolvedValueOnce(Response.json({ list: list('draft') }));
+    const explicitDrafts = (await vehicles(event('viaturas', '?status=DRAFT'))) as any;
+    expect(get<any>(explicitDrafts.draftsView).value).toBeUndefined();
+    expect(await explicitDrafts.drafts).toMatchObject({ items: [] });
+  });
   it('keeps last successful rows with a visible stale/failure state on a network error', async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({ list: list('old') }));
     const first = (await sales(event('vendas'))) as any;

@@ -25,18 +25,34 @@ beforeEach(() => {
   mocks.highlights.mockResolvedValue({ items: [] });
 });
 describe('authenticated load failures remain distinct from empty business data', () => {
-  it('requests only available inventory by default', async () => {
-    mocks.vehicles.mockResolvedValue({ items: [], total: 0 });
-    const initial = { ...event, url: new URL('https://crm.example.test/crm/viaturas') };
-    const result = vehiclesLoad(initial);
-    await result.list;
-    expect(mocks.vehicles).toHaveBeenCalledTimes(1);
-    expect(mocks.vehicles).toHaveBeenCalledWith(
-      initial,
-      expect.objectContaining({ status: 'AVAILABLE' }),
-    );
-    expect(result.filters.status).toBe('AVAILABLE');
+  it.each([
+    ['', 'AVAILABLE'],
+    ['?status=RESERVED&brand=BMW', 'RESERVED'],
+    ['?agedStock=true&q=demo', 'AVAILABLE'],
+    ['?status=ALL&page=2', undefined],
+  ])('loads drafts independently from the inventory filters (%s)', async (query, status) => {
+    mocks.vehicles.mockImplementation(async (_event, params) => ({
+      items: [{ id: params.status === 'DRAFT' ? 'draft' : 'stock' }],
+      total: 1,
+    }));
+    const input = { ...event, url: new URL('https://crm.example.test/crm/viaturas' + query) };
+    const result = vehiclesLoad(input);
+    expect(result.filters.status).toBe(status);
+    expect(await result.list).toMatchObject({ items: [{ id: 'stock' }] });
+    expect(await result.drafts).toMatchObject({ items: [{ id: 'draft' }] });
+    expect(mocks.vehicles).toHaveBeenCalledTimes(2);
+    expect(mocks.vehicles).toHaveBeenLastCalledWith(input, {
+      status: 'DRAFT', page: 1, pageSize: 100, sortBy: 'createdAt', sortDir: 'desc',
+    });
+  });
+  it('uses the paginated inventory table for the explicit draft filter', async () => {
+    mocks.vehicles.mockResolvedValue({ items: [{ id: 'draft' }], total: 1 });
+    const input = { ...event, url: new URL('https://crm.example.test/crm/viaturas?status=DRAFT&page=2') };
+    const result = vehiclesLoad(input);
+    expect(await result.list).toMatchObject({ items: [{ id: 'draft' }] });
     expect(await result.drafts).toMatchObject({ items: [] });
+    expect(mocks.vehicles).toHaveBeenCalledTimes(1);
+    expect(mocks.vehicles).toHaveBeenCalledWith(input, expect.objectContaining({ status: 'DRAFT', page: 2 }));
   });
   it.each([401, 403, 503])(
     'marks inventory and draft failures with status%s and a safe message',
