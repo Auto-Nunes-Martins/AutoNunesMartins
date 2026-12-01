@@ -435,17 +435,23 @@
   }
 
   .retry-item {
-    border: 0;
+    border: 1px solid var(--line);
+    border-radius: 4px;
     background: transparent;
     color: var(--text);
     cursor: pointer;
     min-height: 44px;
-    padding: 0;
-    font: inherit;
+    padding-inline: 10px;
+    font-size: 12px;
+    font-weight: 550;
+    line-height: 1.45;
   }
   .retry-item:disabled {
     opacity: 0.5;
     cursor: wait;
+  }
+  @media (hover: hover) {
+    .retry-item:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
   }
   .unavailable.lookup-error,
   .lookup-detail {

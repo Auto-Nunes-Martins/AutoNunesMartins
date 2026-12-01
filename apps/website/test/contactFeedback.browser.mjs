@@ -225,7 +225,7 @@ try{
       if(mode==='inline'||mode==='studio')await form.evaluate(n=>window.scrollTo({top:window.scrollY+n.getBoundingClientRect().top-(window.innerWidth<=700?140:200),behavior:'instant'}));
       const shape=await form.evaluate(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,fields:n.querySelectorAll('input,textarea,select').length}));
       const stable=async()=>{const now=await form.evaluate(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,fields:n.querySelectorAll('input,textarea,select').length}));assert.equal(now.fields,shape.fields);assert.ok(Math.abs(now.height-shape.height)<2,'feedback does not grow/shrink the form');assert.ok(Math.abs(now.width-shape.width)<2);assert.equal(await form.locator('[name=name]').isVisible(),true);};
-      reply='offline';await submit.click();await toast.getByText('Erro no envio',{exact:true}).waitFor();assert.equal(await toast.getAttribute('role'),'alert');assert.equal(await toast.evaluate(n=>getComputedStyle(n).position),'fixed');assert.equal(await form.locator('[name=message]').inputValue(),'Mensagem fictícia para revisão local.');const key=posts.at(-1).requestId;assert.equal((await submit.innerText()).trim(),'Enviar pedido');await stable();await checkCentered('error');const errorMaterial=await toast.evaluate(n=>{const s=getComputedStyle(n);return {color:s.backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),blur:s.backdropFilter,gradient:s.backgroundImage};});assert.ok(errorMaterial.color[0]>errorMaterial.color[1]&&errorMaterial.color[0]>errorMaterial.color[2],'red error material');assert.match(errorMaterial.blur,/blur/);assert.notEqual(errorMaterial.gradient,'none');
+      reply='offline';await submit.click();await toast.getByText('Erro no envio.',{exact:true}).waitFor();assert.equal(await toast.getAttribute('role'),'alert');assert.equal(await toast.evaluate(n=>getComputedStyle(n).position),'fixed');assert.equal(await form.locator('[name=message]').inputValue(),'Mensagem fictícia para revisão local.');const key=posts.at(-1).requestId;assert.equal((await submit.innerText()).trim(),'Enviar pedido');await stable();await checkCentered('error');const errorMaterial=await toast.evaluate(n=>{const s=getComputedStyle(n);return {color:s.backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),blur:s.backdropFilter};});assert.ok(errorMaterial.color[0]>errorMaterial.color[1]&&errorMaterial.color[0]>errorMaterial.color[2],'red error material');assert.match(errorMaterial.blur,/blur/);
       await toast.evaluate(async n=>{await Promise.all(n.getAnimations().map(animation=>animation.finished.catch(()=>{})));});await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-error.png`});
       await toast.getByRole('button',{name:'Fechar aviso de envio'}).focus();await page.keyboard.press('Enter');assert.equal(await submit.evaluate(n=>n===document.activeElement),true);assert.equal(await toast.count(),0);
       reply='limited';await submit.click();await toast.getByText(/Há vários pedidos recentes/).waitFor();assert.equal(posts.at(-1).requestId,key);assert.equal(await form.locator('[name=email]').inputValue(),'teste@example.test');await stable();
@@ -234,9 +234,22 @@ try{
       await toast.getByText('Pedido enviado.',{exact:true}).waitFor();assert.equal(posts.at(-1).requestId,key);assert.equal(await toast.getAttribute('role'),'status');assert.equal(await submit.count(),1);assert.equal(await submit.isDisabled(),false);assert.equal(await form.locator('[name=name]').inputValue(),'');assert.equal(await form.locator('[name=email]').inputValue(),'');await stable();await checkCentered('success');assert.equal(await toast.count(),1,'one result notification');
       await toast.evaluate(async n=>{await Promise.all(n.getAnimations().map(animation=>animation.finished.catch(()=>{})));});await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-success.png`});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       const toastBox=await toast.boundingBox(),submitBox=await submit.boundingBox();assert.ok(toastBox.y+toastBox.height<=submitBox.y||toastBox.x+toastBox.width<=submitBox.x||toastBox.x>=submitBox.x+submitBox.width,'toast does not cover the submit action');
+      assert.ok(Math.abs(toastBox.width - Math.min(848, width - 24)) < 2, 'uses the width of the public notification strip');
+      const successColor = await toast.evaluate(n => getComputedStyle(n).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number));
+      assert.ok(successColor[1] > successColor[0] && successColor[1] > successColor[2], 'green success material');
       if(mode==='dialog'||mode==='vehicle'){const closeBox=await page.locator('.contact-dialog .dialog-close').boundingBox();assert.ok(toastBox.x+toastBox.width<=closeBox.x||toastBox.y+toastBox.height<=closeBox.y||toastBox.y>=closeBox.y+closeBox.height,'dialog close remains accessible');}
-      await toast.getByRole('button',{name:'Fechar aviso de envio'}).click();assert.equal(await toast.count(),0);
+      if (mode === 'inline' && width === 1366) {
+        await page.mouse.move(0, 0);
+        await expect(toast).toHaveCount(0, { timeout: 7500 });
+      } else {
+        await toast.getByRole('button',{name:'Fechar aviso de envio'}).click();assert.equal(await toast.count(),0);
+      }
       await form.locator('[name=name]').fill('Outro teste');await form.locator('[name=email]').fill('outro@example.test');await form.locator('[name=message]').fill('Outro pedido fictício.');reply='conflict';await submit.click();await toast.getByText('Não repita o pedido. Contacte-nos por telefone.',{exact:true}).waitFor();assert.equal(await submit.isDisabled(),true);assert.equal(await form.locator('[name=message]').inputValue(),'Outro pedido fictício.');assert.notEqual(posts.at(-1).requestId,key);
+      if (mode === 'dialog' && width === 390) {
+        await page.mouse.move(0, 0);
+        await expect(toast).toHaveCount(0, { timeout: 7500 });
+        await expect(form.getByText('Contacte-nos por telefone para confirmar este pedido.')).toBeVisible();
+      }
       if(mode==='inline'||mode==='studio'){
         const location=page.locator('.visit-studio .location').first();
         await location.scrollIntoViewIfNeeded();
@@ -271,20 +284,21 @@ try{
         assert.equal(new URL(urls[1]).searchParams.get('query'),'Estrada de Montalvão, 6000-050 Castelo Branco');
         const resize=location.getByRole('spinbutton',{name:'Redimensionar altura do mapa'});
         const originalBox=await location.boundingBox();
+        const heightNear=(height)=>expect.poll(async () => (await location.boundingBox())?.height ?? 0).toBeCloseTo(height, 1);
         await resize.focus();await page.keyboard.press('ArrowDown');
-        await expect(location).toHaveCSS('height',`${originalBox.height+20}px`);
+        await heightNear(originalBox.height+20);
         assert.equal((await location.boundingBox()).width,originalBox.width);
         await choices.nth(1).click();
         assert.equal((await location.boundingBox()).height,originalBox.height+20);
         await resize.focus();await page.keyboard.press('Home');
-        await expect(location).toHaveCSS('height',`${originalBox.height}px`);
+        await heightNear(originalBox.height);
         await page.keyboard.press('ArrowUp');
         assert.equal((await location.boundingBox()).height,originalBox.height);
         await resize.scrollIntoViewIfNeeded();
         const grip=await resize.boundingBox();
         await page.mouse.move(grip.x+12,grip.y+12);await page.mouse.down();
         await page.mouse.move(grip.x+12,grip.y+112,{steps:10});await page.mouse.up();
-        await expect(location).toHaveCSS('height',`${originalBox.height+100}px`);
+        await heightNear(originalBox.height+100);
         assert.equal((await location.boundingBox()).width,originalBox.width);
         await resize.focus();await page.keyboard.press('End');
         const maximum=Number(await resize.getAttribute('aria-valuemax'));

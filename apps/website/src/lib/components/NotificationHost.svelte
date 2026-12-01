@@ -8,6 +8,7 @@
   import { ArrowUpRight, X } from 'lucide-svelte';
   import { notificationPosition } from '$lib/notificationPosition';
   import { useNotifications } from '$lib/notifications';
+  import './notificationCard.css';
   const notifications = useNotifications();
   const { notices } = notifications;
   const onComparison = $derived($page.url.pathname.replace(/\/$/, '') === '/comparar');
@@ -146,7 +147,7 @@
 </div>
 <div
   bind:this={stack}
-  class="notification-stack"
+  class="notification-stack notice-palette"
   class:on-comparison={onComparison}
   style={`--notice-top:${offset}px`}
 >
@@ -172,7 +173,7 @@
           transition:fade={{ duration: reduced ? 0 : 240 }}
         ></div>{/if}
       <aside
-        class="notification"
+        class="notification public-notice-card"
         class:favorite-notification={notice.channel === 'favorites'}
         class:has-action={!!notice.action}
         aria-label={notice.channel === 'comparison'
@@ -188,13 +189,14 @@
             notifications.resume(notice.id, 'focus');
         }}
       >
-        <p class="notice-message">
+        <p class="notice-message public-notice-message">
           {#if message.name}<strong>{message.name}</strong>{' '}{/if}<span>{message.text}</span>
         </p>
         {#if notice.action}<a class="notice-action" href={notice.action.href}
             >{notice.action.label}<ArrowUpRight size={17} aria-hidden="true" /></a
           >{/if}
         <button
+          class="public-notice-close"
           type="button"
           aria-label={`Fechar aviso: ${notice.message}`}
           onclick={(event) => closeNotice(notice.id, event)}
@@ -217,11 +219,6 @@
     clip-path: inset(50%);
   }
   .notification-stack {
-    --notice-bg: #eef2eb;
-    --notice-glass: #eef2ebe8;
-    --notice-text: #20281f;
-    --notice-muted: #55614f;
-    --notice-line: #cdd8c6;
     position: fixed;
     z-index: 80;
     left: 50%;
@@ -233,32 +230,11 @@
     gap: 10px;
     padding: 6px 16px 36px;
     pointer-events: none;
-    font-family: 'ANM Inter', Arial, sans-serif;
-  }
-  :global(:where(html)[data-theme='dark']) .notification-stack {
-    --notice-bg: #1b1e1b;
-    --notice-glass: #1b1e1bdc;
-    --notice-text: #f5f6f2;
-    --notice-muted: #c3c8c1;
-    --notice-line: #ffffff26;
   }
   .notification {
     grid-area: 1 / 1;
     position: relative;
     z-index: 4;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px;
-    align-items: center;
-    gap: 18px;
-    width: 100%;
-    padding: 12px 12px 12px 24px;
-    background: var(--notice-bg);
-    color: var(--notice-text);
-    border: 1px solid var(--notice-line);
-    border-radius: 12px;
-    box-shadow:
-      0 10px 24px #00000024,
-      0 2px 6px #00000014;
     flex-shrink: 0;
     pointer-events: auto;
   }
@@ -296,29 +272,12 @@
   .notification.has-action {
     grid-template-columns: minmax(0, 1fr) auto 44px;
   }
-  @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
-    .notification {
-      background: var(--notice-glass);
-      backdrop-filter: blur(16px) saturate(115%);
-      -webkit-backdrop-filter: blur(16px) saturate(115%);
-    }
-  }
   .notice-message {
-    margin: 0;
-    min-width: 0;
-    font-size: 15px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-    color: var(--notice-muted);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
     overflow: hidden;
-  }
-  .notice-message strong {
-    color: var(--notice-text);
-    font-weight: 500;
   }
   .notice-action {
     display: inline-flex;
@@ -372,23 +331,7 @@
   .notice-action:is(:hover, :focus-visible) :global(svg) {
     rotate: 45deg;
   }
-  button {
-    display: grid;
-    place-items: center;
-    background: transparent;
-    color: var(--notice-muted);
-    border: 0;
-    border-radius: 50%;
-    width: 44px;
-    height: 44px;
-    cursor: pointer;
-  }
-  button:hover {
-    background: color-mix(in srgb, var(--notice-text) 6%, transparent);
-    color: var(--notice-text);
-  }
-  a:focus-visible,
-  button:focus-visible {
+  a:focus-visible {
     outline: 2px solid #e30613;
     outline-offset: 3px;
   }
@@ -412,28 +355,8 @@
       width: 100%;
       padding-inline: 12px;
     }
-    .notification,
     .notification.has-action {
       grid-template-columns: minmax(0, 1fr) 36px;
-      gap: 10px 8px;
-      padding: 12px 10px 12px 16px;
-      border-radius: 10px;
-    }
-    .notice-message {
-      font-size: 14px;
-    }
-    .notification button {
-      grid-column: 2;
-      grid-row: 1;
-      align-self: start;
-      width: 36px;
-      margin-top: -4px;
-      position: relative;
-    }
-    .notification button::before {
-      content: '';
-      position: absolute;
-      inset: 0 -4px;
     }
     .notice-action {
       grid-column: 1;

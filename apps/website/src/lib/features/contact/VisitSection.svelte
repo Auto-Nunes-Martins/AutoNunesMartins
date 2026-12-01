@@ -476,7 +476,7 @@
             ></textarea></label
           >
         </div>
-        <ContactFormFooter>
+        <ContactFormFooter blocked={submission.state.kind === 'conflict'}>
         <button class="send-button" type="submit" aria-busy={sending} disabled={sending || submission.state.kind === "conflict"}
           >{sending ? 'A enviar…' : 'Enviar pedido'}
           {#if sending}<LoaderCircle class="contact-submit-spinner" size={19} aria-hidden="true" />{:else}<ArrowRight size={19} aria-hidden="true" />{/if}</button

@@ -20,7 +20,9 @@ export function publicErrorCopy(status: number, pathname: string) {
       title: 'Temporariamente indisponível',
       heading: vehicle
         ? 'Esta ficha está temporariamente indisponível.'
-        : 'Estamos temporariamente indisponíveis.',
+        : /^\/viaturas\/?$/.test(pathname)
+          ? 'Catálogo temporariamente indisponível.'
+          : 'Estamos temporariamente indisponíveis.',
       message: 'Não foi possível carregar a informação. Tente novamente dentro de instantes.',
     };
   if (status >= 500)

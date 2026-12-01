@@ -65,7 +65,7 @@
       required
     ></textarea></label
   >
-  <ContactFormFooter>
+  <ContactFormFooter blocked={submission.state.kind === 'conflict'}>
     <button
       type="submit"
       aria-busy={sending}

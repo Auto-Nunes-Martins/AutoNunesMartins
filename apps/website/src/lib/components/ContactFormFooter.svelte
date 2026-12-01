@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import ContactPrivacyNotice from './ContactPrivacyNotice.svelte';
-  let { children }: { children: Snippet } = $props();
+  let { children, blocked = false }: { children: Snippet; blocked?: boolean } = $props();
 </script>
 
 <div class="contact-form-footer">
+  {#if blocked}<p class="send-blocked">Contacte-nos por telefone para confirmar este pedido.</p>{/if}
   <div class="footer-row">
     <ContactPrivacyNotice />
     {@render children()}
@@ -23,6 +24,11 @@
     grid-template-columns: minmax(0, 1fr) 180px;
     align-items: end;
     gap: 20px;
+  }
+  .send-blocked {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 1.5;
   }
   .footer-row :global(.contact-privacy) {
     min-width: 0;

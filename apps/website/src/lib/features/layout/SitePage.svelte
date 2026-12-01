@@ -35,7 +35,7 @@
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { createContactForm } from '$lib/contactForm.svelte';
   import ContactFeedback from '$lib/components/ContactFeedback.svelte';
-  import { LoaderCircle } from 'lucide-svelte';
+  import { LoaderCircle, RotateCcw } from 'lucide-svelte';
   import ContactFormFooter from '$lib/components/ContactFormFooter.svelte';
   import { lockContactViewport } from '../contact/contactViewport';
   import siteFont400 from '@fontsource/inter/files/inter-latin-400-normal.woff2?url';
@@ -731,9 +731,15 @@
       {/if}
       {#if !(errorStatus === 404 && (unavailableVehicle || $page.url.pathname.startsWith('/viaturas/')))}
         <div class="error-actions">
-          <a class="pill primary" href="/viaturas"
-            >Explorar viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
-          >
+          {#if errorStatus === 503}
+            <a class="pill primary" href={$page.url.pathname + $page.url.search} data-sveltekit-reload>
+              Tentar novamente <RotateCcw size={18} aria-hidden="true" />
+            </a>
+          {:else}
+            <a class="pill primary" href="/viaturas"
+              >Explorar viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
+            >
+          {/if}
           <a class="pill" href="/">Página inicial <ArrowUpRight size={18} aria-hidden="true" /></a>
         </div>
       {/if}
@@ -1333,7 +1339,7 @@
                   rows="3"
                   bind:value={reason}
                 ></textarea></label
-              ><ContactFormFooter>
+              ><ContactFormFooter blocked={submission.state.kind === 'conflict'}>
                 <button
                   class="pill primary"
                   type="submit"

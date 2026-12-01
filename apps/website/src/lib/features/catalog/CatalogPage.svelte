@@ -5,7 +5,7 @@
   import { tick, onDestroy } from 'svelte';
   import { page, navigating } from '$app/stores';
   import { goto, beforeNavigate } from '$app/navigation';
-  import { ArrowLeft, ArrowRight, ArrowUpRight, SlidersHorizontal, X } from 'lucide-svelte';
+  import { ArrowLeft, ArrowRight, CarFront, SlidersHorizontal, TriangleAlert, X } from 'lucide-svelte';
   import {
     publicCard,
     publicCatalogSeo,
@@ -230,6 +230,19 @@
   <meta name="robots" content={seo.noindex ? 'noindex, follow' : 'index, follow'} />
 </svelte:head>
 
+{#snippet filterChips(desktop: boolean)}
+  {#if active.length}
+    <div class="active-filters" class:desktop-chips={desktop} class:mobile-chips={!desktop} role="group" aria-label="Filtros selecionados">
+      {#each active as key}
+        <button onclick={() => update(key, '')} aria-label={`Remover filtro ${filterLabels[key]}: ${filterValue(key)}`}>
+          {filterLabels[key]}: {filterValue(key)}<X size={13} aria-hidden="true" />
+        </button>
+      {/each}
+      <button class="clear-all" onclick={clear}>Limpar filtros</button>
+    </div>
+  {/if}
+{/snippet}
+
 <main class="catalog" id="inicio">
   <div class="catalog-intro">
     <div>
@@ -247,6 +260,12 @@
       Comece pelo que importa para si.<br />Compare os detalhes. Guarde os favoritos.
     </p>
   </div>
+  <p class="sr-only" role="status" aria-atomic="true">
+    {#if busy}A atualizar resultados…
+    {:else if stock.status === 'unavailable'}Não foi possível consultar os resultados.
+    {:else if stock.status === 'invalid'}Os filtros precisam de ser corrigidos.
+    {:else}{results.total} {results.total === 1 ? 'viatura encontrada' : 'viaturas encontradas'}.{/if}
+  </p>
   <div class="catalog-layout">
     <aside class="catalog-filters" aria-label="Filtros de viaturas">
       <div class="filter-sticky" use:catalogSticky>
@@ -279,7 +298,7 @@
                 disabled={!active.length && !formParams.size}>Limpar</button
               >
             </div>
-            <label
+            <label class="search-field"
               >Pesquisar<input
                 name="q"
                 type="search"
@@ -289,6 +308,7 @@
                 oninput={(event) => update('q', event.currentTarget.value, 300)}
               /></label
             >
+            {@render filterChips(true)}
             <Select
               id="catalog-brand"
               showBrandLogos
@@ -358,15 +378,6 @@
           <h2 id="catalog-results-heading" bind:this={resultsHeading} tabindex="-1">
             As suas possibilidades<span>.</span>
           </h2>
-          <p role="status" aria-live="polite" aria-atomic="true">
-            {#if updating}A atualizar resultados…{:else if stock.status === 'unavailable'}Não foi
-              possível consultar os resultados.{:else if stock.status === 'invalid'}Os filtros
-              precisam de ser corrigidos.{:else}
-              {results.items.length
-                ? 'Seleção atualizada.'
-                : 'Não foram encontradas viaturas para esta seleção.'}
-            {/if}
-          </p>
         </div>
         <div class="sort-label">
           <Select
@@ -381,19 +392,17 @@
           />
         </div>
       </div>
-      {#if active.length}<div class="active-filters" role="group" aria-label="Filtros selecionados">
-          {#each active as key}<button
-              onclick={() => update(key, '')}
-              aria-label={`Remover filtro ${filterLabels[key]}: ${filterValue(key)}`}
-              >{filterLabels[key]}: {filterValue(key)}<X size={13} aria-hidden="true" /></button
-            >{/each}<button class="clear-all" onclick={clear}>Limpar filtros</button>
-        </div>{/if}
+      {@render filterChips(false)}
       <div class="catalog-grid" bind:this={resultsGrid}>
         {#each results.items as vehicle, index (vehicle.id)}{@render card(
             vehicle,
             index,
-          )}{:else}<div class="empty-state">
-            <span aria-hidden="true"><ArrowUpRight size="1em" strokeWidth={1.5} /></span>
+          )}{:else}<div class="empty-state" class:unavailable={stock.status === 'unavailable'}>
+            <span class="empty-symbol" aria-hidden="true">
+              {#if stock.status === 'unavailable'}<TriangleAlert size={22} />
+              {:else if active.length || stock.status === 'invalid'}<SlidersHorizontal size={22} />
+              {:else}<CarFront size={22} />{/if}
+            </span>
             <h3>
               {stock.status === 'unavailable'
                 ? 'Catálogo temporariamente indisponível.'
@@ -412,11 +421,13 @@
                   ? 'Use valores válidos e intervalos em que o mínimo não excede o máximo.'
                   : active.length
                     ? 'Experimente alargar o preço, o ano ou escolher outra marca.'
-                    : 'A seleção aparece aqui após aprovação para o website.'}
+                      : 'Volte mais tarde para conhecer as novidades do stand.'}
             </p>
-            <button onclick={clear}
-              >Limpar filtros <ArrowRight size={16} aria-hidden="true" /></button
-            >
+            {#if stock.status !== 'unavailable' && (active.length || stock.status === 'invalid' || results.total)}
+              <button onclick={clear}>
+                {active.length || stock.status === 'invalid' ? 'Limpar filtros' : 'Voltar à primeira página'} <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            {/if}
           </div>{/each}
       </div>
     </section>
@@ -537,6 +548,12 @@
     max-width: 35ch;
   }
   .catalog-layout {
+    --filter-heading-height: 44px;
+    --filter-heading-space: 4px;
+    --filter-row-gap: 18px;
+    --search-label-height: 18px;
+    --search-label-gap: 8px;
+    --card-start: calc(var(--filter-heading-height) + var(--filter-heading-space) + var(--filter-row-gap) + var(--search-label-height) + var(--search-label-gap));
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr);
     gap: 0 48px;
@@ -566,13 +583,14 @@
   }
   form {
     display: grid;
-    gap: 18px;
+    gap: var(--filter-row-gap);
   }
   .filter-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
+    min-height: var(--filter-heading-height);
+    margin-bottom: var(--filter-heading-space);
   }
   .filter-heading h2 {
     font-size: 20px;
@@ -592,6 +610,10 @@
     gap: 8px;
     font-size: 12px;
     min-width: 0;
+  }
+  .search-field {
+    gap: var(--search-label-gap);
+    line-height: var(--search-label-height);
   }
   input {
     width: 100%;
@@ -656,11 +678,6 @@
   .results-toolbar h2 span {
     color: var(--red);
   }
-  .results-toolbar p {
-    font-size: 12px;
-    color: var(--muted);
-    margin-top: 7px;
-  }
   .sort-label {
     width: 200px;
     flex-shrink: 0;
@@ -671,8 +688,10 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin: 0 0 24px;
+    margin: 0 0 20px;
   }
+  .desktop-chips { margin: 0; }
+  .mobile-chips { display: none; }
   .active-filters button {
     display: flex;
     align-items: center;
@@ -698,13 +717,23 @@
     gap: 40px 24px;
   }
   .empty-state {
+    --empty-accent: var(--red);
     grid-column: 1/-1;
-    min-height: 350px;
-    padding: 40px 0;
+    min-height: 308px;
+    padding: clamp(24px, 4vw, 40px);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: linear-gradient(115deg, color-mix(in srgb, var(--empty-accent) 6%, transparent), transparent 76%);
   }
-  .empty-state > span {
-    color: var(--red);
-    font-size: 42px;
+  .empty-state.unavailable { --empty-accent: light-dark(#805000, #e8b052); }
+  .empty-symbol {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 6px;
+    color: var(--empty-accent);
+    background: color-mix(in srgb, currentColor 11%, transparent);
   }
   .empty-state h3 {
     font-size: 30px;
@@ -832,6 +861,14 @@
     color: var(--muted);
     opacity: 0.5;
   }
+  @media (min-width: 801px) {
+    .results-toolbar {
+      align-items: flex-start;
+      min-height: var(--card-start);
+      margin-bottom: 0;
+    }
+    .sort-label { width: clamp(150px, 16vw, 200px); }
+  }
   @media (max-width: 1200px) {
     .catalog-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -841,14 +878,6 @@
     .catalog-layout {
       column-gap: 28px;
       grid-template-columns: 218px minmax(0, 1fr);
-    }
-    .results-toolbar {
-      align-items: start;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .sort-label {
-      width: 100%;
     }
   }
   @media (max-width: 800px) {
@@ -873,6 +902,9 @@
       padding-top: 24px;
       gap: 28px;
     }
+    .desktop-chips { display: none; }
+    .mobile-chips { display: flex; }
+    .results-toolbar { margin-bottom: 18px; }
     .filter-toggle {
       width: 100%;
       display: flex;

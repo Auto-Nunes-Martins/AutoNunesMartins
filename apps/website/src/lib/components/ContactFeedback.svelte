@@ -1,12 +1,14 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { CheckCircle2, X } from 'lucide-svelte';
+  import { X } from 'lucide-svelte';
+  import { NOTIFICATION_DURATION } from '$lib/notifications';
   import type { createContactForm } from '$lib/contactForm.svelte';
+  import './notificationCard.css';
   let { submission }: { submission: ReturnType<typeof createContactForm> } = $props();
   let dismissed = $state(false);
   let submitButton: HTMLButtonElement | null = null;
   const success = $derived(submission.state.phase === 'success');
-  const title = $derived(success ? 'Pedido enviado.' : 'Erro no envio');
+  const title = $derived(success ? 'Pedido enviado.' : 'Erro no envio.');
   const message = $derived(
     success
       ? 'Obrigado pelo contacto.'
@@ -33,17 +35,30 @@
   function toast(node: HTMLElement) {
     let alive = true,
       timer: ReturnType<typeof setTimeout> | undefined;
-    let remaining = 8000,
+    let remaining = NOTIFICATION_DURATION,
       deadline = 0;
+    let departure: Animation | undefined;
     const pauses = new Set<string>();
     const dialog = node.closest('dialog');
     const originalParent = node.parentElement;
     submitButton = node.closest('form')?.querySelector<HTMLButtonElement>('[type="submit"]') ?? null;
     const start = () => {
-      if (!success || pauses.size || timer) return;
+      if (pauses.size || timer || departure) return;
       deadline = Date.now() + remaining;
       timer = setTimeout(() => {
-        dismissed = true;
+        timer = undefined;
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches || !node.animate) {
+          dismissed = true;
+          return;
+        }
+        node.inert = true;
+        departure = node.animate(
+          [{ opacity: 1 }, { opacity: 0, translate: '0 -6px' }],
+          { duration: 280, easing: 'ease-in-out', fill: 'forwards' },
+        );
+        void departure.finished.then(() => {
+          if (alive) dismissed = true;
+        }).catch(() => {});
       }, remaining);
     };
     const pause = (reason: string) => {
@@ -66,7 +81,6 @@
     };
     const position = () => {
       const header = document.querySelector('.stand-header')?.getBoundingClientRect();
-      node.classList.toggle('in-dialog', !!dialog?.open);
       node.style.setProperty(
         '--contact-toast-top',
         dialog?.open
@@ -87,8 +101,8 @@
         }
       }
     };
-    const entered = () => pause('pointer'),
-      left = () => resume('pointer');
+    const entered = (event: PointerEvent) => { if (event.pointerType !== 'touch') pause('pointer'); };
+    const left = (event: PointerEvent) => { if (event.pointerType !== 'touch') resume('pointer'); };
     const focused = () => pause('focus'),
       blurred = (event: FocusEvent) => {
         if (!node.contains(event.relatedTarget as Node | null)) resume('focus');
@@ -119,6 +133,7 @@
       destroy() {
         alive = false;
         clearTimeout(timer);
+        departure?.cancel();
         window.removeEventListener('anm-contact-toast', otherToast);
         window.removeEventListener('scroll', position);
         window.removeEventListener('resize', position);
@@ -140,108 +155,40 @@
 
 {#if !dismissed && (success || submission.state.phase === 'error' && submission.state.kind !== 'validation-local')}
   {#key submission.state.phase + submission.state.kind + submission.state.error}
-    <aside class="contact-toast" class:success class:error={!success} popover="manual" use:toast data-contact-feedback role={success ? 'status' : 'alert'} aria-atomic="true">
-      <span class="toast-icon" aria-hidden="true">{#if success}<CheckCircle2 size={20} strokeWidth={1.7}/>{:else}<X size={20} strokeWidth={1.8}/>{/if}</span>
-      <div><p class="toast-title">{title}</p><p class="toast-message">{message}</p></div>
-      <button type="button" class="toast-close" aria-label="Fechar aviso de envio" onclick={close}><X size={15} strokeWidth={1.6} aria-hidden="true"/></button>
+    <aside class="contact-toast notice-palette public-notice-card" class:error={!success} popover="manual" use:toast data-contact-feedback role={success ? 'status' : 'alert'} aria-atomic="true">
+      <p class="public-notice-message"><strong>{title}</strong>{' '}<span>{message}</span></p>
+      <button type="button" class="public-notice-close" aria-label="Fechar aviso de envio" onclick={close}><X size={18} aria-hidden="true" /></button>
     </aside>
   {/key}
 {/if}
 
 <style>
   .contact-toast {
+    --contact-accent: #28735a;
+    --notice-border: color-mix(in srgb, var(--contact-accent) 33%, var(--notice-line));
+    --notice-surface: color-mix(in srgb, var(--contact-accent) 10%, var(--notice-bg));
+    --notice-glass-surface: color-mix(in srgb, var(--contact-accent) 10%, var(--notice-glass));
     position: fixed;
     inset: auto;
     top: max(var(--contact-toast-top, 100px), env(safe-area-inset-top));
     left: 50vw;
     transform: translateX(-50%);
     z-index: 100;
-    display: grid;
-    grid-template-columns: 20px minmax(0, 1fr) 44px;
-    align-items: start;
-    gap: 12px;
-    width: min(480px, calc(100vw - 24px));
+    width: min(848px, calc(100vw - 24px));
     max-height: min(200px, calc(100dvh - 32px));
     overflow: auto;
     box-sizing: border-box;
     margin: 0;
-    padding: 16px 10px 16px 18px;
-    border: 1px solid #71917b66;
-    border-radius: 12px;
-    color: #edf3ed;
-    background: linear-gradient(125deg, #ffffff0a, transparent 65%), #1b2b20e6;
-    backdrop-filter: blur(16px) saturate(115%);
-    -webkit-backdrop-filter: blur(16px) saturate(115%);
-    box-shadow:
-      0 10px 24px #00000024,
-      0 2px 6px #00000014;
-    font-family: 'ANM Inter', Inter, Arial, sans-serif;
   }
   .contact-toast:popover-open {
     display: grid;
   }
-  .contact-toast:global(.in-dialog) {
-    width: min(480px, calc(100vw - 112px));
-  }
   .contact-toast[popover]:not(:popover-open) {
     display: none;
   }
-  .toast-icon {
-    display: flex;
-    color: #a5cbb0;
-    padding-top: 2px;
-  }
-  .error {
-    color: #fff;
-    border-color: var(--red, #e30613);
-    background: linear-gradient(125deg, #ffffff08, transparent 65%), #321b1deb;
-  }
-  .error .toast-icon {
-    color: var(--red, #e30613);
-  }
-  .toast-title {
-    margin: 0 0 4px;
-    font-size: 14px;
-    line-height: 1.5;
-    font-weight: 500;
-    color: inherit;
-  }
-  .toast-message {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 400;
-    line-height: 1.5;
-    letter-spacing: 0;
-    color: #cedbd1;
-    overflow-wrap: anywhere;
-  }
-  .error .toast-message {
-    color: #fff;
-  }
-  .toast-close {
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    margin: -7px 0 0;
-    color: inherit;
-    background: transparent;
-    cursor: pointer;
-  }
-  .toast-close:focus-visible {
-    outline: 2px solid #b2d5b9;
-    outline-offset: -3px;
-  }
-  .toast-close:hover {
-    background: #ffffff12;
-  }
-  .error .toast-close:focus-visible {
-    outline-color: #fff;
-  }
+  .contact-toast.error { --contact-accent: #ad4351; }
+  :global(html[data-theme='dark']) .contact-toast { --contact-accent: #92cdab; }
+  :global(html[data-theme='dark']) .contact-toast.error { --contact-accent: #efa1ac; }
   :global(.public-contact-form .contact-field-shell) {
     position: relative;
   }
@@ -275,7 +222,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .contact-toast {
-      animation: contact-arrive 120ms ease-out;
+      animation: contact-arrive 190ms cubic-bezier(.2,.8,.2,1);
     }
     :global(.public-contact-form .contact-submit-spinner) {
       animation: contact-spin 1s linear infinite;
@@ -288,9 +235,7 @@
     @keyframes contact-arrive {
       from {
         opacity: 0;
-      }
-      to {
-        opacity: 1;
+        translate: 0 5px;
       }
     }
   }

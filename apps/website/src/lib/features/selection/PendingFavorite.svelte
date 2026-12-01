@@ -82,11 +82,12 @@
   }
   .pending-copy {
     padding: 22px;
+    background: linear-gradient(112deg, color-mix(in srgb, var(--text) 5%, var(--bg)), var(--bg) 82%);
   }
   h3 {
     margin: 0 0 14px;
     font-size: 19px;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
@@ -122,11 +123,15 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
+    border: 1px solid var(--line);
+    border-radius: 4px;
     background: transparent;
     min-height: 44px;
-    font-size: 12px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  @media (hover: hover) {
+    .retry:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
   }
   button:disabled {
     opacity: 0.5;
