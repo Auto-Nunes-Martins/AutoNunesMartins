@@ -254,7 +254,8 @@
   .date-trigger {
     position: absolute;
     right: 4px;
-    top: 4px;
+    top: 50%;
+    translate: 0 -50%;
     width: 36px;
     height: 36px;
     display: grid;

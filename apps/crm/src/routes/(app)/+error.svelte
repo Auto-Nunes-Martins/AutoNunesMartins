@@ -3,7 +3,7 @@
   import Button from '$lib/components/common/Button.svelte';
   import { page } from '$app/stores';
   import { AlertOctagon, Home } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import Wordmark from '$lib/components/brand/Wordmark.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
@@ -31,7 +31,7 @@
     <div class="mb-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-red)]">
       ● {t.eyebrow}
     </div>
-    <ItalicHero text={t.head} accent={t.accent ?? ''} size="lg" />
+    <PageTitle text={t.head} accent={t.accent ?? ''} size="lg" />
   </div>
 
   <Panel>

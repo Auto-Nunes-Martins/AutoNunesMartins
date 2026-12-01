@@ -13,14 +13,10 @@
 </script>
 
 <div class="flex flex-col items-center text-center px-6 py-16">
-  <div class="mb-5 flex items-center gap-3">
-    <Icon class="h-7 w-7 text-[var(--color-red)]" />
-    <div class="h-7 w-[1.5px] bg-[var(--color-red)]"></div>
-    <span class="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--color-red)]">
-      Sem registos
-    </span>
+  <div class="symbol mb-4" aria-hidden="true">
+    <Icon class="h-6 w-6" />
   </div>
-  <h3 class="font-display text-[28px] font-black italic uppercase tracking-[-0.025em] mb-2">
+  <h3 class="font-display text-[26px] font-bold italic tracking-[-0.015em] mb-2">
     {title}
   </h3>
   {#if description}
@@ -32,3 +28,16 @@
     <div class="flex items-center gap-2">{@render actions()}</div>
   {/if}
 </div>
+
+<style>
+  .symbol {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 1px solid color-mix(in srgb, var(--color-red) 22%, var(--color-border));
+    border-radius: var(--radius-card);
+    color: var(--color-red-soft);
+    background: color-mix(in srgb, var(--color-red) 8%, var(--color-bg-elevated));
+  }
+</style>

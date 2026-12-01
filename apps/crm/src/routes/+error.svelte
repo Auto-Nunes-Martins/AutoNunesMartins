@@ -3,7 +3,7 @@
   import Button from '$lib/components/common/Button.svelte';
   import { page } from '$app/stores';
   import { AlertOctagon } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Wordmark from '$lib/components/brand/Wordmark.svelte';
   import CrmBrandHead from '$lib/components/brand/CrmBrandHead.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
@@ -24,7 +24,7 @@
     <div class="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-red)]">
       ● {status} · Erro
     </div>
-    <ItalicHero
+    <PageTitle
       text={status === 401 ? 'Valide a sua ' : status === 403 ? 'Acesso ' : 'Algo '}
       accent={status === 401 ? 'sessão' : status === 403 ? 'restrito' : 'correu mal'}
       size="md"

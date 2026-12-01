@@ -31,24 +31,23 @@
 </script>
 
 <div
-  class="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3"
+  class="panel-header flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3"
   class:dashboard-header={variant === 'dashboard'}
 >
   <div class="flex items-center gap-2.5 min-w-0">
-    <Icon class="h-[18px] w-[18px] {iconClass} flex-shrink-0" />
-    <div class="h-[18px] w-[1.5px] bg-[var(--color-red)] flex-shrink-0"></div>
+    <span class="panel-icon {iconClass}"><Icon size={variant === 'dashboard' ? 21 : 16} aria-hidden="true" /></span>
     <svelte:element this={level === 2 ? 'h2' : 'h3'}
       id={focusTarget}
       tabindex={focusTarget ? -1 : undefined}
       class:wrap-title={wrapTitle}
-      class="panel-heading-title font-display text-[18px] font-bold italic uppercase tracking-[-0.01em] leading-none text-[var(--color-text)] truncate"
+      class="panel-heading-title truncate"
     >
       {title}
     </svelte:element>
     {#if meta}
       <span
         class:meta-count={metaCount}
-        class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] ml-1"
+        class="panel-meta"
       >
         {meta}
       </span>
@@ -60,9 +59,32 @@
 </div>
 
 <style>
+  .panel-header {
+    background: color-mix(in oklab, var(--color-bg-2) 45%, transparent);
+  }
+  .panel-icon {
+    display: grid;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-1);
+  }
+  .panel-heading-title {
+    color: var(--color-text);
+    font: 650 15px/1.35 var(--font-sans);
+    letter-spacing: -0.01em;
+  }
   .wrap-title {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .panel-meta {
+    margin-inline-start: 4px;
+    color: var(--color-text-muted);
+    font: 500 12px/1.35 var(--font-sans);
   }
   .meta-count {
     flex: none;
@@ -88,31 +110,28 @@
   }
   .dashboard-header > div:first-child {
     display: grid;
-    grid-template-columns: 18px 1.5px minmax(0, 1fr);
-    column-gap: 10px;
-    row-gap: 6px;
+    grid-template-columns: 42px minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 4px;
   }
-  .dashboard-header :global(svg) {
-    width: 18px;
-    height: 18px;
-    grid-row: 1 / 3;
+  .dashboard-header .panel-icon {
+    align-self: stretch;
+    width: 42px;
+    height: auto;
+    min-height: 42px;
+    border-radius: 5px;
   }
-  .dashboard-header > div:first-child > div {
-    display: block;
+  .dashboard-header > div:first-child:has(.panel-meta) .panel-icon {
     grid-row: 1 / 3;
-    height: 32px;
   }
   .dashboard-header .panel-heading-title {
-    grid-column: 3;
-    font-size: 17px;
-    line-height: 1.1;
+    grid-column: 2;
     overflow: visible;
     white-space: normal;
   }
-  .dashboard-header > div:first-child > span {
-    grid-column: 3;
+  .dashboard-header .panel-meta {
+    grid-column: 2;
     margin-left: 0;
-    font-size: 9px;
-    letter-spacing: 0.09em;
+    font-size: 11px;
   }
 </style>

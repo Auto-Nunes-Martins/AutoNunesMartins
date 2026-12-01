@@ -9,12 +9,12 @@
   box-sizing: border-box;
   padding: var(--state-tag-padding, 5px 8px);
   border-radius: var(--state-tag-radius, 3px);
-  font-family: var(--state-tag-font, var(--font-mono));
+  font-family: var(--state-tag-font, var(--font-sans));
   font-size: var(--state-tag-size, 11px);
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: var(--state-tag-spacing, 0.06em);
-  text-transform: var(--state-tag-transform, uppercase);
+  letter-spacing: var(--state-tag-spacing, normal);
+  text-transform: var(--state-tag-transform, none);
 }
 
 .vehicle-publication-frame {

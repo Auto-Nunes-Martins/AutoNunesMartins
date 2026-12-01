@@ -139,12 +139,9 @@
   align-content: start;
   gap: 6px;
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 1.5;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font: 550 12px/1.45 var(--font-sans);
+  letter-spacing: normal;
+  text-transform: none;
 }
 :is(.crm-form-layout, main, dialog)
   label:has(
@@ -170,7 +167,7 @@
     [type='search']
   ):not([type='file']):not([type='range']):not([type='color']):not([type='submit']):not(
     [type='button']
-  ):not([type='reset']):not([data-inline-edit]) {
+  ):not([type='reset']):not([data-inline-edit], .brand-query) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -197,18 +194,37 @@
     [type='search']
   ):not([type='file']):not([type='range']):not([type='color']):not([type='submit']):not(
     [type='button']
-  ):not([type='reset']):not([data-inline-edit]) {
+  ):not([type='reset']):not([data-inline-edit], .brand-query) {
   height: 44px;
 }
 :is(.crm-form-layout, main, dialog)
-  :is(input, select, textarea):not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
-    [data-inline-edit]
+  :is(input, textarea, select[multiple], select[size]):not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
+    [data-inline-edit], .brand-query
   ):focus {
   border-color: var(--color-red);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
 }
+:is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):focus {
+  border-color: var(--color-control-border, var(--color-border));
+  box-shadow: none;
+}
+:is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 3px;
+}
+@supports selector(select:open) {
+  :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):open {
+    border-color: var(--color-red);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
+  }
+}
 :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]) {
   padding-inline-end: 38px;
+}
+@supports (appearance: base-select) {
+  :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]) {
+    padding-inline-end: 12px;
+  }
 }
 :is(.crm-form-layout, main, dialog) :is(input, textarea)::placeholder {
   color: var(--color-text-faint);

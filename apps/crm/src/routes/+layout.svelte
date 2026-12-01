@@ -29,12 +29,6 @@
   </ClerkProvider>
 {/if}
 
-<!--
-  Toaster — using svelte-sonner's `richColors` defaults, which give green /
-  red / amber / blue tinted backgrounds per type. We only constrain the
-  width so it can't ever overflow on narrow viewports, and stack with
-  expand so multiple toasts are all visible.
--->
 <Toaster
   position="bottom-right"
   theme={$theme}
@@ -59,40 +53,89 @@
     --width: min(440px, calc(100vw - 40px)) !important;
   }
 
-  /* Bigger card: more padding, slightly larger type, taller. */
-  :global([data-sonner-toast]) {
-    padding: 20px 44px 20px 22px !important;
-    font-size: 15px !important;
-    line-height: 1.45 !important;
-    border-radius: 8px !important;
-    min-height: 72px !important;
-    box-shadow: 0 22px 50px -18px rgba(0, 0, 0, 0.55) !important;
+  :global([data-sonner-toast][data-styled='true']) {
+    --toast-accent: var(--status-fade-accent, var(--color-text-muted));
+    align-items: flex-start;
+    gap: 12px !important;
+    padding: 14px 46px 14px 14px !important;
+    min-height: 62px !important;
+    border-color: color-mix(in srgb, var(--toast-accent) 25%, var(--color-border)) !important;
+    border-radius: var(--radius-card) !important;
+    box-shadow: var(--shadow-floating, 0 18px 38px -14px #0009) !important;
+    color: var(--color-text) !important;
+    font: 14px/1.5 var(--font-sans) !important;
+    overflow-wrap: anywhere;
   }
-  :global([data-sonner-toast] [data-title]) {
-    font-size: 15px !important;
-    font-weight: 600 !important;
+  :global([data-sonner-toast][data-styled='true'] [data-title]) {
+    font-weight: 650 !important;
   }
-  :global([data-sonner-toast] [data-description]) {
-    font-size: 13.5px !important;
+  :global([data-sonner-toast][data-styled='true'] [data-description]) {
+    color: var(--color-text-muted) !important;
+    font-size: 13px !important;
     margin-top: 3px !important;
   }
-  :global([data-sonner-toast] [data-icon]) {
-    width: 22px !important;
-    height: 22px !important;
-    margin-top: 1px !important;
+  :global([data-sonner-toast][data-styled='true'] [data-icon]) {
+    --toast-svg-margin-start: 0px;
+    --toast-svg-margin-end: 0px;
+    display: grid !important;
+    place-content: center;
+    place-items: center;
+    flex: 0 0 30px;
+    width: 30px !important;
+    height: 30px !important;
+    margin: 0 !important;
+    border-radius: var(--radius-btn);
+    background: color-mix(in srgb, var(--toast-accent) 11%, transparent);
+    color: var(--toast-accent);
   }
-  :global([data-sonner-toast] [data-icon] svg) {
-    width: 22px !important;
-    height: 22px !important;
+  :global([data-sonner-toast][data-styled='true'] [data-content]) {
+    min-width: 0;
+    padding-block: 4px;
   }
-
-  /* Close button: top-right corner, floating chip style. */
-  :global([data-sonner-toast] [data-close-button]) {
+  :global([data-sonner-toast][data-styled='true'].task-move-toast) {
+    --width: min(520px, calc(100vw - 40px));
+    align-items: center;
+    min-height: 84px !important;
+    padding: 18px 48px 18px 18px !important;
+    font-size: 16px !important;
+  }
+  :global([data-sonner-toast][data-styled='true'].task-move-toast [data-icon]) {
+    flex-basis: 40px;
+    width: 40px !important;
+    height: 40px !important;
+  }
+  :global([data-sonner-toast][data-styled='true'].task-move-toast [data-icon] > svg) {
+    width: 24px;
+    height: 24px;
+  }
+  @media (width > 600px) {
+    :global([data-sonner-toast][data-x-position='right'].task-move-toast) {
+      right: 0;
+    }
+  }
+  @media (max-width: 600px) {
+    :global([data-sonner-toast][data-styled='true'].task-move-toast) {
+      width: calc(100vw - 32px);
+    }
+  }
+  :global([data-sonner-toast][data-styled='true'] [data-close-button]) {
     left: auto !important;
-    right: -8px !important;
-    top: -8px !important;
-    width: 22px !important;
-    height: 22px !important;
-    border-radius: 999px !important;
+    right: 7px !important;
+    top: 7px !important;
+    transform: none !important;
+    width: 32px !important;
+    height: 32px !important;
+    border: 0 !important;
+    border-radius: var(--radius-btn) !important;
+    background: transparent !important;
+    color: var(--color-text-muted) !important;
+  }
+  :global([data-sonner-toast][data-styled='true'] [data-close-button]:hover) {
+    background: var(--color-interaction-hover) !important;
+    color: var(--color-text) !important;
+  }
+  :global([data-sonner-toast][data-styled='true'] [data-close-button]:focus-visible) {
+    outline: 2px solid var(--toast-accent);
+    outline-offset: -2px;
   }
 </style>

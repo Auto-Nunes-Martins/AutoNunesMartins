@@ -1,19 +1,39 @@
 .status-surface {
   --status-surface: color-mix(in oklab, var(--color-bg-0) 65%, var(--color-bg-1));
+  --status-accent: var(--color-text-muted);
+  --status-foreground: var(--color-text);
+  --status-fade-accent: var(--status-accent);
   border: 1px solid color-mix(in oklab, var(--status-accent) 13%, var(--color-border));
-  background: color-mix(in oklab, var(--status-accent) 2.5%, var(--status-surface));
   color: var(--status-foreground);
 }
 
 .status-surface[data-tone='danger'] {
   --status-accent: var(--color-red);
+  --status-fade-strength: 6%;
+  --status-fade-base: var(--status-surface);
   --status-foreground: oklch(from var(--status-accent) 0.61 0.18 h);
+}
+
+[data-sonner-toast][data-styled='true'][data-type='success'] { --status-fade-accent: var(--color-success); }
+[data-sonner-toast][data-styled='true'][data-type='error'] { --status-fade-accent: var(--color-danger); }
+[data-sonner-toast][data-styled='true'][data-type='warning'] { --status-fade-accent: var(--color-warning); }
+[data-sonner-toast][data-styled='true'][data-type='info'] { --status-fade-accent: var(--color-info); }
+
+.status-surface,
+.status-fade,
+[data-rich-colors='true'] [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='error'], [data-type='warning'], [data-type='info']) {
+  background-color: color-mix(in srgb,
+    var(--status-fade-accent) var(--status-fade-strength, 11%),
+    var(--status-fade-base, var(--color-bg-elevated)));
+  background-image: linear-gradient(110deg, transparent, var(--status-fade-base, var(--color-bg-elevated)) 80%);
 }
 
 .status-surface[data-tone='success'] {
   --status-accent: var(--color-success);
   --status-foreground: oklch(from var(--status-accent) 0.66 0.105 h);
 }
+
+.status-surface[data-tone='warning'] { --status-accent: var(--color-warning); }
 
 html[data-theme='light'] .status-surface {
   --status-surface: var(--color-bg-1);
@@ -59,6 +79,58 @@ html[data-theme='light'] .status-surface[data-tone='success'] {
 .status-surface[data-tone='success'] .status-surface-icon {
   background: color-mix(in oklab, var(--status-accent) 12%, var(--status-surface));
   color: inherit;
+}
+
+.saved-toast {
+  --saved-preview-size: clamp(62px, 22vw, 102px);
+  display: grid;
+  grid-template-columns: var(--saved-preview-size) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 3vw, 16px);
+  width: min(420px, calc(100vw - 40px));
+  max-width: 100%;
+  min-width: 0;
+  padding: clamp(12px, 3vw, 16px);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-floating, 0 12px 32px #0003);
+}
+
+.saved-toast-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn);
+  background: var(--color-bg-2);
+}
+
+.saved-toast-media > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.saved-toast-copy { min-width: 0; overflow-wrap: anywhere; }
+.saved-toast-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.saved-toast-title .status-surface-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 19px;
+  height: 19px;
+  border-radius: 50%;
 }
 
 .editor-action-strip {

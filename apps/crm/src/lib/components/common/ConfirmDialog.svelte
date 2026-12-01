@@ -66,16 +66,14 @@
     event.preventDefault();
     handleCancel();
   }}
-  class="confirm-dialog"
+  class="confirm-dialog crm-dialog-motion"
+  data-tone={tone}
 >
   <div class="dialog-content">
-    <div class="flex items-start gap-3">
+    <div class="dialog-heading">
       {#if tone === 'danger'}
-        <div
-          class="flex-shrink-0 h-9 w-9 inline-flex items-center justify-center border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] bg-[color-mix(in_oklab,var(--color-red)_10%,transparent)] text-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
-        >
-          <AlertTriangle class="h-4 w-4" />
+        <div class="dialog-icon" aria-hidden="true">
+          <AlertTriangle size={18} />
         </div>
       {/if}
       <div class="min-w-0">
@@ -85,7 +83,7 @@
         {#if message}
           <p
             id={uid + '-message'}
-            class="mt-1.5 text-[13.5px] leading-snug text-[var(--color-text-muted)]"
+            class="dialog-message"
           >
             {message}
           </p>
@@ -94,13 +92,14 @@
     </div>
 
     <div class="dialog-actions">
-      {#if secondaryLabel}<Button variant="outline" onclick={onsecondary} disabled={busy}
+      {#if secondaryLabel}<Button class="dialog-secondary" variant="outline" onclick={onsecondary} disabled={busy}
           >{secondaryLabel}</Button
         >{/if}
-      <Button variant="ghost" onclick={handleCancel} disabled={busy}>
+      <Button class="dialog-secondary" variant="ghost" onclick={handleCancel} disabled={busy}>
         {cancelLabel}
       </Button>
       <Button
+        class="dialog-confirm"
         variant={tone === 'danger' ? 'danger' : 'primary'}
         onclick={handleConfirm}
         loading={busy}
@@ -116,58 +115,86 @@
 <style>
   .confirm-dialog {
     margin: auto;
-    width: min(480px, calc(100vw - 32px));
+    width: min(424px, calc(100vw - 32px));
     max-width: calc(100vw - 32px);
     max-height: calc(100dvh - 32px);
     overflow: auto;
     padding: 0;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-border-strong);
     background: var(--color-bg-elevated);
     color: var(--color-text);
     border-radius: var(--radius-card);
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-floating, 0 22px 65px #0006);
   }
   .dialog-content {
-    padding: 28px;
+    padding: 28px clamp(18px, 5vw, 26px) 24px;
   }
-  .dialog-content > div:first-child {
-    padding-inline-end: 26px;
+  .dialog-heading {
+    display: grid;
+    justify-items: center;
+    gap: 11px;
+    text-align: center;
+  }
+  .dialog-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid color-mix(in oklab, var(--color-red) 24%, var(--color-border));
+    border-radius: var(--radius-btn);
+    background: color-mix(in oklab, var(--color-red) 8%, transparent);
+    color: var(--color-red-soft);
   }
   .dialog-title {
-    font-family: var(--font-display, inherit);
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.3;
+    font: 650 19px/1.35 var(--font-sans);
+    letter-spacing: -.02em;
+    text-wrap: balance;
+  }
+  .dialog-message {
+    max-width: 38ch;
+    margin: 6px auto 0;
+    color: var(--color-text-muted);
+    font: 400 13px/1.6 var(--font-sans);
+    text-wrap: pretty;
   }
   .dialog-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 12px;
-    margin-top: 28px;
+    justify-content: center;
+    gap: 8px;
+    max-width: 344px;
+    margin: 22px auto 0;
   }
   .dialog-actions :global(button) {
+    flex: 1 1 136px;
+    min-width: 0;
     max-width: 100%;
     white-space: normal;
     height: auto;
     min-height: 44px;
-    padding-block: 10px;
-    line-height: 1.4;
+    padding: 9px 10px;
+    font: 600 13px/1.4 var(--font-sans);
+    letter-spacing: normal;
+    text-transform: none;
   }
-  @media (max-width: 480px) {
-    .dialog-content {
-      padding: 24px 20px;
-    }
-    .dialog-actions {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .dialog-actions :global(button) {
-      width: 100%;
-    }
+  .dialog-actions :global(.dialog-secondary) {
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-2);
+  }
+  .dialog-actions :global(.dialog-secondary:enabled:hover) {
+    background: var(--color-interaction-hover);
+  }
+  .confirm-dialog[data-tone='danger'] :global(.dialog-confirm) {
+    color: var(--color-red-soft);
+    background: color-mix(in oklab, var(--color-red) 11%, transparent);
+    border-color: color-mix(in oklab, var(--color-red) 34%, var(--color-border));
+  }
+  .confirm-dialog[data-tone='danger'] :global(.dialog-confirm:enabled:hover) {
+    background: color-mix(in oklab, var(--color-red) 18%, transparent);
   }
   .confirm-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(2px);
+    background: rgba(0, 0, 0, 0.44);
+    backdrop-filter: blur(1px);
   }
 </style>

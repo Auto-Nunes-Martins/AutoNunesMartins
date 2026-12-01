@@ -29,22 +29,20 @@
     class: className = '',
   }: Props = $props();
 
-  // Match prototype's .cta recipe exactly:
-  //   Barlow, italic, weight 600 (semibold), 13px, letter-spacing .01em, uppercase
   const variantClass = {
     primary:
-      'bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] text-white font-display font-semibold italic uppercase tracking-[0.01em]',
+      'bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] text-white font-sans font-semibold',
     outline:
-      'border border-[var(--color-border)] hover:border-[var(--color-border-strong)] text-[var(--color-text)] font-mono uppercase tracking-[0.12em] text-[11px]',
+      'border border-[var(--color-border)] hover:border-[var(--color-border-strong)] text-[var(--color-text)] font-sans font-medium',
     ghost:
-      'text-[var(--color-text-muted)] hover:text-[var(--color-text)] font-mono uppercase tracking-[0.12em] text-[11px]',
+      'text-[var(--color-text-muted)] hover:text-[var(--color-text)] font-sans font-medium',
     danger:
-      'bg-transparent border border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)] text-[var(--color-danger)] hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,transparent)] font-mono uppercase tracking-[0.12em] text-[11px]',
+      'bg-transparent border border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)] text-[var(--color-danger)] hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,transparent)] font-sans font-semibold',
   };
 
   const sizeClass = {
     sm: 'h-9 px-3 text-[12px]',
-    md: 'h-11 px-[18px] text-[13px]',
+    md: 'h-[44px] px-[18px] text-[13px]',
     lg: 'h-12 px-5 text-[14px]',
   };
 

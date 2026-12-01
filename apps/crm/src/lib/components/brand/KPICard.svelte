@@ -3,6 +3,7 @@
   import BrandDown from '$lib/components/brand/icons/BrandDown.svelte';
   import type { IconComponent } from '$lib/types/ui';
   import Sparkline from './Sparkline.svelte';
+  import SpecRow from './SpecRow.svelte';
 
   interface Props {
     icon: IconComponent;
@@ -32,8 +33,8 @@
 </script>
 
 <article
-  class="kpi-surface group relative overflow-hidden border border-[var(--color-border)] py-[14px] px-[16px] transition-colors aspect-square md:aspect-auto flex flex-col"
-  style="border-radius: var(--radius-card); box-shadow: inset 0 1px 0 rgba(255,255,255,.04);"
+  class="kpi-surface group relative overflow-hidden border border-[var(--color-border)] py-[14px] px-[16px] transition-colors flex flex-col"
+  style="border-radius: var(--radius-card);"
 >
   <!-- red left rail on hover -->
   <div
@@ -41,16 +42,11 @@
     aria-hidden="true"
   ></div>
 
-  <div class="spec-row mb-3">
-    <Icon class="spec-icon" />
-    <div class="spec-sep"></div>
-    <span class="spec-label">{label}</span>
+  <div class="mb-1.5">
+    <SpecRow icon={Icon} {label} />
   </div>
 
-  <!-- Value with smaller dim suffix.
-       num-value applies the canonical recipe (mono + non-italic + tnum + 600).
-       On mobile the value scales 38→28 and the suffix 18→14 so a 2-col
-       square tile (~156px) doesn't overflow horizontally. -->
+  <!-- Tabular figures and a smaller suffix keep values readable at both widths. -->
   <div class="flex items-baseline gap-1.5 relative z-[1] my-3">
     <span class="num-value text-[28px] md:text-[38px] leading-[0.95] text-[var(--color-text)]">
       {value}
@@ -74,7 +70,7 @@
         <span class="tabular-nums">{positive ? '+' : ''}{deltaPct.toFixed(1)}%</span>
         <!-- Show the previous-month comparison caption only on desktop; it would wrap on two-column square mobile tiles and disrupt the delta row. The arrow and percentage convey the comparison on their own. -->
         <span
-          class="hidden md:inline font-mono text-[11px] font-normal text-[var(--color-text-faint)] ml-1.5"
+          class="hidden md:inline text-xs font-normal text-[var(--color-text-muted)] ml-1.5"
         >
           {deltaCaption}
         </span>
@@ -91,13 +87,8 @@
 </article>
 
 <style>
-  :global([data-theme='dark']) .kpi-surface,
-  :global(html:not([data-theme='light'])) .kpi-surface {
-    background: linear-gradient(180deg, #131316 0%, #101012 100%);
-  }
-  :global([data-theme='light']) .kpi-surface {
-    background: var(--color-bg-1);
-    box-shadow: var(--shadow-panel) !important;
+  .kpi-surface :global(.spec-icon) {
+    background: transparent;
   }
   .kpi-spark {
     position: absolute;
@@ -114,5 +105,13 @@
   .kpi-spark :global(svg) {
     width: 100%;
     height: 100%;
+  }
+  @media (max-width: 1023px) {
+    .kpi-surface {
+      min-height: 122px;
+    }
+    .kpi-surface:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
   }
 </style>

@@ -205,10 +205,7 @@
   }
   .edit-link {
     padding: 0 11px;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font: 550 12px/1.3 var(--font-sans);
   }
   .more-button {
     width: 36px;

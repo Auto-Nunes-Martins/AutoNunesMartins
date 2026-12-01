@@ -1,0 +1,75 @@
+/* A recessed surface with a compact row for each record. */
+.crm-list-scroll,
+.crm-list-stack {
+  background: var(--color-control, var(--color-bg-0));
+}
+
+.crm-list-scroll {
+  padding: 0 10px 6px;
+}
+
+.crm-list-stack {
+  padding: 8px;
+}
+
+.crm-list-card {
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn);
+  background: var(--color-bg-1);
+  transition: background-color 140ms ease;
+}
+
+.crm-list-card + .crm-list-card {
+  margin-block-start: 6px;
+}
+
+.crm-list-table {
+  border-collapse: separate;
+  border-spacing: 0 6px;
+}
+
+.crm-list-table > thead > tr > th {
+  padding-block: 8px;
+}
+
+.crm-list-table > tbody > tr > td {
+  padding-block: 7px;
+  border-block: 1px solid var(--color-border);
+  background: var(--color-bg-1);
+  transition: background-color 140ms ease;
+}
+
+.crm-list-table > tbody > tr > td:first-child {
+  border-inline-start: 1px solid var(--color-border);
+  border-start-start-radius: var(--radius-btn);
+  border-end-start-radius: var(--radius-btn);
+}
+
+.crm-list-table > tbody > tr > td:last-child {
+  border-inline-end: 1px solid var(--color-border);
+  border-start-end-radius: var(--radius-btn);
+  border-end-end-radius: var(--radius-btn);
+}
+
+.crm-list-card:focus-within,
+.crm-list-table > tbody > tr:focus-within > td {
+  background: var(--color-bg-2);
+}
+
+@media (hover: hover) {
+  .crm-list-card:is(.linked-row, .row-link):hover,
+  .crm-list-table > tbody > tr:hover > td {
+    background: var(--color-bg-2);
+  }
+}
+
+.crm-list-title {
+  font: 650 14px/1.35 var(--font-sans);
+  color: var(--color-text);
+  transition: color 140ms ease;
+}
+
+.row-link:is(:hover, :focus-visible) .crm-list-title {
+  color: var(--color-red);
+}

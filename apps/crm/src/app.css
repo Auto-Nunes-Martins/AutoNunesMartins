@@ -2,6 +2,7 @@
 @import './lib/styles/formLayout.css';
 @import './lib/styles/select.css';
 @import './lib/styles/statusSurface.css';
+@import './lib/styles/recordList.css';
 
 @import '@fontsource/barlow/400.css';
 @import '@fontsource/barlow/500.css';
@@ -113,13 +114,13 @@
   border-color: var(--color-red);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-red) 12%, transparent);
 }
-[data-theme='light'] .crm-table thead {
+[data-theme='light'] .crm-table:where(:not(.crm-list-table)) thead {
   background: var(--color-bg-2);
 }
-[data-theme='light'] .crm-table tbody > tr:nth-child(even) {
+[data-theme='light'] .crm-table:where(:not(.crm-list-table)) tbody > tr:nth-child(even) {
   background-color: color-mix(in srgb, var(--color-bg-2) 40%, transparent);
 }
-[data-theme='light'] .crm-table tbody > tr:hover {
+[data-theme='light'] .crm-table:where(:not(.crm-list-table)) tbody > tr:hover {
   background-color: var(--color-interaction-hover);
 }
 [data-theme='light'] .crm-table tbody > tr[aria-selected='true'] {
@@ -131,6 +132,30 @@
 :root[data-theme='light'] dialog::backdrop {
   background: rgba(30, 45, 36, 0.38);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .crm-dialog-motion {
+    opacity: 0;
+    transform: translateY(8px) scale(.99);
+    transition: opacity 170ms ease, transform 210ms var(--ease-brand),
+      display 210ms allow-discrete, overlay 210ms allow-discrete;
+  }
+  .crm-dialog-motion[open] {
+    opacity: 1;
+    transform: none;
+    transition-duration: 230ms, 290ms, 290ms, 290ms;
+  }
+  .crm-dialog-motion::backdrop {
+    opacity: 0;
+    transition: opacity 210ms ease, display 210ms allow-discrete, overlay 210ms allow-discrete;
+  }
+  .crm-dialog-motion[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .crm-dialog-motion[open] { opacity: 0; transform: translateY(8px) scale(.99); }
+    .crm-dialog-motion[open]::backdrop { opacity: 0; }
+  }
+}
+
 [data-theme='light'] ::selection {
   background: #c6d5cb;
   color: var(--color-text);
@@ -315,15 +340,17 @@ body {
 }
 .crm-table thead th {
   white-space: nowrap;
+  color: var(--color-text-muted);
+  font: 600 12px/1.4 var(--font-sans);
 }
 .crm-table tbody tr {
   transition: background-color 120ms;
 }
-.crm-table tbody tr:focus-within {
+.crm-table:where(:not(.crm-list-table)) tbody tr:focus-within {
   background-color: var(--color-interaction-hover);
 }
 @media (hover: hover) {
-  .crm-table tbody tr:hover {
+  .crm-table:where(:not(.crm-list-table)) tbody tr:hover {
     background-color: var(--color-interaction-hover);
   }
 }
@@ -408,25 +435,24 @@ textarea:not(:disabled) {
   text-transform: uppercase;
 }
 
+.crm-field-caption {
+  color: var(--color-text-muted);
+  font: 550 12px/1.45 var(--font-sans);
+}
+
+.crm-record-heading {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
 }
 
-/*
-  Canonical recipe for any numeric VALUE (KPI values, prices, chart totals,
-  hero stats, table number cells). The combination of JetBrains Mono +
-  tabular figures + normal style + slight negative tracking is what gives
-  the engineered, panel-like look in the prototype.
-
-  Verify in DevTools: font-feature-settings must resolve to "tnum" 1.
-  If it's empty, this rule didn't apply (likely overridden by italic class).
-  Use !important so existing utility classes like `italic`, `font-display`,
-  `font-bold` can stay on the element for layout sizing without fighting
-  the recipe.
-*/
+/* Use aligned digits for amounts and indicators across the CRM. */
 .num-value {
-  font-family: var(--font-mono) !important;
+  font-family: var(--font-sans) !important;
   font-style: normal !important;
   font-weight: 600 !important;
   font-feature-settings: 'tnum' 1 !important;
@@ -484,7 +510,7 @@ textarea:not(:disabled) {
   opacity: 0.35;
 }
 
-/* Keep the progress in place as the saved form is replaced below it. */
+/* Preserve the current reading position while the editor applies a confirmed save. */
 html:has(.vehicle-edit-page[data-edit-tone='saving'], .vehicle-edit-page[data-edit-tone='success']) {
   overflow-anchor: none;
 }
@@ -492,10 +518,14 @@ html:has(.vehicle-edit-page[data-edit-tone='saving'], .vehicle-edit-page[data-ed
 /* The strip and ambient accents share the editor's state while the editor is mounted. */
 body:has(.vehicle-edit-page[data-edit-tone]) {
   --edit-accent: var(--color-text-faint);
+  --edit-color-transition: 180ms ease;
 }
 body:has(.vehicle-edit-page[data-edit-tone='dirty']) { --edit-accent: var(--color-warning); }
 body:has(.vehicle-edit-page[data-edit-tone='saving']) { --edit-accent: var(--color-info); }
-body:has(.vehicle-edit-page[data-edit-tone='success']) { --edit-accent: var(--color-success); }
+body:has(.vehicle-edit-page[data-edit-tone='success']) {
+  --edit-accent: var(--color-success);
+  --edit-color-transition: 440ms cubic-bezier(.22, .62, .28, 1);
+}
 body:has(.vehicle-edit-page[data-edit-tone='error']) { --edit-accent: var(--color-danger); }
 body:has(.vehicle-edit-page[data-edit-tone]) .app-wedge {
   background: var(--edit-accent);
@@ -510,42 +540,8 @@ body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
 @media (prefers-reduced-motion: no-preference) {
   body:has(.vehicle-edit-page[data-edit-tone]) .app-wedge,
   body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
-    transition: background-color 180ms ease;
+    transition: background-color var(--edit-color-transition);
   }
-}
-
-/* ───────── Brand DNA: red icon | divider | label row ───────── */
-.spec-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.spec-row .spec-icon {
-  /* White icon, red divider — the dealership wants neutral icons with the red divider as the brand accent */
-  color: var(--color-text);
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 22px;
-  flex: 0 0 22px;
-}
-.spec-row .spec-icon svg,
-.spec-row svg.spec-icon {
-  width: 22px;
-  height: 22px;
-}
-.spec-row .spec-sep {
-  width: 1.5px;
-  height: 22px;
-  background: var(--color-red);
-  flex: 0 0 1.5px;
-}
-.spec-row .spec-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
 }
 
 /* ───────── Animations ───────── */

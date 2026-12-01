@@ -100,7 +100,7 @@
   // Match the visual styling of Button variant="outline" so the menu
   // fits wherever the previous button appeared.
   const sizeClass = $derived(
-    size === 'sm' ? 'h-9 px-3 text-[12px]' : 'h-[38px] px-[18px] text-[13px]',
+    size === 'sm' ? 'h-9 px-3 text-[12px]' : 'h-[44px] px-[18px] text-[13px]',
   );
 </script>
 
@@ -113,7 +113,7 @@
     aria-expanded={isOpen}
     aria-controls={menuId}
     aria-label="Exportar"
-    class="inline-flex items-center justify-center gap-2 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] text-[var(--color-text)] font-mono uppercase tracking-[0.12em] text-[11px] transition-colors {sizeClass} {className}"
+    class="inline-flex items-center justify-center gap-2 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] text-[var(--color-text)] text-xs font-semibold transition-colors {sizeClass} {className}"
     style="border-radius: var(--radius-btn);"
   >
     <Download class="h-4 w-4" />
@@ -146,7 +146,7 @@
         <div class="flex flex-col leading-tight">
           <span class="font-display font-semibold text-[13px]">CSV</span>
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+            class="crm-field-caption"
           >
             Folha de cálculo
           </span>
@@ -162,7 +162,7 @@
         <div class="flex flex-col leading-tight">
           <span class="font-display font-semibold text-[13px]">PDF</span>
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+            class="crm-field-caption"
           >
             Documento imprimível
           </span>

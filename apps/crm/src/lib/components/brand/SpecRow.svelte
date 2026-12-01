@@ -12,14 +12,47 @@
 </script>
 
 <div class="spec-row">
-  {#if Icon}<Icon class="spec-icon" />{/if}
-  <div class="spec-sep"></div>
-  <div class="flex flex-col gap-0.5">
-    <span class="spec-label">{label}</span>
+  {#if Icon}
+    <span class="spec-icon"><Icon size={16} aria-hidden="true" /></span>
+  {/if}
+  <div class="spec-copy">
+    <span class="crm-field-caption">{label}</span>
     {#if value}
-      <span class="font-mono text-[13px] tabular-nums text-[var(--color-text)] {valueClass}">
-        {value}
-      </span>
+      <span class="spec-value {valueClass}">{value}</span>
     {/if}
   </div>
 </div>
+
+<style>
+  .spec-row {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 9px;
+  }
+  .spec-icon {
+    display: grid;
+    flex: 0 0 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-2);
+    color: var(--color-text-muted);
+  }
+  .spec-copy {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .spec-value {
+    color: var(--color-text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+  .spec-value:global(.num-value) {
+    font-weight: 650;
+  }
+</style>
