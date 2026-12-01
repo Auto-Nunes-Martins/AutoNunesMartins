@@ -293,7 +293,7 @@
       <!-- Activity-type chips (grouped per entity) -->
       <details class="lg:col-span-12" open={selectedTypes.size > 0}>
         <summary
-          class="w-fit py-2 px-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+          class="crm-text-disclosure font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
         >
           Tipo de ação · {selectedTypes.size ? `${selectedTypes.size} selecionados` : 'Todos'}
         </summary>

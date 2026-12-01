@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
   import { onDestroy, tick } from 'svelte';
   import { useClerkContext } from 'svelte-clerk';
   import Button from '$lib/components/common/Button.svelte';
@@ -193,6 +194,7 @@
       <Button type="submit" loading={busy} disabled={!factor}>Confirmar identidade</Button>
     </div>
   </form>
+  <DialogDismiss ondismiss={cancel} />
 </dialog>
 
 <style>

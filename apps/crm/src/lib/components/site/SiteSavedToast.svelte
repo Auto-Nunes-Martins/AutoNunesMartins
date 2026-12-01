@@ -6,9 +6,9 @@
   let imageFailed = $state(false);
 </script>
 
-<div class="site-saved" data-site-save={summary.kind}>
+<div class="site-saved status-surface" data-tone="success" data-site-save={summary.kind}>
   <div class="heading">
-    <span class="success"><Check size={14} aria-hidden="true" /></span><strong
+    <span class="success status-surface-icon"><Check size={14} aria-hidden="true" /></span><strong
       >{summary.title}</strong
     >
   </div>
@@ -46,10 +46,7 @@
     max-width: 100%;
     box-sizing: border-box;
     padding: 17px 20px;
-    border: 1px solid var(--color-border-strong);
     border-radius: 10px;
-    background: var(--color-bg-elevated);
-    color: var(--color-text);
     box-shadow: 0 12px 32px #0003;
   }
   .heading {
@@ -66,8 +63,6 @@
     height: 23px;
     flex: 0 0 23px;
     border-radius: 50%;
-    background: #226c45;
-    color: white;
   }
   strong {
     font-size: 14px;
@@ -89,7 +84,6 @@
     overflow: hidden;
     border-radius: 5px;
     background: var(--color-bg-2);
-    color: var(--color-text-muted);
   }
   .avatar {
     flex-basis: 48px;
@@ -125,7 +119,6 @@
     margin-top: 4px;
     font-size: 12px;
     line-height: 1.45;
-    color: var(--color-text-muted);
   }
   .excerpt {
     display: -webkit-box;
@@ -139,10 +132,6 @@
     gap: 5px;
     margin-top: 4px;
     font-size: 11px;
-    color: var(--color-text-muted);
-  }
-  .rating :global(svg) {
-    color: #b78a32;
   }
   @media (max-width: 480px) {
     .site-saved {

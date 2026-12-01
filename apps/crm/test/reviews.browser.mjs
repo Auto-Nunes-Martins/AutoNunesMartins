@@ -182,6 +182,9 @@ for(const width of [1440,390])test(`manual review authoring, photo, initials, er
     const savedToast=page.locator('[data-site-save="review"]').last();
     await expect(savedToast).toContainText('Maria Silva');await expect(savedToast).toContainText('4,5 de 5 estrelas');
     await expect(savedToast).toContainText('Guardada no site público.');
+    await expect(savedToast).toHaveAttribute('data-tone', 'success');
+    const statusColors = await savedToast.locator('strong, .label, .detail, .status-surface-icon').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
+    assert.equal(new Set(statusColors).size, 1);
     if(process.env.REVIEWS_SCREENSHOTS)await savedToast.screenshot({path:path.join(process.env.REVIEWS_SCREENSHOTS,'review-saved-'+width+'.png')});
     assert.equal(await page.locator('.saved-stars .half-star').count(),1);
     await page.goto(origin+'/public');await page.locator('.reviews').waitFor();await expect(page.locator('.review-grid:not(.duplicate) h3')).toHaveText('Maria Silva');assert.equal(await page.locator('.review-grid:not(.duplicate) .avatar img').count(),1);assert.equal(await page.evaluate(()=>window.untrusted),undefined);assert.equal(await page.getByText('Verificado',{exact:true}).count(),0);

@@ -110,7 +110,7 @@ test('highlights wait for thumbnail pixels, then load galleries and keep the des
       await catalogue.screenshot({ path: path.join(output, 'destaques-catalogo-1400.png') });
     }
     await page.setViewportSize({ width: 390, height: 760 });
-    assert.equal(await position(thumbnails.first()), '67% 14%');
+    await expect.poll(() => position(thumbnails.first())).toBe('67% 14%');
     const mobileCrop = await thumbnails.first().evaluate(img => {
       const frame = img.closest('.thumbnail').getBoundingClientRect();
       return Math.abs(img.getBoundingClientRect().height - frame.height) < 1;
@@ -227,6 +227,7 @@ test('highlights wait for thumbnail pixels, then load galleries and keep the des
     await row(a).getByRole('button', {name:'Guardar enquadramento',exact:true}).click();
     const savedToast=page.locator('[data-site-save="highlight"]').last();
     await savedToast.waitFor();
+    await expect(savedToast).toHaveAttribute('data-tone', 'success');
     assert.match(await savedToast.textContent(), /2 alterações guardadas/);
     await toggle(a, 'Enquadrar').click();
     await row(a).getByRole('button', {name:'Computador',exact:true}).click();

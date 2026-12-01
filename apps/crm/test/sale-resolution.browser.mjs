@@ -20,7 +20,7 @@ before(async () => {
   await write('Icon.svelte', '<svg></svg>');
   await write(
     'icons.js',
-    "export {default as ArrowRightLeft, default as Calendar, default as Search, default as Tag, default as User, default as CalendarDays, default as ChevronLeft, default as ChevronRight} from './Icon.svelte';",
+    "export {default as ArrowRightLeft, default as Calendar, default as Search, default as Tag, default as User, default as CalendarDays, default as ChevronLeft, default as ChevronRight, default as X} from './Icon.svelte';",
   );
   await write(
     'App.svelte',
@@ -135,7 +135,8 @@ for (const width of [390, 1366])
       await page.route('**/*', (r) =>
         new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
       );
-      await page.goto(origin);
+      const response = await page.goto(origin);
+      if (!response?.ok()) assert.fail(await response?.text());
       await page.waitForFunction(() => window.reviewReady && window.resolutionState);
       const opener = page.getByRole('button', { name: 'Anular ou corrigir', exact: true });
       assert.equal(await page.locator('dialog').evaluate((e) => e.open), false);
@@ -166,7 +167,7 @@ for (const width of [390, 1366])
         await page.getByLabel('Valor de entrada (€)', { exact: true }).inputValue(),
         '4500',
       );
-      await page.locator('.close-dialog').focus();
+      await page.getByRole('button',{name:'Fechar anulação ou correção'}).focus();
       await page.keyboard.press('Shift+Tab');
       assert.equal(
         await page.locator('dialog').evaluate((e) => e.contains(document.activeElement)),

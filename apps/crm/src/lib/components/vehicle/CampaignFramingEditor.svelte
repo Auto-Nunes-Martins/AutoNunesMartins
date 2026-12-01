@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { slide } from 'svelte/transition';
-  import { reorderMotion, revealFraming } from '$lib/photos/reorderMotion';
+  import { disclosureMotion } from '$lib/photos/reorderMotion';
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
   import type { HighlightGalleryPhoto } from '$lib/highlights/highlightPhotoRequests';
@@ -70,7 +70,7 @@
 
 {#if open}
 <div id={`campaign-framing-${vehicleId}`} class="campaign-framing" role="region" aria-label="Enquadrar fotografia da oferta"
-  transition:slide={reorderMotion()} onintroend={(event) => { if (open) void revealFraming(event.currentTarget); }}>
+  transition:slide={disclosureMotion()}>
     <PhotoFramingEditor
       {photo} src={photo?.url ?? ''} {value} context="campaign" loading={!photo && !error} disabled={disabled || saving || !photo}
       onchange={next => { value = next; dirty = true; message = ''; }}

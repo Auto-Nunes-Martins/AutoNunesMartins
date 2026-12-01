@@ -43,7 +43,7 @@
 
   <Panel>
     <div class="p-6">
-      <CustomerForm {initial} submitLabel="Guardar alterações">
+      <CustomerForm {initial} editing submitLabel="Guardar alterações">
         {#snippet extraActions()}
           <form
             method="POST"

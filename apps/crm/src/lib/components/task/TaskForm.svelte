@@ -7,8 +7,9 @@
   import { toast } from 'svelte-sonner';
   import { untrack, type Snippet } from 'svelte';
   import Button from '$lib/components/common/Button.svelte';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import type { Priority, Recurrence, TaskStatus } from '@anm/types';
-  import { ArrowUpRight, CalendarDays, ChevronDown, CarFront } from 'lucide-svelte';
+  import { ArrowUpRight, CalendarDays, CarFront, ClipboardList, SlidersHorizontal } from 'lucide-svelte';
   import type { TaskVehicle, TaskAssignee } from '$lib/server/tasks';
 
   type Initial = {
@@ -55,6 +56,9 @@
   );
 
   let submitting = $state(false);
+  const formId = $props.id();
+  let dirty = $state(false), saveFailed = $state(false);
+  const saveState = $derived(submitting ? 'saving' : saveFailed ? 'error' : dirty ? 'dirty' : 'saved');
 
   // Track recurrence + dueDate locally so the hint below the recurrence
   // select can show the resulting day-of-month in real time.
@@ -109,15 +113,18 @@
   }
 </script>
 
+<div class="space-y-6">
 <form
+  id={formId}
   method="POST"
   action="?/submit"
-  use:formFeedback
+  use:formFeedback={{ onstatechange: (state) => (dirty = state.dirty) }}
   use:enhance={({ formElement, cancel }) => {
     if (submitting) {
       cancel();
       return;
     }
+    saveFailed = false;
     submitting = true;
     return async ({ result, update }) => {
       submitting = false;
@@ -129,6 +136,7 @@
           return;
         }
       } else if (result.type === 'failure') {
+        saveFailed = true;
         showFormErrors(formElement, result.data);
 
         toast.error((result.data as { error?: string } | undefined)?.error ?? 'Falha ao guardar.');
@@ -148,6 +156,7 @@
       ><ArrowUpRight size={16} /></a
     >
   {/if}
+  {#if !creating}<PanelHeader icon={ClipboardList} title="Detalhes da tarefa" level={2} />{/if}
   <div class="writing-area">
     <label class="flex flex-col">
       <span class={label()}>Título</span>
@@ -176,6 +185,7 @@
       ></textarea>
     </label>
   </div>
+  {#if !creating}<PanelHeader icon={SlidersHorizontal} title="Organização" level={2} />{/if}
   <div class="crm-field-grid">
     <label class="flex flex-col crm-field-3">
       <span class={label()}>Estado</span>
@@ -227,12 +237,7 @@
     class="schedule"
     open={!creating || !!initial.dueDate || !!initial.startDate || !!initial.reminderDate}
   >
-    <summary
-      ><CalendarDays size={17} />Agendamento e lembretes<ChevronDown
-        class="chevron"
-        size={15}
-      /></summary
-    >
+    <summary class="crm-text-disclosure"><CalendarDays size={17} />Agendamento e lembretes</summary>
     <div class="schedule-body">
       <div class="crm-field-grid">
         <label class="flex flex-col crm-field-4">
@@ -289,19 +294,19 @@
       </label>
     </div>
   </details>
+</form>
 
-  <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-    <div>
-      {#if extraActions}{@render extraActions()}{/if}
-    </div>
-    <div class="flex flex-wrap items-center justify-end gap-2 min-w-0">
-      <Button variant="ghost" href={crmPath('/tarefas')}>Cancelar</Button>
-      <Button variant="primary" type="submit" loading={submitting} disabled={submitting}>
+  <div class="flex flex-wrap items-center justify-between gap-3" class:editor-action-strip={!creating} data-state={creating ? undefined : saveState}>
+    {#if !creating}<p class="editor-action-status" role="status">{submitting ? 'A guardar…' : saveFailed ? 'Rever alterações' : dirty ? 'Alterações por guardar' : 'Sem alterações por guardar'}</p>{/if}
+    {#if extraActions}<div>{@render extraActions()}</div>{/if}
+    <div class="editor-action-buttons">
+      <Button variant={creating ? 'ghost' : 'outline'} href={crmPath('/tarefas')}>Cancelar</Button>
+      <Button variant="primary" type="submit" form={formId} loading={submitting} disabled={submitting}>
         {submitLabel}
       </Button>
     </div>
   </div>
-</form>
+</div>
 
 <style>
   .writing-area {
@@ -357,27 +362,16 @@
     list-style: none;
     font-weight: 600;
   }
-  .schedule summary::-webkit-details-marker {
-    display: none;
-  }
-  .schedule summary :global(.chevron) {
-    margin-inline-start: auto;
-  }
-  .schedule[open] summary :global(.chevron) {
-    transform: rotate(180deg);
-  }
+  .schedule summary { width: 100%; }
+  .schedule summary::after { margin-inline-start: auto; }
   .schedule-body {
     display: grid;
     gap: 1rem;
     padding-block: 0.4rem 1.25rem;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .schedule .schedule-body,
     .composer .writing-area {
       animation: reveal 220ms cubic-bezier(0.333, 1, 0.667, 1);
-    }
-    .schedule summary :global(.chevron) {
-      transition: transform 220ms cubic-bezier(0.333, 1, 0.667, 1);
     }
     @keyframes reveal {
       from {

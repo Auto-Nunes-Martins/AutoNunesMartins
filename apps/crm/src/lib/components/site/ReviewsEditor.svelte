@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { Plus, ImagePlus, X, Pencil, Trash2, Check, LoaderCircle } from 'lucide-svelte';
+  import { Plus, ImagePlus, X, Pencil, Trash2, Check, LoaderCircle, MessageSquareText } from 'lucide-svelte';
   import { PUBLIC_BACKEND_URL } from '$env/static/public';
   import {
     reviewInitials,
@@ -13,6 +13,7 @@
   import { formFeedback, markFormSaved, refreshFormFeedback } from '$lib/forms/formFeedback';
   import { toast } from 'svelte-sonner';
   import { siteSavedFeedback } from './siteSaveFeedback';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
 
   let { initialItems }: { initialItems: PublicReview[] } = $props();
   let items = $state<PublicReview[]>(untrack(() => [...initialItems]));
@@ -35,6 +36,8 @@
   let nameInput = $state<HTMLInputElement>();
   let photoInput = $state<HTMLInputElement>();
   let editorForm = $state<HTMLFormElement>();
+  let dirty = $state(false);
+  const saveState = $derived(saving ? 'saving' : error ? 'error' : dirty ? 'dirty' : 'saved');
   const displayedRating = $derived(hoverRating || rating);
   let sparkleVersion = $state(0);
   let sparkleActive = $state(false);
@@ -266,33 +269,33 @@
   <p class="source-note">
     Gestão manual pelo stand. Sem importação automática nem verificação pelo Google.
   </p>
-  {#if message}<p class="notice success" role="status"><Check size={16} />{message}</p>{/if}
-  {#if error}<p class="notice failure" role="alert">{error}</p>{/if}
+  {#if message}<p class="notice status-surface" data-tone="success" role="status"><Check size={16} aria-hidden="true" />{message}</p>{/if}
+  {#if error}<p class="notice status-surface" data-tone="danger" role="alert">{error}</p>{/if}
 
   {#if open}
     <form
       class="editor"
       bind:this={editorForm}
-      use:formFeedback
+      use:formFeedback={{ onstatechange: (state) => (dirty = state.dirty) }}
       onsubmit={save}
       aria-label={editingId ? 'Editar review' : 'Adicionar review'}
     >
       <div class="editor-heading">
-        <div>
-          <span class="eyebrow">{editingId ? 'EDITAR REVIEW' : 'NOVA REVIEW'}</span>
-          <h3>Uma boa experiência merece ser contada.</h3>
-        </div>
-        <button
-          type="button"
-          class="icon"
-          aria-label="Cancelar edição"
-          disabled={saving}
-          onclick={() => {
-            clearPreview();
-            open = false;
-            error = '';
-          }}><X size={19} /></button
-        >
+        <PanelHeader icon={MessageSquareText} title={editingId ? 'Editar avaliação' : 'Nova avaliação'} level={2} wrapTitle>
+          {#snippet actions()}
+            <button
+              type="button"
+              class="icon"
+              aria-label="Cancelar edição"
+              disabled={saving}
+              onclick={() => {
+                clearPreview();
+                open = false;
+                error = '';
+              }}><X size={19} aria-hidden="true" /></button
+            >
+          {/snippet}
+        </PanelHeader>
       </div>
       <fieldset data-save-lock disabled={saving}>
         <input type="hidden" name="rating" value={rating} />
@@ -442,7 +445,9 @@
           as iniciais.
         </p>
       </fieldset>
-      <div class="editor-actions">
+      <div class="editor-actions editor-action-strip" data-state={saveState}>
+        <p class="editor-action-status" role="status">{saving ? 'A guardar…' : error ? 'Rever alterações' : dirty ? 'Alterações por guardar' : editingId ? 'Sem alterações por guardar' : 'Nova avaliação'}</p>
+        <div class="editor-action-buttons">
         <button
           type="button"
           class="quiet"
@@ -450,12 +455,14 @@
           onclick={() => {
             clearPreview();
             open = false;
+            error = '';
           }}>Cancelar</button
         ><button class="primary" type="submit" disabled={saving}
           >{#if saving}<LoaderCircle size={16} class="spin" />A guardar…{:else}<Check
               size={16}
             />Guardar review{/if}</button
         >
+        </div>
       </div>
     </form>
   {/if}
@@ -641,18 +648,12 @@
   }
   .notice {
     padding: 14px 16px;
-    border: 1px solid var(--color-border);
     display: flex;
     gap: 10px;
+    align-items: center;
     font-size: 13px;
     margin: 16px 0;
-    border-radius: 5px;
-  }
-  .success {
-    color: var(--color-success);
-  }
-  .failure {
-    color: var(--color-danger);
+    border-radius: var(--radius-card);
   }
   .editor {
     max-width: 880px;
@@ -663,24 +664,7 @@
     border-radius: 8px;
     background: var(--color-bg-1);
   }
-  .editor-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 24px;
-  }
-  .eyebrow {
-    font: 10px var(--font-mono);
-    letter-spacing: 0.12em;
-    color: var(--color-red);
-  }
-  .editor-heading h3 {
-    font-size: 18px;
-    font-weight: 500;
-    letter-spacing: -0.025em;
-    margin: 8px 0 0;
-  }
+  .editor-heading { margin-bottom: 24px; }
   fieldset {
     border: 0;
     padding: 0;
@@ -875,12 +859,7 @@
     font-size: 10px;
     color: var(--color-text-muted);
   }
-  .editor-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    margin-top: 24px;
-  }
+  .editor-actions { margin-top: 24px; }
   .empty {
     text-align: center;
     border: 1px dashed var(--color-border-strong);
@@ -1017,9 +996,6 @@
     }
     .edit-card {
       padding: 16px;
-    }
-    .editor-heading h3 {
-      font-size: 16px;
     }
     .collection-heading {
       align-items: start;

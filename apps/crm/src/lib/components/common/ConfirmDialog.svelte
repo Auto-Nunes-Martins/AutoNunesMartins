@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogDismiss from './DialogDismiss.svelte';
   import Button from './Button.svelte';
   import { AlertTriangle } from 'lucide-svelte';
 
@@ -46,7 +47,7 @@
   });
 
   function handleCancel() {
-    if (busy) return;
+    if (busy || !open) return;
     open = false;
     oncancel?.();
   }
@@ -57,11 +58,6 @@
   }
 </script>
 
-<!--
-  Native <dialog> gives us a real modal with backdrop and ESC-to-close for free.
-  The form[method=dialog] inside intercepts ESC so we route it through
-  handleCancel — that way bound state stays in sync.
--->
 <dialog
   bind:this={dialogEl}
   aria-labelledby={uid + '-title'}
@@ -70,7 +66,6 @@
     event.preventDefault();
     handleCancel();
   }}
-  onclose={handleCancel}
   class="confirm-dialog"
 >
   <div class="dialog-content">
@@ -114,6 +109,7 @@
         {confirmLabel}
       </Button>
     </div>
+    <DialogDismiss ondismiss={handleCancel} disabled={busy} />
   </div>
 </dialog>
 
@@ -133,6 +129,9 @@
   }
   .dialog-content {
     padding: 28px;
+  }
+  .dialog-content > div:first-child {
+    padding-inline-end: 26px;
   }
   .dialog-title {
     font-family: var(--font-display, inherit);

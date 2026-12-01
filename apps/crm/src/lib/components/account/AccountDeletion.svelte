@@ -1,8 +1,9 @@
 <script lang="ts">
+  import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
   import { onDestroy, tick } from 'svelte';
   import { useClerkContext } from 'svelte-clerk';
   import { goto } from '$app/navigation';
-  import { Trash2 } from 'lucide-svelte';
+  import { Trash2, TriangleAlert } from 'lucide-svelte';
   import Button from '$lib/components/common/Button.svelte';
   import AccountVerification from './AccountVerification.svelte';
   import {
@@ -215,9 +216,9 @@
 </script>
 
 {#if ctx.isLoaded && ctx.user}
-  <section class="account-danger-zone" aria-labelledby="account-delete-heading">
-    <div><h2 id="account-delete-heading">Eliminar conta</h2><p>Elimina a sua conta de acesso, incluindo nas outras aplicações e no ambiente de teste que a partilham. No CRM, as viaturas, clientes, vendas, fotografias e histórico da empresa são preservados.</p></div>
-    {#if allowed}<button class="account-delete-action" type="button" disabled={disabled || phase !== 'closed'} onclick={open}><Trash2 size={15} aria-hidden="true" />Eliminar a minha conta</button>
+  <section class="account-danger-zone status-surface" data-tone="danger" aria-labelledby="account-delete-heading">
+    <div><h2 id="account-delete-heading"><TriangleAlert size={16} aria-hidden="true" />Eliminar conta</h2><p>Elimina a sua conta de acesso, incluindo nas outras aplicações e no ambiente de teste que a partilham. No CRM, as viaturas, clientes, vendas, fotografias e histórico da empresa são preservados.</p></div>
+    {#if allowed}<button class="account-delete-action status-surface-action" type="button" disabled={disabled || phase !== 'closed'} onclick={open}><Trash2 size={15} aria-hidden="true" />Eliminar a minha conta</button>
     {:else}<p>A eliminação da própria conta não está permitida para este acesso. Esta opção tem de ser disponibilizada pelo responsável pela configuração das contas.</p>{/if}
   </section>
 {/if}
@@ -238,6 +239,7 @@
       <div class="account-actions"><Button variant="outline" disabled={phase === 'deleting'} onclick={cancel}>Manter a conta</Button><Button variant="danger" type="submit" loading={working} disabled={working}>Eliminar definitivamente a minha conta</Button></div>
     {/if}
   </form>
+  <DialogDismiss ondismiss={cancel} disabled={['deleting', 'checking', 'uncertain', 'deleted'].includes(phase)} />
 </dialog>
 <AccountVerification bind:this={verification} />
 
@@ -249,47 +251,22 @@
     justify-content: space-between;
     gap: 20px;
     padding: 20px;
-    border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
   }
   .account-danger-zone h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 14px;
     font-weight: 600;
-    color: var(--color-text);
     margin: 0 0 6px;
   }
   .account-danger-zone p {
-    color: var(--color-text-muted);
     font-size: 12px;
     line-height: 1.7;
     max-width: 75ch;
     margin: 0;
     overflow-wrap: anywhere;
-  }
-  .account-delete-action {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 42px;
-    padding: 10px 14px;
-    border: 1px solid color-mix(in oklab, var(--color-red) 40%, var(--color-border));
-    border-radius: var(--radius-btn);
-    color: var(--color-red);
-    background: transparent;
-    font-size: 12px;
-    transition: background-color 140ms;
-  }
-  .account-delete-action:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-red) 8%, transparent);
-  }
-  .account-delete-action:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  .account-delete-action:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: 4px;
   }
   .account-delete-dialog h2 {
     display: flex;

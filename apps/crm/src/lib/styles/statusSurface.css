@@ -1,0 +1,115 @@
+.status-surface {
+  --status-surface: color-mix(in oklab, var(--color-bg-0) 65%, var(--color-bg-1));
+  border: 1px solid color-mix(in oklab, var(--status-accent) 13%, var(--color-border));
+  background: color-mix(in oklab, var(--status-accent) 2.5%, var(--status-surface));
+  color: var(--status-foreground);
+}
+
+.status-surface[data-tone='danger'] {
+  --status-accent: var(--color-red);
+  --status-foreground: oklch(from var(--status-accent) 0.61 0.18 h);
+}
+
+.status-surface[data-tone='success'] {
+  --status-accent: var(--color-success);
+  --status-foreground: oklch(from var(--status-accent) 0.66 0.105 h);
+}
+
+html[data-theme='light'] .status-surface {
+  --status-surface: var(--color-bg-1);
+}
+
+html[data-theme='light'] .status-surface[data-tone='danger'] {
+  --status-foreground: oklch(from var(--status-accent) 0.47 0.14 h);
+}
+
+html[data-theme='light'] .status-surface[data-tone='success'] {
+  --status-foreground: var(--status-accent);
+}
+
+.status-surface-action {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in oklab, var(--status-accent) 24%, var(--color-border));
+  border-radius: var(--radius-btn);
+  color: inherit;
+  background: transparent;
+  font-size: 12px;
+  transition: background-color 140ms;
+}
+
+.status-surface-action:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--status-accent) 5%, transparent);
+}
+
+.status-surface-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.status-surface :is(a, .status-surface-action):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.status-surface[data-tone='success'] .status-surface-icon {
+  background: color-mix(in oklab, var(--status-accent) 12%, var(--status-surface));
+  color: inherit;
+}
+
+.editor-action-strip {
+  --editor-state-accent: var(--color-text-faint);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 14px clamp(12px, 2cqi, 20px);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: color-mix(in oklab, var(--editor-state-accent) 5%, var(--color-bg-elevated));
+}
+
+.editor-action-strip[data-state='dirty'] { --editor-state-accent: var(--color-warning); }
+.editor-action-strip[data-state='saving'] { --editor-state-accent: var(--color-info); }
+.editor-action-strip[data-state='error'] { --editor-state-accent: var(--color-danger); }
+
+.editor-action-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.editor-action-status::before {
+  content: '';
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--editor-state-accent);
+}
+
+.editor-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.editor-notice {
+  padding: 9px 12px;
+  border-radius: var(--radius-btn);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .editor-action-strip { transition: background-color 230ms ease; }
+  .editor-action-status::before { transition: background-color 230ms ease; }
+}

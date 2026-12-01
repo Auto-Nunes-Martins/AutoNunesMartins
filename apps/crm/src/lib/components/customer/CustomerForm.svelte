@@ -9,6 +9,8 @@
   import type { CustomerListItem } from '$lib/server/customers';
   import { isValidNIF } from '@anm/types';
   import Button from '$lib/components/common/Button.svelte';
+  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import { NotebookPen, UserRound } from 'lucide-svelte';
 
   type Initial = {
     name?: string;
@@ -21,6 +23,7 @@
 
   interface Props {
     initial?: Initial;
+    editing?: boolean;
     submitLabel?: string;
     /** Independent actions rendered outside the edit form. */
     extraActions?: Snippet;
@@ -32,6 +35,7 @@
 
   let {
     initial = {},
+    editing = false,
     submitLabel = 'Guardar',
     extraActions,
     redirectOnSuccess = true,
@@ -41,6 +45,8 @@
   }: Props = $props();
 
   let submitting = $state(false);
+  let dirty = $state(false), saveFailed = $state(false);
+  const saveState = $derived(submitting ? 'saving' : saveFailed ? 'error' : dirty ? 'dirty' : 'saved');
   const formId = $props.id();
   let nifValue = $state(untrack(() => initial.nif ?? ''));
   const nifValid = $derived(nifValue.length === 0 || isValidNIF(nifValue));
@@ -59,7 +65,7 @@
     id={formId}
     method="POST"
     {action}
-    use:formFeedback
+    use:formFeedback={{ onstatechange: (state) => (dirty = state.dirty) }}
     use:enhance={({ formElement, cancel }) => {
       if (submitting || !nifValid) {
         cancel();
@@ -70,6 +76,7 @@
           });
         return;
       }
+      saveFailed = false;
       submitting = true;
       return async ({ result, update }) => {
         submitting = false;
@@ -94,6 +101,7 @@
             }
           }
         } else if (result.type === 'failure') {
+          saveFailed = true;
           showFormErrors(formElement, result.data);
 
           toast.error(
@@ -106,7 +114,8 @@
     }}
     class="crm-form-layout space-y-6"
   >
-    <fieldset class="crm-form-sections" disabled={submitting}>
+    <fieldset class="crm-form-sections" data-save-lock disabled={submitting}>
+      {#if editing}<PanelHeader icon={UserRound} title="Dados do cliente" level={2} />{/if}
       <div class="crm-field-grid">
         <label class="flex flex-col crm-field-7">
           <span class={fieldLabel()}>Nome completo</span>
@@ -195,8 +204,9 @@
         </label>
       </div>
 
+      {#if editing}<PanelHeader icon={NotebookPen} title="Notas" level={2} />{/if}
       <label class="flex flex-col">
-        <span class={fieldLabel()}>Notas</span>
+        <span class={fieldLabel()} class:sr-only={editing}>Notas</span>
         <textarea
           name="notes"
           rows="3"
@@ -210,13 +220,12 @@
     </fieldset>
   </form>
 
-  <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-    <div>
-      {#if extraActions}{@render extraActions()}{/if}
-    </div>
-    <div class="ml-auto flex flex-wrap items-center gap-2">
-      {#if oncancel}<Button variant="ghost" onclick={oncancel}>Cancelar</Button>{:else}<Button
-          variant="ghost"
+  <div class="flex flex-wrap items-center justify-between gap-3" class:editor-action-strip={editing} class:pt-2={!editing} data-state={editing ? saveState : undefined}>
+    {#if editing}<p class="editor-action-status" role="status">{submitting ? 'A guardar…' : saveFailed ? 'Rever alterações' : dirty ? 'Alterações por guardar' : 'Sem alterações por guardar'}</p>{/if}
+    {#if extraActions}<div>{@render extraActions()}</div>{/if}
+    <div class="editor-action-buttons">
+      {#if oncancel}<Button variant={editing ? 'outline' : 'ghost'} onclick={oncancel}>Cancelar</Button>{:else}<Button
+          variant={editing ? 'outline' : 'ghost'}
           href={crmPath('/clientes')}>Cancelar</Button
         >{/if}
       <Button

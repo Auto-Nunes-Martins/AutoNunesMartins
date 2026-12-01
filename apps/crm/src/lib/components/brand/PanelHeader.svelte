@@ -5,8 +5,11 @@
   interface Props {
     icon: IconComponent;
     title: string;
+    level?: 2 | 3;
+    wrapTitle?: boolean;
     focusTarget?: string;
     meta?: string;
+    metaCount?: boolean;
     actions?: Snippet;
     /** Override the icon color (e.g. "text-[#e6b800]" for the trophy). Defaults to text. */
     iconClass?: string;
@@ -16,8 +19,11 @@
   let {
     icon: Icon,
     title,
+    level = 3,
+    wrapTitle = false,
     focusTarget,
     meta,
+    metaCount = false,
     actions,
     iconClass = 'text-[var(--color-text)]',
     variant = 'default',
@@ -31,15 +37,17 @@
   <div class="flex items-center gap-2.5 min-w-0">
     <Icon class="h-[18px] w-[18px] {iconClass} flex-shrink-0" />
     <div class="h-[18px] w-[1.5px] bg-[var(--color-red)] flex-shrink-0"></div>
-    <h3
+    <svelte:element this={level === 2 ? 'h2' : 'h3'}
       id={focusTarget}
       tabindex={focusTarget ? -1 : undefined}
-      class="font-display text-[18px] font-bold italic uppercase tracking-[-0.01em] leading-none text-[var(--color-text)] truncate"
+      class:wrap-title={wrapTitle}
+      class="panel-heading-title font-display text-[18px] font-bold italic uppercase tracking-[-0.01em] leading-none text-[var(--color-text)] truncate"
     >
       {title}
-    </h3>
+    </svelte:element>
     {#if meta}
       <span
+        class:meta-count={metaCount}
         class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] ml-1"
       >
         {meta}
@@ -52,10 +60,24 @@
 </div>
 
 <style>
-  h3[tabindex] {
+  .wrap-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .meta-count {
+    flex: none;
+    margin-inline-start: 6px;
+    color: var(--color-text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .02em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .panel-heading-title[tabindex] {
     scroll-margin-block: 82px;
   }
-  h3[tabindex]:focus-visible {
+  .panel-heading-title[tabindex]:focus-visible {
     outline-offset: 3px;
   }
   .dashboard-header {
@@ -80,7 +102,7 @@
     grid-row: 1 / 3;
     height: 32px;
   }
-  .dashboard-header h3 {
+  .dashboard-header .panel-heading-title {
     grid-column: 3;
     font-size: 17px;
     line-height: 1.1;

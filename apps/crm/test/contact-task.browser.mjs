@@ -36,6 +36,7 @@ test(
       'App.svelte',
       `<script>
     import Form from '$lib/components/task/TaskForm.svelte';
+    import CustomerForm from '$lib/components/customer/CustomerForm.svelte';
     import DocumentTaskCard from '$lib/components/sale/DocumentTaskCard.svelte';
     import Quick from '$lib/components/shell/QuickTaskBubble.svelte';
     import {quickTask} from '$lib/stores/quickTask';
@@ -44,6 +45,14 @@ test(
   {#if location.search.includes('documents')}
     <DocumentTaskCard documents={['IMT','Registo']} vehicle="BMW 320d" deliveryDate={location.search.includes('undated')?null:'2090-01-01'} taskId={location.search.includes('created')?'task-one':null} created={location.search.includes('created')}/>
   {:else if widget}<button onclick={(e)=>{e.stopPropagation();quickTask.open()}}>Abrir widget</button><Quick/>
+  {:else if location.search.includes('edit-customer')}
+    <div style="max-width:48rem;margin:auto;padding:1rem">
+      <CustomerForm editing initial={{name:'Ana de Teste',phone:'+351 900 000 000',nif:'123456789'}} submitLabel="Guardar alterações" />
+    </div>
+  {:else if location.search.includes('edit-task')}
+    <div style="max-width:48rem;margin:auto;padding:1rem">
+      <Form users={[]} initial={{title:'Combinar visita'}} submitLabel="Guardar alterações" />
+    </div>
   {:else}<div style="max-width:48rem;margin:auto;padding:1rem">
     <Form creating currentUserId="staff" submitLabel="Criar tarefa" users={[{id:'staff',name:'Equipa'}]} contactKey={'a'.repeat(64)} initial={{title:'Combinar visita · Ana',description:'Mensagem de exemplo'}} vehicle={{id:'vehicle-one',brand:'BMW',model:'320d'}}/>
   </div>{/if}`,
@@ -95,6 +104,23 @@ test(
             await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
             false,
           );
+          for (const [view, title, field, newText] of [
+            ['edit-task', 'Detalhes da tarefa', 'Título', 'Nova tarefa de teste'],
+            ['edit-customer', 'Dados do cliente', 'Nome completo', 'Cliente de teste atualizado'],
+          ]) {
+            await page.goto(origin + '?' + view);
+            await expect(page.getByRole('heading', { name: title })).toBeVisible();
+            const strip = page.locator('.editor-action-strip');
+            await expect(strip.getByRole('status')).toHaveText('Sem alterações por guardar');
+            await page.getByLabel(field, { exact: true }).fill(newText);
+            await expect(strip.getByRole('status')).toHaveText('Alterações por guardar');
+            await expect(strip).toHaveAttribute('data-state', 'dirty');
+            if (process.env.EDIT_LAYOUT_PREVIEW === '1')
+              await page.locator('main').screenshot({ path: path.join(crm, '.svelte-kit', `${view}-${width}.png`) });
+            await strip.getByRole('button', { name: 'Guardar alterações' }).click();
+            await expect.poll(() => page.evaluate(() => window.saved?.title ?? window.saved?.name)).toBe(newText);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+          }
           await page.goto(origin + '?documents');
           await expect(page.locator('[name=dueDate]')).toHaveValue('2090-01-01');
           await expect(page.locator('[name=reminderDate]')).toHaveValue('2089-12-31');

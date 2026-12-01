@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
   import { numericField } from '$lib/forms/numericField';
   import { tick, untrack } from 'svelte';
   import { trapDialogTab } from '../../../../../../shared/ui/dialogFocus';
@@ -150,22 +151,12 @@
   }}
   onclose={() => (open = false)}
   onkeydown={(event) => trapDialogTab(event, dialogEl)}
-  onclick={(event) => {
-    if (event.target === dialogEl) closeDialog();
-  }}
 >
   <div class="content">
     <div class="topline">
       <span class="eyebrow"
         >{sale.vehicle.brand}
-        {sale.vehicle.model} · {sale.vehicle.licensePlate ?? 'Sem matrícula'}</span
-      ><button
-        type="button"
-        class="close-dialog"
-        aria-label="Fechar anulação ou correção"
-        disabled={busy}
-        onclick={closeDialog}>Cancelar ×</button
-      >
+        {sale.vehicle.model} · {sale.vehicle.licensePlate ?? 'Sem matrícula'}</span>
     </div>
     <header>
       <h2 id={uid + '-title'} tabindex="-1">{heading}</h2>
@@ -229,7 +220,7 @@
           As vendas seguintes e os valores de entrada das outras viaturas não mudam.
         </p>{/if}
       {#if review.affectedSale}<details>
-          <summary>Ver impacto no resultado da venda de {review.tradeIn?.label}</summary>
+          <summary class="crm-text-disclosure">Ver impacto no resultado da venda de {review.tradeIn?.label}</summary>
           <p>
             Lucro: {formatEUR(review.affectedSale.beforeProfit)} → {formatEUR(
               review.affectedSale.afterProfit,
@@ -395,7 +386,7 @@
             {#if !sale.cancelledAt}<p>Pode desfazer o negócio com a opção acima.</p>{/if}
           </div>{/if}
         {#if step !== 'choose' && !sale.cancelledAt}<details class="optional-note">
-            <summary>Adicionar nota (opcional)</summary><label class="field"
+            <summary class="crm-text-disclosure">Adicionar nota (opcional)</summary><label class="field"
               ><span>Nota para o registo</span><textarea
                 bind:value={note}
                 maxlength="440"
@@ -417,7 +408,7 @@
       </form>
     {/if}
     {#if info?.followingVehicles.length}<details class="chain">
-        <summary>Ver viaturas seguintes preservadas ({info.followingVehicles.length})</summary>
+        <summary class="crm-text-disclosure">Ver viaturas seguintes preservadas ({info.followingVehicles.length})</summary>
         <ul>
           {#each info.followingVehicles as vehicle}<li>
               <a href={crmPath(`/viaturas/${vehicle.id}`)}>{vehicle.label}</a><small
@@ -430,6 +421,7 @@
         </ul>
       </details>{/if}
   </div>
+  <DialogDismiss label="Fechar anulação ou correção" ondismiss={closeDialog} disabled={busy} />
 </dialog>
 
 <style>
@@ -466,16 +458,6 @@
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--color-text-muted);
-  }
-  .close-dialog {
-    flex-shrink: 0;
-    border: 0;
-    background: transparent;
-    color: var(--color-text-muted);
-    min-height: 36px;
-    padding: 5px;
-    cursor: pointer;
-    font-size: 12px;
   }
   header {
     display: grid;

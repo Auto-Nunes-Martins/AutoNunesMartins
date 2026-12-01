@@ -2,7 +2,7 @@
   import { enhance } from '$app/forms';
   import { tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { reorderMotion } from '$lib/photos/reorderMotion';
+  import { reorderMotion, revealFraming } from '$lib/photos/reorderMotion';
   import { Tag } from 'lucide-svelte';
   import SelectionOrderActions from '$lib/components/site/SelectionOrderActions.svelte';
   import CampaignRemaining from '$lib/components/site/CampaignRemaining.svelte';
@@ -388,7 +388,7 @@
                             disabled={busy}
                             aria-expanded={!!framingOpen[vehicle.id]}
                             aria-controls={framingOpen[vehicle.id] ? `campaign-framing-${vehicle.id}` : undefined}
-                            onclick={() => toggleFraming(vehicle.id)}
+                            onclick={(event) => { toggleFraming(vehicle.id); revealFraming(event.currentTarget); }}
                           >Enquadrar</button>
                         </div>
                       {/if}
@@ -490,8 +490,8 @@
               <button class="primary" type="submit" disabled={busy || !changed}
                 >{busy ? 'A guardar…' : 'Guardar campanhas'}</button
               >
-              {#if validation}<p role="alert" class="error">{validation}</p>{/if}
-              <p class="feedback" role="status">
+              {#if validation}<p role="alert" class="editor-notice status-surface" data-tone="danger">{validation}</p>{/if}
+              <p class="feedback {!changed && (feedback === 'Campanhas guardadas.' || (!feedback && form?.saved)) ? 'status-surface editor-notice' : ''}" data-tone="success" role="status">
                 {feedback || (form?.saved && !changed ? 'Campanhas guardadas.' : '')}
               </p>
             </div>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import { slide } from 'svelte/transition';
-  import { reorderMotion, revealFraming } from '$lib/photos/reorderMotion';
+  import { disclosureMotion, reorderMotion, revealFraming } from '$lib/photos/reorderMotion';
   import { selectPhoto } from '$lib/photos/reusablePhoto';
   import { framingStyle, photoFraming, type PhotoFraming } from '@anm/types';
   import { photoFallback } from '$lib/photos/vehicleImage';
@@ -271,7 +271,7 @@
 
               {#if vehicle}<button type="button" class="frame-photo" disabled={saving || !selectedPath}
                 aria-expanded={choosing === item.vehicleId}
-                onclick={() => toggleFraming(item.vehicleId)}>Enquadrar</button>{/if}
+                onclick={(event) => { toggleFraming(item.vehicleId); revealFraming(event.currentTarget); }}>Enquadrar</button>{/if}
             </div>
             <div class="vehicle-info">
               <strong
@@ -291,8 +291,7 @@
                 <Button type="button" variant="outline" onclick={() => void requests.gallery(vehicle.id, true)}>Tentar novamente</Button>
               </div>
             {:else}
-              <div class="framing-panel" transition:slide|global={reorderMotion()}
-                onintroend={(event) => { if (choosing === item.vehicleId) void revealFraming(event.currentTarget); }}>
+              <div class="framing-panel" transition:slide|global={disclosureMotion()}>
                 <PhotoFramingEditor photo={selectedPhoto} src={selectedPhoto?.url ?? previews[item.photoPath]?.url ?? ''}
                   value={item.framing} context="featured" loading={gallery?.status !== 'ready'} disabled={saving || gallery?.status !== 'ready'}
                   onchange={framing => items = items.map(entry => entry.vehicleId === item.vehicleId ? {...entry, framing} : entry)}>
@@ -355,9 +354,9 @@
         name="selection"
         value={JSON.stringify({ revision, items })}
       />
-      {#if message}<p class="save-error" role="alert">{message}</p>{/if}
+      {#if message}<p class="save-error editor-notice status-surface" data-tone="danger" role="alert">{message}</p>{/if}
       <div class="save-bar">
-        <span>{dirty ? 'Alterações por guardar' : 'A seleção guardada é usada no site.'}</span
+        <span role="status">{saving ? 'A guardar…' : dirty ? 'Alterações por guardar' : 'Sem alterações por guardar'}</span
         ><Button type="submit" disabled={saving || !dirty} loading={saving}
           >{saving ? 'A guardar…' : 'Guardar destaques'}</Button
         >
@@ -539,9 +538,8 @@
     color: var(--color-text-faint);
   }
   .save-error {
-    color: var(--color-red);
     font-size: 12px;
-    padding: 16px 20px 0;
+    margin: 8px 20px 0;
   }
   .candidate-placeholder {
     position: relative;
