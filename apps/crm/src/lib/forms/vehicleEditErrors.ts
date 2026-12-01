@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tick } from 'svelte';
 import { disclosureMotion, followDisclosure } from '$lib/photos/reorderMotion';
 import { descriptionText } from '@anm/types/richDescription';
 import { vehicleUpdateSchema, licensePlatePtSchema, publicSpecificationsSchema } from '@anm/types';
@@ -28,6 +29,8 @@ const labels: Record<string, string> = {
   color: 'Cor',
   equipment: 'Equipamento',
   photos: 'Fotografias',
+  published: 'Publicação no Website',
+  facebook: 'Facebook',
   publication: 'Publicação',
   pendingDocFlags: 'Documentos pendentes',
   'pendingDocFlags.financing': 'Documentos pendentes · Financiamento',
@@ -35,6 +38,16 @@ const labels: Record<string, string> = {
   'pendingDocFlags.registration': 'Documentos pendentes · Registo',
   'pendingDocFlags.docs': 'Documentos pendentes · Documentação',
 };
+export function editIssueSection(key: string) {
+  if (key === 'photos') return 'Fotografias';
+  if (['publication', 'published', 'publicDescription'].includes(key)) return 'Website';
+  if (key.startsWith('facebook')) return 'Facebook';
+  if (key === 'description' || key.startsWith('pendingDocFlags')) return 'Documentação e notas';
+  if (['purchasePrice', 'salePrice', 'acquisitionDate'].includes(key)) return 'Valores e aquisição';
+  if (['publicTransmission', 'version', 'powerHp', 'engineCc', 'doors', 'seats', 'category', 'color', 'equipment'].includes(key))
+    return 'Características e equipamento';
+  return key in labels ? 'Identificação da viatura' : 'Gravação';
+}
 const fields = vehicleUpdateSchema
   .omit({ id: true })
   .extend({ licensePlate: licensePlatePtSchema.optional() });
@@ -52,13 +65,15 @@ export function issueKey(path: unknown): string {
     if (field === 'photoPaths') return 'photos';
     if (field === 'price') return 'salePrice';
     if (field === 'priceOnRequest') return 'salePrice';
+    if (field === 'published') return 'published';
     if (field === 'description') return 'publicDescription';
     if (field === 'transmission') return 'publicTransmission';
     if (field === 'specifications') return publicPath[1] ?? 'publication';
     return 'publication';
   }
-  if (['photos', 'uploadedPhotos'].includes(p[0] ?? '')) return 'photos';
-  return p.join('.') || 'publication';
+  if (['photos', 'uploadedPhotos', 'galleryFraming'].includes(p[0] ?? '')) return 'photos';
+  if (p[0] === 'facebook') return 'facebook';
+  return p.join('.') || 'form';
 }
 export function serverEditIssues(result: {
   issues?: { path?: unknown; message?: string }[];
@@ -88,27 +103,30 @@ export function serverEditIssues(result: {
     else if (/Invalid enum/i.test(raw)) reason = 'Escolha uma opção válida.';
     else if (/^(Expected|Invalid|String must|Number must|Too )/i.test(raw))
       reason = 'Reveja o valor e o formato deste campo.';
-    return { key, message: `${labels[key] ?? 'Publicação'}: ${reason || 'Reveja este campo.'}` };
-  });
+    const label = labels[key];
+    return { key, message: label ? `${label}: ${reason || 'Reveja este campo.'}` : reason || 'Reveja os dados da gravação.' };
+  }).filter((issue, index, entries) => entries.findIndex((entry) => entry.key === issue.key) === index);
 }
-function fieldFor(root: HTMLElement, key: string, photoPath?: string): HTMLElement | null {
+export function editIssueTarget(root: HTMLElement, { key, photoPath }: EditIssue): HTMLElement | null {
+  const first = (selector: string) =>
+    [...root.querySelectorAll<HTMLElement>(selector)].find((field) => !field.closest('[hidden]')) ?? null;
   if (photoPath) {
     const card = [...root.querySelectorAll<HTMLElement>('[data-photo-path]')].find(
-      (node) => node.dataset.photoPath === photoPath,
+      (node) => node.dataset.photoPath === photoPath && !node.closest('[hidden]'),
     );
     if (card) return card;
   }
-  if (key === 'photos') return root.querySelector('.photo-grid-scroll');
-  if (key === 'publication')
-    return (
-      root.querySelector('form[data-edit-publication] textarea') ??
-      root.querySelector('form[data-edit-publication]')
-    );
+  if (key === 'photos') return first('.photo-grid-scroll') ?? first('.photo-draft h2');
+  if (key === 'publicDescription' || key === 'publication')
+    return first('.description-editor [contenteditable="true"]') ??
+      first('textarea[name="publicDescription"]') ??
+      first('[data-error-field="published"]');
+  if (key === 'pendingDocFlags') return first('#documentos');
   return (
     [...root.querySelectorAll<HTMLElement>('[name],[data-error-field]')].find(
       (el) =>
         (el.getAttribute('name') === key || el.dataset.errorField === key) &&
-        el.getAttribute('type') !== 'hidden',
+        el.getAttribute('type') !== 'hidden' && !el.closest('[hidden]'),
     ) ?? null
   );
 }
@@ -210,31 +228,41 @@ export function clearEditIssueMarks(root: HTMLElement, keys?: string[]) {
     delete field.dataset.editPreviousInvalid;
   }
 }
-export function focusEditIssue(root: HTMLElement, issue: EditIssue) {
-  const field = fieldFor(root, issue.key, issue.photoPath);
+export async function focusEditIssue(root: HTMLElement, issue: EditIssue) {
+  const field = editIssueTarget(root, issue);
   if (!field) return;
   const closed = field.closest<HTMLElement>('[data-website-panel][inert]');
   if (closed) {
-    document.getElementById(closed.getAttribute('aria-labelledby') ?? '')?.click();
-    requestAnimationFrame(() => {
-      if (field.isConnected && !closed.inert) focusEditIssue(root, issue);
-    });
-    return;
+    root.ownerDocument.getElementById(closed.getAttribute('aria-labelledby') ?? '')?.click();
+    await tick();
   }
+  if (!field.isConnected || field.closest('[inert]')) return;
   for (let parent = field.parentElement; parent; parent = parent.parentElement)
     if (parent instanceof HTMLDetailsElement) parent.open = true;
-  if (!field.hasAttribute('tabindex') && !field.matches('button,input,select,textarea,a[href]'))
+  if (!field.hasAttribute('tabindex') && !field.matches('button,input,select,textarea,a[href],[contenteditable="true"]'))
     field.tabIndex = -1;
   field.focus({ preventScroll: true });
-  const toolbar = root.querySelector<HTMLElement>('.edit-save-top');
+  const motion = disclosureMotion(400);
+  const gallery = issue.photoPath ? field.closest('.photo-grid-scroll') : null;
+  if (gallery && gallery !== field) {
+    const bounds = gallery.getBoundingClientRect();
+    const photo = field.getBoundingClientRect();
+    if (photo.left < bounds.left || photo.right > bounds.right || photo.top < bounds.top || photo.bottom > bounds.bottom)
+      gallery.scrollBy({
+        left: photo.left - bounds.left - (bounds.width - photo.width) / 2,
+        top: photo.top - bounds.top - (bounds.height - photo.height) / 2,
+        behavior: motion.duration ? 'smooth' : 'instant',
+      });
+  }
+  const toolbar = root.querySelector<HTMLElement>('.edit-save-top .edit-save');
   const toolbarHeight = toolbar?.getBoundingClientRect().height ?? 0;
   const top = Number.parseFloat(getComputedStyle(root).getPropertyValue('--crm-sticky-offset'));
-  followDisclosure(field, field, (Number.isFinite(top) ? top : 76) + toolbarHeight + 16, disclosureMotion(400).duration);
+  followDisclosure(field, field, (Number.isFinite(top) ? top : 76) + toolbarHeight + 16, motion.duration);
 }
 export function markEditIssues(root: HTMLElement, issues: EditIssue[], focus = true) {
   clearEditIssueMarks(root);
   for (const issue of issues) {
-    const field = fieldFor(root, issue.key, issue.photoPath);
+    const field = editIssueTarget(root, issue);
     if (!field) continue;
     const error = document.createElement('span');
     error.id = `vehicle-edit-error-${++nextId}`;
@@ -244,13 +272,14 @@ export function markEditIssues(root: HTMLElement, issues: EditIssue[], focus = t
     field.dataset.editError = error.id;
     field.dataset.editIssueKey = issue.key;
     field.dataset.editPreviousInvalid = field.getAttribute('aria-invalid') ?? '';
-    if (field.matches('input,select,textarea,[role="checkbox"]'))
+    if (field.matches('input,select,textarea,[role="checkbox"],[contenteditable="true"]'))
       field.setAttribute('aria-invalid', 'true');
     field.setAttribute(
       'aria-describedby',
       [field.getAttribute('aria-describedby'), error.id].filter(Boolean).join(' '),
     );
-    (field.closest('label') ?? field.parentElement)?.append(error);
+    const container = field.querySelector('.photo-footer') ?? field.closest('.description-editor') ?? field.closest('label') ?? field.parentElement;
+    container?.append(error);
   }
-  if (focus && issues[0]) focusEditIssue(root, issues[0]);
+  if (focus && issues[0]) void focusEditIssue(root, issues[0]);
 }

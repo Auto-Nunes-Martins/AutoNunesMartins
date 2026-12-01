@@ -108,7 +108,7 @@
   ];
 
   function fieldLabelClass() {
-    return 'font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5';
+    return 'crm-field-caption mb-1.5';
   }
 
   function inputClass() {
@@ -225,6 +225,62 @@
     class="crm-form-layout space-y-6"
   >
     <fieldset class="crm-form-sections" class:split-details={unified && !singlePanel} class:single-details={singlePanel} data-save-lock disabled={submitting || disabled}>
+      <section class="vehicle-field-panel">
+        <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
+        <div class="vehicle-field-content">
+          <div class="crm-compact-fields">
+            <label class="flex flex-col" style="--field-width: 170px">
+              <span class={fieldLabelClass()}>Preço de compra (€)</span>
+              <input
+                name="purchasePrice"
+                type="text"
+                use:numericField={{ min: 0 }}
+                onkeydown={submitNumberOnEnter}
+                inputmode="decimal"
+                required
+                bind:value={draft.purchasePrice}
+                placeholder="14000.00"
+                class="{inputClass()} tabular-nums"
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 240px">
+              <span class={fieldLabelClass()}
+                >{saleRecorded ? 'Preço registado da venda (€)' : 'Preço de venda (PVP) (€)'}</span
+              >
+              <input
+                name="salePrice"
+                required={saleRecorded}
+                type="text"
+                use:numericField={{ min: 0 }}
+                onkeydown={submitNumberOnEnter}
+                inputmode="decimal"
+                bind:value={draft.salePrice}
+                placeholder={saleRecorded ? '17950.00' : 'Sob consulta'}
+                class="{inputClass()} tabular-nums"
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+            <label class="flex flex-col" style="--field-width: 170px">
+              <span class={fieldLabelClass()}>Aquisição</span>
+              <DateInput
+                name="acquisitionDate"
+                required
+                bind:value={draft.acquisitionDate}
+                class={inputClass()}
+                style="border-radius: var(--radius-btn);"
+              />
+            </label>
+          </div>
+
+          {#if saleRecorded}
+            <p class="text-[13px] text-[var(--color-text-muted)]">
+              Correções dos preços de compra ou venda recalculam a venda, mantendo o tipo de comprador e
+              a comissão. A viatura vendida não é apresentada no website.
+            </p>
+          {/if}
+        </div>
+      </section>
       <section class="vehicle-field-panel">
         <PanelHeader icon={CarFront} title="Identificação da viatura" level={2} />
         <div class="vehicle-field-content">
@@ -362,62 +418,6 @@
         </div>
       </section>
       {@render characteristics?.()}
-      <section class="vehicle-field-panel">
-        <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
-        <div class="vehicle-field-content">
-          <div class="crm-compact-fields">
-            <label class="flex flex-col" style="--field-width: 170px">
-              <span class={fieldLabelClass()}>Preço de compra (€)</span>
-              <input
-                name="purchasePrice"
-                type="text"
-                use:numericField={{ min: 0 }}
-                onkeydown={submitNumberOnEnter}
-                inputmode="decimal"
-                required
-                bind:value={draft.purchasePrice}
-                placeholder="14000.00"
-                class="{inputClass()} tabular-nums"
-                style="border-radius: var(--radius-btn);"
-              />
-            </label>
-            <label class="flex flex-col" style="--field-width: 240px">
-              <span class={fieldLabelClass()}
-                >{saleRecorded ? 'Preço registado da venda (€)' : 'Preço de venda (PVP) (€)'}</span
-              >
-              <input
-                name="salePrice"
-                required={saleRecorded}
-                type="text"
-                use:numericField={{ min: 0 }}
-                onkeydown={submitNumberOnEnter}
-                inputmode="decimal"
-                bind:value={draft.salePrice}
-                placeholder={saleRecorded ? '17950.00' : 'Sob consulta'}
-                class="{inputClass()} tabular-nums"
-                style="border-radius: var(--radius-btn);"
-              />
-            </label>
-            <label class="flex flex-col" style="--field-width: 170px">
-              <span class={fieldLabelClass()}>Aquisição</span>
-              <DateInput
-                name="acquisitionDate"
-                required
-                bind:value={draft.acquisitionDate}
-                class={inputClass()}
-                style="border-radius: var(--radius-btn);"
-              />
-            </label>
-          </div>
-
-          {#if saleRecorded}
-            <p class="text-[13px] text-[var(--color-text-muted)]">
-              Correções dos preços de compra ou venda recalculam a venda, mantendo o tipo de comprador e
-              a comissão. A viatura vendida não é apresentada no website.
-            </p>
-          {/if}
-        </div>
-      </section>
       <section class="vehicle-field-panel">
         <PanelHeader icon={ClipboardList} title="Documentação e notas" level={2} />
         <div class="vehicle-field-content">

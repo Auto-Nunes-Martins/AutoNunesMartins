@@ -38,7 +38,7 @@
     type FacebookKind,
     type FacebookSelection,
   } from '@anm/types';
-  import { facebookPostUrl, publicationState, publicationDate } from '$lib/vehicles/facebookStatus';
+  import { facebookDestinationStatus, facebookPostUrl, publicationState, publicationDate } from '$lib/vehicles/facebookStatus';
   import { crmPath } from '$lib/paths';
   import { sessionFetch } from '$lib/auth/session';
   import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
@@ -51,14 +51,17 @@
     online,
     website,
     websiteToggle = false,
-    destinationsStartClosed = false,
     websiteSaved = false,
+    channelSummaries = false,
+    websiteUpdate = '',
+    websiteUnconfirmed = false,
     websitePublished = $bindable(false),
     formatPreview,
     publicationHistory,
     onhistory,
     publicPhotoOverflow = false,
     historyOnly = false,
+    editorRevision = 0,
     receipt = '',
     disabled = false,
     enabled = $bindable(false),
@@ -71,14 +74,17 @@
     online: boolean;
     website?: Snippet;
     websiteToggle?: boolean;
-    destinationsStartClosed?: boolean;
     websiteSaved?: boolean;
+    channelSummaries?: boolean;
+    websiteUpdate?: string;
+    websiteUnconfirmed?: boolean;
     websitePublished?: boolean;
     publicationHistory?: FacebookHistory | Promise<FacebookHistory | null>;
     onhistory?: (value: FacebookHistory) => void;
     formatPreview?: Snippet<['instagram' | 'olx']>;
     publicPhotoOverflow?: boolean;
     historyOnly?: boolean;
+    editorRevision?: number;
     receipt?: string;
     disabled?: boolean;
     enabled?: boolean;
@@ -98,12 +104,17 @@
   const websitePending = $derived(websiteToggle ? websitePublished && !websiteSaved : !online);
   const websiteRemoving = $derived(websiteToggle && websiteSaved && !websitePublished);
   const websiteChanged = $derived(websiteToggle && websitePublished !== websiteSaved);
+  const websiteAction = $derived.by(() => {
+    if (websiteUnconfirmed) return 'Alteração por confirmar';
+    if (websiteChanged) return websitePublished ? 'Publicar ao guardar' : 'Retirar ao guardar';
+    return websitePublished ? websiteUpdate : '';
+  });
   let checked = $state({ arrival: true, gallery: true });
   let custom = $state<Partial<Record<FacebookKind, string>>>({});
   let reviewing = $state<FacebookKind | null>(null);
   type Destination = 'website' | 'facebook' | 'instagram' | 'olx';
   let viewedSamples = $state({ instagram: false, olx: false });
-  let destination = $state<Destination | null>(untrack(() => destinationsStartClosed ? null : 'website'));
+  let destination = $state<Destination | null>(null);
   const previews = [
     { key: 'instagram', label: 'Instagram', icon: Instagram },
     { key: 'olx', label: 'OLX', icon: Tag },
@@ -169,6 +180,16 @@
                   ? 'Preencha a descrição de cada post selecionado.'
                   : '',
   );
+  const facebookAction = $derived.by(() => {
+    if (retryingKind) return 'A reenviar…';
+    if (!enabled) return '';
+    if (loading) return 'A confirmar a Página…';
+    if (lookupFailed) return 'Ligação por confirmar';
+    if (!history) return 'A confirmar a Página…';
+    if (problem) return 'Rever o pedido';
+    if (chosen.length > 1) return 'Publicar ao guardar';
+    return chosen[0] === 'gallery' ? 'Publicar galeria ao guardar' : 'Publicar anúncio ao guardar';
+  });
   $effect(() => {
     selection =
       enabled && !problem && !loading && !lookupFailed && !working && history?.page && requestId
@@ -228,7 +249,7 @@
       cardsPreview = true;
       destination = 'facebook';
       void load();
-    } else if (receipt || window.location.hash === '#publicacao-facebook') {
+    } else if (window.location.hash === '#publicacao-facebook') {
       opened = true;
       destination = 'facebook';
       void load();
@@ -236,6 +257,15 @@
     return () => {
       generation++;
     };
+  });
+  $effect(() => {
+    editorRevision;
+    custom = {};
+    galleryOverride = null;
+    reviewing = null;
+  });
+  $effect(() => {
+    if (receipt) void untrack(load);
   });
   $effect(() => {
     if (
@@ -298,11 +328,11 @@
 </script>
 
 <section id="publicacao-facebook" class="destinations" aria-labelledby={controlsId + '-title'}>
-  <header class="heading" class:has-summary={!historyOnly}>
+  <header class="heading" class:has-summary={!historyOnly && !channelSummaries}>
     <h3 id={controlsId + '-title'}><Send size={18} aria-hidden="true" /><span class="heading-divider" aria-hidden="true"></span>
       {historyOnly ? 'Facebook' : 'Destinos de publicação'}
     </h3>
-    {#if !historyOnly}
+    {#if !historyOnly && !channelSummaries}
       <div class="destination-summary-slot">
         {#await history ?? publicationHistory}
           {@render destinationSummary(false)}
@@ -328,9 +358,11 @@
           onclick={(e) => showDestination('website', e.currentTarget)}
         >
           <span class="channel-icon website-icon"><Globe2 size={19} aria-hidden="true" /></span>
-          <span class="channel-info"><strong>Website</strong></span>
-          <span class="sr-only" id={controlsId + '-site-state'}>
-            {websiteChanged ? websitePublished ? 'Publicar ao guardar' : 'Retirar ao guardar' : online ? 'Publicado' : 'Por publicar'}
+          <span class="channel-info"><strong>Website</strong>
+            <span class="channel-status" class:pending-status={channelSummaries && !!websiteAction}
+              class:sr-only={!channelSummaries || !websiteAction} id={controlsId + '-site-state'}>
+              {websiteAction || (online ? 'Publicado' : 'Por publicar')}
+            </span>
           </span>
           <ChevronDown class="chevron" size={16} aria-hidden="true" />
         </button>
@@ -371,12 +403,20 @@
           id={controlsId + '-facebook-opener'}
           class="channel channel-opener"
           aria-label={cardsPreview ? 'Facebook · gerir posts' : 'Facebook · detalhes de publicação'}
+          aria-describedby={channelSummaries ? controlsId + '-facebook-state' : undefined}
           aria-controls={controlsId + '-facebook'}
           aria-expanded={destination === 'facebook'}
           onclick={(e) => showDestination('facebook', e.currentTarget)}
         >
           <span class="channel-icon facebook-icon"><Facebook size={19} aria-hidden="true" /></span>
-          <span class="channel-info"><strong>Facebook</strong></span>
+          <span class="channel-info"><strong>Facebook</strong>
+            {#if channelSummaries}
+              <span class="channel-status" class:pending-status={!!facebookAction} id={controlsId + '-facebook-state'}>
+                {#if facebookAction}{facebookAction}
+                {:else}{#await history ?? publicationHistory then saved}{facebookDestinationStatus(saved)}{/await}{/if}
+              </span>
+            {/if}
+          </span>
           {#if cardsPreview}
             <span class="manage-label"><SlidersHorizontal size={15} aria-hidden="true" />Gerir posts <ChevronDown class="chevron" size={16} aria-hidden="true" /></span>
           {:else}<ChevronDown class="chevron" size={16} aria-hidden="true" />{/if}
@@ -971,6 +1011,8 @@
     font-size: 12px;
     line-height: 1.45;
   }
+  .channel-status:empty { display: none; }
+  .channel-info > .pending-status { color: var(--color-warning); }
   .help,
   .page-name,
   .feedback {

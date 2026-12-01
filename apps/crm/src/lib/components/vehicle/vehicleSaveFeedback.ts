@@ -1,8 +1,10 @@
 import { toast } from 'svelte-sonner';
 import type { ComponentType } from 'svelte';
+import { crmPath } from '$lib/paths';
 import VehicleSavedToast from './VehicleSavedToast.svelte';
 
 export function vehicleSavedFeedback(value: {
+  vehicleId: string;
   title: string;
   brand: string;
   model: string;
@@ -21,6 +23,7 @@ export function vehicleSavedFeedback(value: {
       detail: value.detail,
       imageUrl,
       ownedUrl,
+      crmUrl: crmPath(`/viaturas/${value.vehicleId}`),
       onlineUrl: value.onlineUrl,
     },
     duration: value.onlineUrl ? 10000 : 6500,

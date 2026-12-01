@@ -28,6 +28,19 @@ describe('guided vehicle edit error contract', () => {
     expect(issueKey(['publication', 'specifications', 'equipment', 2])).toBe('equipment');
     expect(issueKey(['data', 'licensePlate'])).toBe('licensePlate');
     expect(issueKey(['uploadedPhotos', 1])).toBe('photos');
+    expect(issueKey(['galleryFraming', 'photo.webp', 'desktop'])).toBe('photos');
+    expect(issueKey(['publication', 'published'])).toBe('published');
+    expect(issueKey(['facebook', 'arrival'])).toBe('facebook');
+  });
+  it('keeps one instruction per field and avoids calling an unknown field Website', () => {
+    expect(serverEditIssues({ issues: [
+      { path: ['data', 'vin'], message: 'Reveja o VIN.' },
+      { path: ['data', 'vin'], message: 'Segunda indicação.' },
+      { path: ['unknown'], message: 'Reveja os dados.' },
+    ] })).toEqual([
+      { key: 'vin', message: 'VIN: Reveja o VIN.' },
+      { key: 'unknown', message: 'Reveja os dados.' },
+    ]);
   });
   it('maps old photo payload errors to the complete gallery', () => {
     expect(

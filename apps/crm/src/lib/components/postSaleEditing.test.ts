@@ -45,7 +45,7 @@ const EditPage = component(source('../../routes/(app)/viaturas/[id]/editar/+page
   FacebookPublication: component('<script>let {historyOnly}=$props();</script>{#if historyOnly}<p>Histórico Facebook</p>{/if}'),
   websiteVisibility: () => ({ state: 'private' }),
   Panel,
-  ItalicHero: Empty,
+  PageTitle: Empty,
   PhotoGallery: Empty,
   WebPublicationPanel: component(
     '<script>let {vehicleDetails,hidePublication}=$props();</script>{@render vehicleDetails?.()}{#if !hidePublication}<p>Publicação no website</p>{/if}',

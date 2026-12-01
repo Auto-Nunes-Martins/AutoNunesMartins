@@ -23,7 +23,7 @@
   } from '$lib/forms/vehicleEditErrors';
   import type { VehicleDetailResponse } from '$lib/server/vehicles';
   import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
-  import { listingDetailsFromForm, publicDraftFromForm, resolveFacebookSelection, type EditPhoto } from './vehicleEditDraft';
+  import { listingDetailsFromForm, publicDraftFromForm, resolveFacebookSelection, stagedPhotoFeedback, type EditPhoto } from './vehicleEditDraft';
   import {
     creationDetailsIssues,
     creationStatus,
@@ -424,22 +424,28 @@
           'A ficha foi alterada entretanto. Mantivemos o rascunho neste ecrã; confirme a versão guardada antes de continuar.',
         );
       }
-      await photoStaging.retain();
       const files = photoDraft.filter((photo) => photo.file);
+      if (files.some((photo) => photo.uploadedPath)) progress = 'A verificar fotos enviadas…';
+      await photoStaging.retain();
+      progress = '';
       photoTotal = files.length;
       preparedPhotos = files.filter((photo) => photo.preparedFile || photo.uploadedPath).length;
-      if (files.length) savePhase = 1;
+      if (preparedPhotos < files.length) {
+        savePhase = 1;
+        progress = 'A preparar fotografias…';
+      }
       for (const photo of files) {
-        if (photo.uploadedPath) continue;
-        progress = `A preparar fotografias: ${preparedPhotos} de ${files.length}…`;
+        if (photo.uploadedPath || photo.preparedFile) continue;
         await readyPhoto(photo);
         preparedPhotos = files.filter((item) => item.preparedFile || item.uploadedPath).length;
       }
       preparedPhotos = files.filter((photo) => photo.uploadedPath).length;
-      if (files.length) savePhase = 2;
-      for (const [index, photo] of files.entries()) {
+      if (preparedPhotos < files.length) {
+        savePhase = 2;
+        progress = 'A enviar fotografias…';
+      }
+      for (const photo of files) {
         if (photo.uploadedPath) continue;
-        progress = `A enviar fotografias: ${index + 1} de ${files.length}…`;
         const response = await sessionFetch(crmPath(`/viaturas/${baseline.id}/photos`), {
           method: 'POST',
           headers: {
@@ -452,7 +458,7 @@
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.path)
           throw Error(
-            result.error ?? 'Não foi possível preparar esta fotografia. O rascunho foi mantido.',
+            result.error ?? 'Não foi possível enviar esta fotografia para o CRM. O rascunho foi mantido.',
           );
         photo.uploadedPath = result.path;
         await autosave?.flush();
@@ -466,7 +472,7 @@
         ...publicationData
       } = draft.publication;
       savePhase = 3;
-      progress = action === 'publish' ? 'A concluir e publicar…' : 'A guardar a viatura…';
+      progress = action === 'publish' ? 'A guardar e publicar no website…' : 'A guardar a viatura…';
       sent = true;
       const response = await sessionFetch(endpoint, {
         method: 'POST',
@@ -505,7 +511,9 @@
       forgetCreation(draftOwner, baseline.id);
       draftsChanged();
       let onlineUrl: string | undefined;
-      if (action === 'publish')
+      if (action === 'publish') {
+        savePhase = 4;
+        progress = 'A confirmar a publicação no website…';
         try {
           const confirmed = await sessionFetch(endpoint, { cache: 'no-store' });
           if (confirmed.ok) {
@@ -515,6 +523,7 @@
         } catch {
           /* The save succeeded; a link is optional if confirmation is unavailable. */
         }
+      }
       unregister?.();
       try {
         await autosave?.discard();
@@ -526,13 +535,14 @@
       for (const form of Object.values(forms())) if (form) markFormSaved(form);
       listNavigationCache.clear();
       const savedFeedback = {
-        title: action === 'publish' ? 'Viatura publicada' : 'Viatura adicionada ao CRM',
+        vehicleId: baseline.id,
+        title: onlineUrl ? 'Viatura publicada' : 'Viatura adicionada ao CRM',
         brand: draft.details.brand,
         model: draft.details.model,
         year: draft.details.year,
         detail:
           action === 'publish'
-            ? 'O anúncio já está disponível no website.'
+            ? onlineUrl ? 'O anúncio já está disponível no website.' : 'A publicação no website ficou por confirmar.'
             : 'Entrada confirmada. Ainda não publicada no website.',
         photo: photoDraft.find((photo) => photo.path === draft.paths[0]),
         onlineUrl,
@@ -552,6 +562,8 @@
           : error instanceof Error
             ? error.message
             : 'Não foi possível guardar. O rascunho foi mantido.';
+      const uploadFeedback = !needsReload && stagedPhotoFeedback(photoDraft);
+      if (uploadFeedback) message += ` A galeria guardada continua igual. ${uploadFeedback}`;
       toast.error(message);
     } finally {
       saving = false;
@@ -583,7 +595,9 @@
         phase={savePhase}
         completed={preparedPhotos}
         total={photoTotal}
-        label={progress || 'A guardar a viatura…'}
+        showPhotoSteps={photoTotal > 0}
+        verifyAfterSave={completionAction === 'publish'}
+        label={progress || 'A verificar o rascunho…'}
       />{/if}
     {#if issues.length}<div class="creation-errors status-surface" data-tone="danger" role="alert" tabindex="-1">
         <strong>Reveja os campos indicados:</strong>

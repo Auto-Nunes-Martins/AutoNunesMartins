@@ -5,7 +5,7 @@
   import { enhance } from '$lib/auth/enhance';
   import { toast } from 'svelte-sonner';
   import { ArrowRightLeft, Check, Tag } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
@@ -47,9 +47,9 @@
 
 <section class="pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Completar ficha" size="lg" />
+    <PageTitle text="Completar ficha" size="lg" />
     <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
+      class="mt-2 text-[13px] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
     >
       <span style="color: var(--color-warning);">●</span>
       <span>Rascunho</span>
@@ -127,7 +127,7 @@
         <div class="p-5 space-y-4">
           <label class="flex flex-col">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Preço de venda (€) *
             </span>
@@ -143,7 +143,7 @@
               style="border-radius: var(--radius-btn);"
             />
             <span
-              class="mt-1.5 font-mono text-[10px] text-[var(--color-text-faint)] uppercase tracking-[0.12em] leading-relaxed"
+              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
             >
               Preço de aquisição: {formatEUR(v.purchasePrice)}
               {#if Number(v.expensesTotal) > 0}
@@ -154,7 +154,7 @@
 
           <label class="flex flex-col">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Descrição *
             </span>
@@ -169,7 +169,7 @@
               style="border-radius: var(--radius-btn);"
             ></textarea>
             <span
-              class="mt-1.5 font-mono text-[10px] text-[var(--color-text-faint)] uppercase tracking-[0.12em] leading-relaxed"
+              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
             >
               {descriptionInput.length}/2000 — visível na página da viatura.
             </span>
@@ -193,22 +193,22 @@
             <div class="grid grid-cols-2 gap-4">
               <div>
                 <div
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Margem
                 </div>
-                <div class="font-display text-[18px] font-bold italic tabular-nums">
+                <div class="num-value text-[18px]">
                   {formatEUR(projectedMargin.margin.toFixed(2))}
                 </div>
               </div>
               <div>
                 <div
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   IVA (23/123)
                 </div>
                 <div
-                  class="font-display text-[18px] font-bold italic tabular-nums text-[var(--color-warning)]"
+                  class="num-value text-[18px] text-[var(--color-warning)]"
                 >
                   {formatEUR(projectedMargin.vat.toFixed(2))}
                 </div>
@@ -216,12 +216,12 @@
             </div>
             <div class="border-t border-[var(--color-border)] pt-4">
               <div
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                class="crm-field-caption mb-1.5"
               >
                 Lucro projetado
               </div>
               <div
-                class="font-display text-[26px] md:text-[36px] font-extrabold italic tabular-nums tracking-tight"
+                class="num-value text-[26px] md:text-[36px]"
                 style="color: {projectedMargin.profit < 0
                   ? 'var(--color-red)'
                   : 'var(--color-success)'};"
@@ -230,7 +230,7 @@
               </div>
               {#if projectedMargin.profit < 0}
                 <div
-                  class="mt-1 font-mono text-[10px] text-[var(--color-red)] uppercase tracking-[0.12em]"
+                  class="mt-1 text-xs text-[var(--color-red)]"
                 >
                   Preço abaixo do custo — vais ter prejuízo.
                 </div>

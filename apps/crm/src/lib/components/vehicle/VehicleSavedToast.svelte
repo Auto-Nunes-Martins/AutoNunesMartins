@@ -7,6 +7,7 @@
     detail,
     imageUrl,
     ownedUrl = false,
+    crmUrl,
     onlineUrl,
   }: {
     title: string;
@@ -14,6 +15,7 @@
     detail: string;
     imageUrl?: string;
     ownedUrl?: boolean;
+    crmUrl: string;
     onlineUrl?: string;
   } = $props();
   let failed = $state(false);
@@ -22,118 +24,120 @@
   });
 </script>
 
-<div class="vehicle-success status-surface" data-tone="success">
-  <div class="vehicle-image">{#if imageUrl && !failed}<img src={imageUrl} alt="" onerror={() => failed = true} />{:else}<Car size={25} />{/if}<span class="status-surface-icon"><Check size={12} aria-hidden="true" /></span></div>
-  <div class="copy"><strong>{title}</strong><p>{label}</p><small>{detail}</small>{#if onlineUrl}<a href={onlineUrl} target="_blank" rel="noopener noreferrer"><span>Ver online</span><ArrowUpRight size={15} aria-hidden="true" /></a>{/if}</div>
+<div class="vehicle-success saved-toast status-surface" data-tone="success">
+  <strong class="saved-title">
+    <a class="vehicle-link" href={crmUrl}>
+      <span>{title}<span class="sr-only">. Abrir ficha da viatura no CRM</span></span>
+      <span class="status-surface-icon" aria-hidden="true"><Check size={14} strokeWidth={2.5} /></span>
+    </a>
+  </strong>
+  <div class="vehicle-image saved-toast-media" aria-hidden="true">
+    {#if imageUrl && !failed}<img src={imageUrl} alt="" onerror={() => failed = true} />{:else}<Car size={29} />{/if}
+  </div>
+  <div class="copy saved-toast-copy">
+    <p>{label}</p>
+    <small>{detail}</small>
+    {#if onlineUrl}
+      <a class="online-link" href={onlineUrl} target="_blank" rel="noopener noreferrer"><span>Ver online</span><ArrowUpRight size={16} aria-hidden="true" /></a>
+    {/if}
+  </div>
 </div>
 
 <style>
+  @media (width > 600px) {
+    :global([data-sonner-toast][data-x-position='right']:has(> .vehicle-success)) {
+      right: 0;
+      width: 488px;
+    }
+  }
   .vehicle-success {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    width: min(420px, calc(100vw - 40px));
-    max-width: 100%;
-    min-width: 0;
-    padding: 18px;
-    padding-right: 36px;
-    box-sizing: border-box;
-    overflow: hidden;
-    border-radius: 8px;
-    box-shadow: 0 12px 32px #0003;
-  }
-  .vehicle-image {
+    --saved-preview-size: clamp(72px, 24vw, 124px);
     position: relative;
-    flex: 0 0 104px;
-    display: grid;
-    place-items: center;
-    width: 104px;
-    aspect-ratio: 4 / 3;
-    overflow: hidden;
-    background: var(--color-bg-2);
-    border-radius: 4px;
-  }
-  img {
-    position: absolute;
-    inset: 0;
-    display: block;
     width: 100%;
-    height: 100%;
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: cover;
+    row-gap: 12px;
+    padding: clamp(14px, 4vw, 20px);
   }
-  .vehicle-image > span {
-    position: absolute;
-    right: 3px;
-    bottom: 3px;
-    display: grid;
-    place-items: center;
-    width: 21px;
-    height: 21px;
-    border: 2px solid var(--status-surface);
-    border-radius: 50%;
-  }
-  .copy {
-    flex: 1 1 0;
-    min-width: 0;
+  .saved-title {
+    grid-column: 1 / -1;
+    font: 700 clamp(18px, 4.5vw, 20px)/1.3 var(--font-sans);
     overflow-wrap: anywhere;
   }
-  strong {
-    font-size: 14px;
-    line-height: 1.35;
-    font-weight: 600;
+  .vehicle-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .vehicle-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: var(--radius-card);
+  }
+  .vehicle-success:has(.vehicle-link:hover) {
+    border-color: color-mix(in oklab, var(--status-accent) 42%, var(--color-border));
+  }
+  .status-surface .vehicle-link:focus-visible { outline: none; }
+  .vehicle-link:focus-visible::after { outline: 2px solid currentColor; outline-offset: 3px; }
+  .vehicle-link .status-surface-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 24px;
+    height: 24px;
+    border: 1px solid color-mix(in oklab, var(--status-accent) 28%, var(--color-border));
+    border-radius: 50%;
   }
   p {
-    margin: 4px 0;
-    font-size: 13px;
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.45;
     overflow-wrap: anywhere;
   }
   small {
     display: block;
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.45;
   }
-  a {
+  .copy:has(.online-link) {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    align-self: stretch;
+  }
+  .online-link {
+    position: relative;
+    z-index: 2;
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
-    margin-top: 6px;
+    justify-self: end;
+    min-height: 28px;
+    margin-top: 10px;
+    padding-inline-end: 4px;
     gap: 5px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
-    color: inherit;
+    color: var(--color-text-muted);
     text-decoration: none;
+    cursor: pointer;
   }
-  a > span { position: relative; }
-  a > span::after {
+  .online-link > span { position: relative; }
+  .online-link > span::after {
     content: '';
     position: absolute;
-    inset: auto 0 -2px;
-    height: 1px;
+    inset-inline-start: 0;
+    inset-block-end: -2px;
+    block-size: 1px;
+    inline-size: 0;
     background: currentColor;
-    transform: scaleX(0);
-    transform-origin: left;
   }
-  a:is(:hover,:focus-visible) > span::after { transform: scaleX(1); }
+  .online-link:hover > span::after { inline-size: 100%; }
   @media (prefers-reduced-motion: no-preference) {
-    a > span::after { transition: transform 420ms ease; }
-    a :global(svg) { transition: transform 220ms ease; }
-    a:is(:hover,:focus-visible) :global(svg) { transform: translate(3px, -3px); }
-  }
-
-  a:focus-visible {
-    border-radius: 3px;
-  }
-  @media (max-width: 480px) {
-    .vehicle-success {
-      gap: 12px;
-      padding: 16px;
-    }
-    .vehicle-image {
-      flex-basis: 68px;
-      width: 68px;
-      aspect-ratio: 1;
-    }
+    .vehicle-success { transition: border-color 180ms ease; }
+    .online-link > span::after { transition: inline-size 340ms var(--ease-brand); }
+    .online-link :global(svg) { transition: transform 220ms ease; }
+    .online-link:is(:hover,:focus-visible) :global(svg) { transform: translateX(4px); }
   }
 </style>

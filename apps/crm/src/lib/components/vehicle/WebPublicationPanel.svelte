@@ -19,7 +19,7 @@
   import DescriptionEditor from './DescriptionEditor.svelte';
   import RichDescription from '../../../../../../shared/ui/RichDescription.svelte';
   import VehicleCharacteristics from './VehicleCharacteristics.svelte';
-  import { descriptionText } from '@anm/types/richDescription';
+  import { descriptionHtml, descriptionText } from '@anm/types/richDescription';
   import type { EditPhoto, listingDetailsFromForm, publicDraftFromForm } from './vehicleEditDraft';
   import PhotoGallery from './PhotoGallery.svelte';
   import {
@@ -41,6 +41,8 @@
   let {
     vehicle,
     listingDetails,
+    websiteContentChanged = false,
+    websiteUnconfirmed = false,
     photos = [],
     managePhotos = false,
     vehicleDetails,
@@ -55,6 +57,7 @@
     creation = false,
     recoveredDraft,
     editorId,
+    editorRevision = 0,
     hidePublication = false,
     facebookEnabled = $bindable(false),
     facebookReceipt = '',
@@ -64,6 +67,8 @@
   }: {
     vehicle: VehicleDetailResponse;
     listingDetails?: ReturnType<typeof listingDetailsFromForm>;
+    websiteContentChanged?: boolean;
+    websiteUnconfirmed?: boolean;
     photos?: SignedVariantPhoto[];
     managePhotos?: boolean;
     draftPublished?: boolean;
@@ -78,6 +83,7 @@
     creation?: boolean;
     recoveredDraft?: ReturnType<typeof publicDraftFromForm>;
     editorId?: string;
+    editorRevision?: number;
     hidePublication?: boolean;
     facebookEnabled?: boolean;
     facebookReceipt?: string;
@@ -140,6 +146,7 @@
   let photoBusy = $state(false);
   const publicationFormId = $props.id();
   let loadedVehicle = '';
+  let loadedRevision = -1;
   let formValid = $state(false);
   let specs = $state({
     version: '',
@@ -264,6 +271,11 @@
     (unified ? draftPublished !== vehicle.webPublished : !vehicle.webPublished) ||
       draftKey !== publicationDraftKey(savedPublicationDraft()),
   );
+  const missingDescription = $derived(!descriptionText(description));
+  const descriptionPending = $derived(
+    unified && !creation && draftPublished && vehicle.webPublished && websiteContentChanged &&
+      descriptionHtml(description) !== descriptionHtml(savedPublicationDraft().description),
+  );
 
   $effect(() => {
     draftKey;
@@ -280,15 +292,15 @@
   });
   $effect(() => {
     const id = vehicle.id;
+    const revision = editorRevision;
     const available = allowedPhotos;
     untrack(() => {
-      if (loadedVehicle !== id) {
+      if (loadedVehicle !== id || loadedRevision !== revision) {
         resetPublicationDraft();
-        selected = [...available];
         loadedVehicle = id;
-      } else {
-        selected = [...available];
+        loadedRevision = revision;
       }
+      selected = [...available];
     });
   });
   const submit: import('@sveltejs/kit').SubmitFunction = ({
@@ -336,6 +348,7 @@
           await tick();
           message = 'Visibilidade no site atualizada.';
           vehicleSavedFeedback({
+            vehicleId: vehicle.id,
             title: vehicle.webPublished ? 'Publicação atualizada' : 'Viatura retirada do website',
             brand: vehicle.brand,
             model: vehicle.model,
@@ -379,6 +392,7 @@
       bind:selected
       persisted={vehicle.photos}
       persistedCoverPath={vehiclePrincipalPath(vehicle) ?? vehicle.photos[0]}
+      {editorRevision}
       form={publicationFormId}
       bind:framing
       {disabled}
@@ -487,6 +501,9 @@
             disabled={disabled || pending}
             required={!hidePublication && !creation && (!unified || draftPublished)}
           />
+          {#if descriptionPending && !missingDescription && !websiteUnconfirmed}
+            <p class="note">Ao guardar, esta descrição substitui a atual no Website.</p>
+          {/if}
           {#if creation}<p class="note">A descrição é obrigatória para publicar no Website.</p>{/if}
           {#if !managePhotos}<fieldset>
               <legend>Fotografias da viatura</legend>
@@ -511,7 +528,7 @@
                 Requer estado Disponível ou Reservado, sem venda registada.
               </p>{/if}{#if price && !(numericPrice > 0)}<p>
                 O preço de venda deve ser superior a zero.
-              </p>{/if}{#if !descriptionText(description)}<p>
+              </p>{/if}{#if missingDescription}<p>
                 Falta uma descrição pública.
               </p>{/if}{#if !selected.length}<p>
                 Sem fotografias na viatura, será pedida confirmação para publicar com «Imagem
@@ -603,13 +620,18 @@
         website={websiteEditor}
         {formatPreview}
         websiteToggle
-        destinationsStartClosed={creation || vehicle.status === 'DRAFT'}
         websiteSaved={vehicle.webPublished}
+        channelSummaries={!creation}
+        {websiteUnconfirmed}
+        websiteUpdate={descriptionPending
+          ? missingDescription ? 'Rever a descrição' : 'Descrição por atualizar'
+          : websiteContentChanged ? 'Anúncio por atualizar' : ''}
         bind:websitePublished={draftPublished}
         {publicationHistory}
         {onhistory}
         publicPhotoOverflow={facebookEnabled && eligiblePhotos.length > 20}
         {disabled}
+        {editorRevision}
         receipt={facebookReceipt}
         bind:enabled={facebookEnabled}
         bind:selection={facebookSelection}
@@ -625,7 +647,7 @@
 </div>
 
 <dialog
-  class="publication-dialog"
+  class="publication-dialog crm-dialog-motion"
   bind:this={confirmationDialog}
   aria-labelledby="publication-confirm-title"
   aria-describedby="publication-confirm-description"

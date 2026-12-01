@@ -10,6 +10,14 @@ export type EditPhoto = SignedVariantPhoto & {
   uploadedPath?: string;
 };
 
+export function stagedPhotoFeedback(photos: EditPhoto[]) {
+  const pending = photos.filter((photo) => photo.file);
+  if (!pending.length) return '';
+  const received = pending.filter((photo) => photo.uploadedPath).length;
+  const privateFiles = received ? ' Estas fotos ficam privadas e podem ser reaproveitadas ao voltar a guardar.' : '';
+  return `Envio confirmado para ${received} de ${pending.length} fotografias.${privateFiles}`;
+}
+
 export function resolveFacebookSelection(selection: FacebookSelection, resolve: (path: string) => string) {
   return selection.galleryPaths ? { ...selection, galleryPaths: selection.galleryPaths.map(resolve) } : selection;
 }
@@ -23,6 +31,7 @@ export function listingDetailsFromForm(form: FormData) {
     mileage: get('mileage'),
     fuel: get('fuel'),
     salePrice: get('salePrice'),
+    status: get('status'),
   };
 }
 

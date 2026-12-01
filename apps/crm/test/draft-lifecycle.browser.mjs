@@ -133,14 +133,15 @@ test('initial and resumed vehicle creation use a single surface with inset field
       if(resumed) await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
       const surface=page.locator('fieldset.single-details');
       await expect(surface).toHaveCount(1);
+      await expect(surface.getByRole('heading', { level: 2 }).first()).toHaveText('Valores e aquisição');
       for(const width of [1280,390]){
         await page.setViewportSize({width,height:900});
         const heading=surface.getByRole('heading',{name:'Identificação da viatura'});
         await expect(heading).toBeVisible();
         const layout=await surface.evaluate(node=>{
-          const firstSection=node.querySelector('.vehicle-field-panel');
-          const icon=firstSection.querySelector('svg').getBoundingClientRect();
-          const input=node.querySelector('[name=model]').getBoundingClientRect();
+          const model=node.querySelector('[name=model]');
+          const icon=model.closest('.vehicle-field-panel').querySelector('svg').getBoundingClientRect();
+          const input=model.getBoundingClientRect();
           return {
             contentInset: input.left-icon.left,
             outline: getComputedStyle(node).borderTopWidth,
@@ -350,6 +351,17 @@ for (const choice of ['crm', 'website', 'unconfigured', 'both', 'gallery', 'arri
               },
             });
           }
+          if (
+            url.pathname.endsWith('/editar/save') && req.method() === 'GET' &&
+            writes.length && choice === 'website'
+          ) {
+            return route.fulfill({
+              json: {
+                vehicle: { ...vehicle, status: 'AVAILABLE', webPublished: true, publicSlug: 'bmw-one' },
+                signedPhotos: [],
+              },
+            });
+          }
           return route.continue();
         });
         await page.goto(origin + '/viaturas/nova?viatura=' + id);
@@ -434,6 +446,15 @@ for (const choice of ['crm', 'website', 'unconfigured', 'both', 'gallery', 'arri
         if (choice === 'crm' || choice === 'website' || choice === 'unconfigured') {
           assert.deepEqual(social, choice === 'unconfigured' ? ['GET'] : []);
           assert.equal('facebook' in writes[0], false);
+          if (choice === 'website') {
+            await expect(page.getByRole('link', { name: /^Viatura publicada/ })).toBeVisible();
+            await expect(page.getByRole('link', { name: 'Ver online' })).toHaveAttribute(
+              'href', 'http://website.fixture/viaturas/bmw-one',
+            );
+          } else if (choice === 'unconfigured') {
+            await expect(page.getByText('A publicação no website ficou por confirmar.')).toBeVisible();
+            await expect(page.getByRole('link', { name: 'Ver online' })).toHaveCount(0);
+          }
         } else if (choice === 'both') {
           assert.equal(writes[0].facebook.arrival, null);
           assert.equal(writes[0].facebook.gallery, 'Descrição escolhida na criação');

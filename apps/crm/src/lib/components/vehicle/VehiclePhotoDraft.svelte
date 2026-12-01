@@ -2,7 +2,7 @@
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { photoAttrs } from '$lib/photos/vehicleImage';
   import { onDestroy, untrack } from 'svelte';
-  import { Camera, Plus, Upload, X, Check } from 'lucide-svelte';
+  import { Camera, Plus, Upload, X, Check, LoaderCircle, TriangleAlert } from 'lucide-svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import PublicPhotoPicker from './PublicPhotoPicker.svelte';
   import type { EditPhoto } from './vehicleEditDraft';
@@ -14,6 +14,7 @@
     selected = $bindable<string[]>([]),
     persisted,
     persistedCoverPath,
+    editorRevision = 0,
     form,
     disabled = false,
     onDiscardPrepared,
@@ -23,13 +24,14 @@
     selected: string[];
     persisted: string[];
     persistedCoverPath?: string;
+    editorRevision?: number;
     form: string;
     disabled?: boolean;
     onDiscardPrepared?: (paths: string[]) => Promise<void>;
     framing?: Record<string, GalleryPhotoFraming>;
   } = $props();
   let capacitySkipped = $state(0);
-  let notice = $state<{ accepted: EditPhoto[]; rejected: string[] } | null>(null);
+  let rejectedPhotos = $state<string[]>([]);
   let fileInput: HTMLInputElement;
   let uploadButton: HTMLButtonElement;
   let failedCoverUrl = $state('');
@@ -44,7 +46,6 @@
         ]
       : [],
   );
-  const addedCount = $derived(photos.filter((photo) => photo.file).length);
   const uploadId = $props.id();
   const urls = new Set<string>();
   const controllers = new Map<string, AbortController>();
@@ -52,6 +53,14 @@
   const readyCount = $derived(newPhotos.filter((photo) => photo.preparedFile).length);
   const failedCount = $derived(newPhotos.filter((photo) => photo.preparationError).length);
   const pendingCount = $derived(newPhotos.length - readyCount - failedCount);
+  $effect(() => {
+    editorRevision;
+    principalPath = untrack(() => persistedCoverPath);
+    rejectedPhotos = [];
+    capacitySkipped = 0;
+    failedCoverUrl = '';
+    revealPath = '';
+  });
   function enqueue(photo: EditPhoto) {
     const controller = new AbortController();
     controllers.set(photo.path, controller);
@@ -73,11 +82,6 @@
           urls.add(url);
           current.url = url;
         }
-        if (notice)
-          notice = {
-            ...notice,
-            accepted: notice.accepted.map((item) => (item.path === current.path ? current : item)),
-          };
         failedCoverUrl = '';
       })
       .catch((error) => {
@@ -96,10 +100,7 @@
       }
   });
   $effect(() => {
-    const used = new Set([
-      ...photos.map((photo) => photo.url),
-      ...(notice?.accepted.map((photo) => photo.url) ?? []),
-    ]);
+    const used = new Set(photos.map((photo) => photo.url));
     for (const url of urls)
       if (!used.has(url)) {
         URL.revokeObjectURL(url);
@@ -109,8 +110,7 @@
   function pick(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     if (!input.files?.length) return;
-    const accepted: EditPhoto[] = [],
-      rejected: string[] = [];
+    const rejected: string[] = [];
     const previousCount = photos.length;
     const files = Array.from(input.files ?? []);
     capacitySkipped = 0;
@@ -132,12 +132,11 @@
             : URL.createObjectURL(file);
       const photo = { path: 'draft:' + uploadId, url, file, uploadId };
       if (url.startsWith('blob:')) urls.add(url);
-      accepted.push(photo);
       photos = [...photos, photo];
     }
     input.value = '';
     if (photos.length > previousCount) revealPath = photos[photos.length - 1]!.path;
-    notice = accepted.length || rejected.length ? { accepted, rejected } : null;
+    rejectedPhotos = rejected;
   }
   async function reorder(paths: string[]) {
     photos = paths.map((path) => photos.find((photo) => photo.path === path)!);
@@ -156,10 +155,7 @@
       try {
         await onDiscardPrepared([prepared]);
       } catch {
-        notice = {
-          accepted: [],
-          rejected: ['Não foi possível descartar esta fotografia preparada. Tente novamente.'],
-        };
+        rejectedPhotos = ['Não foi possível descartar esta fotografia preparada. Tente novamente.'];
         return;
       }
     }
@@ -167,13 +163,9 @@
     photos = photos.filter((photo) => photo.path !== path);
     selected = selected.filter((item) => item !== path);
     if (wasPrincipal) principalPath = photos[0]?.path;
-    if (notice?.accepted.some((photo) => photo.path === path)) {
-      const accepted = notice.accepted.filter((photo) => photo.path !== path);
-      notice = accepted.length || notice.rejected.length ? { ...notice, accepted } : null;
-    }
   }
   function closeNotice() {
-    notice = null;
+    rejectedPhotos = [];
     uploadButton?.focus({ preventScroll: true });
   }
   onDestroy(() => {
@@ -195,66 +187,20 @@
       disabled={disabled || photos.length >= 20}
       onchange={pick}
     />
-    {#if newPhotos.length}
-      <aside class="preparation-status" role="status" aria-live="polite" aria-atomic="true">
-        <strong
-          >{pendingCount
-            ? `A preparar fotografias: ${readyCount} de ${newPhotos.length}`
-            : failedCount
-              ? 'Algumas fotografias precisam de atenção'
-              : `${readyCount} de ${newPhotos.length} fotografias prontas`}</strong
-        >
-        <p>
-          {pendingCount
-            ? 'Pode continuar a preencher a ficha. Guardar aguarda a preparação.'
-            : 'As fotografias só são enviadas ao guardar.'}
-        </p>
-        <progress max={newPhotos.length} value={readyCount} aria-label="Fotografias preparadas"
-        ></progress>
-      </aside>
-      {#each newPhotos.filter((photo) => photo.preparationError) as photo}
+    {#each newPhotos.filter((photo) => photo.preparationError) as photo}
         <div class="preparation-error">
           <p>{photo.preparationError}</p>
           <button type="button" {disabled} onclick={() => enqueue(photo)}>Tentar novamente</button
           ><button type="button" {disabled} onclick={() => remove(photo.path)}>Remover</button>
         </div>
-      {/each}
-    {/if}
-    {#if notice}<aside class="photo-notice" aria-label="Resultado da seleção de fotografias">
-        <div class="notice-thumbnails" aria-hidden="true">
-          {#each notice.accepted.slice(0, 3) as photo}<img
-              {...photoAttrs(photo, 320, '48px')}
-              use:reusablePhoto={{ photo }}
-              alt=""
-            />{/each}{#if notice.accepted.length > 3}<span>+{notice.accepted.length - 3}</span
-            >{/if}{#if !notice.accepted.length}<Camera size={28} />{/if}
-        </div>
+    {/each}
+    {#if rejectedPhotos.length}<aside class="photo-notice" aria-label="Resultado da seleção de fotografias">
+        <TriangleAlert size={18} aria-hidden="true" />
         <div class="notice-copy" role="status" aria-live="polite" aria-atomic="true">
-          <h3>
-            {#if notice.accepted.length}<Check size={17} aria-hidden="true" />{notice.accepted
-                .length === 1
-                ? 'Fotografia adicionada ao rascunho'
-                : 'Fotografias adicionadas ao rascunho'}{:else}Não foi adicionada nenhuma fotografia{/if}
-          </h3>
-          {#if notice.accepted.length}<p><strong>Falta guardar alterações.</strong></p>
-            <p>
-              <span
-                >{notice.accepted.length}
-                {notice.accepted.length === 1
-                  ? 'fotografia nova por guardar'
-                  : 'fotografias novas por guardar'}</span
-              >. Todas as fotografias ficam visíveis quando a viatura é publicada, depois de
-              guardar.
-            </p>{/if}
-          {#if notice.rejected.length}<p class="notice-rejected">
-              {notice.rejected.length}
-              {notice.rejected.length === 1
-                ? 'ficheiro não adicionado'
-                : 'ficheiros não adicionados'}.
-            </p>
-            <ul class="notice-reasons">
-              {#each notice.rejected as reason}<li>{reason}</li>{/each}
-            </ul>{/if}
+          <h3>Rever fotografias</h3>
+          <ul class="notice-reasons">
+            {#each rejectedPhotos as reason}<li>{reason}</li>{/each}
+          </ul>
         </div>
         <button
           type="button"
@@ -354,14 +300,25 @@
               ></button
             >{/snippet}
         </PublicPhotoPicker>
+        {#if newPhotos.length}
+          <p class="preparation-status" class:preparing={pendingCount > 0} class:problem={failedCount > 0} role="status" aria-atomic="true">
+            {#if pendingCount}
+              <LoaderCircle size={15} aria-hidden="true" />
+              <span>A preparar fotografias: {readyCount} de {newPhotos.length}</span>
+            {:else if failedCount}
+              <TriangleAlert size={15} aria-hidden="true" />
+              <span>{failedCount === 1 ? 'Uma fotografia precisa de revisão' : `${failedCount} fotografias precisam de revisão`}</span>
+            {:else}
+              <Check size={15} aria-hidden="true" />
+              <span>{readyCount === 1 ? 'Fotografia pronta a guardar' : `${readyCount} fotografias prontas a guardar`}</span>
+            {/if}
+          </p>
+        {/if}
         {#if photos.length >= 20}<p class="photo-capacity" role="status">
             <strong>Limite de 20 fotografias atingido.</strong>
             {#if capacitySkipped === 1}Ficou uma fotografia por adicionar.
             {:else if capacitySkipped > 1}Ficaram {capacitySkipped} fotografias por adicionar.
             {:else}Remova uma fotografia para adicionar outra.{/if}
-          </p>{:else if addedCount && !notice}<p class="upload-feedback" role="status">
-            {addedCount}
-            {addedCount === 1 ? 'fotografia nova por guardar' : 'fotografias novas por guardar'}
           </p>{/if}
       </div>
     </div>
@@ -370,41 +327,22 @@
 
 <style>
   .preparation-status {
-    padding: 16px;
-    margin-bottom: 20px;
-    border: 1px solid var(--color-border);
-    border-left: 3px solid var(--color-red);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-2);
-  }
-  .preparation-status strong {
-    font-size: 13px;
-  }
-  .preparation-status p {
-    margin-top: 5px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 12px 0 0;
+    color: var(--color-text-muted);
     font-size: 12px;
+    line-height: 1.45;
   }
-  .preparation-status progress {
-    display: block;
-    width: 100%;
-    height: 6px;
-    margin-top: 12px;
-    accent-color: var(--color-red);
+  .preparation-status :global(svg) { flex-shrink: 0; color: var(--color-success); }
+  .preparation-status.preparing :global(svg) { color: var(--color-info); }
+  .preparation-status.problem { color: var(--color-danger); }
+  .preparation-status.problem :global(svg) { color: inherit; }
+  @media (prefers-reduced-motion: no-preference) {
+    .preparation-status.preparing :global(svg) { animation: spin 1s linear infinite; }
   }
-  .preparation-status progress::-webkit-progress-bar {
-    background: var(--color-border);
-    border-radius: 3px;
-  }
-  .preparation-status progress::-webkit-progress-value {
-    background: var(--color-red);
-    border-radius: 3px;
-  }
-  .preparation-status progress {
-    appearance: none;
-    border: 0;
-    border-radius: 3px;
-    overflow: hidden;
-  }
+  @keyframes spin { to { transform: rotate(1turn); } }
   .preparation-error {
     padding: 12px;
     margin-bottom: 12px;
@@ -570,11 +508,6 @@
     outline: 2px solid var(--color-red);
     outline-offset: 4px;
   }
-  .upload-feedback {
-    margin-top: 12px;
-    color: var(--color-text);
-    font-size: 12px;
-  }
   .photo-notice {
     display: flex;
     align-items: flex-start;
@@ -586,25 +519,7 @@
     border-radius: var(--radius-card);
     background: var(--color-bg-2);
   }
-  .notice-thumbnails {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    max-width: 160px;
-    color: var(--color-text-muted);
-  }
-  .notice-thumbnails img {
-    width: 48px;
-    height: 54px;
-    object-fit: cover;
-    border-radius: 4px;
-  }
-  .notice-thumbnails span {
-    font-size: 12px;
-    padding: 4px;
-  }
+  .photo-notice > :global(svg) { color: var(--color-warning); flex-shrink: 0; }
   .notice-copy {
     flex: 1;
     min-width: 0;
@@ -616,12 +531,6 @@
     font-size: 14px;
     line-height: 1.5;
     margin-bottom: 4px;
-  }
-  .notice-copy p {
-    font-size: 12px;
-  }
-  .notice-copy strong {
-    color: var(--color-text);
   }
   .photo-capacity {
     padding: 10px 13px;
@@ -639,9 +548,6 @@
     padding-left: 18px;
     list-style: disc;
     overflow-wrap: anywhere;
-  }
-  .notice-rejected {
-    margin-top: 6px;
   }
   .notice-close {
     display: grid;
@@ -699,20 +605,8 @@
   }
   @media (max-width: 480px) {
     .photo-notice {
-      flex-wrap: wrap;
       gap: 10px;
       padding: 12px;
-    }
-    .notice-thumbnails {
-      order: 2;
-      max-width: 100%;
-      width: 100%;
-    }
-    .notice-copy {
-      flex-basis: calc(100% - 54px);
-    }
-    .notice-close {
-      margin-left: auto;
     }
   }
 </style>

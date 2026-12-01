@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import NewVehicleDraftForm from '$lib/components/vehicle/NewVehicleDraftForm.svelte';
   import VehicleCreationWizard from '$lib/components/vehicle/VehicleCreationWizard.svelte';
   import type { PageData } from './$types';
@@ -12,9 +12,9 @@
 
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Nova" accent=" Viatura" size="lg" />
+    <PageTitle text="Nova" accent=" Viatura" size="lg" />
     <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.25em] text-[var(--color-text-muted)]"
+      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
     >
       <span class="text-[var(--color-red)]">●</span>
       Adicionar entrada ao inventário

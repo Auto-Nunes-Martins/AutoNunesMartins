@@ -1,6 +1,7 @@
 <script lang="ts">
   import { vehicleBrands, searchVehicleBrands, registeredBrand } from '@anm/types';
   import { brandLogo } from '$lib/vehicles/brandLogos';
+  import { ChevronDown } from 'lucide-svelte';
   import { tick } from 'svelte';
   let { value = $bindable(''), name = 'brand' }: { value?: string; name?: string } = $props();
   const id = $props.id();
@@ -18,7 +19,7 @@
   $effect(() => {
     input?.setCustomValidity(selected ? '' : 'Selecione uma marca registada na lista.');
   });
-  async function choose(brand: (typeof vehicleBrands)[number]) {
+  async function choose(brand: (typeof vehicleBrands)[number], keyboard = false) {
     value = brand.name;
     query = brand.name;
     open = false;
@@ -26,7 +27,7 @@
     await tick();
     root.querySelector('input[type=hidden]')!.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    input.focus();
+    if (!keyboard) input.blur();
   }
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -48,7 +49,7 @@
     }
     if (e.key === 'Enter' && open) {
       e.preventDefault();
-      if (results[active]) void choose(results[active]!);
+      if (results[active]) void choose(results[active]!, true);
     }
   }
 </script>
@@ -72,6 +73,7 @@
     <input
       bind:this={input}
       {id}
+      class="brand-query"
       data-error-field={name}
       type="text"
       role="combobox"
@@ -101,13 +103,21 @@
     />
     <button
       type="button"
-      aria-label="Abrir lista de marcas"
+      class="brand-toggle"
+      aria-label={open ? 'Fechar lista de marcas' : 'Abrir lista de marcas'}
+      aria-expanded={open}
+      aria-controls={id + '-list'}
       onclick={() => {
-        query = '';
         open = !open;
-        input.focus();
-      }}>⌄</button
+        if (open) {
+          query = '';
+          active = 0;
+          input.focus();
+        }
+      }}
     >
+      <ChevronDown size={16} aria-hidden="true" />
+    </button>
   </div>
   {#if value && !selected}<p class="legacy" role="status">
       Marca antiga: {value}. Selecione uma marca da lista para guardar.
@@ -118,8 +128,12 @@
         <button
           type="button"
           role="option"
+          tabindex="-1"
           id={id + '-' + brand.key}
           aria-selected={active === i}
+          onpointerenter={(event) => {
+            if (event.pointerType === 'mouse') active = i;
+          }}
           onpointerdown={(e) => e.preventDefault()}
           onclick={() => choose(brand)}
         >
@@ -140,6 +154,7 @@
 
 <style>
   .brand-picker {
+    --brand-height: 44px;
     position: relative;
     min-width: 0;
     width: 100%;
@@ -148,31 +163,53 @@
   .brand-control {
     display: flex;
     align-items: center;
-    height: 44px;
-    border: 1px solid var(--color-border);
+    height: var(--brand-height);
+    border: 1px solid var(--color-control-border, var(--color-border));
     border-radius: var(--radius-btn);
-    background: var(--color-bg-elevated);
+    background: var(--color-control, var(--color-bg-0));
   }
-  .brand-control:focus-within {
+  .brand-control:has([aria-expanded='true']) {
     border-color: var(--color-red);
-    outline: 2px solid color-mix(in oklab, var(--color-red) 12%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
   }
-  .brand-control input {
+  .brand-control:has(.brand-query[aria-expanded='false']:focus-visible) {
+    outline: 2px solid var(--color-info);
+    outline-offset: 3px;
+  }
+  .brand-query {
+    flex: 1;
     width: 100%;
     min-width: 0;
     background: transparent;
     border: 0;
     outline: 0;
     padding: 10px 12px;
-    color: inherit;
+    color: var(--color-text);
     font: inherit;
   }
-  .brand-control button {
-    padding: 10px;
-    border: 0;
+  .brand-query[aria-expanded='false'] {
+    caret-color: transparent;
+  }
+  .brand-toggle {
+    display: grid;
+    place-items: center;
+    flex: 0 0 38px;
+    height: 100%;
     background: transparent;
-    color: inherit;
+    border-radius: 0 var(--radius-btn) var(--radius-btn) 0;
+    box-shadow: none;
+    color: var(--color-text-muted);
     cursor: pointer;
+    transition: color 140ms ease;
+  }
+  .brand-toggle:is(:hover, [aria-expanded='true']) {
+    color: var(--color-red);
+  }
+  .brand-toggle:focus-visible {
+    outline-offset: -3px;
+  }
+  @media (pointer: coarse) {
+    .brand-query { font-size: 16px; }
   }
   img {
     width: 30px;
@@ -189,7 +226,7 @@
   }
   .brand-list {
     position: absolute;
-    top: calc(100% + 5px);
+    top: calc(var(--brand-height) + 5px);
     left: 0;
     width: max(100%, 240px);
     max-width: calc(100vw - 48px);
@@ -211,10 +248,13 @@
     padding: 8px 12px;
     text-align: left;
     border: 0;
+    border-radius: calc(var(--radius-btn) - 2px);
     background: transparent;
+    box-shadow: none;
     color: inherit;
     cursor: pointer;
     font: inherit;
+    transition: background-color 140ms ease;
   }
   .brand-list button:hover,
   .brand-list button[aria-selected='true'] {
