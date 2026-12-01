@@ -5,6 +5,7 @@ it('preserves the width of the dashboard, task board and sales workspaces', () =
     '/dashboard',
     '/tarefas',
     '/financeiro',
+    '/guia',
     '/viaturas/car/vender',
     '/vendas/sale',
   ])

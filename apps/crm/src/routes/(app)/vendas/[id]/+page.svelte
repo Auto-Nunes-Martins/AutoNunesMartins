@@ -22,7 +22,7 @@
     UserPlus,
     Wallet,
   } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -100,13 +100,13 @@
 
 <section class="crm-record-page pt-8 pb-12 space-y-6">
   <!-- Header -->
-  <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+  <div class="crm-record-heading flex flex-col lg:flex-row lg:items-end justify-between gap-4 lg:gap-6">
     <div>
-      <div class="mb-2 flex items-center gap-2">
+      <div class="mb-2 flex flex-wrap items-center gap-2">
         {#if s.cancelledAt}<span class="text-[var(--color-red)] font-semibold">Anulada</span
           >{:else}<StatusBadge status={s.deliveryStatus} />{/if}
         <span
-          class="font-mono text-[9.5px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[var(--color-border)] text-[var(--color-text-muted)]"
+          class="crm-field-caption px-2 py-0.5 border border-[var(--color-border)]"
           style="border-radius: 999px;"
           title={isComerciante
             ? 'Configuração do CRM: IVA da viatura zero para comerciante.'
@@ -115,14 +115,14 @@
           {isComerciante ? 'Comerciante' : 'Particular'}
         </span>
         <span
-          class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="crm-field-caption"
         >
           Vendida em {formatDate(s.saleDate)}
         </span>
       </div>
-      <ItalicHero text={`${v.brand} `} accent={v.model} size="lg" />
+      <PageTitle text={`${v.brand} `} accent={v.model} size="lg" />
       <p
-        class="mt-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+        class="mt-2 text-[13px] text-[var(--color-text-muted)]"
       >
         <span class="text-[var(--color-red)]">●</span>
         Para {c.name} <span class="text-[var(--color-text-faint)]">·</span> NIF {c.nif}
@@ -151,15 +151,15 @@
     form={form && 'cancellation' in form ? form : null}
   />
   <Panel>
-    <PanelHeader icon={Receipt} title="Resultado estimado do negócio" />
+    <PanelHeader icon={Receipt} title="Resultado estimado do negócio" wrapTitle />
     <div class="p-5 space-y-4">
-      <div class="num-value text-[32px]">{formatEUR(s.realProfit)}</div>
+      <div class="num-value sale-result {Number(s.realProfit) < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'}">{formatEUR(s.realProfit)}</div>
       <p class="text-[12px] text-[var(--color-text-muted)]">
         Antes de gastos gerais e impostos sobre o rendimento.
       </p>
       <details>
         <summary class="crm-text-disclosure">Ver cálculo</summary>
-        <dl class="grid grid-cols-2 gap-3 mt-4 text-[13px]">
+        <dl class="sale-breakdown mt-4">
           <dt>Venda</dt>
           <dd>{formatEUR(s.salePrice)}</dd>
           <dt>Compra</dt>
@@ -176,7 +176,7 @@
   </Panel>
   <Panel>
     <PanelHeader icon={Receipt} title="IVA associado a este negócio" />
-    <dl class="p-5 grid grid-cols-2 gap-3 text-[13px]">
+    <dl class="sale-breakdown p-5">
       <dt>IVA da viatura — a entregar</dt>
       <dd>{formatEUR(s.vatAmount)}</dd>
       <dt>IVA da comissão — a entregar</dt>
@@ -214,7 +214,7 @@
       <PanelHeader
         icon={ArrowRightLeft}
         title="Lucro consolidado da retoma"
-        meta="CICLO COMPLETO"
+        meta="Ciclo completo"
       />
       <div class="p-5 space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-end">
@@ -224,7 +224,7 @@
             title="Abrir a venda que originou esta retoma"
           >
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5 flex items-center gap-1.5"
+              class="crm-field-caption mb-1.5 flex items-center gap-1.5"
             >
               Venda original
               <span
@@ -248,7 +248,7 @@
           </a>
           <div>
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               + Esta venda
             </div>
@@ -267,7 +267,7 @@
           </div>
           <div class="border-l border-[var(--color-border)] pl-5">
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               = Total do ciclo
             </div>
@@ -333,7 +333,7 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5 text-[14px]">
           <div>
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+              class="crm-field-caption mb-1"
             >
               Marca / Modelo
             </div>
@@ -349,7 +349,7 @@
           </div>
           <div>
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+              class="crm-field-caption mb-1"
             >
               Identificação
             </div>
@@ -373,7 +373,7 @@
           </div>
           <div>
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1"
+              class="crm-field-caption mb-1"
             >
               Valor da retoma
             </div>
@@ -396,7 +396,7 @@
         {#if t.notes}
           <div class="border-t border-[var(--color-border)] pt-4">
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Notas
             </div>
@@ -498,7 +498,7 @@
       >
         <label class="flex flex-col">
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+            class="crm-field-caption mb-1.5"
           >
             Estado
           </span>
@@ -515,7 +515,7 @@
         </label>
         <label class="flex flex-col">
           <span
-            class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+            class="crm-field-caption mb-1.5"
           >
             Data de entrega
           </span>
@@ -556,7 +556,7 @@
         </div>
       {:else if tl.items.length === 0}
         <div
-          class="p-8 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+          class="p-8 text-center crm-field-caption"
         >
           Sem eventos registados para esta venda.
         </div>
@@ -578,7 +578,7 @@
         })()}
         {#each groups as group (group.bucket)}
           <div
-            class="px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] bg-[var(--color-bg-2)] border-y border-[var(--color-border)] flex items-center gap-2"
+            class="px-5 py-2.5 crm-field-caption bg-[var(--color-bg-2)] border-y border-[var(--color-border)] flex items-center gap-2"
           >
             <span class="h-1 w-1 rounded-full bg-[var(--color-red)]"></span>
             {group.bucket}
@@ -632,7 +632,7 @@
                         {item.message}
                       </div>
                       <div
-                        class="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-text-faint)] mt-0.5 flex items-center gap-2 flex-wrap"
+                        class="text-xs text-[var(--color-text-muted)] mt-0.5 flex items-center gap-2 flex-wrap"
                       >
                         <span>{style.label}</span>
                         {#if tradeInId}
@@ -652,7 +652,7 @@
                       {item.message}
                     </div>
                     <div
-                      class="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-text-faint)] mt-0.5 flex items-center gap-2 flex-wrap"
+                      class="text-xs text-[var(--color-text-muted)] mt-0.5 flex items-center gap-2 flex-wrap"
                     >
                       <span>{style.label}</span>
                       {#if isTradeIn && tradeInId}
@@ -665,7 +665,7 @@
                   {/if}
                 </div>
                 <span
-                  class="hidden md:flex font-mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--color-text-faint)] items-center gap-1.5"
+                  class="hidden md:flex text-xs text-[var(--color-text-muted)] items-center gap-1.5"
                   title={`Por ${actorLabel}`}
                 >
                   <UserIcon class="h-3 w-3 opacity-70" />
@@ -684,3 +684,37 @@
     {/await}
   </Panel>
 </section>
+
+<style>
+  .sale-result {
+    font-size: clamp(24px, 5vw, 32px);
+    overflow-wrap: anywhere;
+  }
+  .sale-breakdown {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 38%);
+    column-gap: 14px;
+    font-size: 13px;
+  }
+  .sale-breakdown :is(dt, dd) {
+    padding-block: 8px;
+    border-bottom: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
+  }
+  .sale-breakdown dt {
+    color: var(--color-text-muted);
+  }
+  .sale-breakdown dd {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .sale-breakdown :nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+  @media (max-width: 480px) {
+    .sale-breakdown {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+    }
+  }
+</style>

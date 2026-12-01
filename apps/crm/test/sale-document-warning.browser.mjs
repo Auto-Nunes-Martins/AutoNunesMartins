@@ -239,10 +239,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         document.querySelector('[data-sonner-toast]')?.textContent?.includes('Falha de teste'),
       );
       assert.equal(posts, 1, 'one POST after continuation, without repeat confirmation');
-      assert.equal(
-        await page.getByRole('dialog', { name: 'Vender com documentos em falta?' }).isVisible(),
-        false,
-      );
+      await page.getByRole('dialog', { name: 'Vender com documentos em falta?' }).waitFor({ state: 'hidden' });
       assert.equal(await page.locator('[name=salePrice]').inputValue(), '19000');
     } finally {
       await context.close();

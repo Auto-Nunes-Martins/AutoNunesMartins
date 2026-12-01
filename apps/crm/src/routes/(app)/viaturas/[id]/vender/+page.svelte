@@ -21,7 +21,7 @@
   import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import { ArrowRightLeft, Calendar, Search, Tag, User as UserIcon } from 'lucide-svelte';
-  import ItalicHero from '$lib/components/brand/ItalicHero.svelte';
+  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -300,9 +300,9 @@
 
 <section class="sale-workflow pt-8 pb-12 space-y-6">
   <div>
-    <ItalicHero text="Registar venda" size="lg" />
+    <PageTitle text="Registar venda" size="lg" />
     <p
-      class="mt-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
+      class="mt-2 text-[13px] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
     >
       <span class="text-[var(--color-red)]">●</span>
       <span>{v.brand} {v.model}</span>
@@ -405,7 +405,7 @@
               <div>
                 <div class="font-display font-semibold text-[16px]">{selectedCustomer.name}</div>
                 <div
-                  class="mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+                  class="mt-0.5 text-xs font-semibold text-[var(--color-text-muted)]"
                 >
                   NIF {selectedCustomer.nif} <span class="text-[var(--color-text-faint)]">·</span>
                   {selectedCustomer.phone}
@@ -414,7 +414,7 @@
               <button
                 type="button"
                 onclick={clearCustomer}
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] hover:text-[var(--color-red)] transition-colors"
+                class="crm-field-caption hover:text-[var(--color-red)] transition-colors"
               >
                 Trocar
               </button>
@@ -446,7 +446,7 @@
                 </p>
               {:else if filteredCustomers.length === 0 && !customerSearchError}
                 <div
-                  class="p-4 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                  class="p-4 text-center crm-field-caption"
                 >
                   Sem resultados — <button
                     type="button"
@@ -470,7 +470,7 @@
                       </div>
                     </div>
                     <span
-                      class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+                      class="crm-field-caption"
                     >
                       {c._count.sales} compras
                     </span>
@@ -508,7 +508,7 @@
           <!-- Buyer type controls only the vehicle VAT calculation. -->
           <div class="flex flex-col">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Tipo de comprador
             </span>
@@ -532,7 +532,7 @@
                 aria-checked={buyerType === 'PARTICULAR'}
                 tabindex={buyerType === 'PARTICULAR' ? 0 : -1}
                 onclick={() => (buyerType = 'PARTICULAR')}
-                class="px-4 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors {buyerType ===
+                class="px-4 text-xs font-semibold transition-colors {buyerType ===
                 'PARTICULAR'
                   ? 'bg-[var(--color-red)] text-white'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
@@ -546,7 +546,7 @@
                 aria-checked={buyerType === 'COMERCIANTE'}
                 tabindex={buyerType === 'COMERCIANTE' ? 0 : -1}
                 onclick={() => (buyerType = 'COMERCIANTE')}
-                class="px-4 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors {buyerType ===
+                class="px-4 text-xs font-semibold transition-colors {buyerType ===
                 'COMERCIANTE'
                   ? 'bg-[var(--color-red)] text-white'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
@@ -556,7 +556,7 @@
               </button>
             </div>
             <span
-              class="mt-1.5 font-mono text-[10px] text-[var(--color-text-faint)] uppercase tracking-[0.12em] leading-relaxed"
+              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
             >
               {#if buyerType === 'PARTICULAR'}
                 Regime de margem 23/123 — IVA sai do lucro.
@@ -570,7 +570,7 @@
         <div class="sale-detail-fields crm-field-grid px-5 pb-5">
           <label class="flex flex-col crm-field-4">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Preço de venda (€)
             </span>
@@ -588,7 +588,7 @@
           </label>
           <label class="flex flex-col crm-field-4">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Data da venda
             </span>
@@ -602,7 +602,7 @@
           </label>
           <label class="flex flex-col crm-field-4">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Estado da entrega
             </span>
@@ -619,7 +619,7 @@
           </label>
           <label class="flex flex-col crm-field-4">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Data da entrega
             </span>
@@ -632,7 +632,7 @@
 
           <label class="flex flex-col crm-field-8">
             <span
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5 flex items-center gap-2"
+              class="crm-field-caption mb-1.5 flex items-center gap-2"
             >
               Comissão de financiamento bruta (€)
             </span>
@@ -648,7 +648,7 @@
               style="border-radius: var(--radius-btn);"
             />
             <span
-              class="mt-1.5 font-mono text-[10px] text-[var(--color-text-faint)] uppercase tracking-[0.12em] leading-relaxed"
+              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
             >
               Introduza o bruto recebido com IVA a 23% incluído. Apenas a comissão líquida entra no
               resultado.
@@ -678,7 +678,7 @@
             <span class="text-[13px] leading-snug">
               <span class="font-display font-semibold">Cliente entrega carro como retoma</span>
               <span
-                class="block mt-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] normal-case tracking-normal"
+                class="block mt-1 text-xs text-[var(--color-text-muted)]"
               >
                 A retoma é registada como compra separada — não afeta a margem nem o IVA desta
                 venda.
@@ -690,7 +690,7 @@
             <!-- Disposition picker — drives whether a Vehicle row is created. -->
             <div class="flex flex-col">
               <span
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                class="crm-field-caption mb-1.5"
               >
                 O que fazer com este carro?
               </span>
@@ -714,7 +714,7 @@
                   aria-checked={tradeInDisposition === 'STOCK'}
                   tabindex={tradeInDisposition === 'STOCK' ? 0 : -1}
                   onclick={() => (tradeInDisposition = 'STOCK')}
-                  class="px-4 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors {tradeInDisposition ===
+                  class="px-4 text-xs font-semibold transition-colors {tradeInDisposition ===
                   'STOCK'
                     ? 'bg-[var(--color-red)] text-white'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
@@ -728,7 +728,7 @@
                   aria-checked={tradeInDisposition === 'SCRAP'}
                   tabindex={tradeInDisposition === 'SCRAP' ? 0 : -1}
                   onclick={() => (tradeInDisposition = 'SCRAP')}
-                  class="px-4 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors {tradeInDisposition ===
+                  class="px-4 text-xs font-semibold transition-colors {tradeInDisposition ===
                   'SCRAP'
                     ? 'bg-[var(--color-red)] text-white'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
@@ -738,7 +738,7 @@
                 </button>
               </div>
               <span
-                class="mt-1.5 font-mono text-[10px] text-[var(--color-text-faint)] uppercase tracking-[0.12em] leading-relaxed"
+                class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
               >
                 {#if tradeInDisposition === 'STOCK'}
                   Cria uma ficha em rascunho com custo igual ao valor da retoma e aquisição na data
@@ -753,7 +753,7 @@
             <div class="crm-field-grid">
               <label class="flex flex-col crm-field-4">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Marca
                 </span>
@@ -761,7 +761,7 @@
               </label>
               <label class="flex flex-col crm-field-8">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Modelo
                 </span>
@@ -778,7 +778,7 @@
               </label>
               <label class="flex flex-col crm-field-3">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Ano
                 </span>
@@ -796,7 +796,7 @@
               </label>
               <label class="flex flex-col crm-field-3">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Combustível
                 </span>
@@ -818,7 +818,7 @@
               </label>
               <label class="flex flex-col crm-field-3">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Quilometragem
                 </span>
@@ -836,7 +836,7 @@
               </label>
               <label class="flex flex-col crm-field-3">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Matrícula
                 </span>
@@ -859,7 +859,7 @@
                 />
                 {#if tradeInPlateError}
                   <span
-                    class="mt-1.5 font-mono text-[10px] text-[var(--color-red)] tracking-[0.06em]"
+                    class="mt-1.5 text-xs text-[var(--color-red)]"
                   >
                     {tradeInPlateError}
                   </span>
@@ -867,7 +867,7 @@
               </label>
               <label class="flex flex-col crm-field-8">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5 flex items-center gap-2"
+                  class="crm-field-caption mb-1.5 flex items-center gap-2"
                 >
                   VIN
                 </span>
@@ -887,7 +887,7 @@
                 />
                 {#if tradeInVinError}
                   <span
-                    class="mt-1.5 font-mono text-[10px] text-[var(--color-red)] tracking-[0.06em]"
+                    class="mt-1.5 text-xs text-[var(--color-red)]"
                   >
                     {tradeInVinError}
                   </span>
@@ -895,7 +895,7 @@
               </label>
               <label class="flex flex-col crm-field-4">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Valor atribuído à retoma (€)
                 </span>
@@ -911,7 +911,7 @@
                   style="border-radius: var(--radius-btn);"
                 />
                 <span
-                  class="mt-1.5 font-mono text-[10px] text-[var(--color-text-faint)] uppercase tracking-[0.12em] leading-relaxed"
+                  class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
                 >
                   {#if tradeInDisposition === 'STOCK'}
                     Vira o preço de compra da viatura que entra no stock.
@@ -922,7 +922,7 @@
               </label>
               <label class="flex flex-col crm-field-full">
                 <span
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   Estado, manutenção e observações
                 </span>
@@ -976,43 +976,43 @@
           <div class="grid grid-cols-2 gap-4">
             <div>
               <div
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                class="crm-field-caption mb-1.5"
               >
                 Compra
               </div>
-              <div class="font-display text-[18px] font-bold italic tabular-nums">
+              <div class="num-value text-[18px]">
                 {formatEUR(v.purchasePrice)}
               </div>
             </div>
             <div>
               <div
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                class="crm-field-caption mb-1.5"
               >
                 Custo das despesas
               </div>
-              <div class="font-display text-[18px] font-bold italic tabular-nums">
+              <div class="num-value text-[18px]">
                 {formatEUR(Number(v.expensesTotal) - Number(v.expensesVat ?? 0))}
               </div>
             </div>
             <div>
               <div
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                class="crm-field-caption mb-1.5"
               >
                 Margem
               </div>
-              <div class="font-display text-[18px] font-bold italic tabular-nums">
+              <div class="num-value text-[18px]">
                 {formatEUR(figures.margin)}
               </div>
             </div>
             {#if buyerType === 'PARTICULAR'}
               <div>
                 <div
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   IVA da viatura (23/123)
                 </div>
                 <div
-                  class="font-display text-[18px] font-bold italic tabular-nums text-[var(--color-warning)]"
+                  class="num-value text-[18px] text-[var(--color-warning)]"
                 >
                   {formatEUR(figures.vat)}
                 </div>
@@ -1020,12 +1020,12 @@
             {:else}
               <div>
                 <div
-                  class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+                  class="crm-field-caption mb-1.5"
                 >
                   IVA da viatura
                 </div>
                 <div
-                  class="font-display text-[18px] font-bold italic tabular-nums text-[var(--color-text-faint)]"
+                  class="num-value text-[18px] text-[var(--color-text-faint)]"
                   title="Configuração do CRM: IVA da viatura zero."
                 >
                   {formatEUR(0)}
@@ -1043,12 +1043,12 @@
               class="flex items-center justify-between border-t border-[var(--color-border)] pt-4 -mt-1"
             >
               <div
-                class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
+                class="crm-field-caption"
               >
                 + Comissão líquida
               </div>
               <div
-                class="font-display text-[18px] font-bold italic tabular-nums text-[var(--color-success)]"
+                class="num-value text-[18px] text-[var(--color-success)]"
               >
                 {formatEUR(figures.commission)}
               </div>
@@ -1057,14 +1057,14 @@
 
           <div class="border-t border-[var(--color-border)] pt-4">
             <div
-              class="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] mb-1.5"
+              class="crm-field-caption mb-1.5"
             >
               Resultado estimado{buyerType === 'PARTICULAR'
                 ? ' (após IVA'
                 : ' (margem inteira'}{Number(figures.commission) > 0 ? ' + comissão' : ''})
             </div>
             <div
-              class="font-display text-[26px] md:text-[36px] font-extrabold italic tabular-nums tracking-tight"
+              class="num-value text-[26px] md:text-[36px]"
               class:text-loss={Number(figures.profit) < 0}
               class:text-profit={Number(figures.profit) >= 0}
             >
