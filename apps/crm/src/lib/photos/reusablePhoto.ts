@@ -74,7 +74,7 @@ async function decoded(photo: Photo, record: Entry, width: number) {
 /** Current signed payload only; no retained credentials/authorization across photo objects. */
 export function reusablePhoto(
   node: HTMLImageElement,
-  initial: { photo: Photo; fullscreen?: boolean },
+  initial: { photo: Photo; fullscreen?: boolean; crossfade?: boolean },
 ) {
   let source = initial,
     record = entry(source.photo),
@@ -82,11 +82,14 @@ export function reusablePhoto(
     generation = 0,
     removePreview: (() => void) | undefined,
     displayed: Copy | undefined,
-    displayedReady = false;
+    displayedReady = false,
+    changingPhoto = false,
+    outgoing: HTMLCanvasElement | undefined,
+    fade: Animation | undefined;
   record.nodes.add(node);
-  function snapshot() {
+  function snapshot(previous?: HTMLImageElement) {
     removePreview?.();
-    const ready = [...record.nodes].find(
+    const ready = previous ?? [...record.nodes].find(
       (image) => image !== node && image.complete && image.naturalWidth > 0,
     );
     if (!ready || !node.parentElement) return;
@@ -107,6 +110,14 @@ export function reusablePhoto(
       'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none';
     node.parentElement.append(canvas);
     removePreview = () => canvas.remove();
+    return canvas;
+  }
+  function clearPreview() {
+    fade?.cancel();
+    fade = undefined;
+    outgoing = undefined;
+    removePreview?.();
+    removePreview = undefined;
   }
   function needed() {
     const main = node.closest('[data-photo-resolution-group]')?.querySelector('.photo-preview');
@@ -145,17 +156,21 @@ export function reusablePhoto(
     const copy = await decoded(source.photo, record, record.width);
     if (!alive || token !== generation) return;
     if (!copy) {
-      if (!node.naturalWidth) node.dispatchEvent(new Event('error'));
+      if (!node.naturalWidth || changingPhoto) node.dispatchEvent(new Event('error'));
       return;
     }
     node.removeAttribute('srcset');
     if (!source.fullscreen || !displayed || displayed.width < copy.width) {
       if (node.getAttribute('src') !== copy.url) {
+        if (changingPhoto && node.complete && node.naturalWidth &&
+            !matchMedia('(prefers-reduced-motion: reduce)').matches)
+          outgoing = snapshot(node);
         node.src = copy.url;
         displayedReady = false;
       }
       displayed = copy;
     }
+    changingPhoto = false;
     try {
       if (!displayedReady) await node.decode();
     } catch {
@@ -163,8 +178,17 @@ export function reusablePhoto(
     }
     if (!alive || token !== generation) return;
     displayedReady = true;
-    removePreview?.();
-    removePreview = undefined;
+    if (outgoing) {
+      if (!fade) {
+        const transition = outgoing.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: 230, easing: 'ease-out', fill: 'forwards',
+        });
+        fade = transition;
+        void transition.finished.then(() => {
+          if (fade === transition) clearPreview();
+        }, () => {});
+      }
+    } else clearPreview();
     if (needed() > record.width) {
       queueMicrotask(refresh);
       return;
@@ -208,7 +232,7 @@ export function reusablePhoto(
   return {
     update(next: typeof initial) {
       if (next.photo === source.photo && next.photo.url === record.identity) {
-        if (next.fullscreen !== source.fullscreen) {
+        if (next.fullscreen !== source.fullscreen || next.crossfade !== source.crossfade) {
           source = next;
           refresh();
         }
@@ -216,13 +240,13 @@ export function reusablePhoto(
       }
       detach();
       source = next;
+      changingPhoto = !!next.crossfade;
       displayed = undefined;
       displayedReady = false;
       record = entry(source.photo);
       record.nodes.add(node);
       record.listeners.add(refresh);
-      removePreview?.();
-      removePreview = undefined;
+      clearPreview();
       refresh();
     },
     destroy() {
@@ -232,8 +256,7 @@ export function reusablePhoto(
       window.removeEventListener('resize', refresh);
       window.visualViewport?.removeEventListener('resize', refresh);
       detach();
-      removePreview?.();
-      removePreview = undefined;
+      clearPreview();
     },
   };
 }

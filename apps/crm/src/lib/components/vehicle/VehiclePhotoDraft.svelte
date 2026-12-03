@@ -2,7 +2,8 @@
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { photoAttrs } from '$lib/photos/vehicleImage';
   import { onDestroy, untrack } from 'svelte';
-  import { Camera, Plus, Upload, X, LoaderCircle, TriangleAlert } from 'lucide-svelte';
+  import { Camera, Plus, Upload, X, TriangleAlert } from 'lucide-svelte';
+  import ProgressivePhoto from '$lib/components/common/ProgressivePhoto.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import PublicPhotoPicker from './PublicPhotoPicker.svelte';
   import type { EditPhoto } from './vehicleEditDraft';
@@ -56,9 +57,10 @@
   const urls = new Set<string>();
   const controllers = new Map<string, AbortController>();
   const newPhotos = $derived(photos.filter((photo) => photo.file));
-  const readyCount = $derived(newPhotos.filter((photo) => photo.preparedFile).length);
   const failedCount = $derived(newPhotos.filter((photo) => photo.preparationError).length);
-  const pendingCount = $derived(newPhotos.length - readyCount - failedCount);
+  const preparingPaths = $derived(new Set(newPhotos.filter((photo) =>
+    !photo.preparedFile && !photo.preparationError,
+  ).map((photo) => photo.path)));
   $effect(() => {
     editorRevision;
     principalPath = untrack(() => restoredCoverPath ?? persistedCoverPath);
@@ -227,7 +229,20 @@
       <div class="cover-slot">
         <figure class="cover-preview" aria-label="Pré-visualização da foto principal">
           <div class="cover-image">
-            {#if cover && failedCoverUrl !== cover.url}
+            {#snippet coverEmpty()}
+              <div class="cover-empty">
+                <Camera size={36} strokeWidth={1.2} aria-hidden="true" /><span
+                  >{cover ? 'Fotografia indisponível' : 'A foto principal aparece aqui'}</span
+                >
+              </div>
+            {/snippet}
+            {#if cover?.file && (preparingPaths.has(cover.path) || cover.url.startsWith('blob:'))}
+              {@const preparing = preparingPaths.has(cover.path)}
+              <ProgressivePhoto identity={cover.path} src={preparing ? undefined : cover.url} loading={preparing}
+                framing={framing[cover.path]} alt="Foto principal · por guardar">
+                {@render coverEmpty()}
+              </ProgressivePhoto>
+            {:else if cover && failedCoverUrl !== cover.url}
               <img
                 {...photoAttrs(cover, 800, '320px')}
                 use:photoFraming={{ framing: framing[cover.path] }}
@@ -238,11 +253,7 @@
                 onerror={() => (failedCoverUrl = cover.url)}
               />
             {:else}
-              <div class="cover-empty">
-                <Camera size={36} strokeWidth={1.2} aria-hidden="true" /><span
-                  >{cover ? 'Fotografia indisponível' : 'A foto principal aparece aqui'}</span
-                >
-              </div>
+              {@render coverEmpty()}
             {/if}
           </div>
           <figcaption>
@@ -291,6 +302,7 @@
             framing = next;
           }}
           pending={disabled}
+          {preparingPaths}
           staged
           onprimary={primary}
           onreorder={reorder}
@@ -308,15 +320,15 @@
               ></button
             >{/snippet}
         </PublicPhotoPicker>
-        {#if pendingCount || failedCount}
-          <p class="preparation-status" class:preparing={pendingCount > 0} class:problem={failedCount > 0} role="status" aria-atomic="true">
-            {#if pendingCount}
-              <LoaderCircle size={15} aria-hidden="true" />
-              <span>A preparar fotografias: {readyCount} de {newPhotos.length}</span>
-            {:else}
-              <TriangleAlert size={15} aria-hidden="true" />
-              <span>{failedCount === 1 ? 'Uma fotografia precisa de revisão' : `${failedCount} fotografias precisam de revisão`}</span>
-            {/if}
+        <p class="sr-only" role="status" aria-atomic="true">
+          {#if preparingPaths.size}
+            {preparingPaths.size === 1 ? 'A preparar uma fotografia.' : `A preparar ${preparingPaths.size} fotografias.`}
+          {/if}
+        </p>
+        {#if failedCount}
+          <p class="preparation-status" role="status" aria-atomic="true">
+            <TriangleAlert size={15} aria-hidden="true" />
+            <span>{failedCount === 1 ? 'Uma fotografia precisa de revisão' : `${failedCount} fotografias precisam de revisão`}</span>
           </p>
         {/if}
         {#if photos.length >= 20}<p class="photo-capacity" role="status">
@@ -336,18 +348,11 @@
     align-items: center;
     gap: 7px;
     margin: 12px 0 0;
-    color: var(--color-text-muted);
+    color: var(--color-danger);
     font-size: 12px;
     line-height: 1.45;
   }
   .preparation-status :global(svg) { flex-shrink: 0; }
-  .preparation-status.preparing :global(svg) { color: var(--color-info); }
-  .preparation-status.problem { color: var(--color-danger); }
-  .preparation-status.problem :global(svg) { color: inherit; }
-  @media (prefers-reduced-motion: no-preference) {
-    .preparation-status.preparing :global(svg) { animation: spin 1s linear infinite; }
-  }
-  @keyframes spin { to { transform: rotate(1turn); } }
   .preparation-error {
     padding: 12px;
     margin-bottom: 12px;

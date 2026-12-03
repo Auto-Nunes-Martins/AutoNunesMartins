@@ -586,28 +586,30 @@
   {/if}
 
   <!-- Actions -->
-  <div class="flex flex-wrap items-center justify-between gap-3" class:pt-2={!singlePanel} class:editor-action-strip={singlePanel && !unified} data-state={singlePanel && !unified && submitting ? 'saving' : undefined}>
-    <div>
-      {#if extraActions}
-        {@render extraActions()}
-      {/if}
-    </div>
-    {#if !unified}<div class="editor-action-buttons">
-        {#if oncancel}<Button variant="ghost" onclick={oncancel} disabled={submitting || disabled || uncertain || verifying}
-            >{cancelLabel}</Button
+  {#if !unified || extraActions}
+    <div class="flex flex-wrap items-center justify-between gap-3" class:pt-2={!singlePanel} class:editor-action-strip={singlePanel && !unified} data-state={singlePanel && !unified && submitting ? 'saving' : undefined}>
+      <div>
+        {#if extraActions}
+          {@render extraActions()}
+        {/if}
+      </div>
+      {#if !unified}<div class="editor-action-buttons">
+          {#if oncancel}<Button variant="ghost" onclick={oncancel} disabled={submitting || disabled || uncertain || verifying}
+              >{cancelLabel}</Button
+            >
+          {:else}<Button variant="ghost" href={crmPath('/viaturas')}>{cancelLabel}</Button>{/if}
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            loading={submitting}
+            disabled={submitting || disabled || verifying || (uncertain && !checkedEmpty) || (requireChanges && !dirty)}
           >
-        {:else}<Button variant="ghost" href={crmPath('/viaturas')}>{cancelLabel}</Button>{/if}
-        <Button
-          variant="primary"
-          type="submit"
-          form={formId}
-          loading={submitting}
-          disabled={submitting || disabled || verifying || (uncertain && !checkedEmpty) || (requireChanges && !dirty)}
-        >
-          {submitting && creating ? 'A criar rascunho…' : uncertain && checkedEmpty ? 'Repetir pedido em segurança' : submitLabel}
-        </Button>
-      </div>{/if}
-  </div>
+            {submitting && creating ? 'A criar rascunho…' : uncertain && checkedEmpty ? 'Repetir pedido em segurança' : submitLabel}
+          </Button>
+        </div>{/if}
+    </div>
+  {/if}
   {#if requireChanges && !unified}<p class="text-xs text-[var(--color-text-muted)]" role="status">
       {dirty
         ? 'Dados internos por guardar. Este botão não guarda a publicação no site.'

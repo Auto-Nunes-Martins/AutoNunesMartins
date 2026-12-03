@@ -1019,7 +1019,7 @@
     </div>
   </div>
     {#if recoveryNotice}<p class="edit-message" role="status">{recoveryNotice}</p>{/if}
-    <div class="grid min-w-0 gap-6" data-edit-revision={revision}>
+    <div class="edit-content grid min-w-0 gap-6" data-edit-revision={revision}>
       <WebPublicationPanel
         bind:draftPublished={websitePublished}
         {listingDetails}
@@ -1110,6 +1110,10 @@
   }
   .vehicle-edit-page > :global(.vehicle-deletion) {
     margin-block-start: 24px;
+  }
+  .vehicle-edit-page:has(.edit-content :global(#publicacao-facebook)) > :global(.vehicle-deletion),
+  .vehicle-edit-page > .edit-content {
+    margin-block-start: 48px;
   }
   .vehicle-edit-page {
     container: vehicle-save-layout / inline-size;

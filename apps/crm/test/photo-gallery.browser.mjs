@@ -265,6 +265,33 @@ test('local preparation: real JPEG, large dimensions, queue, cancellation and fa
   } finally {await context.close();}
 });
 
+test('a HEIC converter download error is explained and a second attempt can load the converter', async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  let blockConverter = true;
+  const converterResponses = [];
+  try {
+    await page.route(/heic-to_next\.js|heic-to\/dist\/next\/heic-to\.js/, async route => {
+      converterResponses.push(blockConverter ? 'blocked' : 'allowed');
+      if (blockConverter) await route.abort();
+      else await route.continue();
+    });
+    await page.goto(origin);
+    await page.waitForFunction(() => window.preparePhoto);
+    const prepareInvalidHeic = () => page.evaluate(() =>
+      window.preparePhoto(new File(['invalid fixture'], 'test.heic', { type: 'image/heic' }))
+        .then(() => null, error => error.message),
+    );
+    assert.match(await prepareInvalidHeic(), /Não foi possível carregar o conversor HEIC\/HEIF/);
+    assert.ok(converterResponses.includes('blocked'));
+    blockConverter = false;
+    assert.match(await prepareInvalidHeic(), /Não foi possível abrir esta fotografia HEIC\/HEIF/);
+    assert.ok(converterResponses.includes('allowed'));
+  } finally {
+    await context.close();
+  }
+});
+
 // HEIC_TEST_FILE: local HEIC fixture, e.g. libheif examples/example.heic from its upstream repository.
 test('real HEIC fallback prepares a browser-decodable JPEG without an upload', {timeout:90000,skip:!process.env.HEIC_TEST_FILE},async()=>{
   const context=await browser.newContext();const page=await context.newPage();let uploads=0;
@@ -285,6 +312,51 @@ test('real HEIC fallback prepares a browser-decodable JPEG without an upload', {
 });
 
 
+for (const width of [1366, 390]) test(`one new photograph appears as soon as it is ready at ${width}px`, async () => {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: width === 390 ? 'reduce' : 'no-preference' });
+  const page = await context.newPage();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.preparePhoto);
+    await page.route('**/*photoPreparation.worker*', async route => {
+      if (new URL(route.request().url()).searchParams.has('worker_file')) await gate;
+      await route.continue();
+    });
+    const jpeg = await readFile(path.resolve(appRoot, '../website/static/images/about/auto-nunes-martins-fachada-v2-1024.jpg'));
+    await page.locator('input[type=file]').setInputFiles({ name: 'only-one.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    const card = page.locator('.photo-card').last();
+    await card.locator('[data-photo-loading]').waitFor();
+    assert.equal(await card.locator('[data-photo-loading] .skel').count(), 1);
+    assert.equal(await card.locator('[data-photo-loading] svg').count(), 0);
+    if (width === 1366) {
+      // The decoded card must be revealed even if its mounted image's load event is missed.
+      await page.evaluate(() => document.addEventListener('load', event => {
+        if (event.target instanceof HTMLImageElement && event.target.closest('.photo-card') && event.target.src.startsWith('blob:'))
+          event.stopImmediatePropagation();
+      }, true));
+    }
+    const pending = await card.boundingBox();
+    release();
+    await page.waitForFunction(() => window.photoState().at(-1)?.ready);
+    await card.locator('.photo-pending').waitFor();
+    await card.locator('[data-photo-loading]').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => {
+      const image = document.querySelectorAll('.photo-card img');
+      const latest = image[image.length - 1];
+      return latest?.complete && latest.naturalWidth > 0 && latest.src.startsWith('blob:');
+    });
+    const shown = await card.boundingBox();
+    assert.equal(shown.width, pending.width);
+    assert.equal(shown.height, pending.height);
+    assert.equal(await page.locator('.photo-card').count(), 13);
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
 test('removing pending photos cancels work; errors can retry and a new batch respects the 20-photo limit', {timeout:60000},async()=>{
   const context=await browser.newContext(),page=await context.newPage();let release,workerRequests=0;
   const gate=new Promise(resolve=>release=resolve);
@@ -294,8 +366,10 @@ test('removing pending photos cancels work; errors can retry and a new batch res
     const jpeg=await readFile(path.resolve(appRoot,'../website/static/images/about/auto-nunes-martins-fachada-v2-1024.jpg'));
     const input=page.locator('input[type=file]');
     await input.setInputFiles([{name:'pending-one.jpg',mimeType:'image/jpeg',buffer:jpeg},{name:'pending-two.jpg',mimeType:'image/jpeg',buffer:jpeg}]);
-    await page.getByText('A preparar fotografias: 0 de 2',{exact:true}).waitFor();
-    assert.equal(await page.locator('.photo-draft progress, .photo-notice').count(),0);
+    await page.locator('.photo-card [data-photo-loading]').last().waitFor();
+    assert.equal(await page.locator('.photo-card [data-photo-loading]').count(),2);
+    assert.equal(await page.locator('.photo-media[aria-busy="true"] img').count(),0);
+    assert.equal(await page.locator('.photo-draft progress, .photo-notice, .preparation-status').count(),0);
     await page.getByRole('button',{name:'Eliminar fotografia 14',exact:true}).click();
     await page.getByRole('button',{name:'Eliminar fotografia 13',exact:true}).click();release();
     await page.waitForFunction(()=>window.photoState().length===12);assert.equal(await page.locator('.preparation-status').count(),0);
@@ -313,6 +387,16 @@ test('removing pending photos cancels work; errors can retry and a new batch res
     assert.equal(await page.locator('.notice-reasons').count(), 0);
     await page.setViewportSize({width:390,height:844});await page.locator('.photo-capacity').scrollIntoViewIfNeeded();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const badge = page.locator('.photo-pending').first();
+    await badge.scrollIntoViewIfNeeded();
+    const relativePosition = () => badge.evaluate(node => {
+      const photo = node.closest('.photo-media').getBoundingClientRect();
+      const label = node.getBoundingClientRect();
+      return { x: label.x - photo.x, y: label.y - photo.y };
+    });
+    const badgePosition = await relativePosition();
+    await page.evaluate(() => window.scrollBy({top:80,behavior:'instant'}));
+    assert.deepEqual(await relativePosition(), badgePosition);
     await page.screenshot({path:path.join(appRoot,'.svelte-kit','photo-preparation-mobile.png')});
   }finally{release?.();await context.close();}
 });

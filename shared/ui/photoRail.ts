@@ -3,6 +3,7 @@ type Position = {
   count: number;
   drag?: number;
   fullscreen?: boolean;
+  fullscreenFadeDuration?: number;
   instant?: boolean;
 };
 
@@ -82,7 +83,7 @@ export function photoRail(node: HTMLElement, initial: Position) {
           : [{ transform: from }, { transform: position(selected) }],
         {
           duration: jump
-            ? 120
+            ? (next.fullscreenFadeDuration ?? 120)
             : wasDragging
               ? 220
               : Math.min(1400, 360 + Math.max(0, distance - 1) * 120),

@@ -30,7 +30,9 @@ self.onmessage = async ({ data: file }: MessageEvent<File>) => {
       bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     } catch {
       if (!heic) throw Error('Fotografia inválida ou formato não suportado.');
-      const { heicTo } = await import('heic-to/next');
+      const { heicTo } = await import('heic-to/next').catch(() => {
+        throw Error('Não foi possível carregar o conversor HEIC/HEIF. Tente novamente ou escolha uma versão JPEG da fotografia.');
+      });
       try {
         bitmap = await heicTo({ blob: file, type: 'bitmap' });
       } catch {

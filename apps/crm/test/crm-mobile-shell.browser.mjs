@@ -1422,6 +1422,22 @@ test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000
     await gallery.getByRole('button', { name: 'Fotografia seguinte' }).click();
     await expect(thumbnail(5)).toHaveAttribute('aria-pressed', 'true');
     await expect(surface.locator('.photo-track')).toHaveAttribute('data-moving', 'false');
+    await gallery.evaluate((preview) => { preview.style.width = 'calc(100% - 0.375px)'; });
+    const assertRailAtRest = async () => {
+      await expect(surface.locator('.photo-track')).toHaveAttribute('data-moving', 'false');
+      const bounds = await surface.evaluate((preview) => {
+        const view = preview.getBoundingClientRect();
+        const slides = [...preview.querySelectorAll('.photo-slide')];
+        const active = slides.find((slide) => slide.getAttribute('aria-hidden') === 'false').getBoundingClientRect();
+        return {
+          left: Math.abs(view.left - active.left),
+          right: Math.abs(view.right - active.right),
+          neighborsHidden: slides.every((slide) => slide.getAttribute('aria-hidden') === 'false' || getComputedStyle(slide).visibility === 'hidden'),
+        };
+      });
+      assert.ok(bounds.left < 0.05 && bounds.right < 0.05 && bounds.neighborsHidden);
+    };
+    await assertRailAtRest();
     const box = await surface.boundingBox();
     assert.ok(box);
     const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -1436,8 +1452,25 @@ test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000
     await expect(viewer.locator('.viewer-footer p')).toHaveText('Fotografia 6 de 16');
     await expect(viewer.locator('.viewer-step')).toHaveCount(2);
     await expect(viewer.locator('.viewer-thumbnails')).toHaveCount(0);
+    const stage = viewer.locator('.viewer-desktop-stage');
+    const image = stage.locator('img');
+    await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
+    await expect(stage.locator('canvas')).toHaveCount(0);
+    await viewer.getByRole('button', { name: 'Fotografia seguinte' }).click();
+    await expect.poll(() => stage.locator('canvas').evaluateAll(nodes => nodes.some(node => node.getAnimations().length > 0)), { intervals: [20] }).toBe(true);
+    await expect(stage.locator('canvas')).toHaveCount(0);
+    await expect(viewer.locator('.viewer-footer p')).toHaveText('Fotografia 7 de 16');
+    await expect(image).toHaveAttribute('src', /photo=6$/);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await viewer.getByRole('button', { name: 'Fotografia seguinte' }).click();
+    await expect(image).toHaveAttribute('src', /photo=7$/);
+    await expect(stage.locator('canvas')).toHaveCount(0);
     await viewer.getByRole('button', { name: 'Fechar fotografia' }).click();
     await expect(viewer).toBeHidden();
+    await thumbnail(16).click();
+    await expect(surface).toHaveAccessibleName('Ampliar fotografia 16 de 16');
+    await assertRailAtRest();
+    await gallery.evaluate((preview) => preview.style.removeProperty('width'));
 
     await page.setViewportSize({ width: 2560, height: 1100 });
     const wide = await gallery.evaluate((preview) => {
@@ -1447,6 +1480,39 @@ test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000
     });
     assert.ok(wide.width > 966 && wide.height === 690, 'exercise a preview wider than its capped height permits by aspect ratio');
     assert.ok(Math.abs(wide.left - wide.right) < 1, 'preview reaches both borders of the gallery');
+  } finally {
+    await context.close();
+  }
+});
+
+test('real CRM mobile fullscreen keeps its swipe and softens distant photo changes', { timeout: 90000 }, async () => {
+  const context = await openSession(390);
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + '/viaturas/' + fullStripId);
+    const surface = page.locator('.photo-preview .photo-open');
+    await expect(surface).toHaveAccessibleName('Ampliar fotografia 1 de 16');
+    await surface.tap();
+    const viewer = page.locator('.crm-photo-viewer');
+    const rail = viewer.locator('.photo-rail-track');
+    const imageAt = (index) => rail.locator('.photo-slide img').nth(index - 1);
+    await expect(viewer).toBeVisible();
+    await expect.poll(() => imageAt(5).evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
+    await viewer.getByRole('button', { name: 'Ver fotografia 5', exact: true }).tap();
+    await expect.poll(() => rail.evaluate(node => node.getAnimations().some(animation =>
+      animation.effect?.getTiming().duration === 180,
+    )), { intervals: [20] }).toBe(true);
+    await expect(rail).toHaveAttribute('data-moving', 'false');
+    await expect(viewer.locator('.viewer-photo-position')).toHaveText('5 / 16');
+
+    assert.equal(await photoGesture(imageAt(5), -90, 0), true);
+    await expect(viewer.locator('.viewer-photo-position')).toHaveText('6 / 16');
+    await expect(rail).toHaveAttribute('data-moving', 'false');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await viewer.getByRole('button', { name: 'Ver fotografia 3', exact: true }).tap();
+    await expect(viewer.locator('.viewer-photo-position')).toHaveText('3 / 16');
+    await expect(rail).toHaveAttribute('data-moving', 'false');
+    assert.equal(await rail.evaluate(node => node.getAnimations().length), 0);
   } finally {
     await context.close();
   }
@@ -1622,6 +1688,15 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
       assert.ok(boxes.every((box, index) =>
         box && (index === 0 || box.y >= boxes[index - 1].y + boxes[index - 1].height),
       ), `The edit panels follow the reading order at ${width}px`);
+      const gap = (above, below) => below.y - above.y - above.height;
+      const regularGap = gap(boxes[0], boxes[1]);
+      assert.ok(Math.abs(gap(boxes[4], boxes[5]) - regularGap) < 1,
+        `Documents to destinations gap: ${gap(boxes[4], boxes[5])} vs ${regularGap}px`);
+      assert.ok(Math.abs(gap(boxes[5], boxes[6]) - 48) < 1,
+        `Destinations to delete gap: ${gap(boxes[5], boxes[6])}px`);
+      const saveActions = await page.locator('#vehicle-edit-actions').boundingBox();
+      assert.ok(Math.abs(gap(saveActions, boxes[0]) - 48) < 1,
+        `Save actions to photographs gap: ${gap(saveActions, boxes[0])}px`);
       await page.getByRole('button', { name: 'Adicionar fotografias' }).focus();
       await page.keyboard.press('Tab');
       await expect(page.locator('input[name="purchasePrice"]')).toBeFocused();

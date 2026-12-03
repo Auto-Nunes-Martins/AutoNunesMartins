@@ -3,9 +3,10 @@
   import { photoFraming, type PhotoFraming } from '@anm/types';
   import Skeleton from './Skeleton.svelte';
 
-  let { identity, src, fallback, framing, loading = false, retry = 0, children }:
+  let { identity, src, fallback, framing, alt = '', draggable, loading = false, retry = 0, ready, children }:
     { identity: string; src?: string; fallback?: string | null; framing?: PhotoFraming;
-      loading?: boolean; retry?: number; children?: import('svelte').Snippet } = $props();
+      alt?: string; draggable?: boolean; loading?: boolean; retry?: number; ready?: import('svelte').Snippet;
+      children?: import('svelte').Snippet } = $props();
   let shown = $state<{ src: string; framing?: PhotoFraming; reveal: boolean }>();
   let pending = $state(false);
   let currentIdentity = '';
@@ -54,9 +55,10 @@
 
 {#if shown}
   <img src={shown.src} use:photoFraming={{ framing: shown.framing }}
-    class:reveal={shown.reveal} alt="" decoding="async" onerror={() => { shown = undefined; }} />
+    class:reveal={shown.reveal} {alt} {draggable} decoding="async" onerror={() => { shown = undefined; }} />
+  {@render ready?.()}
 {:else if loading || pending}
-  <span class="photo-loading" aria-hidden="true"><Skeleton height="100%" /></span>
+  <span class="photo-loading" data-photo-loading aria-hidden="true"><Skeleton height="100%" /></span>
 {:else}
   {@render children?.()}
 {/if}

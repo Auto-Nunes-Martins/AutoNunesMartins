@@ -692,6 +692,7 @@
               count: photos.length,
               drag: viewerPhotoDrag,
               fullscreen: true,
+              fullscreenFadeDuration: 180,
             }}
           >
             {#each photos as photo, index (photo.path)}
@@ -744,15 +745,18 @@
       aria-label="Fechar fotografia"
       onclick={() => viewer.close()}><X size={22} aria-hidden="true" /></button
     >
-    {#if viewerOpen && primary}
-      {#if imageFailed}<p class="photo-unavailable" role="status">
-          Fotografia indisponível. Pode navegar para outra fotografia.
-        </p>{:else}<img
-          use:reusablePhoto={{ photo: primary, fullscreen: true }}
-          alt={`Fotografia ${activeIndex + 1} da viatura`}
-          onerror={() => (imageFailed = true)}
-        />{/if}
-    {/if}
+    <div class="viewer-desktop-stage">
+      {#if viewerOpen && primary}
+        {#if imageFailed}<p class="photo-unavailable" role="status">
+            Fotografia indisponível. Pode navegar para outra fotografia.
+          </p>{:else}<img
+            use:reusablePhoto={{ photo: primary, fullscreen: true, crossfade: true }}
+            alt={`Fotografia ${activeIndex + 1} da viatura`}
+            draggable={false}
+            onerror={() => (imageFailed = true)}
+          />{/if}
+      {/if}
+    </div>
     <footer class="viewer-footer">
       <p id={captionId} aria-live="polite">Fotografia {activeIndex + 1} de {photos.length}</p>
     </footer>
@@ -826,6 +830,10 @@
     min-width: 0;
     height: 100%;
     overflow: hidden;
+  }
+  /* At fractional widths the compositor can paint a sliver of an adjacent slide. */
+  .photo-open > .photo-track:not([data-moving='true']) > .photo-slide[aria-hidden='true'] {
+    visibility: hidden;
   }
   .photo-step,
   .viewer-step,
@@ -968,7 +976,12 @@
     background: rgb(8 8 12 / 62%);
     backdrop-filter: blur(4px);
   }
-  .crm-photo-viewer > img {
+  .viewer-desktop-stage {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .viewer-desktop-stage > img {
     display: block;
     width: 100%;
     height: 100%;

@@ -282,7 +282,7 @@ const stock=$derived({...emptyStock('ready'),catalog:{...emptyStock('ready').cat
         assert.equal(await crmImage.evaluate(img=>getComputedStyle(img).objectPosition),'50% 50%','each consultation photo uses its own crop');
         await page.locator('#crm-gallery .photo-track[data-moving="true"]').waitFor({ state: 'hidden' });
         await page.locator('#crm-gallery .photo-open').click();
-        const fullImage = page.locator(width === 390 ? '.crm-photo-viewer .photo-slide[aria-hidden="false"] img' : '.crm-photo-viewer > img');
+        const fullImage = page.locator(width === 390 ? '.crm-photo-viewer .photo-slide[aria-hidden="false"] img' : '.viewer-desktop-stage > img');
         assert.equal(await fullImage.evaluate(img=>getComputedStyle(img).objectFit),'contain');
         await page.locator('.crm-photo-viewer').getByRole('button',{name:'Fechar fotografia',exact:true}).click();
         assert.equal(await page.locator('.photo-card').nth(2).locator('.photo-media img').evaluate(img=>getComputedStyle(img).objectPosition),'50% 100%','new draft photo reopens with its own crop');

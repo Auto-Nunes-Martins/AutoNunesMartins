@@ -5,6 +5,7 @@
   import { dndzone, TRIGGERS, SOURCES, type DndEvent } from 'svelte-dnd-action';
   import { flip } from 'svelte/animate';
   import { Clock3, Star, Trash2 } from 'lucide-svelte';
+  import ProgressivePhoto from '$lib/components/common/ProgressivePhoto.svelte';
   import { committedPhotoOrder, type PhotoOrderItem } from './photoOrder';
   import GalleryFramingEditor from './GalleryFramingEditor.svelte';
   import PhotoFramingActions from './PhotoFramingActions.svelte';
@@ -15,6 +16,7 @@
     allowed,
     photos,
     pending = false,
+    preparingPaths,
     persisted = [],
     staged = false,
     form,
@@ -35,6 +37,7 @@
     allowed: string[];
     photos: SignedVariantPhoto[];
     pending?: boolean;
+    preparingPaths?: ReadonlySet<string>;
     persisted?: string[];
     staged?: boolean;
     form?: string;
@@ -156,6 +159,7 @@
 
     {@const isPrincipal = (primaryPath ?? selected[0]) === item.path}
     {@const awaitingSave = staged && !saved}
+    {@const preparing = preparingPaths?.has(item.path) ?? false}
     {@const saveStateId = `${scrollId}-pending-${index}`}
 
     <div
@@ -167,11 +171,23 @@
       aria-label={'Fotografia ' + (index + 1)}
       aria-describedby={[onreorder ? scrollId + '-instructions' : '', awaitingSave ? saveStateId : ''].filter(Boolean).join(' ') || undefined}
     >
-      <div class="photo-media">
-      {#if photo}<img {...photoAttrs(photo,320,'(max-width:480px) 160px, 210px')} use:photoFraming={{ framing: crop }} use:reusablePhoto={{photo}} alt={'Fotografia ' + (index + 1)} draggable="false" />{/if}
-      <span class="order-index" aria-hidden="true">{index + 1}</span>
-      {#if awaitingSave}<span class="photo-pending" id={saveStateId}><Clock3 size={13} aria-hidden="true" />Por guardar</span>{/if}
-      {#if isPrincipal}<span class="primary-badge"><Star size={11} fill="currentColor" aria-hidden="true" />{staged && !awaitingSave && item.path !== persistedCoverPath ? 'Foto principal · por guardar' : 'Foto principal'}</span>{/if}
+      <div class="photo-media" aria-busy={preparing || undefined}>
+        {#snippet badges()}
+          <span class="order-index" aria-hidden="true">{index + 1}</span>
+          {#if awaitingSave}<span class="photo-pending" aria-hidden="true"><Clock3 size={13} aria-hidden="true" />Por guardar</span>{/if}
+          {#if isPrincipal}<span class="primary-badge"><Star size={11} fill="currentColor" aria-hidden="true" />{staged && !awaitingSave && item.path !== persistedCoverPath ? 'Foto principal · por guardar' : 'Foto principal'}</span>{/if}
+        {/snippet}
+        {#if preparing || (awaitingSave && photo?.url?.startsWith('blob:'))}
+          <ProgressivePhoto identity={item.path} src={preparing ? undefined : photo?.url} framing={crop} loading={preparing}
+            alt={'Fotografia ' + (index + 1)} draggable={false} ready={badges}>
+            <span class="photo-preview-unavailable">Fotografia indisponível</span>
+            {@render badges()}
+          </ProgressivePhoto>
+        {:else}
+          {#if photo}<img {...photoAttrs(photo,320,'(max-width:480px) 160px, 210px')} use:photoFraming={{ framing: crop }} use:reusablePhoto={{photo}} alt={'Fotografia ' + (index + 1)} draggable="false" />{/if}
+          {@render badges()}
+        {/if}
+        {#if awaitingSave}<span class="sr-only" id={saveStateId}>{preparing ? 'A preparar fotografia' : 'Por guardar'}</span>{/if}
       </div>
       <div class="photo-footer">
       {#if onpreview}<div use:keepControlsInteractive><button class="caption" type="button" disabled={pending || dragging} onclick={() => onpreview?.(item.path)} aria-label={'Ver fotografia ' + (index + 1)}>Ver fotografia</button></div>{/if}
@@ -181,7 +197,7 @@
         role="group"
         aria-label={'Ações da fotografia ' + (index + 1)}
       >
-        {#if onframing && photo}<button type="button" disabled={pending || dragging} onclick={() => { framingDraft = framing[item.path]; framingPath = framingPath === item.path ? undefined : item.path; }} aria-expanded={framingPath === item.path}>Enquadrar</button>{/if}
+        {#if onframing && photo}<button type="button" disabled={pending || dragging || preparing} onclick={() => { framingDraft = framing[item.path]; framingPath = framingPath === item.path ? undefined : item.path; }} aria-expanded={framingPath === item.path}>Enquadrar</button>{/if}
         {#if onprimary}<button
             type="button"
             disabled={pending || dragging || (primaryPath ?? selected[0]) === item.path}
@@ -284,6 +300,16 @@
     background: var(--color-bg-2);
     container: photo-thumbnail / inline-size;
     overflow: hidden;
+    contain: paint;
+  }
+  .photo-preview-unavailable {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--color-text-muted);
+    font-size: 11px;
+    text-align: center;
   }
   .photo-media img {
     position: absolute;
