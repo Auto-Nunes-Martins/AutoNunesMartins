@@ -27,4 +27,14 @@ describe('activity detail navigation', () => {
       activityHref({ type: 'VEHICLE_UPDATED', entityType: 'vehicle', entityId: '' }),
     ).toBeNull();
   });
+  it('opens the vehicle on expense activity', () => {
+    const expense = {
+      type: 'EXPENSE_ADDED',
+      entityType: 'expense',
+      entityId: 'expense',
+      relatedVehicleId: 'car',
+    };
+    expect(activityHref(expense)).toBe('/viaturas/car');
+    expect(activityHref({ ...expense, entityAvailable: false })).toBeNull();
+  });
 });

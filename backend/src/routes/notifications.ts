@@ -1,4 +1,5 @@
 import { contactBudgetDatabase } from '../lib/server/contactBudgetDatabase.js';
+import { contextualActivity, type ActivityContext } from '../lib/server/activityContext.js';
 import {
   readContactNotifications,
   markContactSeen,
@@ -74,7 +75,7 @@ interface Payload {
   };
   contacts: Awaited<ReturnType<typeof readContactNotifications>>;
   total: number;
-  recent: Array<{
+  recent: Array<ActivityContext & {
     id: string;
     type: string;
     entityType: string;
@@ -142,16 +143,18 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
     reminderItems: remindersToday.map(task => taskItem(task, todayStart)),
   };
   const total = alerts.stockAged + alerts.tasksDueOrOverdue + alerts.remindersToday;
+  const contexts = await contextualActivity(prisma, recent);
 
   return {
     alerts,
     total,
-    recent: recent.map((r) => ({
+    recent: recent.map((r, index) => ({
       id: r.id,
       type: r.type,
       entityType: r.entityType,
       entityId: r.entityId,
       message: r.message,
+      ...contexts[index],
       createdAt: r.createdAt.toISOString(),
       actor: r.actor ? { id: r.actor.id, name: r.actor.name } : null,
     })),

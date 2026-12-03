@@ -19,7 +19,11 @@ vi.mock('../db.js', () => ({
       dueDate: new Date('2000-01-01'), reminderDate: where.reminderDate ? new Date() : null,
       assignee: { name: 'Ana' }, vehicle: { brand: 'BMW', model: '320d', licensePlate: null },
     }] },
-    activityLog: { findMany: async () => [] },
+    activityLog: { findMany: async () => [{
+      id: 'expense-event', type: 'EXPENSE_ADDED', entityType: 'expense', entityId: 'expense',
+      message: 'Despesa adicionada', metadata: { vehicleId: 'one' },
+      createdAt: new Date('2026-11-12'), actor: null,
+    }] },
   },
 }));
 vi.mock('../lib/data/appSettings.js', () => ({ appSettings: { stockAgingDays: async () => 60 } }));
@@ -59,6 +63,7 @@ it('scopes draft exclusion to each fresh request while retaining contacts and ot
   expect(active.alerts.singleDraftId).toBe(fixtures.drafts[1]);
   expect(active.alerts.singleStockId).toBeNull();
   expect(active.contacts.unread).toBe(1);
+  expect(active.recent[0]).toMatchObject({ relatedVehicleId: 'one', entityAvailable: true });
   expect(active.total).toBe(6);
   expect(active.alerts.dueItems[0]).toMatchObject({
     id: 'due', label: 'Recolher declaração', overdue: true, status: 'IN_PROGRESS',

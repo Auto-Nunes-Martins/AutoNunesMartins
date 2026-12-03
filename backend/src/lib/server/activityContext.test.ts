@@ -57,3 +57,34 @@ it('labels old live-record lookup as current, batches it and never invents a mis
     entityContext: { label: null, source: 'unavailable' },
   });
 });
+
+it('resolves recorded and older vehicle expenses without linking operational expenses', async () => {
+  const expense = { type: 'EXPENSE_ADDED', entityType: 'expense', message: 'Despesa registada' };
+  const findExpenses = vi.fn().mockResolvedValue([{ id: 'legacy', vehicleId: 'car' }]);
+  const findVehicles = vi.fn().mockResolvedValue([{ id: 'car' }]);
+  const context = await contextualActivity(
+    { vehicle: { findMany: findVehicles }, vehicleExpense: { findMany: findExpenses } } as never,
+    [
+      { ...expense, entityId: 'recorded', metadata: { vehicleId: 'car' } },
+      { ...expense, entityId: 'legacy' },
+      { ...expense, entityId: 'operational', metadata: { operational: true } },
+      { ...expense, entityId: 'removed', metadata: { vehicleId: 'removed-car' } },
+      { ...expense, entityId: 'unknown' },
+    ],
+  );
+  expect(findExpenses).toHaveBeenCalledOnce();
+  expect(findExpenses).toHaveBeenCalledWith({
+    where: { id: { in: ['legacy', 'unknown'] } },
+    select: { id: true, vehicleId: true },
+  });
+  expect(findVehicles).toHaveBeenCalledOnce();
+  expect(findVehicles).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: { in: ['car', 'removed-car'] } },
+  }));
+  expect(context[0]).toEqual({ relatedVehicleId: 'car', entityAvailable: true });
+  expect(context[1]).toEqual(context[0]);
+  expect(context[2]?.relatedVehicleId).toBeUndefined();
+  expect(context[3]).toMatchObject({ entityAvailable: false });
+  expect(context[3]?.relatedVehicleId).toBeUndefined();
+  expect(context[4]?.relatedVehicleId).toBeUndefined();
+});

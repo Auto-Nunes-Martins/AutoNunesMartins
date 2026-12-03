@@ -8,6 +8,12 @@ type Event = {
   metadata?: unknown;
 };
 type Vehicle = { brand: string; model: string; year?: number; licensePlate?: string | null };
+export type ActivityContext = {
+  semanticAction?: string;
+  entityAvailable?: boolean;
+  relatedVehicleId?: string;
+  entityContext?: { label: string | null; source: 'recorded' | 'current' | 'unavailable' };
+};
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -27,19 +33,38 @@ export function activityAction(row: Event): string | undefined {
   if (meta.setting === 'featuredVehicleId')
     return meta.value === null ? 'dashboard-highlight-removed' : 'dashboard-highlight-set';
 }
-export async function contextualActivity(db: Pick<PrismaClient, 'vehicle'>, rows: Event[]) {
-  const ids = [
-    ...new Set(
-      rows
-        .filter(
-          (row) =>
-            row.entityType === 'vehicle' &&
-            row.entityId &&
-            !['homepageHighlights', '-'].includes(row.entityId),
-        )
-        .map((row) => row.entityId),
-    ),
+export async function contextualActivity(
+  db: Pick<PrismaClient, 'vehicle' | 'vehicleExpense'>,
+  rows: Event[],
+): Promise<ActivityContext[]> {
+  const expenses = rows.map((row) => {
+    if (row.entityType !== 'expense' || !row.entityId) return null;
+    const meta = object(row.metadata);
+    if (meta.operational === true) return null;
+    return {
+      id: row.entityId,
+      vehicleId: typeof meta.vehicleId === 'string' ? meta.vehicleId : undefined,
+    };
+  });
+  // Older audit records stored only the expense ID. Resolve those in one query.
+  const expenseIds = [
+    ...new Set(expenses.flatMap((expense) => (expense && !expense.vehicleId ? [expense.id] : []))),
   ];
+  const oldExpenses = expenseIds.length
+    ? await db.vehicleExpense.findMany({
+        where: { id: { in: expenseIds } },
+        select: { id: true, vehicleId: true },
+      })
+    : [];
+  const expenseVehicles = new Map(oldExpenses.map((expense) => [expense.id, expense.vehicleId]));
+  const targets = rows.map((row, index) => {
+    const expense = expenses[index];
+    if (expense) return expense.vehicleId || expenseVehicles.get(expense.id);
+    if (row.entityType === 'vehicle' && !['homepageHighlights', '-'].includes(row.entityId)) {
+      return row.entityId;
+    }
+  });
+  const ids = [...new Set(targets.filter((id): id is string => Boolean(id)))];
   const vehicles = ids.length
     ? await db.vehicle.findMany({
         where: { id: { in: ids } },
@@ -47,16 +72,15 @@ export async function contextualActivity(db: Pick<PrismaClient, 'vehicle'>, rows
       })
     : [];
   const byId = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
-  return rows.map((row) => {
+  return rows.map((row, index) => {
     const semanticAction = activityAction(row);
-    if (
-      row.entityType !== 'vehicle' ||
-      row.entityId === 'homepageHighlights' ||
-      row.entityId === '-'
-    )
-      return { semanticAction };
-    const current = byId.get(row.entityId),
-      snapshot = object(object(row.metadata).vehicle);
+    const target = targets[index];
+    if (!target) return { semanticAction };
+    const current = byId.get(target);
+    if (row.entityType === 'expense') {
+      return { relatedVehicleId: current?.id, entityAvailable: !!current };
+    }
+    const snapshot = object(object(row.metadata).vehicle);
     const recorded =
       typeof snapshot.brand === 'string' && typeof snapshot.model === 'string'
         ? {

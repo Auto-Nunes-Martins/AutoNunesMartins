@@ -7,7 +7,7 @@ import { taskAttentionWhere } from '../data/task.js';
 import { appSettings } from '../data/appSettings.js';
 import { signedThumbnails } from '../data/storage.js';
 import { logger } from '../../logger.js';
-import { contextualActivity } from './activityContext.js';
+import { contextualActivity, type ActivityContext } from './activityContext.js';
 
 interface MonthlyKpi {
   current: string;
@@ -99,7 +99,7 @@ export interface TodayTaskRow {
   isOverdue: boolean;
 }
 
-export interface RecentActivityRow {
+export interface RecentActivityRow extends ActivityContext {
   id: string;
   type: string;
   entityType: string;

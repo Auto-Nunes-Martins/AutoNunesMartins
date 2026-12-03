@@ -1,5 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
+import type { ActivityRow } from './activity.js';
 
 import type { TaskStatus, Priority } from '@anm/types';
 
@@ -42,15 +43,7 @@ export interface NotificationsPayload {
     items: Array<{ draftKey?: string | null; id: string; name: string; subject: string; createdAt: string }>;
   };
   total: number;
-  recent: Array<{
-    id: string;
-    type: string;
-    entityType: string;
-    entityId: string;
-    message: string;
-    createdAt: string;
-    actor: { id: string; name: string } | null;
-  }>;
+  recent: ActivityRow[];
 }
 
 type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;

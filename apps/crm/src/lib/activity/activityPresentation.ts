@@ -63,6 +63,7 @@ export function activityStyle(type: string, semanticAction?: string): EventStyle
 export type ActivityContext = {
   semanticAction?: string;
   entityAvailable?: boolean;
+  relatedVehicleId?: string;
   entityContext?: { label: string | null; source: 'recorded' | 'current' | 'unavailable' };
 };
 export function activityContextText(row: ActivityContext) {

@@ -6,6 +6,7 @@ export function activityHref(row: {
   entityType: string;
   entityId: string;
   entityAvailable?: boolean;
+  relatedVehicleId?: string;
   semanticAction?: string;
 }): string | null {
   if (row.semanticAction === 'homepage-highlights') return crmPath('/site/destaques');
@@ -21,6 +22,10 @@ export function activityHref(row: {
       return crmPath(`/clientes/${row.entityId}`);
     case 'task':
       return crmPath(`/tarefas/${row.entityId}/editar`);
+    case 'expense':
+      return row.relatedVehicleId
+        ? crmPath(`/viaturas/${encodeURIComponent(row.relatedVehicleId)}`)
+        : null;
     default:
       return null;
   }

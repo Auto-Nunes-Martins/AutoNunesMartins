@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { cache } from '../lib/data/cache.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
-import { contextualActivity } from '../lib/server/activityContext.js';
+import { contextualActivity, type ActivityContext } from '../lib/server/activityContext.js';
 
 const router = Router();
 
@@ -66,7 +66,7 @@ const listQuerySchema = z.object({
 
 type ListQuery = z.infer<typeof listQuerySchema>;
 
-interface ActivityRow {
+interface ActivityRow extends ActivityContext {
   id: string;
   type: string;
   entityType: string;

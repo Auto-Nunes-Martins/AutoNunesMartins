@@ -222,7 +222,7 @@
           id="actv-actor"
           bind:value={actorId}
           onchange={applyFilters}
-          class="w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)] cursor-pointer"
+          class="crm-filter-select w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)] cursor-pointer"
           style="border-radius: var(--radius-btn);"
         >
           <option value="">Todos</option>
@@ -244,7 +244,7 @@
           id="actv-entity"
           bind:value={entityType}
           onchange={applyFilters}
-          class="w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)] cursor-pointer"
+          class="crm-filter-select w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)] cursor-pointer"
           style="border-radius: var(--radius-btn);"
         >
           <option value="">Todas</option>
