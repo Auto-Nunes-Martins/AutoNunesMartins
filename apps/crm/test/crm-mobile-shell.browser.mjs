@@ -73,6 +73,7 @@ let campaignReplaceBlocked = false;
 const campaignAdditions = [];
 const writes = [];
 let mobileEditVehicle;
+let delayVehicleHeader = false;
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const close = async (server) => {
   if (!server?.listening) return;
@@ -199,13 +200,21 @@ before(async () => {
         tasks: [],
         total: 1,
       });
-    if (url.pathname === '/api/homepage-highlights/showcase')
+    if (url.pathname === '/api/homepage-highlights/showcase') {
+      if (delayVehicleHeader) await new Promise((resolve) => setTimeout(resolve, 270));
       return reply({ items: [{ id: vehicleId }] });
+    }
     if (url.pathname.endsWith('/photos/signed')) {
       return reply({ photos: photosFor(url.pathname.split('/')[3]) });
     }
     if (url.pathname === '/api/vehicles/' + vehicleId) return reply(mobileEditVehicle ?? vehicle);
-    if (url.pathname === '/api/vehicles/' + vehicleId + '/facebook') return reply({page:null, posts:[]});
+    if (url.pathname === '/api/vehicles/' + vehicleId + '/facebook') {
+      if (delayVehicleHeader) {
+        await new Promise((resolve) => setTimeout(resolve, 470));
+        return reply({ page: null, posts: [{ kind: 'arrival', state: 'published' }] });
+      }
+      return reply({ page: null, posts: [] });
+    }
     if (
       url.pathname === '/api/vehicles/' + galleryId ||
       url.pathname === '/api/vehicles/' + singlePhotoId ||
@@ -1527,16 +1536,6 @@ test(
 
 async function checkVehicleEditPanels(page) {
   const panels = page.locator('.split-details > :is(.vehicle-field-panel, .characteristics-panel)');
-  await expect(panels.getByRole('heading', { level: 2 })).toHaveText([
-    'Valores e aquisição',
-    'Identificação da viatura',
-    'Características e equipamento',
-    'Documentação e notas',
-  ]);
-  assert.ok(await panels.first().evaluate(section => {
-    const photos = document.querySelector('.photo-draft');
-    return !!photos && Boolean(photos.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING);
-  }), 'prices and acquisition are the first fields after the photos');
   await expect(panels.getByText(/Campos obrigatórios|Dados internos do stock|Preencha apenas características/)).toHaveCount(0);
   const markers = await panels.locator('[name="model"], textarea[name="description"]').evaluateAll(fields =>
     fields.map(field => getComputedStyle(field.closest('label').firstElementChild, '::after').content),
@@ -1598,6 +1597,58 @@ async function checkVehicleEditPanels(page) {
     scrollTo({ top: 0, behavior: 'instant' });
   });
 }
+
+test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, async () => {
+  for (const width of [1366, 390, 320]) {
+    const context = await openSession(width);
+    try {
+      const page = await context.newPage();
+      await page.goto(origin + '/viaturas/' + vehicleId + '/editar');
+      const panels = page.locator(
+        '.split-details > :is(.vehicle-field-panel, .photo-draft, .characteristics-panel)',
+      );
+      await expect(panels.getByRole('heading', { level: 2 })).toHaveText([
+        'Fotografias',
+        'Valores e aquisição',
+        'Identificação da viatura',
+        'Características e equipamento',
+        'Documentação e notas',
+      ]);
+      const boxes = await Promise.all([
+        ...(await panels.all()).map((panel) => panel.boundingBox()),
+        page.getByRole('region', { name: 'Destinos de publicação' }).boundingBox(),
+        page.getByRole('region', { name: 'Eliminar viatura', exact: true }).boundingBox(),
+      ]);
+      assert.ok(boxes.every((box, index) =>
+        box && (index === 0 || box.y >= boxes[index - 1].y + boxes[index - 1].height),
+      ), `The edit panels follow the reading order at ${width}px`);
+      await page.getByRole('button', { name: 'Adicionar fotografias' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('input[name="purchasePrice"]')).toBeFocused();
+      await page.getByRole('combobox', { name: 'Marca', exact: true }).focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.getByRole('button', { name: 'Escolher data' })).toBeFocused();
+
+      await page.waitForFunction(() => document.querySelector('.topbar')?.style.getPropertyValue('--tb-visible-height'));
+      const purchase = page.locator('input[name="purchasePrice"]');
+      const save = page.getByRole('button', { name: 'Guardar alterações', exact: true });
+      await purchase.fill('');
+      await expect(save).toBeEnabled();
+      await page.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
+      await save.click();
+      await expect(purchase).toBeFocused();
+      await expect(purchase).toHaveAttribute('aria-invalid', 'true');
+      await page.waitForFunction(() => {
+        const field = document.activeElement?.getBoundingClientRect();
+        const dock = document.querySelector('.edit-save')?.getBoundingClientRect();
+        return field && dock && !document.querySelector('.following-issue') &&
+          field.top >= Math.max(0, dock.bottom) + 10 && field.bottom <= innerHeight - 12;
+      });
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('real CRM desktop sticky edit actions follow document scroll', { timeout: 90000 }, async () => {
   const context = await openSession(1366);
@@ -1958,6 +2009,7 @@ test(
           '1',
           { timeout: 30000 },
         );
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await scroll(y);
         const savedDetailY = await position();
         await editLink.evaluate((link) => link.click());
@@ -1965,11 +2017,26 @@ test(
         const mileage = page.locator('input[name="mileage"]');
         await expect(mileage).toHaveValue('84250');
         await scroll(1050);
+        // Capture the position a user leaves after the sticky bar has settled.
+        await page.waitForFunction(() => {
+          const dock = document.querySelector('.edit-save-top');
+          return dock && getComputedStyle(dock).getPropertyValue('--vehicle-edit-dock').trim() === '1';
+        });
         const savedEditY = await position();
+        delayVehicleHeader = true;
         await page.evaluate(() => {
           window.detailReturnY = [];
           const observe = () => {
-            if (document.querySelector('.vehicle-actions')) window.detailReturnY.push(scrollY);
+            if (document.querySelector('.vehicle-detail')) {
+              window.detailReturnY.push({
+                y: scrollY,
+                height: document.scrollingElement.scrollHeight,
+                editorPresent: !!document.querySelector('.vehicle-edit-page'),
+                highlight: document.querySelector('.vehicle-actions a[href*="site/destaques"]')?.textContent?.trim(),
+                channels: [...document.querySelectorAll('.vehicle-heading .published-channels [role="img"]')]
+                  .map((icon) => icon.getAttribute('aria-label')),
+              });
+            }
             if (window.detailReturnY.length < 18) requestAnimationFrame(observe);
           };
           requestAnimationFrame(observe);
@@ -1979,7 +2046,15 @@ test(
         await expect(heading).toBeVisible();
         await page.waitForFunction(() => window.detailReturnY.length === 18);
         const samples = await page.evaluate(() => window.detailReturnY);
-        results.push({ savedDetailY, savedEditY, first: samples[0], last: samples.at(-1) });
+        assert.ok(samples.every(({ editorPresent }) => !editorPresent));
+        for (const sample of samples) {
+          assert.equal(sample.highlight, 'Ver destaque');
+          assert.deepEqual(sample.channels, ['Website', 'Facebook']);
+        }
+        delayVehicleHeader = false;
+        const height = samples.at(-1).height;
+        assert.ok(samples.every((sample) => Math.abs(sample.height - height) <= 2));
+        results.push({ savedDetailY, savedEditY, first: samples[0].y, last: samples.at(-1).y });
         await page.evaluate(() => history.forward());
         await expect(page).toHaveURL(origin + edit);
         await expect(mileage).toHaveValue('84250');
@@ -1998,7 +2073,7 @@ test(
       console.log('Edit history samples', JSON.stringify(results));
 
       await page.goto(origin + '/viaturas');
-      await expect(page.getByText('25 no inventário')).toBeVisible();
+      await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible();
       const task = page.locator('.qt-panel.is-mobile');
       const addTask = page.getByRole('button', { name: 'Nova tarefa rápida' });
       const search = page.getByRole('button', { name: 'Pesquisar', exact: true });
@@ -2053,8 +2128,8 @@ test(
         const y = Math.max(0, bounds.top + 20);
         return {
           top: bounds.top,
-          viewport: innerHeight,
           visibility: getComputedStyle(node).visibility,
+          ariaHidden: node.getAttribute('aria-hidden'),
           hidden: node.inert,
           hit: node.contains(document.elementFromPoint(innerWidth / 2, y)),
         };
@@ -2067,7 +2142,8 @@ test(
         ),
       );
       assert.equal(panel.visibility, 'hidden');
-      assert.ok(panel.hidden && !panel.hit && panel.top >= panel.viewport - 1);
+      assert.equal(panel.ariaHidden, 'true');
+      assert.ok(panel.hidden && !panel.hit);
       const targets = await page.evaluate(() => window.searchTargets);
       assert.ok(targets.some(([type, target]) => type === 'click' && target === 'Pesquisar'));
       assert.ok(targets.every(([, target]) => target !== 'Nova tarefa rápida'));
@@ -2088,17 +2164,71 @@ test(
       await expect(input).toBeFocused();
       await expect(task).toBeHidden();
     } finally {
+      delayVehicleHeader = false;
       await context.close();
     }
   },
 );
+
+test('one browser Back leaves new vehicle creation and preserves Forward and the local draft', { timeout: 90000 }, async () => {
+  for (const width of [1366, 390]) {
+    const context = await openSession(width);
+    try {
+      const page = await context.newPage();
+      const previous = origin + '/viaturas?fuel=DIESEL';
+      const creation = origin + '/viaturas/nova';
+      await page.goto(previous);
+      await expect(page.getByRole('heading', { name: 'Viaturas', exact: true })).toBeVisible();
+      await page.waitForFunction(() => document.querySelector('.topbar')?.style.getPropertyValue('--tb-visible-height'));
+      const entryCount = await page.evaluate(() => {
+        window.creationHistoryMoves = [];
+        const go = history.go.bind(history);
+        history.go = (delta) => {
+          window.creationHistoryMoves.push(delta);
+          go(delta);
+        };
+        return history.length;
+      });
+      await page.locator('.topbar').getByRole('link', { name: 'Adicionar viatura', exact: true }).click();
+      await expect(page).toHaveURL(creation);
+      const model = page.locator('input[name="model"]');
+      await expect(model).toBeEnabled();
+      assert.deepEqual(await page.evaluate(() => window.creationHistoryMoves), []);
+      assert.equal(await page.evaluate(() => history.length), entryCount + 1);
+
+      await page.evaluate(() => history.back());
+      await expect(page).toHaveURL(previous);
+      await expect(page.getByRole('heading', { name: 'Viaturas', exact: true })).toBeVisible();
+      await expect(page.getByRole('status', { name: 'A abrir página' })).toHaveCount(0);
+      assert.deepEqual(await page.evaluate(() => window.creationHistoryMoves), []);
+      assert.equal(await page.evaluate(() => history.length), entryCount + 1);
+      await page.evaluate(() => history.forward());
+      await expect(page).toHaveURL(creation);
+      await expect(model).toBeEnabled();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await model.evaluate((input) => {
+        input.value = 'Modelo recuperado pelo histórico';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        history.back();
+      });
+      await expect(page).toHaveURL(previous);
+      await expect(page.getByRole('heading', { name: 'Viaturas', exact: true })).toBeVisible();
+      assert.equal(await page.evaluate(() => history.length), entryCount + 1);
+      await page.evaluate(() => history.forward());
+      await expect(page).toHaveURL(creation);
+      await expect(model).toHaveValue('Modelo recuperado pelo histórico');
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async () => {
   const context = await openSession(1366);
   try {
     const page = await context.newPage();
     await page.goto(origin + '/viaturas', { waitUntil: 'commit', timeout: 60000 });
-    await expect(page.getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
     await expect(page.locator('.tb-theme button')).toHaveCSS('border-radius', '50%');
     await expect(page.locator('.tb-theme button')).toHaveCSS('height', '44px');
     await expect(page.locator('.tb-add-label')).toHaveCSS('height', '44px');
