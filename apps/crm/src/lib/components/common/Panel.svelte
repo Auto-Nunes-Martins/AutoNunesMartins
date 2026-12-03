@@ -4,12 +4,14 @@
   interface Props {
     children?: Snippet;
     class?: string;
+    busy?: boolean;
   }
 
-  let { children, class: className = '' }: Props = $props();
+  let { children, class: className = '', busy }: Props = $props();
 </script>
 
 <section
+  aria-busy={busy || undefined}
   class="panel-surface overflow-hidden border border-[var(--color-border)] {className}"
   style="border-radius: var(--radius-card);"
 >

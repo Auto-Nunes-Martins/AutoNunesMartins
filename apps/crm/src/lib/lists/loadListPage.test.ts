@@ -34,9 +34,29 @@ beforeEach(() => {
   listNavigationCache.clear();
   vi.clearAllMocks();
   mocks.browser = true;
+  mocks.identity.mockReturnValue('session-a');
 });
 
 describe('universal list navigation loads', () => {
+  it('waits for the first inventory rows and drafts before exposing the page', async () => {
+    let resolve!: (response: Response) => void;
+    mocks.fetch.mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
+    const arrived = vi.fn();
+    const navigation = Promise.resolve(vehicles(event('viaturas'))).then((data) => {
+      arrived();
+      return data;
+    });
+    try {
+      await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledOnce());
+      expect(arrived).not.toHaveBeenCalled();
+    } finally {
+      resolve?.(Response.json({ list: list('stock'), drafts: list('draft') }));
+    }
+    const { listView, draftsView } = (await navigation) as any;
+    expect(get(listView)).toMatchObject({ value: list('stock'), updating: false });
+    expect(get(draftsView)).toMatchObject({ value: list('draft'), updating: false });
+  });
+
   it.each([
     ['viaturas', vehicles],
     ['vendas', sales],
@@ -83,11 +103,19 @@ describe('universal list navigation loads', () => {
       '/crm/listas/vehicles?q=demo&page=2&sortBy=year&sortDir=asc',
       { cache: 'no-store' },
     );
-    mocks.fetch.mockImplementation(() => new Promise<Response>(() => {}));
+    let resolve!: (response: Response) => void;
+    mocks.fetch.mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
     const other = (await vehicles(
       event('viaturas', '?q=other&page=2&sortBy=year&sortDir=asc'),
     )) as any;
-    expect(get<any>(other.listView).value).toBeUndefined();
+    expect(get(other.listView)).toMatchObject({ value: list('filtered'), updating: true, stale: true });
+    resolve(Response.json({ list: list('other'), drafts: list('draft') }));
+    await other.list;
+    expect(get(other.listView)).toMatchObject({ value: list('other'), updating: false, stale: false });
+    expect(mocks.fetch).toHaveBeenLastCalledWith(
+      '/crm/listas/vehicles?q=other&page=2&sortBy=year&sortDir=asc',
+      { cache: 'no-store' },
+    );
   });
   it('keeps the draft panel visible when changing inventory filters', async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({ list: list('available'), drafts: list('draft') }));
@@ -98,13 +126,14 @@ describe('universal list navigation loads', () => {
     mocks.fetch.mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
     const reserved = (await vehicles(event('viaturas', '?status=RESERVED'))) as any;
     expect(get<any>(reserved.draftsView).value).toEqual(list('draft'));
-    expect(get<any>(reserved.listView).value).toBeUndefined();
+    expect(get(reserved.listView)).toMatchObject({ value: list('available'), updating: true, stale: true });
     resolve(Response.json({ list: list('reserved'), drafts: list('draft') }));
-    await reserved.drafts;
+    await Promise.all([reserved.list, reserved.drafts]);
+    expect(get(reserved.listView)).toMatchObject({ value: list('reserved'), updating: false });
 
     mocks.fetch.mockResolvedValueOnce(Response.json({ list: list('draft') }));
     const explicitDrafts = (await vehicles(event('viaturas', '?status=DRAFT'))) as any;
-    expect(get<any>(explicitDrafts.draftsView).value).toBeUndefined();
+    expect(get(explicitDrafts.draftsView)).toMatchObject({ value: { items: [] }, updating: false });
     expect(await explicitDrafts.drafts).toMatchObject({ items: [] });
   });
   it('keeps last successful rows with a visible stale/failure state on a network error', async () => {

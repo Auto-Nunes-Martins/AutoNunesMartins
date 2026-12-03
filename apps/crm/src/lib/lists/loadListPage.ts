@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { get } from 'svelte/store';
 import { crmPath } from '$lib/paths';
 import { sessionFetch, currentCrmSessionIdentity } from '$lib/auth/session';
 import { createNavigationCache, listNavigationCache } from './navigationCache';
@@ -36,19 +37,18 @@ function failure<T>(status: number): T {
   } as T;
 }
 
-export function loadListPage<K extends Kind, P extends object>(
+export async function loadListPage<K extends Kind, P extends object>(
   kind: K,
   event: { url: URL; fetch: typeof fetch },
   identity: Identity,
   filters: P,
 ) {
   const cache = browser ? listNavigationCache : createNavigationCache();
-  if (browser) currentCrmSessionIdentity();
+  const sessionIdentity = browser ? currentCrmSessionIdentity() : undefined;
   cache.scope(
     JSON.stringify([identity.clerkUserId, identity.currentUser.id, identity.currentUser.role]),
   );
   const url = crmPath(`/listas/${kind}`) + event.url.search;
-  // This starts in the background; the universal load returns without awaiting it.
   const response = Promise.resolve().then(async () => {
     const res = await (browser
       ? sessionFetch(url, { cache: 'no-store' })
@@ -61,7 +61,7 @@ export function loadListPage<K extends Kind, P extends object>(
     return (await res.json()) as { list: Lists[K]; drafts?: VehicleListStream };
   });
   const key = JSON.stringify([kind, filters]);
-  const list = cache.request<Lists[K]>(key, async () => (await response).list, failure);
+  const list = cache.request<Lists[K]>(key, async () => (await response).list, failure, true, kind);
   const drafts = cache.request<VehicleListStream>(
     kind === 'vehicles' && event.url.searchParams.get('status') !== 'DRAFT'
       ? 'vehicles:draft-panel'
@@ -71,6 +71,14 @@ export function loadListPage<K extends Kind, P extends object>(
     failure,
     kind === 'vehicles',
   );
+  // Cold entries need the real rows before arrival. During browser hydration,
+  // the shell must mount first so it can bind the session used by the relay.
+  if (!browser || sessionIdentity) {
+    await Promise.all([
+      get(list.view).value ? undefined : list.promise,
+      kind === 'vehicles' && !get(drafts.view).value ? drafts.promise : undefined,
+    ]);
+  }
   return {
     filters,
     list: list.promise,

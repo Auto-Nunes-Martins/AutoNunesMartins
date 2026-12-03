@@ -8,7 +8,7 @@ import { opExpensesApi, type OperationalExpenseListParams } from '$lib/server/op
 import { ApiError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
   event.depends?.('crm:overview');
   const sp = event.url.searchParams;
 
@@ -21,7 +21,7 @@ export const load: PageServerLoad = (event) => {
     sortDir: sp.get('sortDir') === 'asc' ? 'asc' : 'desc',
   };
 
-  const expenses = opExpensesApi.list(event, expensesParams).catch((err) => ({
+  const expenses = await opExpensesApi.list(event, expensesParams).catch((err) => ({
     items: [] as never[],
     total: 0,
     page: 1,

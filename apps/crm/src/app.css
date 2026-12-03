@@ -3,6 +3,7 @@
 @import './lib/styles/select.css';
 @import './lib/styles/statusSurface.css';
 @import './lib/styles/recordList.css';
+@import './lib/styles/taskCard.css';
 
 @import '@fontsource/barlow/400.css';
 @import '@fontsource/barlow/500.css';
@@ -176,12 +177,8 @@ body {
 
 html {
   color-scheme: dark;
-  /*
-    Programmatic scrolls (anchor links, scrollIntoView, etc.) glide instead
-    of snapping. User-respect: clients with prefers-reduced-motion get the
-    instant default via the media query at the bottom of this file.
-  */
-  /* SvelteKit restores the saved position with an unqualified scrollTo. */
+  /* SvelteKit restores history with an unqualified scrollTo. Form feedback
+     opts into its own motion so history can settle without an animation. */
   scroll-behavior: auto;
   /*
     Reserve the scrollbar gutter so toggling overflow doesn't cause a
@@ -267,24 +264,107 @@ body {
   outline-offset: 3px;
 }
 
-/* Shared feedback for transparent controls, including inline actions and tabs.
-   An inset overlay preserves each control's own selected/semantic background.
-   Zero specificity lets components with bespoke feedback keep their treatment. */
+.crm-nav-count {
+  --count-light: 5%;
+  --count-light-emphasis: 10%;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--count-light));
+}
+:where(a:is(:hover, :focus-visible)) .crm-nav-count {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--count-light-emphasis));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .crm-nav-count {
+    transition: opacity 150ms ease, color 120ms ease, background-color 140ms ease,
+      box-shadow 180ms ease-out;
+  }
+}
+
+:is(button, a).crm-secondary {
+  box-shadow: none;
+}
+:is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):focus-visible,
+:is(button, a).crm-secondary[aria-expanded='true'] {
+  background-color: var(--color-interaction-hover);
+}
+@media (hover: hover) {
+  :is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):hover {
+    color: var(--color-text);
+    border-color: var(--color-border);
+    background-color: var(--color-interaction-hover);
+  }
+}
+:is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--color-interaction-active);
+}
+
+/* Filter selects keep their native picker and keyboard selection. */
+select.crm-filter-select {
+  transition: border-color 140ms, background-color 140ms, box-shadow 140ms;
+}
+select.crm-filter-select:focus-visible {
+  /* The form reset's many :not() guards otherwise override this keyboard ring. */
+  outline: 2px solid var(--color-info) !important;
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  select.crm-filter-select:not(:disabled):not(:focus):not(:open):hover {
+    border-color: var(--color-border);
+    box-shadow: inset 0 0 0 100vmax var(--color-interaction-hover);
+  }
+}
+select.crm-filter-select:not(:disabled):not(:open):active {
+  box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
+}
+
+.crm-nav-hint {
+  position: fixed;
+  z-index: 80;
+  max-width: calc(100vw - 16px);
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-btn);
+  color: var(--color-text);
+  background: var(--color-bg-1);
+  box-shadow: var(--shadow-floating);
+  font: 500 12px/1.4 var(--font-sans);
+  pointer-events: auto;
+}
+
+button.crm-round-icon {
+  box-shadow: none;
+}
+button.crm-round-icon:not([aria-expanded='true']) {
+  border-color: color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+button.crm-round-icon:not(:disabled):not([aria-expanded='true']):focus-visible {
+  color: var(--color-text);
+  background: var(--color-interaction-hover);
+}
+@media (hover: hover) {
+  button.crm-round-icon:not(:disabled):not([aria-expanded='true']):hover {
+    color: var(--color-text);
+    border-color: var(--color-border);
+    background: var(--color-interaction-hover);
+  }
+}
+button.crm-round-icon:not(:disabled):active {
+  background: var(--color-interaction-active);
+}
+
+/* Shared feedback for controls, including inline actions and tabs.
+   Tint the existing surface without drawing a second border over each family's
+   own outline or selected/semantic state. Bespoke component feedback still wins. */
 @media (hover: hover) {
   :where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
     :not(:disabled):not([aria-disabled='true']):hover
   ) {
-    box-shadow:
-      inset 0 0 0 1px var(--color-border-strong),
-      inset 0 0 0 100vmax var(--color-interaction-hover);
+    box-shadow: inset 0 0 0 100vmax var(--color-interaction-hover);
   }
 }
 :where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
   :not(:disabled):not([aria-disabled='true']):active
 ) {
-  box-shadow:
-    inset 0 0 0 1px var(--color-border-strong),
-    inset 0 0 0 100vmax var(--color-interaction-active);
+  box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
 }
 
   .crm-panel-close {
@@ -491,6 +571,9 @@ textarea:not(:disabled) {
   position: fixed !important;
   inset: 0 !important;
 }
+.header-ambient.dashboard-ambient {
+  --ambient-lower-opacity: 0.1;
+}
 .header-ambient::before {
   content: '';
   position: absolute;
@@ -498,7 +581,7 @@ textarea:not(:disabled) {
   pointer-events: none;
   background:
     radial-gradient(800px 500px at 20% 0%, rgba(227, 6, 19, 0.1), transparent 60%),
-    radial-gradient(700px 400px at 90% 100%, rgba(227, 6, 19, 0.08), transparent 70%);
+    radial-gradient(700px 400px at 90% 100%, rgba(227, 6, 19, var(--ambient-lower-opacity, 0.08)), transparent 70%);
 }
 /* Light theme: neutral ambient depth, keeping red for deliberate accents. */
 [data-theme='light'] .header-ambient::before {
@@ -710,6 +793,9 @@ body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
 }
 
 /* Shared form feedback follows the CRM palette in both themes. */
+:root {
+  --crm-validation-motion: 210ms cubic-bezier(.2, .65, .3, 1);
+}
 .crm-field-error {
   display: block;
   margin-top: 6px;
@@ -721,33 +807,72 @@ body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
 .crm-form-error-summary {
   padding: 12px 14px;
   margin-bottom: 16px;
-  border: 1px solid color-mix(in oklab, var(--color-red) 40%, transparent);
-  background: color-mix(in oklab, var(--color-red) 6%, var(--color-bg-1));
-  color: var(--color-text);
   border-radius: var(--radius-btn);
   font-size: 13px;
 }
+.crm-form-error-summary:where(:not(.status-surface)) {
+  border: 1px solid color-mix(in oklab, var(--color-red) 40%, transparent);
+  background: color-mix(in oklab, var(--color-red) 6%, var(--color-bg-1));
+  color: var(--color-text);
+}
 .crm-form-error-summary > p {
   margin-top: 4px;
-  color: var(--color-text-muted);
   font-size: 12px;
 }
-.crm-form-error-summary ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
+.crm-form-error-summary:where(:not(.status-surface)) > p { color: var(--color-text-muted); }
+.crm-validation-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5rem, (100% - 24px) / 3)), 1fr));
+  gap: 3px 12px;
   padding: 0;
   margin: 8px 0 0;
   list-style: none;
 }
-.crm-form-error-summary a {
-  display: inline-block;
-  padding-block: 3px;
+.crm-validation-items > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crm-validation-items > li > :is(a, button) {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 6px;
+  text-align: start;
+  border-radius: var(--radius-btn);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.crm-validation-items > li > :is(a, button):is(:hover, :focus-visible) {
+  background: var(--color-interaction-hover);
+}
+@media (max-width: 767px) {
+  /* The field holds the full explanation. Keep crowded summaries quick to scan. */
+  .crm-validation-items:has(> li:nth-child(3)) > li > :is(a, button) .crm-validation-detail {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 [aria-invalid='true']:not([type='hidden']) {
   border-color: var(--color-red) !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .crm-validation-summary {
+    animation: crm-validation-in var(--crm-validation-motion);
+  }
+  .crm-field-error:not(.sr-only) {
+    animation: crm-field-error-in var(--crm-validation-motion);
+  }
+  .crm-validation-items > li > :is(a, button) { transition: background-color 140ms; }
+}
+@keyframes crm-validation-in {
+  from { opacity: .68; }
+}
+@keyframes crm-field-error-in {
+  from { opacity: .46; translate: 0 -2px; }
 }
 
 /* Native disclosure controls keep the same layout and motion across the CRM. */

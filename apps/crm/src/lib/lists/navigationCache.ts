@@ -19,12 +19,14 @@ export function createNavigationCache(limit = 30, maxAge = 30 * 60_000) {
   let sequence = 0;
   const entries = new Map<string, { value: unknown; at: number }>();
   const latest = new Map<string, number>();
+  const previousByGroup = new Map<string, { value: unknown; at: number; sequence: number }>();
   const observers = new Set<(status: number) => void>();
 
   function clear(status = 503) {
     generation++;
     entries.clear();
     latest.clear();
+    previousByGroup.clear();
     for (const reset of observers) reset(status);
   }
   function scope(next: string | null) {
@@ -38,17 +40,20 @@ export function createNavigationCache(limit = 30, maxAge = 30 * 60_000) {
     work: () => Promise<T>,
     failure: (status: number) => T,
     remember = true,
+    pendingGroup?: string,
   ) {
     const epoch = generation;
     const id = ++sequence;
     latest.set(key, id);
     const saved = remember ? entries.get(key) : undefined;
     const cached = saved && Date.now() - saved.at < maxAge ? saved : undefined;
+    const previous = remember && pendingGroup ? previousByGroup.get(pendingGroup) : undefined;
+    const pending = cached ?? (previous && Date.now() - previous.at < maxAge ? previous : undefined);
     const initial: ListView<T> = {
-      value: cached?.value as T | undefined,
-      updatedAt: cached?.at,
+      value: pending?.value as T | undefined,
+      updatedAt: pending?.at,
       updating: true,
-      stale: Boolean(cached),
+      stale: Boolean(pending),
     };
     let state = initial;
     const store = writable(state);
@@ -96,6 +101,11 @@ export function createNavigationCache(limit = 30, maxAge = 30 * 60_000) {
         } else {
           const at = Date.now();
           if (remember && latest.get(key) === id) {
+            if (pendingGroup && id > (previousByGroup.get(pendingGroup)?.sequence ?? 0)) {
+              previousByGroup.set(pendingGroup, { value: result, at, sequence: id });
+              while (previousByGroup.size > limit)
+                previousByGroup.delete(previousByGroup.keys().next().value!);
+            }
             entries.delete(key);
             entries.set(key, { value: result, at });
             while (entries.size > limit) entries.delete(entries.keys().next().value!);

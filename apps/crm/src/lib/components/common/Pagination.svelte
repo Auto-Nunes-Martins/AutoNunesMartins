@@ -58,7 +58,7 @@
     <div class="pagination-actions">
       <div class="page-links" class:many-pages={totalPages > 5}>
         <a
-          class="page-control"
+          class="crm-secondary page-control"
           href={currentPage > 1 ? buildHref(currentPage - 1) : undefined}
           aria-label="Página anterior"
           aria-disabled={currentPage <= 1}
@@ -69,6 +69,7 @@
           {/if}
           <a
             class="page-control"
+            class:crm-secondary={number !== currentPage}
             class:neighbour={number !== currentPage && number > 1 && number < totalPages}
             href={buildHref(number)}
             aria-current={number === currentPage ? 'page' : undefined}
@@ -76,7 +77,7 @@
           >{number}</a>
         {/each}
         <a
-          class="page-control"
+          class="crm-secondary page-control"
           href={currentPage < totalPages ? buildHref(currentPage + 1) : undefined}
           aria-label="Página seguinte"
           aria-disabled={currentPage >= totalPages}
@@ -105,7 +106,7 @@
               />
             {/key}
           </label>
-          <button type="submit" class="page-control">Ir</button>
+          <button type="submit" class="crm-secondary page-control">Ir</button>
         </form>
       {/if}
     </div>

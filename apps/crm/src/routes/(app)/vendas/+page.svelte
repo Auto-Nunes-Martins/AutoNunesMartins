@@ -1,10 +1,10 @@
 <script lang="ts">
   import ListFreshness from '$lib/components/common/ListFreshness.svelte';
+  import ListCount from '$lib/components/common/ListCount.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
-  import { goto } from '$app/navigation';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
   import { ArrowRightLeft, Car, Receipt, ReceiptText, Search, X } from 'lucide-svelte';
@@ -19,6 +19,7 @@
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
+  import SortHeading from '$lib/components/common/SortHeading.svelte';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import type { DeliveryStatus } from '@anm/types';
   import type { SaleListItem, SaleListParams } from '$lib/server/sales';
@@ -53,27 +54,22 @@
   }
 
   type SortBy = NonNullable<SaleListParams['sortBy']>;
+  const sortBy = $derived(data.filters.sortBy ?? 'saleDate');
+  const sortDir = $derived(data.filters.sortDir ?? 'desc');
 
   function setSort(by: SortBy) {
-    const usp = new URLSearchParams($page.url.searchParams);
-    if (data.filters.sortBy === by) {
-      usp.set('sortDir', data.filters.sortDir === 'asc' ? 'desc' : 'asc');
-    } else {
-      usp.set('sortBy', by);
-      usp.set('sortDir', 'desc');
-    }
-    goto(`?${usp.toString()}`, { keepFocus: true, noScroll: true });
+    navigation.setMany({ sortBy: by, sortDir: sortBy === by && sortDir === 'desc' ? 'asc' : 'desc' });
   }
 
-  function sortIndicator(by: SortBy): string {
-    if (data.filters.sortBy !== by) return '';
-    return data.filters.sortDir === 'asc' ? '↑' : '↓';
-  }
 </script>
 
 <svelte:head>
   <title>Vendas · Auto Nunes Martins</title>
 </svelte:head>
+
+{#snippet sortHeading(by: SortBy, label: string, accessibleLabel: string)}
+  <SortHeading {label} {accessibleLabel} direction={sortBy === by ? sortDir : undefined} onclick={() => setSort(by)} />
+{/snippet}
 
 {#snippet vehicleThumbnail(vehicle: SaleListItem['vehicle'])}
   {@const src = vehicle.thumbnailUrl ?? vehicle.thumbnailOriginalUrl}
@@ -107,7 +103,7 @@
         {#await $listView.value ?? data.list then list}
           {#if !list._error}
             <span class="text-[var(--color-text-faint)]">·</span>
-            <span class="tabular-nums">{list.total} {list.total === 1 ? 'registada' : 'registadas'}</span>
+            <ListCount label={`${list.total} ${list.total === 1 ? 'registada' : 'registadas'}`} updating={$listView.updating} />
           {/if}
         {/await}
       </div>
@@ -162,7 +158,7 @@
         <select
           value={data.filters.deliveryStatus ?? ''}
           onchange={(e) => setParam('deliveryStatus', e.currentTarget.value || undefined)}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
+          class="crm-filter-select h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
           style="border-radius: var(--radius-btn);"
         >
           <option value="">— Todos —</option>
@@ -218,7 +214,7 @@
 
   <ListFreshness snapshot={$listView} />
   <!-- Streamed table -->
-  <Panel>
+  <Panel busy={$listView.updating}>
     {#await $listView.value ?? data.list}
       <div class="crm-list-stack">
         {#each Array(6) as _, i (i)}
@@ -307,39 +303,13 @@
                 >
                   Cliente
                 </th>
-                <th
-                  class="text-right px-4 py-3 sortable-heading"
-                  aria-sort={data.filters.sortBy === 'saleDate'
-                    ? data.filters.sortDir === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined}
-                >
-                  <button
-                    type="button"
-                    onclick={() => setSort('saleDate')}
-                    aria-label="Ordenar vendas por data">Data {sortIndicator('saleDate')}</button
-                  >
-                </th>
+                {@render sortHeading('saleDate', 'Data', 'Ordenar vendas por data')}
                 <th
                   class="text-right px-4 py-3"
                 >
                   Compra
                 </th>
-                <th
-                  class="text-right px-4 py-3 sortable-heading"
-                  aria-sort={data.filters.sortBy === 'salePrice'
-                    ? data.filters.sortDir === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined}
-                >
-                  <button
-                    type="button"
-                    onclick={() => setSort('salePrice')}
-                    aria-label="Ordenar vendas por valor">Venda {sortIndicator('salePrice')}</button
-                  >
-                </th>
+                {@render sortHeading('salePrice', 'Venda', 'Ordenar vendas por valor')}
                 <th
                   class="text-right px-4 py-3"
                 >
@@ -356,21 +326,7 @@
                 >
                   Comissão líquida
                 </th>
-                <th
-                  class="text-right px-4 py-3 sortable-heading"
-                  aria-sort={data.filters.sortBy === 'realProfit'
-                    ? data.filters.sortDir === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined}
-                >
-                  <button
-                    type="button"
-                    onclick={() => setSort('realProfit')}
-                    aria-label="Ordenar vendas por lucro"
-                    >Resultado {sortIndicator('realProfit')}</button
-                  >
-                </th>
+                {@render sortHeading('realProfit', 'Resultado', 'Ordenar vendas por lucro')}
                 <th
                   class="text-left px-4 py-3"
                 >
@@ -567,19 +523,5 @@
   }
   .sale-vehicle-heading {
     min-width: 180px;
-  }
-  .sales-table th.sortable-heading {
-    padding: 0;
-  }
-  .sales-table th.sortable-heading button {
-    width: 100%;
-    min-height: 44px;
-    padding: 12px 16px;
-    text-align: right;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .sales-table th.sortable-heading button:hover {
-    color: var(--color-text);
   }
 </style>

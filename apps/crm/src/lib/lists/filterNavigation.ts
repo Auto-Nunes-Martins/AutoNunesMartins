@@ -42,6 +42,10 @@ export function filterNavigation(currentUrl: () => URL) {
       if (typing && value) timer = setTimeout(() => flush(true), 250);
       else flush(typing);
     },
+    setMany(values: Record<string, string | undefined>) {
+      for (const [name, value] of Object.entries(values)) pending.set(name, value);
+      flush();
+    },
     clear(query: Record<string, string> = {}) {
       cancel();
       const search = new URLSearchParams(query).toString();

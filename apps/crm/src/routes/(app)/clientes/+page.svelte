@@ -1,5 +1,6 @@
 <script lang="ts">
   import ListFreshness from '$lib/components/common/ListFreshness.svelte';
+  import ListCount from '$lib/components/common/ListCount.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import { crmPath } from '$lib/paths';
   import { Plus, Search, Users, X } from 'lucide-svelte';
@@ -48,7 +49,7 @@
         {#await $listView.value ?? data.list then list}
           {#if !list._error}
             <span class="text-[var(--color-text-faint)]">·</span>
-            <span class="tabular-nums">{list.total} no registo</span>
+            <ListCount label={`${list.total} no registo`} updating={$listView.updating} />
           {/if}
         {/await}
       </div>
@@ -112,7 +113,7 @@
 
   <ListFreshness snapshot={$listView} />
   <!-- Streamed table -->
-  <Panel>
+  <Panel busy={$listView.updating}>
     {#await $listView.value ?? data.list}
       <CustomerTableSkeleton rows={6} />
     {:then list}

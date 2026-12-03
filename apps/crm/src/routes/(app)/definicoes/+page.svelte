@@ -49,6 +49,7 @@
         <button
           type="button"
           aria-pressed={$theme === 'light'}
+          class:crm-secondary={$theme !== 'light'}
           onclick={() => theme.set('light')}
           class="inline-flex items-center gap-2 px-3 h-11 border text-[13px] font-medium transition-colors {$theme ===
           'light'
@@ -62,6 +63,7 @@
         <button
           type="button"
           aria-pressed={$theme === 'dark'}
+          class:crm-secondary={$theme !== 'dark'}
           onclick={() => theme.set('dark')}
           class="inline-flex items-center gap-2 px-3 h-11 border text-[13px] font-medium transition-colors {$theme ===
           'dark'

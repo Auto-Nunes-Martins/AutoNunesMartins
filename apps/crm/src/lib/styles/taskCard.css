@@ -1,0 +1,56 @@
+.task-card-surface {
+  --task-inner-radius: calc(var(--radius-card) + 2px);
+  --task-details-bg: color-mix(in srgb, var(--color-bg-elevated) 25%, var(--color-control, var(--color-bg-0)));
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--task-inner-radius) + 1px);
+  box-shadow: var(--shadow-panel, 0 2px 6px rgb(0 0 0 / 22%));
+}
+
+.task-card-surface:where(:not(.status-fade)) {
+  background-color: var(--color-bg-elevated);
+}
+
+.task-card-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-inline-start: 3px solid var(--task-priority, transparent);
+  border-radius: var(--task-inner-radius);
+  pointer-events: none;
+}
+
+.task-card-surface:is(:hover, :focus-within) {
+  border-color: var(--color-border-strong);
+}
+
+.task-card-details {
+  border-start-start-radius: var(--task-inner-radius);
+  border-start-end-radius: var(--task-inner-radius);
+  background: var(--task-details-bg);
+}
+
+.task-priority-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--task-priority) 12%, transparent);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.task-priority-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--task-priority);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-card-surface {
+    transition: border-color 150ms ease;
+  }
+}

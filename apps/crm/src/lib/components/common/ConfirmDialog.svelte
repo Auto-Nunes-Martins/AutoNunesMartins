@@ -92,7 +92,7 @@
     </div>
 
     <div class="dialog-actions">
-      {#if secondaryLabel}<Button class="dialog-secondary" variant="outline" onclick={onsecondary} disabled={busy}
+      {#if secondaryLabel}<Button class="dialog-secondary" variant="outline" neutralFeedback={false} onclick={onsecondary} disabled={busy}
           >{secondaryLabel}</Button
         >{/if}
       <Button class="dialog-secondary" variant="ghost" onclick={handleCancel} disabled={busy}>

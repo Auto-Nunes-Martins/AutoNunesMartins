@@ -4,7 +4,7 @@
   import FilterChoiceGroup from '$lib/components/common/FilterChoiceGroup.svelte';
   import { page } from '$app/stores';
   import { filterNavigation } from '$lib/lists/filterNavigation';
-  import { Search, X } from 'lucide-svelte';
+  import { ChevronDown, Search, X } from 'lucide-svelte';
   import type { Fuel, VehicleStatus } from '@anm/types';
 
   interface Props {
@@ -23,6 +23,14 @@
   }
 
   let { filters }: Props = $props();
+  let rangesOpen = $state(false);
+  const rangesId = $props.id();
+  const activeRanges = $derived([
+    { label: 'Ano mín.', value: filters.yearMin },
+    { label: 'Ano máx.', value: filters.yearMax },
+    { label: 'Km mín.', value: filters.mileageMin },
+    { label: 'Km máx.', value: filters.mileageMax },
+  ].filter((range) => range.value != null));
   const navigation = filterNavigation(() => $page.url);
 
   const FUELS: { value: Fuel; label: string }[] = [
@@ -138,7 +146,22 @@
     </FilterChoiceGroup>
   </div>
   <!-- Range filters -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+  <button
+    type="button"
+    class="range-toggle crm-secondary"
+    aria-expanded={rangesOpen}
+    aria-controls={rangesId}
+    onclick={() => (rangesOpen = !rangesOpen)}
+  >
+    <span>Mais filtros{#if activeRanges.length}<span class="range-count">{activeRanges.length} {activeRanges.length === 1 ? 'aplicado' : 'aplicados'}</span>{/if}</span>
+    <ChevronDown size={16} class={rangesOpen ? 'range-chevron is-open' : 'range-chevron'} aria-hidden="true" />
+  </button>
+  {#if activeRanges.length}
+    <p class="range-summary" aria-live="polite">
+      {activeRanges.map((range) => `${range.label}: ${range.value}`).join(' · ')}
+    </p>
+  {/if}
+  <div id={rangesId} class="range-fields grid grid-cols-2 md:grid-cols-4 gap-3" class:range-open={rangesOpen} onfocusin={() => (rangesOpen = true)}>
     <label class="flex flex-col gap-1">
       <span
         class="crm-field-caption"
@@ -209,3 +232,42 @@
     </label>
   </div>
 </div>
+
+<style>
+  .range-toggle,
+  .range-summary { display: none; }
+  @media (max-width: 767px) {
+    .range-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-btn);
+      color: var(--color-text);
+      font: 500 12px/1.4 var(--font-sans);
+      text-align: left;
+      transition: background-color 140ms;
+    }
+    .range-count {
+      margin-left: 8px;
+      color: var(--color-red);
+      font-weight: 600;
+    }
+    .range-summary {
+      display: block;
+      color: var(--color-text-muted);
+      font: 400 12px/1.5 var(--font-sans);
+    }
+    .range-fields:not(.range-open) { display: none; }
+    .range-toggle :global(.range-chevron) { transition: transform 140ms; }
+    .range-toggle :global(.range-chevron.is-open) { transform: rotate(180deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .range-toggle,
+    .range-toggle :global(.range-chevron) { transition: none; }
+  }
+</style>

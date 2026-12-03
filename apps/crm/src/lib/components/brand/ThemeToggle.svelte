@@ -13,6 +13,7 @@
 
 <button
   type="button"
+  class:crm-round-icon={round}
   onclick={() => theme.toggle()}
   class="inline-flex items-center justify-center border border-[var(--color-border)] bg-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)] transition-colors"
   style="box-sizing: border-box; flex-shrink: 0; padding: 0; width: {size}px; height: {size}px; border-radius: {round ? '50%' : 'var(--radius-btn)'};"

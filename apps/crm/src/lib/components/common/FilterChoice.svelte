@@ -22,6 +22,7 @@
 <button
   type="button"
   class="filter-choice"
+  class:crm-secondary={!selected}
   class:compact
   aria-pressed={selected}
   {disabled}
@@ -54,6 +55,7 @@
     border: 1px solid var(--color-border);
     border-radius: 999px;
     background: transparent;
+    box-shadow: none;
     color: var(--color-text-muted);
     font: 500 12px/1.3 var(--font-sans);
     text-align: left;
@@ -62,16 +64,14 @@
       border-color 140ms,
       color 140ms;
   }
-  .filter-choice:hover:not(:disabled) {
-    color: var(--color-text);
-    background: var(--color-interaction-hover);
-    border-color: var(--color-border-strong);
-  }
   .filter-choice[aria-pressed='true'] {
     color: var(--color-text);
     background: color-mix(in srgb, var(--color-red) 8%, var(--color-bg-2));
     border-color: color-mix(in srgb, var(--color-red) 45%, var(--color-border-strong));
     font-weight: 600;
+  }
+  .filter-choice[aria-pressed='true']:not(:disabled):active {
+    background: color-mix(in srgb, var(--color-red) 12%, var(--color-bg-2));
   }
   .filter-choice.compact {
     min-height: 26px;

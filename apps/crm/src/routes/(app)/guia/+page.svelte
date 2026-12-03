@@ -118,7 +118,13 @@
 <style>
   .flow-guide {
     container-type: inline-size;
+    width: 100%;
+    max-width: 1240px;
+    margin-inline: auto;
     padding-block: 32px 48px;
+  }
+  @media (min-width: 1024px) {
+    .flow-guide { width: calc(100% - 48px); }
   }
   .guide-header {
     display: flex;
@@ -257,7 +263,7 @@
       gap: 30px;
     }
   }
-  @container (min-width: 1250px) {
+  @container (min-width: 1160px) {
     .guide-stages {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }

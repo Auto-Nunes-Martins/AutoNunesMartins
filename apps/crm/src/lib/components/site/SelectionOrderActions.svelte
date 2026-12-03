@@ -7,8 +7,8 @@
 </script>
 
 <div class="row-actions">
-  <button type="button" aria-label={`Subir ${kind} ${index + 1}`} title="Subir" disabled={disabled || index === 0} onclick={() => onmove(-1)}><ArrowUp size={16} aria-hidden="true" /></button>
-  <button type="button" aria-label={`Descer ${kind} ${index + 1}`} title="Descer" disabled={disabled || index === count - 1} onclick={() => onmove(1)}><ArrowDown size={16} aria-hidden="true" /></button>
+  <button type="button" class="crm-secondary" aria-label={`Subir ${kind} ${index + 1}`} title="Subir" disabled={disabled || index === 0} onclick={() => onmove(-1)}><ArrowUp size={16} aria-hidden="true" /></button>
+  <button type="button" class="crm-secondary" aria-label={`Descer ${kind} ${index + 1}`} title="Descer" disabled={disabled || index === count - 1} onclick={() => onmove(1)}><ArrowDown size={16} aria-hidden="true" /></button>
   <button type="button" aria-label={removeLabel ?? `Remover ${kind} ${index + 1}`} title={kind === 'destaque' ? 'Remover do carrossel' : 'Remover campanha'} {disabled} onclick={onremove}><Trash2 size={16} aria-hidden="true" /></button>
 </div>
 

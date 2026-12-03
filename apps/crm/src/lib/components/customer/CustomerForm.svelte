@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { crmPath } from '$lib/paths';
   import { enhance } from '$lib/auth/enhance';
   import { formFeedback, markFormSaved, showFormErrors } from '$lib/forms/formFeedback';
   import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
+  import { linkedSuccessToast } from '$lib/components/common/linkedSuccessToast';
   import type { Snippet } from 'svelte';
   import type { CustomerListItem } from '$lib/server/customers';
   import { isValidNIF } from '@anm/types';
@@ -81,8 +82,19 @@
       return async ({ result, update }) => {
         submitting = false;
         if (result.type === 'success') {
+          // Read the saved fields after the submission lock has been removed.
+          await tick();
           markFormSaved(formElement);
-          toast.success('Cliente guardado.');
+          const id = typeof result.data?.id === 'string' ? result.data.id : undefined;
+          if (id) {
+            linkedSuccessToast(
+              'Cliente guardado.',
+              crmPath(`/clientes/${encodeURIComponent(id)}`),
+              'Abrir ficha do cliente',
+            );
+          } else {
+            toast.success('Cliente guardado.');
+          }
           if (onsaved && result.data && 'id' in result.data) {
             await onsaved(
               result.data.id as string,
@@ -91,12 +103,8 @@
             return;
           }
           if (redirectOnSuccess) {
-            const id =
-              result.data && typeof result.data === 'object' && 'id' in result.data
-                ? (result.data as { id: string }).id
-                : undefined;
             if (id) {
-              await goto(crmPath(`/clientes/${id}`));
+              await goto(crmPath(`/clientes/${encodeURIComponent(id)}`));
               return;
             }
           }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ListFreshness from '$lib/components/common/ListFreshness.svelte';
+  import ListCount from '$lib/components/common/ListCount.svelte';
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
   import { ArrowRight, Car, Plus, Tag, AlertCircle, RefreshCw } from 'lucide-svelte';
@@ -83,7 +84,7 @@
         {#await $listView.value ?? data.list then list}
           {#if !list._error}
             <span class="text-[var(--color-text-faint)]">·</span>
-            <span class="tabular-nums">{list.total} no inventário</span>
+            <ListCount label={`${list.total} no inventário`} updating={$listView.updating} />
           {/if}
         {/await}
       </div>
@@ -111,7 +112,7 @@
       <Panel>{@render loadFailure('Não foi possível carregar os rascunhos.', drafts._status)}</Panel
       >
     {:else if drafts.items.length > 0}
-      <Panel class="border-l-4 !border-l-[var(--color-warning)]">
+      <Panel class="border-l-4 !border-l-[var(--color-warning)]" busy={$draftsView.updating}>
         <PanelHeader
           icon={Tag}
           iconClass="text-[var(--color-warning)]"
@@ -203,7 +204,7 @@
   <ListFreshness snapshot={$listView} />
   <ListFreshness snapshot={$draftsView} label="Lista de rascunhos" />
   <!-- Streamed table: skeleton first, then data flows in -->
-  <Panel>
+  <Panel busy={$listView.updating}>
     {#await $listView.value ?? data.list}
       <VehicleTableSkeleton rows={6} />
     {:then list}

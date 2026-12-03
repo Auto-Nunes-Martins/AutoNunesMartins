@@ -113,7 +113,7 @@
     aria-expanded={isOpen}
     aria-controls={menuId}
     aria-label="Exportar"
-    class="inline-flex items-center justify-center gap-2 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] text-[var(--color-text)] text-xs font-semibold transition-colors {sizeClass} {className}"
+    class="crm-secondary inline-flex items-center justify-center gap-2 border border-[var(--color-border)] text-[var(--color-text)] text-xs font-semibold transition-colors {sizeClass} {className}"
     style="border-radius: var(--radius-btn);"
   >
     <Download class="h-4 w-4" />

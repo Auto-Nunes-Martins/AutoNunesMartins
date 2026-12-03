@@ -1,6 +1,6 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
-  import { page } from '$app/stores';
+  import { page, navigating } from '$app/stores';
   import { flushSync, onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { Menu, X } from 'lucide-svelte';
@@ -58,6 +58,8 @@
   let header: HTMLElement;
   let scrollAnchor = 0;
   let ignoreScrollUntil = 0;
+  let restoringNavigation = $state(false);
+  let navigationFrame = 0;
   let searchScroll: { x: number; y: number; until: number } | undefined;
   const pinned = $derived(mobileSearchOpen || $mobileDrawer || notificationsOpen);
 
@@ -111,6 +113,14 @@
     scrollAnchor = Math.max(0, window.scrollY);
     scrollHidden = false;
     mobileSearchOpen = false;
+    ignoreScrollUntil = performance.now() + 100;
+    cancelAnimationFrame(navigationFrame);
+    navigationFrame = requestAnimationFrame(() => {
+      navigationFrame = requestAnimationFrame(() => {
+        scrollAnchor = Math.max(0, window.scrollY);
+        restoringNavigation = false;
+      });
+    });
   });
 
   $effect(() => {
@@ -121,6 +131,19 @@
   });
 
   onMount(() => {
+    const stopNavigation = navigating.subscribe((navigation) => {
+      if (!navigation) {
+        if (ignoreScrollUntil === Infinity) {
+          ignoreScrollUntil = performance.now() + 100;
+          scrollAnchor = Math.max(0, window.scrollY);
+          restoringNavigation = false;
+        }
+        return;
+      }
+      // Establish the fixed-header geometry before the new route restores its scroll.
+      flushSync(() => { restoringNavigation = true; scrollHidden = false; });
+      ignoreScrollUntil = Infinity;
+    });
     const mobile = window.matchMedia('(max-width: 767px)');
     const searchResize = new ResizeObserver(syncSearchTrigger);
     searchResize.observe(header);
@@ -138,6 +161,12 @@
       scrollAnchor = y;
     }
     window.addEventListener('scroll', onScroll, { passive: true });
+    const reveal = (event: Event) => {
+      ignoreScrollUntil = performance.now() + Number((event as CustomEvent<number>).detail || 550);
+      scrollAnchor = Math.max(0, window.scrollY);
+      scrollHidden = false;
+    };
+    window.addEventListener('crm:reveal', reveal);
     mobile.addEventListener('change', onScroll);
     const viewport = window.visualViewport;
     const syncViewport = () => {
@@ -181,12 +210,15 @@
     window.addEventListener('keydown', key, true);
     window.addEventListener('keydown', dismissEscape);
     return () => {
+      stopNavigation();
+      cancelAnimationFrame(navigationFrame);
       searchResize.disconnect();
       document.removeEventListener('pointerdown', dismissOutside, true);
       window.removeEventListener('wheel', cancelScrollRestore);
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('keydown', dismissEscape);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('crm:reveal', reveal);
       mobile.removeEventListener('change', onScroll);
       viewport?.removeEventListener('resize', resizeViewport);
       viewport?.removeEventListener('scroll', syncViewport);
@@ -199,7 +231,7 @@
   });
 </script>
 
-<div class="topbar-slot" class:scroll-hidden={scrollHidden && !pinned}>
+<div class="topbar-slot" class:scroll-hidden={scrollHidden && !pinned} class:restoring-navigation={restoringNavigation}>
   <header
     class="topbar relative px-4 py-3 border-b border-[var(--color-border)]"
     class:searching={mobileSearchOpen}
@@ -215,7 +247,7 @@
       <button
         id="crm-drawer-trigger"
         type="button"
-        class="tb-icbtn tb-drawer-toggle"
+        class="crm-round-icon tb-icbtn tb-drawer-toggle"
         onclick={() => mobileDrawer.toggle()}
         aria-label="Abrir menu"
         aria-expanded={$mobileDrawer}
@@ -260,7 +292,7 @@
         <!-- Mobile-only search icon button (replaces inline search field). -->
         <button
           type="button"
-          class="tb-icbtn tb-search-toggle"
+          class="crm-round-icon tb-icbtn tb-search-toggle"
           bind:this={searchToggle}
           onclick={openSearch}
           aria-label="Pesquisar"
@@ -300,7 +332,7 @@
       <GlobalSearch {userKey} bind:recentHits bind:this={compactSearch} onDismiss={closeSearch} />
       <button
         type="button"
-        class="tb-icbtn tb-search-close"
+        class="crm-round-icon tb-icbtn tb-search-close"
         onclick={() => closeSearch()}
         aria-label="Fechar pesquisa"
       >
@@ -311,6 +343,7 @@
 </div>
 
 <style>
+  .restoring-navigation .topbar { transition: none; }
   .topbar {
     container-type: inline-size;
   }

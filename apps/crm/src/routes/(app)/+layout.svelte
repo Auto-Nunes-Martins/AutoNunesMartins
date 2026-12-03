@@ -79,7 +79,10 @@
 </div>
 
 <div class="main-area relative">
-  <div class="header-ambient absolute inset-0 pointer-events-none"></div>
+  <div
+    class="header-ambient absolute inset-0 pointer-events-none"
+    class:dashboard-ambient={crmRoute($page.url.pathname) === '/dashboard'}
+  ></div>
   <div class="relative z-10">
     <Topbar userKey={data.currentUser?.id ?? data.clerkUserId} />
     <main

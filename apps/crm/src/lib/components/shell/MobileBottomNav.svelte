@@ -74,7 +74,7 @@
                  (rendered as a sibling button below) — the count is still
                  visible on the sidebar and the /tarefas page. -->
             <span
-              class="bn-badge"
+              class="bn-badge crm-nav-count"
               class:bn-badge-alert={tone === 'alert'}
               aria-label={`${badge} ${item.label.toLowerCase()}`}
             >
@@ -292,14 +292,16 @@
     font-weight: 600;
     line-height: 1;
     color: var(--color-text);
-    background: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.12);
     border-radius: 999px;
   }
   :global([data-theme='light']) .bn-badge {
-    background: rgba(15, 15, 17, 0.12);
+    background-color: rgba(15, 15, 17, 0.12);
   }
   .bn-badge-alert {
-    background: var(--color-red);
+    --count-light: 8%;
+    --count-light-emphasis: 13%;
+    background-color: var(--color-red);
     color: #fff;
   }
 </style>

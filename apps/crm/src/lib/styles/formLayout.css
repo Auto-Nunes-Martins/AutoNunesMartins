@@ -185,7 +185,7 @@
   text-transform: none;
   outline: none;
   transition:
-    border-color 140ms,
+    border-color var(--crm-validation-motion, 210ms),
     box-shadow 140ms,
     background-color 140ms;
 }

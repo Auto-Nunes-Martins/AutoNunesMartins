@@ -7,6 +7,7 @@
   import { ClerkProvider } from 'svelte-clerk';
   import SessionRecovery from '$lib/components/shell/SessionRecovery.svelte';
   import { Toaster } from 'svelte-sonner';
+  import { toastSwipe } from '$lib/components/common/toastSwipe';
 
   interface Props {
     children?: import('svelte').Snippet;
@@ -29,17 +30,71 @@
   </ClerkProvider>
 {/if}
 
-<Toaster
-  position="bottom-right"
-  theme={$theme}
-  richColors
-  closeButton
-  duration={4500}
-  expand
-  visibleToasts={5}
-/>
+<div class="crm-toasts" use:toastSwipe>
+  <Toaster
+    position="bottom-right"
+    theme={$theme}
+    richColors
+    closeButton
+    duration={4500}
+    expand
+    visibleToasts={5}
+  />
+</div>
 
 <style>
+  .crm-toasts :global([data-sonner-toast]) {
+    transition:
+      transform 240ms var(--ease-brand),
+      translate 220ms var(--ease-brand),
+      opacity 180ms ease,
+      height 240ms var(--ease-brand),
+      box-shadow 200ms ease;
+  }
+
+  .crm-toasts :global([data-sonner-toast][data-mounted='false']) {
+    --y: translateY(18px);
+  }
+
+  .crm-toasts :global([data-sonner-toast]:is([data-crm-toast-drag], [data-crm-toast-exit])) {
+    translate: var(--crm-toast-x, 0px) var(--crm-toast-y, 0px);
+    opacity: var(--crm-toast-opacity, 1);
+    user-select: none;
+  }
+
+  .crm-toasts :global([data-sonner-toast][data-crm-toast-drag]) {
+    transition: none;
+    cursor: grabbing;
+  }
+
+  .crm-toasts :global([data-sonner-toast][data-crm-toast-drag] a) {
+    cursor: grabbing;
+  }
+
+  .crm-toasts :global([data-sonner-toast]:is([data-crm-toast-drag='right'], [data-crm-toast-exit='right'])) {
+    --crm-toast-x: var(--crm-toast-distance);
+    --crm-toast-exit-x: calc(var(--crm-toast-x) + 72px);
+  }
+
+  .crm-toasts :global([data-sonner-toast]:is([data-crm-toast-drag='down'], [data-crm-toast-exit='down'])) {
+    --crm-toast-y: var(--crm-toast-distance);
+    --crm-toast-exit-y: calc(var(--crm-toast-y) + 48px);
+  }
+
+  .crm-toasts :global([data-sonner-toast][data-swipe-out='true'][data-crm-toast-exit]) {
+    /* Keep Sonner's stack offset while the card exits in the drag direction. */
+    transform: var(--y);
+    animation: toast-swipe-away 190ms var(--ease-brand) both;
+    pointer-events: none;
+  }
+
+  @keyframes toast-swipe-away {
+    to {
+      translate: var(--crm-toast-exit-x, 0px) var(--crm-toast-exit-y, 0px);
+      opacity: 0;
+    }
+  }
+
   :global([data-sonner-toast][data-styled='false']) {
     padding: 0 !important;
     min-height: 0 !important;
@@ -137,5 +192,8 @@
   :global([data-sonner-toast][data-styled='true'] [data-close-button]:focus-visible) {
     outline: 2px solid var(--toast-accent);
     outline-offset: -2px;
+  }
+  :global([data-sonner-toast].linked-toast [data-close-button]) {
+    z-index: 2;
   }
 </style>

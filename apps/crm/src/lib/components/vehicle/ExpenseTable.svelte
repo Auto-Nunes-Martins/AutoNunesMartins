@@ -136,6 +136,7 @@
             showForm = !showForm;
           }}
           class="expense-toggle"
+          class:crm-secondary={!showForm}
         >
           <Plus class="h-3.5 w-3.5" aria-hidden="true" />
           {showForm ? 'Fechar' : 'Adicionar'}

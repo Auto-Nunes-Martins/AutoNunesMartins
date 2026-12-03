@@ -10,6 +10,8 @@
     reload?: boolean;
     disabled?: boolean;
     loading?: boolean;
+    /** Opt out for outline buttons with a bespoke or semantic surface. */
+    neutralFeedback?: boolean;
     onclick?: (e: MouseEvent) => void;
     children?: Snippet;
     class?: string;
@@ -24,6 +26,7 @@
     reload = false,
     disabled,
     loading,
+    neutralFeedback = true,
     onclick,
     children,
     class: className = '',
@@ -61,6 +64,7 @@
       else onclick?.(event);
     }}
     class="crm-action {baseClass} {variantClass[variant]} {sizeClass[size]} {className}"
+    class:crm-secondary={variant === 'outline' && neutralFeedback}
     style="border-radius: var(--radius-btn);"
   >
     {@render children?.()}
@@ -73,6 +77,7 @@
     aria-busy={loading || undefined}
     onclick={(e) => onclick?.(e)}
     class="crm-action {baseClass} {variantClass[variant]} {sizeClass[size]} {className}"
+    class:crm-secondary={variant === 'outline' && neutralFeedback}
     style="border-radius: var(--radius-btn);"
   >
     {#if loading}
@@ -87,6 +92,7 @@
 <style>
   .crm-action {
     white-space: nowrap;
+    transition-property: color, background-color, border-color, outline-color, fill, stroke, box-shadow;
   }
   a[aria-disabled='true'] {
     opacity: 0.4;

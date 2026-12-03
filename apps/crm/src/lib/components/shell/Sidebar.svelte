@@ -18,6 +18,7 @@
   import { SignOutButton, useClerkContext } from 'svelte-clerk';
   import Wordmark from '$lib/components/brand/Wordmark.svelte';
   import { sidebar, mobileDrawer } from '$lib/stores/sidebar';
+  import { navHint } from '$lib/actions/navHint';
 
   // Leave the system gesture areas free on both screen edges.
   function swipeToClose(drawer: HTMLElement) {
@@ -271,6 +272,7 @@
 
 <aside
   id="crm-sidebar"
+  data-nav-hint-boundary
   use:swipeToClose
   class="sidebar"
   class:collapsed
@@ -311,7 +313,7 @@
       </button>
       <button
         type="button"
-        class="drawer-close"
+        class="crm-round-icon drawer-close"
         onclick={() => mobileDrawer.dismiss()}
         aria-label="Fechar navegação"
       >
@@ -333,13 +335,13 @@
               class="nav-item"
               class:nav-item-active={active}
               aria-current={active ? 'page' : undefined}
-              title={collapsed ? item.label : undefined}
+              use:navHint={{ enabled: collapsed, label: item.label }}
             >
               <item.icon class="nav-icon h-[18px] w-[18px] flex-shrink-0" />
               <span class="nav-label">{item.label}</span>
               {#if badge !== null && badge > 0}
                 <span
-                  class="nav-badge"
+                  class="nav-badge crm-nav-count"
                   class:nav-badge-active={active}
                   class:nav-badge-alert={tone === 'alert'}
                 >
@@ -358,9 +360,10 @@
         class="user-profile-link"
         href={crmPath('/definicoes')}
         aria-label={`Definições de ${userName}`}
+        use:navHint={{ enabled: collapsed, label: 'Definições' }}
         aria-current={isActive(crmPath('/definicoes'), $page.url.pathname) ? 'page' : undefined}
       >
-        <div class="user-avatar" title={collapsed ? userName : undefined}>
+        <div class="user-avatar">
           {#if avatarUrl}
             <img src={avatarUrl} alt={userName} referrerpolicy="no-referrer" />
           {:else}
@@ -469,8 +472,11 @@
   }
   @media (min-width: 768px) {
     .brand-block {
+      /* Match the Topbar controls while retaining the wordmark's 70px reserve. */
+      --sidebar-control-size: 44px;
       flex: 0 0 var(--crm-desktop-header-height);
       padding-block: 0;
+      padding-right: calc(var(--sidebar-control-size) + 26px);
     }
   }
   .brand-link {
@@ -481,9 +487,6 @@
     text-decoration: none;
     border-radius: var(--radius-btn);
     cursor: pointer;
-  }
-  :global([data-theme='light']) .brand-block {
-    background: #f6f7f2;
   }
   .brand-link:focus-visible {
     outline: 2px solid var(--color-red);
@@ -537,6 +540,7 @@
   }
   .drawer-close {
     display: none;
+    background: transparent;
     left: auto;
     right: 16px;
     width: 44px;
@@ -614,7 +618,7 @@
     padding: 0 26px;
     margin-bottom: 6px;
     font: 400 9.5px/1.45 var(--font-mono);
-    letter-spacing: 0.3em;
+    letter-spacing: 0.22em;
     text-transform: uppercase;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -681,34 +685,30 @@
     font-weight: 500;
     line-height: 1;
     padding: 2px 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background-color: rgba(255, 255, 255, 0.06);
     color: var(--color-text-muted);
     border-radius: 6px;
     font-variant-numeric: tabular-nums;
-    transition:
-      opacity 0.15s ease,
-      color 0.12s,
-      background 0.12s;
     flex-shrink: 0;
   }
-  .nav-item:hover .nav-badge {
+  .nav-item:is(:hover, :focus-visible) .nav-badge {
     color: var(--color-text);
-    background: rgba(255, 255, 255, 0.09);
+    background-color: rgba(255, 255, 255, 0.09);
   }
   .nav-badge.nav-badge-active {
-    background: rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.08);
     color: var(--color-text);
   }
   :global([data-theme='light']) .nav-badge {
-    background: rgba(15, 15, 17, 0.06);
+    background-color: rgba(15, 15, 17, 0.06);
     color: var(--color-text-muted);
   }
-  :global([data-theme='light']) .nav-item:hover .nav-badge {
-    background: rgba(15, 15, 17, 0.1);
+  :global([data-theme='light']) .nav-item:is(:hover, :focus-visible) .nav-badge {
+    background-color: rgba(15, 15, 17, 0.1);
     color: var(--color-text);
   }
   :global([data-theme='light']) .nav-badge.nav-badge-active {
-    background: rgba(15, 15, 17, 0.08);
+    background-color: rgba(15, 15, 17, 0.08);
     color: var(--color-text);
   }
   .sidebar.collapsed .nav-badge {
@@ -717,16 +717,14 @@
   }
 
   .nav-badge-alert {
-    background: var(--color-red) !important;
+    --count-light: 8%;
+    --count-light-emphasis: 13%;
+    background-color: var(--color-red) !important;
     color: #fff !important;
     font-weight: 600;
   }
-  .nav-item:hover .nav-badge-alert {
-    background: var(--color-red-soft) !important;
-  }
-  .nav-badge-alert.nav-badge-active {
-    background: var(--color-red) !important;
-    color: #fff !important;
+  .nav-item:is(:hover, :focus-visible) .nav-badge-alert {
+    background-color: color-mix(in srgb, var(--color-red) 80%, var(--color-red-deep)) !important;
   }
 
   /* ─── User footer ───────────────────────────────────────────────────── */
@@ -847,6 +845,33 @@
     visibility: hidden;
     pointer-events: none;
     transition-delay: 0s, 0s, 0s, 150ms;
+  }
+
+  @media (min-width: 768px) {
+    .sidebar-toggle {
+      border-color: color-mix(in srgb, var(--color-border) 60%, transparent);
+      box-shadow: none;
+    }
+    .sidebar-toggle:focus-visible {
+      color: var(--color-text);
+      background: var(--color-interaction-hover);
+    }
+    @media (hover: hover) {
+      .sidebar-toggle:hover {
+        color: var(--color-text);
+        border-color: var(--color-border);
+        background: var(--color-interaction-hover);
+      }
+    }
+    .sidebar-toggle:active {
+      background: var(--color-interaction-active);
+    }
+    .sidebar {
+      box-shadow: 8px 0 18px -12px rgba(0, 0, 0, 0.7);
+    }
+    :global([data-theme='light']) .sidebar {
+      box-shadow: 7px 0 16px -12px rgba(37, 45, 45, 0.28);
+    }
   }
 
   /* Hide scrollbars but keep scroll behaviour */

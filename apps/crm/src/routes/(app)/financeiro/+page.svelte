@@ -15,7 +15,7 @@
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
-  import Skeleton from '$lib/components/common/Skeleton.svelte';
+  import SortHeading from '$lib/components/common/SortHeading.svelte';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import type { OpExpenseCategory } from '@anm/types';
   import type { PageData } from './$types';
@@ -27,6 +27,13 @@
   let { data }: Props = $props();
   const navigation = filterNavigation(() => $page.url);
   const today = new Date();
+  const sortBy = $derived(data.expensesFilters.sortBy ?? 'date');
+  const sortDir = $derived(data.expensesFilters.sortDir ?? 'desc');
+  const exp = $derived(data.expenses);
+
+  function setSort(by: 'date' | 'amount') {
+    navigation.setMany({ sortBy: by, sortDir: sortBy === by && sortDir === 'desc' ? 'asc' : 'desc' });
+  }
 
   let showAdd = $state(false);
   let editingId = $state<string | null>(null);
@@ -64,7 +71,7 @@
   <title>Financeiro · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="reading-frame pt-8 pb-12 space-y-6">
+<section class="reading-frame finance-frame pt-8 pb-12 space-y-6">
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
@@ -114,7 +121,7 @@
         <select
           value={data.expensesFilters.category ?? ''}
           onchange={(e) => setParam('category', e.currentTarget.value || undefined)}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
+          class="crm-filter-select h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
           style="border-radius: var(--radius-btn);"
         >
           <option value="">— Todas —</option>
@@ -253,13 +260,6 @@
       </form>
     {/if}
 
-    {#await data.expenses}
-      <div class="p-4 space-y-2">
-        {#each Array(5) as _, i (i)}
-          <Skeleton width="100%" height="34px" />
-        {/each}
-      </div>
-    {:then exp}
       {#if '_error' in exp && exp._error}
         <div class="p-4"><InlineNotice title={exp._error} /></div>
       {:else if exp.items.length === 0}
@@ -292,16 +292,8 @@
                 >
                   Descrição
                 </th>
-                <th
-                  class="text-right px-4 py-2.5"
-                >
-                  Data
-                </th>
-                <th
-                  class="text-right px-4 py-2.5"
-                >
-                  Valor
-                </th>
+                <SortHeading label="Data" accessibleLabel="Ordenar despesas por data" direction={sortBy === 'date' ? sortDir : undefined} onclick={() => setSort('date')} />
+                <SortHeading label="Valor" accessibleLabel="Ordenar despesas por valor" direction={sortBy === 'amount' ? sortDir : undefined} onclick={() => setSort('amount')} />
                 <th class="w-20"></th>
               </tr>
             </thead>
@@ -405,7 +397,7 @@
                           <button
                             type="button"
                             onclick={cancelEdit}
-                            class="inline-flex items-center justify-center h-10 w-10 border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)] transition-colors"
+                            class="crm-secondary inline-flex items-center justify-center h-10 w-10 border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)] transition-colors"
                             style="border-radius: var(--radius-btn);"
                             aria-label="Cancelar"
                           >
@@ -514,6 +506,38 @@
           </table>
         </div>
       {/if}
-    {/await}
   </Panel>
 </section>
+
+<style>
+  .finance-frame {
+    max-width: 1320px;
+  }
+
+  @container (width < 680px) {
+    .expense-table thead {
+      position: static;
+      display: block;
+      width: auto;
+      height: auto;
+      margin-block-end: 4px;
+      overflow: visible;
+      clip-path: none;
+    }
+    .expense-table thead tr {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .expense-table thead th {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .expense-table thead :global(.sortable-heading[scope='col']) {
+      padding: 0;
+    }
+  }
+</style>

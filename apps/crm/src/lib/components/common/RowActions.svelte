@@ -101,7 +101,7 @@
 </script>
 
 <div class="row-actions" class:compact>
-  {#if editHref && !compact}<a href={editHref} class="edit-link" aria-label={`Editar ${label}`}
+  {#if editHref && !compact}<a href={editHref} class="crm-secondary edit-link" aria-label={`Editar ${label}`}
       ><Pencil class="h-3.5 w-3.5" />Editar</a
     >{/if}
   {#if menuActions.length > 0}
@@ -109,6 +109,7 @@
       bind:this={trigger}
       type="button"
       class="more-button"
+      class:crm-secondary={!open}
       popovertarget={menuId}
       aria-label={`Mais opções de ${label}`}
       aria-haspopup="menu"
