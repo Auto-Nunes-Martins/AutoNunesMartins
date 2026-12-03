@@ -53,10 +53,14 @@ beforeEach(() => {
         $queryRaw: mocks.lock,
         task: {
           findUnique: async ({ where }: any) => rows.find((row) => row.id === where.id) ?? null,
-          findFirst: async ({ where }: any) =>
-            [...rows]
+          findFirst: async ({ where }: any) => {
+            if (where.recurrenceParentId) {
+              return rows.find((row) => row.recurrenceParentId === where.recurrenceParentId) ?? null;
+            }
+            return [...rows]
               .filter((row) => row.status === where.status)
-              .sort((a, b) => b.boardPosition.comparedTo(a.boardPosition))[0] ?? null,
+              .sort((a, b) => b.boardPosition.comparedTo(a.boardPosition))[0] ?? null;
+          },
           findMany: async ({ where }: any) =>
             rows
               .filter((row) => row.status === where.status && row.id !== where.id?.not)
@@ -160,6 +164,16 @@ describe('persisted task moves', () => {
     });
     await changeTaskStatus('a', 'DONE', actor);
     expect(rows.filter((row) => row.recurrenceParentId === 'a')).toHaveLength(1);
+  });
+
+  it('keeps a single successor when the original task is reopened and completed again', async () => {
+    rows[0]!.recurrence = 'WEEKLY';
+    const first = await changeTaskStatus('a', 'DONE', actor);
+    await changeTaskStatus('a', 'TODO', actor);
+    await changeTaskStatus('a', 'DONE', actor);
+    expect(rows.filter((row) => row.recurrenceParentId === 'a').map((row) => row.id)).toEqual([
+      first.spawnedTaskId,
+    ]);
   });
 
   it('rolls back both status and position if the transaction fails after updating them', async () => {

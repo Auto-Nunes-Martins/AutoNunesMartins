@@ -33,15 +33,9 @@
 </script>
 
 <article
-  class="kpi-surface group relative overflow-hidden border border-[var(--color-border)] py-[14px] px-[16px] transition-colors flex flex-col"
+  class="kpi-surface relative overflow-hidden border border-[var(--color-border)] py-[14px] px-[16px] flex flex-col"
   style="border-radius: var(--radius-card);"
 >
-  <!-- red left rail on hover -->
-  <div
-    class="absolute left-0 top-0 h-full w-[2px] bg-[var(--color-red)] opacity-0 transition-opacity group-hover:opacity-100"
-    aria-hidden="true"
-  ></div>
-
   <div class="mb-1.5">
     <SpecRow icon={Icon} {label} />
   </div>

@@ -3,6 +3,7 @@
   import { ChevronRight, Trophy } from 'lucide-svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import DashboardPanelFooter from './DashboardPanelFooter.svelte';
   import type { BestSeller } from '$lib/server/dashboard';
 
   interface Props {
@@ -43,7 +44,7 @@
         <a
           href={crmPath(`/viaturas?brand=${encodeURIComponent(item.brand)}`)}
           aria-label={`${item.rank}. ${item.brand} ${item.model}: ${item.count} vendidos nos últimos 12 meses`}
-          class="grid items-center gap-3.5 px-5 py-3 border-b border-[var(--color-border)] last:border-b-0 hover:bg-[color-mix(in_oklab,var(--color-red)_4%,transparent)] transition-colors group"
+          class="ranking-link grid items-center gap-3.5 px-5 py-3 border-b border-[var(--color-border)] last:border-b-0"
           style="grid-template-columns: 40px 1fr auto;"
         >
           <!-- ai-score: conic-gradient ring with the rank inside, exactly like prototype -->
@@ -61,7 +62,7 @@
 
           <div class="min-w-0">
             <div
-              class="font-display font-semibold text-[14px] tracking-[-0.005em] group-hover:text-[var(--color-red)] transition-colors"
+              class="font-display font-semibold text-[14px] tracking-[-0.005em]"
             >
               {item.brand}
               {item.model}
@@ -72,31 +73,31 @@
           </div>
 
           <ChevronRight
-            class="h-4 w-4 text-[var(--color-red)] group-hover:translate-x-0.5 transition-transform flex-shrink-0"
+            class="ranking-arrow h-4 w-4 text-[var(--color-red)] flex-shrink-0"
           />
         </a>
       {/each}
     </div>
 
-    <!-- panel-ft footer (prototype line 1785-1788) -->
-    <div
-      class="flex items-center justify-between px-5 py-3 border-t border-[var(--color-border)] text-xs text-[var(--color-text-muted)]"
-    >
-      <span>Top {items.length} · últimos 12 meses</span>
-      <a
-        href={crmPath('/vendas?sortBy=realProfit&sortDir=desc')}
-        class="inline-flex items-center gap-1.5 text-[var(--color-red)] font-semibold hover:underline"
-      >
-        Ver detalhes
-        <ChevronRight class="h-3 w-3" />
-      </a>
-    </div>
+    <DashboardPanelFooter
+      href={crmPath('/vendas?sortBy=realProfit&sortDir=desc')}
+      label="Ver detalhes"
+      summary={`Top ${items.length} · últimos 12 meses`}
+    />
   {/if}
 </Panel>
 
 <style>
   .best-sellers-body {
     background: var(--color-control, var(--color-bg-0));
+  }
+  .ranking-link:is(:hover, :focus-visible) {
+    background-color: var(--color-interaction-hover);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ranking-link { transition: background-color 150ms ease-out; }
+    .ranking-link :global(.ranking-arrow) { transition: translate 150ms ease-out; }
+    .ranking-link:is(:hover, :focus-visible) :global(.ranking-arrow) { translate: 2px 0; }
   }
   a:focus-visible {
     outline: 2px solid var(--color-red);

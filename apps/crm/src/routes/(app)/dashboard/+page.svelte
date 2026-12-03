@@ -11,13 +11,9 @@
   import BrandChart from '$lib/components/brand/icons/BrandChart.svelte';
   import BrandGauge from '$lib/components/brand/icons/BrandGauge.svelte';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
-  import { Wallet } from 'lucide-svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import Button from '$lib/components/common/Button.svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
-  import Skeleton from '$lib/components/common/Skeleton.svelte';
   import SmartAlertsBanner from '$lib/components/dashboard/SmartAlertsBanner.svelte';
   import VatSummary from '$lib/components/dashboard/VatSummary.svelte';
   import SalesChart from '$lib/components/dashboard/SalesChart.svelte';
@@ -85,66 +81,24 @@
     </div>
   </header>
 
-  <!-- Streamed dashboard -->
-  <!-- The showcase is already available in SSR; keep it mounted while metrics stream. -->
   <FeaturedVehicleHero highlights={data.highlights}>
     {#snippet metrics()}
-      {#await data.dashboard then result}
-        {#if result.kind === 'ok'}
+        {#if data.dashboard.kind === 'ok'}
           <span
-            ><strong>{result.payload.kpis.vendasMes.count}</strong><small>Vendas · Mês</small></span
+            ><strong>{data.dashboard.payload.kpis.vendasMes.count}</strong><small>Vendas · Mês</small></span
           >
-          {@const revenue = formatCompactEUR(result.payload.salesChart.ytdRevenue)}
+          {@const revenue = formatCompactEUR(data.dashboard.payload.salesChart.ytdRevenue)}
           <span
             ><strong>{revenue.value}{revenue.suffix ?? ''}</strong><small>Faturação YTD</small
             ></span
           >
         {/if}
-      {/await}
     {/snippet}
   </FeaturedVehicleHero>
-  {#await data.dashboard}
-    <!-- Skeleton state -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-      {#each Array(5) as _, i (i)}
-        <Panel>
-          <div class="p-4 space-y-3 aspect-square md:aspect-auto">
-            <Skeleton width="60%" height="10px" />
-            <Skeleton width="80%" height="28px" />
-            <Skeleton width="50%" height="10px" />
-          </div>
-        </Panel>
-      {/each}
-    </div>
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div class="lg:col-span-8">
-        <Panel>
-          <div class="p-4">
-            <Skeleton height="220px" />
-          </div>
-        </Panel>
-      </div>
-      <div class="lg:col-span-4">
-        <Panel>
-          <div class="p-4">
-            <Skeleton height="220px" />
-          </div>
-        </Panel>
-      </div>
-    </div>
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div class="lg:col-span-7">
-        <Panel><div class="p-5"><Skeleton height="360px" /></div></Panel>
-      </div>
-      <div class="lg:col-span-5">
-        <TodayTasks pending currentUserId={data.currentUser?.id ?? null} />
-      </div>
-    </div>
-  {:then result}
-    {#if result.kind === 'error'}
-      <InlineNotice title={result.message} />
+    {#if data.dashboard.kind === 'error'}
+      <InlineNotice title={data.dashboard.message} />
     {:else}
-      {@const d = result.payload}
+      {@const d = data.dashboard.payload}
 
       <!-- Smart Alerts banner (renders only when there's something to alert about) -->
       <SmartAlertsBanner alerts={d.alerts} />
@@ -209,33 +163,44 @@
         <BestSellers items={d.bestSellers} />
       </section>
 
-      <section class="overview" aria-labelledby="dashboard-finance">
-        <h2 id="dashboard-finance">Finanças</h2>
-        <div class="dashboard-grid finance-grid" class:without-vat={!d.fiscalVat}>
-          {#if d.fiscalVat}<VatSummary data={d.fiscalVat} monthKeys={d.salesChart.monthKeys} />{/if}
-          <Panel>
-            <PanelHeader icon={Wallet} title="Resultado do mês" wrapTitle>
-              {#snippet actions()}<Button href={crmPath('/financeiro')} variant="outline" size="sm">Ver Finanças</Button>{/snippet}
-            </PanelHeader>
-            <div class="finance-result">
-              <p class="crm-field-caption">Resultado após despesas</p>
-              <strong class="num-value finance-value {Number(d.kpis.resultadoAposDespesasMes.current) < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'}">
+      <section class="overview finance-overview" aria-labelledby="dashboard-finance">
+        <div class="finance-heading">
+          <h2 id="dashboard-finance">Finanças</h2>
+          <Button href={crmPath('/financeiro')} variant="ghost" size="sm">Ver Finanças</Button>
+        </div>
+        <div class="finance-strip" class:with-vat={Boolean(d.fiscalVat)}>
+          <section class="finance-result" aria-labelledby="monthly-result">
+            <h3 id="monthly-result">Resultado do mês</h3>
+            <div class="finance-lead">
+              <p>Resultado após despesas</p>
+              <strong class="finance-value" class:negative={Number(d.kpis.resultadoAposDespesasMes.current) < 0}>
                 {formatEUR(d.kpis.resultadoAposDespesasMes.current)}
               </strong>
-              <dl class="finance-cost">
-                <dt>Despesas operacionais</dt>
-                <dd class="num-value">{formatEUR(d.kpis.despesasOperacionaisMes.current)}</dd>
-              </dl>
-              <details>
-                <summary class="crm-text-disclosure">Como é calculado</summary>
-                <p class="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                  Lucro das vendas menos despesas operacionais registadas no mês. O lucro das vendas
-                  já inclui custos das viaturas e comissões. O valor exclui reembolsos por regularizar
-                  e serve para acompanhar o resultado de gestão do mês.
-                </p>
-              </details>
             </div>
-          </Panel>
+            <dl class="finance-breakdown">
+              <div>
+                <dt>Lucro das vendas</dt>
+                <dd>{formatEUR(d.kpis.lucroMes.current)}</dd>
+              </div>
+              <div>
+                <dt>Despesas operacionais</dt>
+                <dd>{formatEUR(d.kpis.despesasOperacionaisMes.current)}</dd>
+              </div>
+              <div>
+                <dt>Resultado do mês anterior</dt>
+                <dd>{formatEUR(d.kpis.resultadoAposDespesasMes.previous)}</dd>
+              </div>
+            </dl>
+            <details>
+              <summary class="crm-text-disclosure">Como é calculado</summary>
+              <p class="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                Lucro das vendas menos despesas operacionais registadas no mês. O lucro das vendas
+                já inclui custos das viaturas e comissões. O valor exclui reembolsos por regularizar
+                e serve para acompanhar o resultado de gestão do mês.
+              </p>
+            </details>
+          </section>
+          {#if d.fiscalVat}<VatSummary data={d.fiscalVat} monthKeys={d.salesChart.monthKeys} />{/if}
         </div>
       </section>
 
@@ -252,7 +217,6 @@
         <RecentActivityFeed dashboard items={d.recentActivity} />
       </section>
     {/if}
-  {/await}
 </section>
 
 <style>
@@ -320,26 +284,76 @@
     align-items: start;
   }
   .dashboard-grid > :global(*) { min-width: 0; }
-  .finance-grid.without-vat { max-width: 540px; }
-  .finance-result { padding: 18px 20px; }
+  .finance-overview {
+    container-type: inline-size;
+  }
+  .finance-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .finance-heading h2 {
+    flex: 1;
+  }
+  .finance-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: transparent;
+  }
+  .finance-result {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+    padding: clamp(16px, 2vw, 26px);
+    background: var(--color-bg-elevated);
+  }
+  .finance-result h3 {
+    margin: 0;
+    font: 650 16px/1.35 var(--font-sans);
+  }
+  .finance-lead p,
+  .finance-breakdown dt {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: 500 12px/1.5 var(--font-sans);
+  }
   .finance-value {
     display: block;
-    margin: 3px 0 15px;
-    font-size: clamp(26px, 3vw, 36px);
+    margin-top: 3px;
+    font: 650 clamp(29px, 3.8vw, 46px)/1.1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.035em;
     overflow-wrap: anywhere;
   }
-  .finance-cost {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    padding-block: 10px 12px;
-    margin-bottom: 10px;
-    border-block: 1px solid var(--color-border);
-    font-size: 13px;
+  .finance-value.negative { color: var(--color-danger); }
+  .finance-breakdown {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+    gap: 10px 16px;
+    margin: 0;
+    padding-block: 12px 4px;
+    border-top: 1px solid var(--color-border);
   }
-  .finance-cost dt { color: var(--color-text-muted); }
+  .finance-breakdown dd {
+    margin: 2px 0 0;
+    font: 650 16px/1.25 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .with-vat .finance-result { border-bottom: 1px solid var(--color-border); }
+  @container (min-width: 760px) {
+    .finance-strip.with-vat {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    }
+    .with-vat .finance-result {
+      border-bottom: 0;
+      border-inline-end: 1px solid var(--color-border);
+    }
+  }
   @media (min-width: 768px) {
     .dashboard-heading { grid-template-columns: minmax(0, 1fr) auto; }
   }
@@ -347,6 +361,5 @@
     .dashboard-grid {
       grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
     }
-    .finance-grid.without-vat { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

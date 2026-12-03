@@ -265,6 +265,38 @@ describe('weekly completed-task cleanup', () => {
 });
 
 describe('completion timestamps', () => {
+  it('schedules a late weekly task after today, shifting its start and reminder by the same cycles', async () => {
+    const { changeTaskStatus } = await import('./taskService.js');
+    mocks.findUnique.mockResolvedValueOnce({
+      id: 'task',
+      title: 'Tarefa semanal',
+      status: 'TODO',
+      recurrence: 'WEEKLY',
+      dueDate: new Date(2026, 8, 29),
+      startDate: new Date(2026, 8, 26),
+      reminderDate: new Date(2026, 8, 28),
+    });
+
+    const result = await changeTaskStatus('task', 'DONE', actor);
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'task' },
+        data: expect.objectContaining({ status: 'DONE' }),
+      }),
+    );
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0][0].data).toMatchObject({
+      title: 'Tarefa semanal',
+      status: 'TODO',
+      recurrenceParentId: 'task',
+      startDate: new Date(2026, 9, 17),
+      reminderDate: new Date(2026, 9, 19),
+      dueDate: new Date(2026, 9, 20),
+    });
+    expect(result.nextOccurrenceDate).toBe(new Date(2026, 9, 20).toISOString());
+  });
+
   it('dates tasks created as DONE and leaves new TODO tasks undated', async () => {
     const { createTask } = await import('./taskService.js');
     await createTask({ title: 'Done task', status: 'DONE' }, actor);

@@ -6,7 +6,7 @@ import { prisma } from '../../db.js';
 import { emitActivity } from '../data/activity.js';
 import { cache } from '../data/cache.js';
 import { mostRecentSundayMidnight, nextSundayMidnight } from '../domain/sunday.js';
-import { shiftRecurrence } from '../domain/task.js';
+import { periodsUntilNextOccurrence, shiftRecurrence } from '../domain/task.js';
 import { logger } from '../../logger.js';
 import type { ActorContext } from './vehicleService.js';
 import { appendTaskPosition, lockTaskBoard, movedTaskPosition } from './taskBoardOrder.js';
@@ -190,8 +190,8 @@ export async function updateTask(
 
 /**
  * Status change handler. When a recurring task flips to DONE we spawn the
- * next occurrence as a separate TODO task with `dueDate` shifted forward by
- * one cycle. The original stays in DONE (and gets purged the next Sunday).
+ * next occurrence as a separate TODO task on the next future cycle. The
+ * original stays in DONE (and gets purged the next Sunday).
  *
  * The spawned task starts immediately in TODO but with a future `dueDate`,
  * which makes it "scheduled standby" — hidden from the board by default
@@ -230,15 +230,22 @@ async function applyTaskStatus(
   let spawnedTaskId: string | null = null;
   let nextOccurrenceDate: string | null = null;
 
-  if (flippedToDone && existing.recurrence !== 'NONE') {
+  if (
+    completion &&
+    existing.recurrence !== 'NONE' &&
+    !(await tx.task.findFirst({ where: { recurrenceParentId: id }, select: { id: true } }))
+  ) {
+    const periods = existing.dueDate
+      ? periodsUntilNextOccurrence(existing.dueDate, existing.recurrence, completion)
+      : 1;
     const newDueDate = existing.dueDate
-      ? shiftRecurrence(existing.dueDate, existing.recurrence)
+      ? shiftRecurrence(existing.dueDate, existing.recurrence, periods)
       : null;
     const newStartDate = existing.startDate
-      ? shiftRecurrence(existing.startDate, existing.recurrence)
+      ? shiftRecurrence(existing.startDate, existing.recurrence, periods)
       : null;
     const newReminderDate = existing.reminderDate
-      ? shiftRecurrence(existing.reminderDate, existing.recurrence)
+      ? shiftRecurrence(existing.reminderDate, existing.recurrence, periods)
       : null;
 
     const spawned = await tx.task.create({
@@ -304,6 +311,8 @@ export async function changeTaskStatus(id: string, nextStatus: TaskStatus, actor
       await appendTaskPosition(tx, nextStatus),
     );
   });
+  // Reads that raced the transaction can refill the dashboard before it commits.
+  cache.clearPrefix('dashboard:');
   cache.clearPrefix('search:');
   return result;
 }

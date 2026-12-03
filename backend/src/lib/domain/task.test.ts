@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shiftRecurrence } from './task.js';
+import { periodsUntilNextOccurrence, shiftRecurrence } from './task.js';
 
 describe('shiftRecurrence', () => {
   it('NONE returns same date (cloned)', () => {
@@ -42,5 +42,19 @@ describe('shiftRecurrence', () => {
   it('ANNUAL on Feb 29 leap year clamps to Feb 28 next year', () => {
     const r = shiftRecurrence(new Date('2028-02-29T10:00:00Z'), 'ANNUAL');
     expect(r.toISOString().slice(0, 10)).toBe('2029-02-28');
+  });
+});
+
+describe('periodsUntilNextOccurrence', () => {
+  it('keeps the original month-end anchor when skipping expired cycles', () => {
+    const due = new Date(2026, 0, 31);
+    const periods = periodsUntilNextOccurrence(due, 'MONTHLY', new Date(2026, 3, 30, 12));
+    expect(shiftRecurrence(due, 'MONTHLY', periods)).toEqual(new Date(2026, 4, 31));
+  });
+
+  it('uses the next annual cycle when finishing ahead of the scheduled day', () => {
+    const due = new Date(2028, 1, 29);
+    const periods = periodsUntilNextOccurrence(due, 'ANNUAL', new Date(2028, 1, 12));
+    expect(shiftRecurrence(due, 'ANNUAL', periods)).toEqual(new Date(2029, 1, 28));
   });
 });

@@ -10,6 +10,7 @@
   import { page } from '$app/stores';
   import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
+  import { taskSavedToast } from '$lib/components/task/taskSavedToast';
   import { ChevronRight, ListChecks, Play, Plus, X } from 'lucide-svelte';
   import { mobileDrawer } from '$lib/stores/sidebar';
   import { quickTask } from '$lib/stores/quickTask';
@@ -338,7 +339,7 @@
         const errBody = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(errBody.error ?? `HTTP ${res.status}`);
       }
-      toast.success('Tarefa criada.');
+      taskSavedToast('Tarefa criada.', { description: t });
       title = '';
       customDate = '';
       if (dueChoice === 'custom') dueChoice = 'none';
@@ -370,7 +371,7 @@
       });
       rejected = res.status >= 400 && res.status < 500;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      toast.message('Em curso.');
+      taskSavedToast('Tarefa em curso.', { description: task.title });
       void invalidateAll().catch(() =>
         toast.message('Estado guardado. Atualize o quadro para ver os dados mais recentes.'),
       );

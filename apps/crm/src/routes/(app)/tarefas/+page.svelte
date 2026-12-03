@@ -2,13 +2,14 @@
   import TaskChoiceFilters from '$lib/components/task/TaskChoiceFilters.svelte';
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
-  import { tick, untrack, type ComponentType } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { CalendarClock, CircleCheck, Clock3, ListTodo, Plus, Search, X } from 'lucide-svelte';
   import { invalidateAll } from '$app/navigation';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
   import {
     dndzone,
+    DRAGGED_ELEMENT_ID,
     SOURCES,
     TRIGGERS,
     SHADOW_ITEM_MARKER_PROPERTY_NAME,
@@ -26,8 +27,7 @@
   import RecentActivityFeed from '$lib/components/dashboard/RecentActivityFeed.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
   import TaskCard from '$lib/components/task/TaskCard.svelte';
-  import TaskCleanupDescription from '$lib/components/task/TaskCleanupDescription.svelte';
-  import { TASK_STATUS_LABELS } from '$lib/components/task/presentation';
+  import { taskSavedToast } from '$lib/components/task/taskSavedToast';
   import {
     copyBoard,
     moveTask,
@@ -38,12 +38,21 @@
   import { reducedMotion } from '$lib/stores/reducedMotion';
   import { formatDate } from '$lib/utils/format';
   import type { TaskDto } from '$lib/server/tasks';
-  import type { Priority, TaskStatus } from '@anm/types';
+  import type { Priority, TaskMove, TaskStatus } from '@anm/types';
   import type { PageData } from './$types';
 
   interface Props {
     data: PageData;
   }
+
+  interface QueuedMove {
+    task: TaskDto;
+    payload: TaskMove;
+    previous: TaskBoard;
+    source: MoveSource;
+  }
+
+  type MoveSource = SOURCES | 'status-control';
 
   let { data }: Props = $props();
   const navigation = filterNavigation(() => $page.url);
@@ -75,13 +84,24 @@
   }
 
   let dragStart = $state<TaskBoard | null>(null);
-  let pendingId = $state<string | null>(null);
+  let dropColumn = $state<TaskStatus | null>(null);
+  let queuedMoves = $state.raw<QueuedMove[]>([]);
+  const savedVersions = new Map<string, number>();
+  let savingMoves = false;
+  let moveFailure: { rejected: boolean; verify: boolean } | undefined;
+  let moveRevision = 0;
+  let needsRefresh = false;
+  let refreshingMoves = false;
+  let removalTarget = $state<{ task: TaskDto; standby: boolean } | null>(null);
+  let removing = $state(false);
+  let removalError = $state('');
   let needsVerification = $state(false);
   let boardMessage = $state('');
   let boardElement: HTMLDivElement | undefined;
   let cancelKeyboardDrag = false;
   const duration = $derived($reducedMotion ? 0 : 160);
-  const locked = $derived(Boolean(pendingId || needsVerification));
+  const moveBlocked = $derived(removing || needsVerification);
+  const locked = $derived(queuedMoves.length > 0 || moveBlocked);
 
   function syncBoard(tasks: TaskDto[]) {
     const next: Record<TaskStatus, TaskDto[]> = { TODO: [], IN_PROGRESS: [], DONE: [] };
@@ -92,21 +112,26 @@
     }
     board = next;
     standbyTasks = standby;
+    savedVersions.clear();
   }
 
   $effect(() => {
     const tasks = data.tasks;
     // A background refresh must not replace the shadow item during a drag.
     untrack(() => {
-      if (!dragStart && !pendingId && !needsVerification) syncBoard(tasks);
+      if (!dragStart && !locked && !refreshingMoves) syncBoard(tasks);
     });
   });
 
-  async function restoreFocus(id: string, statusControl = false) {
-    await tick();
-    const item = [...(boardElement?.querySelectorAll<HTMLElement>('[data-task-id]') ?? [])].find(
+  function boardItem(id: string) {
+    return [...(boardElement?.querySelectorAll<HTMLElement>('[data-task-id]') ?? [])].find(
       (node) => node.dataset.taskId === id,
     );
+  }
+
+  async function restoreFocus(id: string, statusControl = false) {
+    await tick();
+    const item = boardItem(id);
     const select = statusControl ? item?.querySelector('select') : undefined;
     ((select?.getClientRects().length ? select : item) ?? boardElement)?.focus({
       preventScroll: true,
@@ -130,91 +155,126 @@
     }
   }
 
-  async function persistMove(
+  function queueMove(
     task: TaskDto,
     status: TaskStatus,
     previous: TaskBoard,
-    statusControl = false,
+    source: MoveSource,
   ) {
-    if (locked) return;
-    pendingId = task.id;
-    boardMessage = 'A guardar a posição da tarefa…';
+    if (moveBlocked || moveFailure) return;
+    boardMessage = '';
     board = moveTask(board, task, status);
-    if (statusControl) mobileColumn = status;
-    let rejected = false;
-    let conflict = false;
-    let saved = false;
+    if (source === 'status-control') mobileColumn = status;
+    queuedMoves = [
+      ...queuedMoves,
+      { task, payload: taskMovePayload(task, status, board), previous, source },
+    ];
+    moveRevision++;
+    if (source !== SOURCES.POINTER) void restoreFocus(task.id, source === 'status-control');
+    void saveMoves();
+  }
+
+  async function refreshSavedMoves() {
+    if (!needsRefresh || refreshingMoves || queuedMoves.length || dragStart || moveBlocked) return;
+    const revision = moveRevision;
+    needsRefresh = false;
+    refreshingMoves = true;
     try {
-      const res = await sessionFetch(crmPath(`/tarefas/${task.id}/move`), {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(taskMovePayload(task, status, board)),
-      });
-      // A 4xx is a known rejection. A network/5xx failure can arrive after a commit.
-      rejected = res.status >= 400 && res.status < 500;
-      conflict = res.status === 409 || res.status === 404;
-      if (!res.ok) throw new Error('Não foi possível guardar o estado.');
-      saved = true;
-      const result = (await res.json().catch(() => ({}))) as {
-        nextCleanupDate?: string | null;
-        boardVersion?: number;
-      };
-      board = {
-        ...board,
-        [status]: board[status].map((item) =>
-          item.id === task.id
-            ? { ...item, boardVersion: result.boardVersion ?? task.boardVersion + 1 }
-            : item,
-        ),
-      };
-      const completed = status === 'DONE' && task.status !== 'DONE';
-      const title = completed
-        ? 'Tarefa concluída'
-        : task.status === status
-          ? 'Ordem guardada.'
-          : `Estado e posição guardados: ${TASK_STATUS_LABELS[status].toLowerCase()}.`;
-      const label = 'Limpeza de tarefas concluídas agendada para';
-      const date = result.nextCleanupDate;
-      const formattedDate = date ? formatDate(`${date}T00:00:00`) : '';
-      boardMessage = date ? `${title}. ${label} ${formattedDate}.` : title;
-      toast.success(title, {
-        classes: { toast: 'task-move-toast' },
-        ...(date && {
-          description: TaskCleanupDescription as unknown as ComponentType,
-          componentProps: { label, date, formattedDate },
-        }),
-      });
-      try {
-        await refreshBoard();
-      } catch {
-        boardMessage = 'Alteração guardada. Não foi possível atualizar o restante quadro.';
-      }
+      await invalidateAll();
+      if (data.error) throw new Error(data.error);
+      if (revision !== moveRevision || dragStart) needsRefresh = true;
+      else if (!moveBlocked) syncBoard(data.tasks);
     } catch {
-      if (rejected) {
-        board = previous;
-        if (statusControl) mobileColumn = task.status;
-        boardMessage = 'A alteração foi recusada. A tarefa voltou ao estado anterior.';
-        toast.error(boardMessage);
-        if (conflict) {
-          needsVerification = true;
-          await verifyBoard();
-          if (!needsVerification)
-            boardMessage = 'O quadro mudou entretanto e foi atualizado. Volte a mover a tarefa.';
-        }
-      } else if (!saved) {
-        needsVerification = true;
-        boardMessage = 'A resposta não chegou. A verificar o estado guardado…';
-        await verifyBoard();
-      }
+      if (revision === moveRevision)
+        boardMessage = 'Alteração guardada. Não foi possível atualizar o restante quadro.';
     } finally {
-      pendingId = null;
-      await restoreFocus(task.id, statusControl);
+      refreshingMoves = false;
+      if (needsRefresh) void refreshSavedMoves();
     }
   }
 
-  function commitDrag(id: string) {
+  async function settleMoves() {
+    if (dragStart || savingMoves) return;
+    if (!moveFailure) {
+      void refreshSavedMoves();
+      return;
+    }
+
+    // Let both columns finalize the drop before replacing their items.
+    await tick();
+    const [failed] = queuedMoves;
+    if (dragStart || !moveFailure || !failed) return;
+    const { rejected, verify } = moveFailure;
+    const multiple = queuedMoves.length > 1;
+    needsVerification = verify;
+    moveFailure = undefined;
+    board = failed.previous;
+    if (failed.source === 'status-control') mobileColumn = failed.task.status;
+    queuedMoves = [];
+    boardMessage = rejected
+      ? multiple
+        ? 'Os movimentos por guardar foram revertidos.'
+        : 'A alteração foi recusada. A tarefa voltou à posição anterior.'
+      : 'A resposta não chegou. A verificar o estado guardado…';
+    if (rejected) toast.error(boardMessage);
+    if (verify) await verifyBoard();
+    if (failed.source !== SOURCES.POINTER)
+      void restoreFocus(failed.task.id, failed.source === 'status-control');
+    void refreshSavedMoves();
+  }
+
+  async function saveMoves() {
+    if (savingMoves) return;
+    savingMoves = true;
+    try {
+      for (let move = queuedMoves[0]; move && !moveFailure; move = queuedMoves[0]) {
+        const { task, payload } = move;
+        // Keep the drop's neighbours and use versions confirmed by earlier saves.
+        const version = savedVersions.get(task.id) ?? payload.expectedVersion;
+        const withSavedVersion = (anchor: TaskMove['before']) =>
+          anchor ? { ...anchor, version: savedVersions.get(anchor.id) ?? anchor.version } : null;
+        const res = await sessionFetch(crmPath(`/tarefas/${task.id}/move`), {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            ...payload,
+            expectedVersion: version,
+            before: withSavedVersion(payload.before),
+            after: withSavedVersion(payload.after),
+          }),
+        });
+        if (!res.ok) {
+          // A timeout or server error can arrive after the write was committed.
+          const rejected = res.status >= 400 && res.status < 500;
+          moveFailure = { rejected, verify: !rejected || res.status === 409 || res.status === 404 };
+          break;
+        }
+        const result = (await res.json().catch(() => ({}))) as {
+          nextCleanupDate?: string | null;
+          boardVersion?: number;
+        };
+        savedVersions.set(task.id, result.boardVersion ?? version + 1);
+        if (payload.status === 'DONE' && task.status !== 'DONE') {
+          taskSavedToast('Tarefa concluída', { cleanupDate: result.nextCleanupDate, emphasized: true });
+        }
+        needsRefresh = true;
+        queuedMoves = queuedMoves.slice(1);
+      }
+    } catch {
+      moveFailure = { rejected: false, verify: true };
+    } finally {
+      savingMoves = false;
+      void settleMoves();
+    }
+  }
+
+  function commitDrag(id: string, source: SOURCES) {
     const previous = dragStart;
     dragStart = null;
+    if (moveFailure) {
+      void settleMoves();
+      return;
+    }
     if (!previous) return;
     const originalColumn = taskColumn(previous, id);
     const targetColumn = taskColumn(board, id);
@@ -224,10 +284,10 @@
       : -1;
     const targetIndex = targetColumn ? board[targetColumn].findIndex((item) => item.id === id) : -1;
     if (task && targetColumn && (targetColumn !== originalColumn || targetIndex !== originalIndex))
-      void persistMove(task, targetColumn, previous);
+      queueMove(task, targetColumn, previous, source);
     else {
-      boardMessage = 'A tarefa manteve a posição.';
-      void restoreFocus(id);
+      if (source === SOURCES.KEYBOARD) void restoreFocus(id);
+      void settleMoves();
     }
   }
 
@@ -236,8 +296,15 @@
     if (info.trigger === TRIGGERS.DRAG_STARTED) {
       cancelKeyboardDrag = false;
       dragStart = copyBoard(board);
-      boardMessage =
-        'A mover tarefa. Use as setas para ordenar, Tab para mudar de coluna e Espaço para largar.';
+      dropColumn = status;
+      boardMessage = '';
+    }
+    if (info.trigger === TRIGGERS.DRAGGED_ENTERED) dropColumn = status;
+    if (
+      info.trigger === TRIGGERS.DRAGGED_LEFT_ALL ||
+      (info.trigger === TRIGGERS.DRAGGED_LEFT && dropColumn === status)
+    ) {
+      dropColumn = null;
     }
     board = { ...board, [status]: items };
     if (info.trigger === TRIGGERS.DRAG_STOPPED) {
@@ -246,48 +313,83 @@
         dragStart = null;
         boardMessage = 'Movimento cancelado.';
         void restoreFocus(String(info.id));
-      } else commitDrag(String(info.id));
+        void settleMoves();
+      } else commitDrag(String(info.id), info.source);
     }
+  }
+
+  async function animateDrop(id: string, releasedAt: DOMRect) {
+    await tick();
+    const card = boardItem(id)?.querySelector<HTMLElement>('.task-card');
+    if (!card || $reducedMotion) return;
+
+    const destination = card.getBoundingClientRect();
+    const x = releasedAt.left - destination.left;
+    const y = releasedAt.top - destination.top;
+    if (Math.hypot(x, y) < 1) return;
+
+    // Let the drag library release its lock immediately, then settle the rendered card.
+    const settlingStyle = { borderColor: 'var(--color-border-strong)', pointerEvents: 'none', zIndex: 1 };
+    card.animate(
+      [
+        { ...settlingStyle, translate: `${x}px ${y}px` },
+        { ...settlingStyle, translate: '0px 0px' },
+      ],
+      { duration: 240, easing: 'cubic-bezier(0.24, 0.65, 0.32, 1)' },
+    );
   }
 
   function finalize(status: TaskStatus, event: CustomEvent<DndEvent<TaskDto>>) {
     const { items, info } = event.detail;
     board = { ...board, [status]: items };
-    if (info.source === SOURCES.KEYBOARD || info.trigger === TRIGGERS.DROPPED_INTO_ANOTHER) return;
+    if (info.source === SOURCES.KEYBOARD) {
+      if (info.trigger === TRIGGERS.DROPPED_INTO_ZONE) dropColumn = status;
+      return;
+    }
+    if (info.trigger === TRIGGERS.DROPPED_INTO_ANOTHER) return;
+    const releasedAt = !$reducedMotion
+      ? document.getElementById(DRAGGED_ELEMENT_ID)?.querySelector('.task-card')?.getBoundingClientRect()
+      : undefined;
     if (info.trigger === TRIGGERS.DROPPED_OUTSIDE_OF_ANY && dragStart) {
       board = dragStart;
       dragStart = null;
       boardMessage = 'Movimento cancelado.';
-      void restoreFocus(String(info.id));
-    } else commitDrag(String(info.id));
+      void settleMoves();
+    } else commitDrag(String(info.id), info.source);
+    if (releasedAt) void animateDrop(String(info.id), releasedAt);
   }
-  // Modal state for cancelling a scheduled standby occurrence via the X
-  // button on its card. Deleting a standby task means the recurrence chain
-  // stops — no new instance will be spawned until the user completes
-  // another recurring task of the same kind.
-  let pendingCancel = $state<TaskDto | null>(null);
-  let cancelling = $state(false);
-
-  function requestCancel(task: TaskDto) {
-    pendingCancel = task;
+  function requestRemoval(task: TaskDto, standby = false) {
+    if (locked || dragStart) return;
+    removalError = '';
+    removalTarget = { task, standby };
   }
 
-  async function confirmCancel() {
-    if (!pendingCancel) return;
-    const target = pendingCancel;
-    cancelling = true;
+  async function confirmRemoval() {
+    if (!removalTarget || locked || dragStart) return;
+    const { task, standby } = removalTarget;
+    removing = true;
+    removalError = '';
     try {
-      const res = await sessionFetch(crmPath(`/tarefas/${target.id}`), { method: 'DELETE' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      // Drop locally for instant feedback, then revalidate.
-      standbyTasks = standbyTasks.filter((t) => t.id !== target.id);
-      toast.success('Próxima ocorrência cancelada.');
-      pendingCancel = null;
-      await invalidateAll();
-    } catch (err) {
-      toast.error(`Falha ao cancelar: ${(err as Error).message}`);
+      const res = await sessionFetch(crmPath(`/tarefas/${encodeURIComponent(task.id)}`), {
+        method: 'DELETE',
+      });
+      if (!res.ok && res.status !== 404) throw new Error('Task removal failed');
+
+      const column = taskColumn(board, task.id);
+      if (column) board[column] = board[column].filter((item) => item.id !== task.id);
+      standbyTasks = standbyTasks.filter((item) => item.id !== task.id);
+      removalTarget = null;
+      if (res.ok) toast.success(standby ? 'Próxima ocorrência cancelada.' : 'Tarefa eliminada.');
+      else toast.message('A tarefa já não está disponível.');
+      await restoreFocus(task.id);
+
+      await refreshBoard().catch(() => {
+        boardMessage = 'Não foi possível atualizar o restante quadro.';
+      });
+    } catch {
+      removalError = `Não foi possível confirmar a eliminação de «${task.title}». Podes tentar novamente.`;
     } finally {
-      cancelling = false;
+      removing = false;
     }
   }
 
@@ -372,11 +474,11 @@
 
   <!-- Filters -->
   <Panel>
-    <fieldset class="p-4 space-y-3" disabled={locked || Boolean(dragStart)}>
+    <fieldset class="min-w-0 p-4 space-y-3" disabled={locked || Boolean(dragStart)}>
       <legend class="sr-only">Filtrar tarefas</legend>
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
         <div
-          class="flex-1 relative flex items-center h-11 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] focus-within:border-[var(--color-red)] transition-colors"
+          class="min-w-[180px] flex-1 relative flex items-center h-11 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] focus-within:border-[var(--color-red)] transition-colors"
           style="border-radius: var(--radius-btn);"
         >
           <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
@@ -396,7 +498,7 @@
           <button
             type="button"
             onclick={clearFilters}
-            class="inline-flex items-center gap-1.5 px-3 h-11 crm-field-caption hover:text-[var(--color-red)] transition-colors"
+            class="task-clear shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 h-11 crm-field-caption hover:text-[var(--color-red)] transition-colors"
           >
             <X class="h-3 w-3" /> Limpar
           </button>
@@ -406,7 +508,7 @@
       <label class="grid w-fit max-w-full gap-1.5 text-[12px] text-[var(--color-text-muted)]">
         <span>Mostrar</span>
         <select
-          class="h-9 min-w-0 px-3 rounded-[var(--radius-btn)] border border-[var(--color-border)] bg-[var(--color-bg-1)] text-[var(--color-text)]"
+          class="crm-filter-select h-9 min-w-0 px-3 rounded-[var(--radius-btn)] border border-[var(--color-border)] bg-[var(--color-bg-1)] text-[var(--color-text)]"
           value={data.filters.attention ?? ''}
           onchange={(event) => {
             navigation.set('attention', event.currentTarget.value);
@@ -456,6 +558,7 @@
           aria-pressed={active}
           onclick={() => (mobileColumn = col.status)}
           class="tab-pill {active ? 'is-active' : ''}"
+          class:crm-secondary={!active}
         >
           <span class="flex items-center justify-center gap-1.5">
             <span class="h-2 w-2 rounded-full flex-shrink-0" style="background: {col.color};"
@@ -471,24 +574,18 @@
   </div>
 
   <!-- Kanban -->
-  <div class="board-feedback">
-    <details class="board-help">
-      <summary>Como mover tarefas</summary>
-      <p id="board-instructions">
-        Arrasta um cartão para mudar de coluna. <span class="md:hidden">No telemóvel, podes usar o seletor de estado. </span>No teclado, usa Espaço para iniciar e largar,
-        as setas para ordenar, Tab para mudar de coluna e Esc para cancelar. A ordem das tarefas gerais é partilhada.
-      </p>
-    </details>
+  <div class="board-feedback" class:sr-only={!boardMessage && !needsVerification}>
     <p class:sr-only={!boardMessage} role="status" aria-live="polite">{boardMessage}</p>
     {#if needsVerification}<Button
         variant="outline"
         size="sm"
-        disabled={Boolean(pendingId)}
+        disabled={queuedMoves.length > 0}
         onclick={verifyBoard}>Verificar estado guardado</Button
       >{/if}
   </div>
   <div
     class="task-board grid grid-cols-1 md:grid-cols-3 gap-4"
+    class:is-dragging={!!dragStart}
     bind:this={boardElement}
     tabindex="-1"
     role="region"
@@ -498,7 +595,11 @@
     }}
   >
     {#each COLUMN_DEFS as col (col.status)}
-      <div class={col.status === mobileColumn ? 'block' : 'hidden md:block'} style:--lane-accent={col.color}>
+      <div
+        class={col.status === mobileColumn ? 'block' : 'hidden md:block'}
+        class:drop-destination={!!dragStart && dropColumn === col.status}
+        style:--lane-accent={col.color}
+      >
         <Panel class="task-lane">
           <header class="lane-header">
             <span class="lane-icon"><col.icon size={18} aria-hidden="true" /></span>
@@ -519,20 +620,17 @@
           <div class="board-column">
             <div
               aria-label={col.label}
-              aria-describedby="board-instructions"
               data-task-column={col.status}
               use:dndzone={{
                 items: board[col.status],
                 flipDurationMs: duration,
-                dropAnimationDisabled: $reducedMotion,
-                dragDisabled: locked,
-                dropFromOthersDisabled: locked,
+                dropAnimationDisabled: true,
+                morphDisabled: true,
+                dragDisabled: moveBlocked,
+                dropFromOthersDisabled: moveBlocked,
                 delayTouchStart: 180,
                 type: 'task',
-                dropTargetStyle: {
-                  outline: '2px solid var(--color-text-muted)',
-                  outlineOffset: '-2px',
-                },
+                dropTargetStyle: {},
               }}
               onconsider={(e: CustomEvent<DndEvent<TaskDto>>) => consider(col.status, e)}
               onfinalize={(e: CustomEvent<DndEvent<TaskDto>>) => finalize(col.status, e)}
@@ -549,9 +647,10 @@
                 >
                   <TaskCard
                     task={t}
-                    pending={pendingId === t.id}
+                    pending={queuedMoves.some((move) => move.task.id === t.id)}
                     disabled={locked || Boolean(dragStart)}
-                    onstatuschange={(status) => persistMove(t, status, copyBoard(board), true)}
+                    ondelete={() => requestRemoval(t)}
+                    onstatuschange={(status) => queueMove(t, status, copyBoard(board), 'status-control')}
                   />
                 </div>
               {/each}
@@ -590,8 +689,8 @@
                 <TaskCard
                   task={t}
                   standby
-                  disabled={locked || cancelling}
-                  ondelete={() => requestCancel(t)}
+                  disabled={locked || Boolean(dragStart)}
+                  ondelete={() => requestRemoval(t, true)}
                 />
               {/each}
             </div>
@@ -627,17 +726,19 @@
 </section>
 
 <ConfirmDialog
-  open={pendingCancel !== null}
-  title="Cancelar próxima ocorrência?"
-  message={pendingCancel
-    ? `A tarefa "${pendingCancel.title}" agendada para ${pendingCancel.dueDate ? formatDate(pendingCancel.dueDate) : '—'} será eliminada. Não voltará a ser criada automaticamente — para retomar, terás de criar a tarefa de novo.`
+  open={removalTarget !== null}
+  title={removalTarget?.standby ? 'Cancelar próxima ocorrência?' : 'Eliminar tarefa?'}
+  message={removalTarget
+    ? removalError || (removalTarget.standby
+      ? `A tarefa «${removalTarget.task.title}» agendada para ${formatDate(removalTarget.task.dueDate)} será eliminada e a recorrência termina aqui.`
+      : `A tarefa «${removalTarget.task.title}» será eliminada em definitivo.`)
     : ''}
-  confirmLabel="Cancelar ocorrência"
+  confirmLabel={removalTarget?.standby ? 'Cancelar ocorrência' : 'Eliminar tarefa'}
   cancelLabel="Voltar"
   tone="danger"
-  busy={cancelling}
-  onconfirm={confirmCancel}
-  oncancel={() => (pendingCancel = null)}
+  busy={removing}
+  onconfirm={confirmRemoval}
+  oncancel={() => (removalTarget = null)}
 />
 
 <style>
@@ -649,22 +750,20 @@
     color: var(--color-text-muted);
     font-size: 12px;
   }
-  .board-help summary {
-    color: var(--color-text-muted);
-    cursor: pointer;
-  }
-  .board-help[open] p {
-    max-width: 62ch;
-    padding-block-start: 6px;
-    line-height: 1.55;
-  }
   .board-feedback p {
     margin: 0;
   }
   .task-board :global(.task-lane) {
+    --lane-bed: var(--color-control, var(--color-bg-0));
+    --lane-contact: rgb(0 0 0 / 28%);
     display: flex;
     flex-direction: column;
     height: 100%;
+  }
+  :global([data-theme='light']) .task-board :global(.task-lane) {
+    --lane-bed: color-mix(in srgb, var(--color-control) 74%, var(--color-border));
+    --lane-contact: rgb(35 52 42 / 19%);
+    box-shadow: var(--shadow-panel), 0 7px 14px -11px var(--lane-contact);
   }
   .lane-header {
     display: grid;
@@ -712,7 +811,8 @@
   }
   .board-column,
   .lane-standby {
-    background: var(--color-control, var(--color-bg-0));
+    background: var(--lane-bed);
+    box-shadow: inset 0 3px 7px -5px var(--lane-contact);
   }
   .lane-standby {
     display: grid;
@@ -729,6 +829,13 @@
   }
   .task-zone > div {
     border-radius: var(--radius-card);
+  }
+  :global(#dnd-action-dragged-el .task-card) {
+    border-color: var(--color-border-strong);
+    transition: none;
+  }
+  :global(#dnd-action-dragged-el:has(> .task-card)) {
+    outline: none;
   }
   .task-zone > div:focus-visible {
     outline: 2px solid var(--color-text-muted);
@@ -748,8 +855,35 @@
     text-align: center;
     pointer-events: none;
   }
+  .is-dragging .empty-column {
+    border-color: transparent;
+  }
+  .drop-destination .lane-header {
+    background: color-mix(in srgb, var(--lane-accent) 13%, var(--color-bg-1));
+    border-bottom-color: color-mix(in srgb, var(--lane-accent) 40%, var(--color-border));
+  }
+  .drop-destination .lane-icon {
+    border-color: color-mix(in srgb, var(--lane-accent) 36%, var(--color-border));
+  }
+  .drop-destination .board-column {
+    background: color-mix(in srgb, var(--lane-accent) 4%, var(--lane-bed));
+  }
   .drag-shadow {
-    opacity: 0.3;
+    outline: 1px dashed color-mix(in srgb, var(--lane-accent) 58%, var(--color-border));
+    outline-offset: -1px;
+    background: color-mix(in srgb, var(--lane-accent) 7%, transparent);
+  }
+  .drag-shadow :global(.task-card) {
+    opacity: 0.2;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lane-header,
+    .lane-icon,
+    .board-column {
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease;
+    }
   }
   /*
     The active mobile tab uses the same top rail as the bottom navigation.
@@ -764,6 +898,7 @@
     padding: 10px 6px;
     color: var(--color-text-muted);
     background: transparent;
+    box-shadow: none;
     border: 0;
     border-right: 1px solid var(--color-border);
     cursor: pointer;
@@ -771,15 +906,11 @@
       color 0.12s,
       background-color 0.12s;
   }
+  @media (max-width: 767px) {
+    .task-clear { min-height: 44px; }
+  }
   .tab-pill:last-child {
     border-right: 0;
-  }
-  .tab-pill:hover {
-    color: var(--color-text);
-    background: rgba(255, 255, 255, 0.02);
-  }
-  :global([data-theme='light']) .tab-pill:hover {
-    background: rgba(0, 0, 0, 0.02);
   }
   .tab-pill.is-active {
     color: var(--color-text);

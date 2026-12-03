@@ -5,22 +5,23 @@ import {
   type DashboardPayload,
   type DashboardHighlight,
 } from '$lib/server/dashboard';
-export type DashboardStream =
+type DashboardResult =
   | { kind: 'ok'; payload: DashboardPayload }
   | { kind: 'error'; message: string };
 export const load: PageServerLoad = async (event) => {
   event.depends?.('crm:overview');
-  const dashboard: Promise<DashboardStream> = dashboardApi
+  const overview = dashboardApi
     .get(event)
-    .then((payload): DashboardStream => ({ kind: 'ok', payload }))
-    .catch((err): DashboardStream => ({ kind: 'error', message: (err as Error).message }));
-  const highlights = await dashboardApi
+    .then((payload): DashboardResult => ({ kind: 'ok', payload }))
+    .catch((err): DashboardResult => ({ kind: 'error', message: (err as Error).message }));
+  const showcase = dashboardApi
     .highlights(event)
     .then((result) => result.items)
     .catch((err) => {
       rethrowAuthError(err);
       return [] as DashboardHighlight[];
     });
-  // Await the showcase so its photo and dimensions are present in the first HTML.
+  // Both determine the layout. Start them together and render the overview in one pass.
+  const [dashboard, highlights] = await Promise.all([overview, showcase]);
   return { dashboard, highlights };
 };

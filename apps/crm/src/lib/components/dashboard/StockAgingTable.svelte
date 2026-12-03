@@ -2,7 +2,7 @@
   import { photoFallback } from '$lib/photos/vehicleImage';
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
-  import { Car, ChevronRight, Clock } from 'lucide-svelte';
+  import { Car, Clock } from 'lucide-svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import { formatEUR, formatInt } from '$lib/utils/format';
@@ -22,18 +22,7 @@
     iconClass="text-[var(--color-warning)]"
     title="Em stock há 60+ dias"
     meta={`${items.length} ${items.length === 1 ? 'viatura' : 'viaturas'}`}
-  >
-    {#snippet actions()}
-      <a
-        href={crmPath('/viaturas?status=AVAILABLE')}
-        class="inline-flex items-center gap-1 px-3 h-8 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] crm-field-caption hover:text-[var(--color-text)] transition-colors"
-        style="border-radius: var(--radius-btn);"
-      >
-        Ver stock completo
-        <ChevronRight class="h-3 w-3" />
-      </a>
-    {/snippet}
-  </PanelHeader>
+  />
 
   {#if items.length === 0}
     <div

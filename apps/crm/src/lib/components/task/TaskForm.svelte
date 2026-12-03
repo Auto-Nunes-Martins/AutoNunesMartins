@@ -5,6 +5,7 @@
   import { formFeedback, markFormSaved, showFormErrors } from '$lib/forms/formFeedback';
   import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
+  import { taskSavedToast } from './taskSavedToast';
   import { untrack, type Snippet } from 'svelte';
   import Button from '$lib/components/common/Button.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -130,7 +131,7 @@
       submitting = false;
       if (result.type === 'success') {
         markFormSaved(formElement);
-        toast.success('Tarefa guardada.');
+        taskSavedToast('Tarefa guardada.');
         if (redirectOnSuccess) {
           await goto(crmPath('/tarefas'));
           return;

@@ -6,6 +6,7 @@
     GripVertical,
     Pencil,
     RotateCw,
+    Trash2,
     UsersRound,
     X,
   } from 'lucide-svelte';
@@ -33,6 +34,7 @@
   } = $props();
 
   const priority = $derived(taskPriority(task.priority));
+  const deleteLabel = $derived(standby ? 'Cancelar próxima ocorrência' : 'Eliminar tarefa');
   const recurrenceLabels: Record<Recurrence, string> = {
     NONE: '',
     WEEKLY: 'Semanal',
@@ -72,19 +74,19 @@
 </script>
 
 <article
-  class="task-card linked-row"
+  class="task-card task-card-surface linked-row"
   class:is-standby={standby}
   class:is-pending={pending}
   aria-busy={pending}
   use:linkedRow
-  style:--priority={priority.color}
+  style:--task-priority={priority.color}
   style:--task-status={task.status === 'DONE'
     ? 'var(--color-success)'
     : task.status === 'IN_PROGRESS'
       ? 'var(--color-info)'
       : 'var(--color-text-muted)'}
 >
-  <div class="card-body">
+  <div class="card-body task-card-details">
     <div class="card-heading">
       <h3>{task.title}</h3>
       {#if !standby}
@@ -92,25 +94,42 @@
           <GripVertical class="drag-grip" />
         </span>
       {/if}
-      <a
-        class="row-link edit-task"
-        href={crmPath(`/tarefas/${task.id}/editar`)}
-        aria-label={`Editar tarefa: ${task.title}`}
-        title="Editar tarefa"
-        use:preventDrag
-      >
-        <Pencil size={15} aria-hidden="true" />
-      </a>
+      <div class="task-actions" class:has-delete={!standby && !!ondelete} data-row-action>
+        <a
+          class="row-link edit-task"
+          href={crmPath(`/tarefas/${task.id}/editar`)}
+          aria-label={`Editar tarefa: ${task.title}`}
+          title="Editar tarefa"
+          use:preventDrag
+        >
+          <Pencil size={15} aria-hidden="true" />
+        </a>
+        {#if !standby && ondelete}
+          <button
+            class="delete-task"
+            type="button"
+            use:preventDrag
+            onclick={ondelete}
+            disabled={disabled || pending}
+            aria-label={`${deleteLabel}: ${task.title}`}
+            title={deleteLabel}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+          </button>
+        {/if}
+      </div>
       {#if standby && ondelete}
         <button
-          class="cancel-btn"
+          class="cancel-task"
           type="button"
           use:preventDrag
           onclick={ondelete}
-          {disabled}
-          aria-label={`Cancelar próxima ocorrência: ${task.title}`}
-          title="Cancelar próxima ocorrência"><X size={15} /></button
+          disabled={disabled || pending}
+          aria-label={`${deleteLabel}: ${task.title}`}
+          title={deleteLabel}
         >
+          <X size={15} aria-hidden="true" />
+        </button>
       {/if}
     </div>
     {#if task.description}<p class="description">{task.description}</p>{/if}
@@ -125,7 +144,7 @@
       </a>
     {/if}
     <div class="card-meta">
-      <span class="priority">{priority.label}</span>
+      <span class="task-priority-badge">{priority.label}</span>
       {#if task.recurrence !== 'NONE'}<span class="recurrence"
           ><RotateCw size={12} />{recurrenceLabels[task.recurrence]}</span
         >{/if}
@@ -191,37 +210,22 @@
     color: var(--color-text);
   }
   .task-card {
-    --task-inner-radius: calc(var(--radius-card) + 2px);
-    position: relative;
+    --board-card-shadow: 0 2px 3px rgb(0 0 0 / 12%), 0 8px 16px -10px rgb(0 0 0 / 38%);
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--color-border);
-    border-radius: calc(var(--task-inner-radius) + 1px);
-    background: var(--color-bg-elevated);
-    box-shadow: var(--shadow-panel, 0 2px 6px rgb(0 0 0 / 22%));
     cursor: pointer;
-    transition: border-color 150ms ease;
+    box-shadow:
+      var(--board-card-shadow),
+      inset 0 1px color-mix(in srgb, var(--color-text) 7%, transparent);
   }
-  .task-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-inline-start: 3px solid var(--priority);
-    border-radius: var(--task-inner-radius);
-    pointer-events: none;
-  }
-  .task-card:hover,
-  .task-card:focus-within {
-    border-color: var(--color-border-strong);
+  :global([data-theme='light']) .task-card {
+    --board-card-shadow: 0 1px 2px rgb(35 52 42 / 14%), 0 4px 7px -5px rgb(35 52 42 / 24%);
   }
   .card-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 9px;
     padding: 12px 12px 11px;
-    border-start-start-radius: var(--task-inner-radius);
-    border-start-end-radius: var(--task-inner-radius);
-    background: color-mix(in srgb, var(--color-bg-elevated) 25%, var(--color-control, var(--color-bg-0)));
   }
   .card-heading {
     display: flex;
@@ -274,23 +278,6 @@
     gap: 8px 10px;
     color: var(--color-text-muted);
     font-size: 12px;
-  }
-  .priority {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 8px;
-    font-weight: 600;
-    color: var(--color-text);
-    border-radius: 20px;
-    background: color-mix(in srgb, var(--priority) 12%, transparent);
-  }
-  .priority::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--priority);
   }
   .recurrence,
   .due {
@@ -369,8 +356,28 @@
   .is-standby {
     border-style: dashed;
   }
+  .task-actions {
+    position: relative;
+    flex-shrink: 0;
+    --delete-visibility: hidden;
+  }
+  .task-actions.has-delete {
+    z-index: 1;
+  }
+  .task-actions.has-delete::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -100%;
+    background: var(--color-bg-elevated);
+    border-radius: calc(var(--radius-btn) + 2px);
+    box-shadow: 0 0 0 1px var(--color-border);
+    visibility: var(--delete-visibility);
+    pointer-events: none;
+  }
   .edit-task,
-  .cancel-btn {
+  .delete-task,
+  .cancel-task {
     width: 28px;
     height: 28px;
     flex-shrink: 0;
@@ -385,7 +392,34 @@
     background: var(--color-interaction-hover);
     color: var(--color-text);
   }
-  .cancel-btn:hover {
+  .has-delete .edit-task {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .delete-task {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    visibility: var(--delete-visibility);
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  .task-actions:focus-within {
+    --delete-visibility: visible;
+  }
+  @media (hover: hover) {
+    .task-actions:hover {
+      --delete-visibility: visible;
+    }
+  }
+  .delete-task:not(:disabled):is(:hover, :focus-visible) {
+    background: var(--color-interaction-hover);
+    color: var(--color-priority-urgent);
+  }
+  .delete-task:disabled {
+    opacity: 0.45;
+  }
+  .cancel-task:not(:disabled):hover {
     color: var(--color-priority-urgent);
     border-color: currentColor;
   }
@@ -397,19 +431,16 @@
   .is-pending {
     cursor: wait;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .task-card {
-      transition: none;
-    }
-  }
   @media (pointer: coarse) {
     .status-control select,
     .edit-task,
-    .cancel-btn {
+    .delete-task,
+    .cancel-task {
       min-height: 44px;
     }
     .edit-task,
-    .cancel-btn {
+    .delete-task,
+    .cancel-task {
       width: 44px;
     }
   }

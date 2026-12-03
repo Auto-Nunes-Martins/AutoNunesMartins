@@ -1,8 +1,17 @@
 <script lang="ts">
-  let { label, date, formattedDate }: { label: string; date: string; formattedDate: string } =
-    $props();
+  import { formatDate } from '$lib/utils/format';
+
+  let {
+    label,
+    date,
+    formattedDate,
+    nextOccurrenceDate,
+  }: { label: string; date: string; formattedDate: string; nextOccurrenceDate?: string } = $props();
 </script>
 
+{#if nextOccurrenceDate}
+  <div>Próxima ocorrência agendada para <time datetime={nextOccurrenceDate}>{formatDate(nextOccurrenceDate)}</time>.</div>
+{/if}
 {label} <time datetime={date}>{formattedDate}</time>.
 
 <style>

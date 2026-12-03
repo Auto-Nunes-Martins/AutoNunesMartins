@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import * as svelte from 'svelte';
+import { readable } from 'svelte/store';
 // @ts-expect-error Compiler-generated server components use this runtime.
 import * as runtime from 'svelte/internal/server';
 import ts from 'typescript';
@@ -33,6 +34,9 @@ function fromSource(source: string, file: string): any {
     let value: any;
     if (specifier === 'svelte/internal/server') value = runtime;
     else if (specifier === 'svelte') value = svelte;
+    else if (['svelte/animate', 'svelte/transition', 'svelte/easing'].includes(specifier)) value = {};
+    else if (specifier === 'svelte-sonner') value = {};
+    else if (specifier === '$lib/stores/reducedMotion') value = { reducedMotion: readable(false) };
     else if (specifier === 'lucide-svelte') value = new Proxy({}, { get: () => icon });
     else if (specifier === '$lib/paths') value = { crmPath: (path: string) => path };
     else if (specifier === '$env/static/public')
@@ -54,6 +58,7 @@ function fromSource(source: string, file: string): any {
       };
     else if (specifier === '$lib/utils/format') value = format;
     else if (specifier === '$lib/components/task/presentation') value = taskPresentation;
+    else if (specifier === '$lib/components/task/taskSavedToast') value = {};
     else if (specifier === '$lib/lists/linkedRow') value = { linkedRow };
     else if (specifier === '$lib/activity/activityNavigation') value = { activityHref };
     // This text/navigation test stubs decorative event icons as above.
