@@ -1,6 +1,8 @@
 import type { Handle } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import startupScript from '../assets/site-startup.js?raw';
+import styleRecovery from '../assets/site-style-recovery.js?raw';
+import fallbackLogo from '$lib/assets/optimized/logo-dark-180.webp?inline';
 
 // Public app only: deliberately no session provider, auth middleware or CRM credentials.
 export const handle: Handle = async ({ event, resolve }) => {
@@ -13,7 +15,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     // Same parser-time restoration, without a blocking network round trip on first visit.
     // This is bundled application code, never request/user content.
     transformPageChunk: ({ html }) =>
-      html.replace('%anm.startup%', () => startupScript.replace(/<\/script/gi, '<\\/script')),
+      html
+        .replace('%anm.startup%', () => startupScript.replace(/<\/script/gi, '<\\/script'))
+        .replace('%anm.style-recovery%', () => styleRecovery.replace(/<\/script/gi, '<\\/script'))
+        .replace('%anm.fallback-logo%', () => fallbackLogo),
   });
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

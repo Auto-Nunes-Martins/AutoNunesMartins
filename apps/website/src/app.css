@@ -19,6 +19,9 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 html {
+  /* The inline fallback also works if scripts are disabled and CSS is missing. */
+  --site-document-display: contents;
+  --site-fallback-display: none;
   /* Router navigation and history restoration must happen before paint, without animation. */
   scroll-behavior: auto;
   scrollbar-gutter: stable;
