@@ -9,6 +9,19 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+/// A durable receipt for retrying an initial CRM creation after a lost response.
+/// Keep the vehicle id as a tombstone if that vehicle is later removed.
+// Keep the receipt after a vehicle is removed: an old request must never recreate it.
+model VehicleCreationRequest {
+  actorId     String
+  key         String
+  requestHash String
+  vehicleId   String?
+  createdAt   DateTime @default(now())
+
+  @@id([actorId, key])
+}
+
 /// Reviews entered manually by the stand; no Google sync or verification claim.
 /// Small normalized avatars live with the row, so replacement/deletion is atomic.
 model WebReview {

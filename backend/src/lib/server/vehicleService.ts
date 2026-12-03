@@ -8,6 +8,7 @@ import Decimal from 'decimal.js';
 import { lockVehicle, recomputeSaleIfExists, saleMutation } from './saleFinancials.js';
 import { cleanupVehiclePhotos, vehicleCleanupPhotos } from './vehiclePhotoCleanup.js';
 import { assertCampaignBasePrice, WebPublicationError } from './campaignBasePrice.js';
+import { createWithReceipt } from './vehicleCreationReceipt.js';
 
 const SOLD_STATUSES = new Set(['SOLD', 'DELIVERED']);
 
@@ -56,14 +57,15 @@ function vehicleLabel(brand: string, model: string, year: number): string {
 export async function createVehicle(
   data: VehicleCreate,
   actor: ActorContext,
-): Promise<{ id: string }> {
+  requestKey?: string,
+): Promise<{ id: string; status?: string }> {
   validatePrices(data);
   if (data.status && SOLD_STATUSES.has(data.status)) {
     throw new VehicleStateConflict(
       'Registe uma venda para marcar a viatura como vendida ou entregue.',
     );
   }
-  const vehicle = await prisma.$transaction(async (tx) => {
+  const create = async (tx: Prisma.TransactionClient) => {
     const created = await tx.vehicle.create({
       data: {
         brand: data.brand,
@@ -95,7 +97,10 @@ export async function createVehicle(
     });
 
     return created;
-  });
+  };
+
+  if (requestKey) return createWithReceipt(actor.actorId, requestKey, data, create);
+  const vehicle = await prisma.$transaction(create);
 
   return { id: vehicle.id };
 }

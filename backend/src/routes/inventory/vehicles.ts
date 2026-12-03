@@ -26,8 +26,26 @@ import { saveVehicleEdit, vehicleEditSchema } from '../../lib/server/vehicleEdit
 import { WebPublicationError } from '../../lib/server/webPublicationService.js';
 import { readCrmList } from '../../lib/data/crmListCache.js';
 import { processPhotoJob, PhotoLifecycleError } from '../../lib/server/photoLifecycleStore.js';
+import { CreationRequestConflict, creationReceipt, creationRequestHash } from '../../lib/server/vehicleCreationReceipt.js';
 
 const router = Router();
+
+router.post('/creation-requests/:key/verify', requireUser, asyncHandler(async (req: AuthedRequest, res: Response) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!req.user) { res.status(401).json({ error: 'Sessão indisponível.' }); return; }
+  const key = z.string().uuid().safeParse(param(req, 'key'));
+  if (!key.success) { res.status(400).json({ error: 'Pedido inválido.' }); return; }
+  const expected = vehicleCreateSchema.safeParse(req.body);
+  res.json(await creationReceipt(req.user.id, key.data, expected.success ? creationRequestHash(expected.data) : null));
+}));
+
+router.get('/creation-requests/:key', requireUser, asyncHandler(async (req: AuthedRequest, res: Response) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!req.user) { res.status(401).json({ error: 'Sessão indisponível.' }); return; }
+  const key = z.string().uuid().safeParse(param(req, 'key'));
+  if (!key.success) { res.status(400).json({ error: 'Pedido inválido.' }); return; }
+  res.json(await creationReceipt(req.user.id, key.data));
+}));
 
 router.put(
   '/:id/edit',
@@ -172,12 +190,19 @@ router.post(
       return;
     }
     try {
+      const requestedKey = req.get('Idempotency-Key');
+      const requestKey = requestedKey ? z.string().uuid().safeParse(requestedKey) : undefined;
+      if (requestKey && !requestKey.success) { res.status(400).json({ error: 'Pedido inválido.' }); return; }
       const created = await createVehicle(parsed.data, {
         actorId: req.user.id,
         actorName: req.user.name,
-      });
-      res.status(201).json({ id: created.id });
+      }, requestKey?.success ? requestKey.data : undefined);
+      res.status(201).json(created);
     } catch (err) {
+      if (err instanceof CreationRequestConflict) {
+        res.status(err.status).json({ error: err.message, outcomeUnknown: true });
+        return;
+      }
       if (err instanceof VehicleStateConflict) {
         res.status(err.status).json({ error: err.message });
         return;
