@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { fade, slide } from 'svelte/transition';
+  import { cubicInOut, cubicOut } from 'svelte/easing';
   import { Plus, ImagePlus, X, Pencil, Trash2, Check, LoaderCircle, MessageSquareText } from 'lucide-svelte';
   import { PUBLIC_BACKEND_URL } from '$env/static/public';
   import {
@@ -18,6 +20,7 @@
   let { initialItems }: { initialItems: PublicReview[] } = $props();
   let items = $state<PublicReview[]>(untrack(() => [...initialItems]));
   let open = $state(false),
+    closing = $state(false),
     editingId = $state<string | null>(null),
     name = $state(''),
     text = $state('');
@@ -36,6 +39,8 @@
   let nameInput = $state<HTMLInputElement>();
   let photoInput = $state<HTMLInputElement>();
   let editorForm = $state<HTMLFormElement>();
+  let savedReviewId = $state<string>();
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let dirty = $state(false);
   const saveState = $derived(saving ? 'saving' : error ? 'error' : dirty ? 'dirty' : 'saved');
   const displayedRating = $derived(hoverRating || rating);
@@ -66,8 +71,9 @@
   function chooseRating(event: PointerEvent) {
     if (saving || event.button !== 0) return;
     const before = rating;
-    (event.currentTarget as HTMLElement).focus();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    const track = event.currentTarget as HTMLElement;
+    track.focus({ preventScroll: true });
+    track.setPointerCapture(event.pointerId);
     rating = pointerRating(event);
     hoverRating = 0;
     if (rating !== before) sparkle();
@@ -123,6 +129,7 @@
     stopSparkle();
   });
   function edit(review?: PublicReview) {
+    if (closing) return;
     stopSparkle();
     clearPreview();
     editingId = review?.id ?? null;
@@ -167,6 +174,17 @@
   function upsert(review: PublicReview) {
     items = [review, ...items.filter((item) => item.id !== review.id)];
   }
+  async function finishClosing(event: Event) {
+    if (!closing) return;
+    const form = event.currentTarget as HTMLFormElement;
+    clearPreview();
+    closing = false;
+    const id = savedReviewId;
+    await tick();
+    if (id && (document.activeElement === document.body || form.contains(document.activeElement))) {
+      document.getElementById(`saved-review-${id}`)?.focus({ preventScroll: true });
+    }
+  }
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (saving) return;
@@ -178,7 +196,7 @@
     saving = true;
     error = '';
     message = '';
-    let metadataSaved = false;
+    let saved: PublicReview | null = null;
     const wasEditing = !!editingId;
     try {
       const review = await request(
@@ -188,8 +206,7 @@
       );
       if (!review) throw new Error('Resposta inválida.');
       editingId = review.id;
-      upsert(review);
-      metadataSaved = true;
+      saved = review;
       if (photo) {
         const updated = await request(
           '/' + review.id + '/avatar',
@@ -197,16 +214,17 @@
           photo,
           photo.type || 'application/octet-stream',
         );
-        if (updated) upsert(updated);
+        if (updated) saved = updated;
       } else if (removePhoto && review.avatarVersion) {
         const updated = await request('/' + review.id + '/avatar', 'DELETE');
-        if (updated) upsert(updated);
+        if (updated) saved = updated;
       }
       if (editorForm) markFormSaved(editorForm);
-      clearPreview();
+      upsert(saved);
+      savedReviewId = saved.id;
+      closing = true;
       open = false;
       message = 'Review guardada. Já está disponível na secção do site público.';
-      const saved = items.find((item) => item.id === review.id) ?? review;
       siteSavedFeedback({
         kind: 'review',
         title: wasEditing ? 'Review atualizada' : 'Review adicionada',
@@ -217,11 +235,12 @@
         detail: 'Guardada no site público.',
       });
     } catch (err) {
+      if (saved) upsert(saved);
       error =
-        (metadataSaved
+        (saved
           ? 'O nome, as estrelas e o texto foram guardados. Falta guardar a fotografia: '
           : '') + (err instanceof Error ? err.message : 'Tente novamente.');
-      if (metadataSaved) toast.warning('Review parcialmente guardada', { description: error });
+      if (saved) toast.warning('Review parcialmente guardada', { description: error });
       else toast.error(error);
     } finally {
       saving = false;
@@ -262,19 +281,21 @@
         lugar na montra.
       </p>
     </div>
-    <button class="add primary" disabled={open || saving} onclick={() => edit()}
+    <button class="add primary" disabled={open || saving || closing} onclick={() => edit()}
       ><Plus size={17} /> Adicionar review</button
     >
   </div>
   <p class="source-note">
     Gestão manual pelo stand. Sem importação automática nem verificação pelo Google.
   </p>
-  {#if message}<p class="notice status-surface" data-tone="success" role="status"><Check size={16} aria-hidden="true" />{message}</p>{/if}
   {#if error}<p class="notice status-surface" data-tone="danger" role="alert">{error}</p>{/if}
 
   {#if open}
     <form
       class="editor"
+      inert={closing}
+      out:slide={{ duration: reducedMotion() ? 0 : 360, easing: cubicInOut }}
+      onoutroend={finishClosing}
       bind:this={editorForm}
       use:formFeedback={{ onstatechange: (state) => (dirty = state.dirty) }}
       onsubmit={save}
@@ -446,7 +467,7 @@
         </p>
       </fieldset>
       <div class="editor-actions editor-action-strip" data-state={saveState}>
-        <p class="editor-action-status" role="status">{saving ? 'A guardar…' : error ? 'Rever alterações' : dirty ? 'Alterações por guardar' : editingId ? 'Sem alterações por guardar' : 'Nova avaliação'}</p>
+        <p class="editor-action-status" role="status">{closing ? 'Review guardada' : saving ? 'A guardar…' : error ? 'Rever alterações' : dirty ? 'Alterações por guardar' : editingId ? 'Sem alterações por guardar' : 'Nova avaliação'}</p>
         <div class="editor-action-buttons">
         <button
           type="button"
@@ -457,15 +478,17 @@
             open = false;
             error = '';
           }}>Cancelar</button
-        ><button class="primary" type="submit" disabled={saving}
+        ><button class="primary" type="submit" disabled={saving || closing}
           >{#if saving}<LoaderCircle size={16} class="spin" />A guardar…{:else}<Check
               size={16}
-            />Guardar review{/if}</button
+            />{closing ? 'Guardada' : 'Guardar review'}{/if}</button
         >
         </div>
       </div>
     </form>
   {/if}
+
+  {#if message}<p in:slide={{ duration: reducedMotion() ? 0 : 360, easing: cubicInOut }} class="notice status-surface" data-tone="success" role="status"><Check size={16} aria-hidden="true" />{message}</p>{/if}
 
   {#if !items.length && !open}
     <div class="empty">
@@ -484,7 +507,12 @@
     </div>
     <div class="cards">
       {#each items as review (review.id)}
-        <article class="saved-card">
+        <article
+          id={`saved-review-${review.id}`}
+          tabindex="-1"
+          class="saved-card"
+          in:fade={{ duration: !reducedMotion() && review.id === savedReviewId ? 280 : 0, easing: cubicOut }}
+        >
           <div class="card-top">
             <span class="avatar"
               >{#if review.avatarVersion && !failedImages.includes(review.id)}<img
@@ -507,9 +535,9 @@
           </div>
           <p class="review-text">{review.text}</p>
           <div class="saved-actions">
-            <button disabled={open || deleting} onclick={() => edit(review)}
+            <button disabled={open || deleting || closing} onclick={() => edit(review)}
               ><Pencil size={14} />Editar</button
-            ><button disabled={open || deleting} onclick={() => (confirmDelete = review.id)}
+            ><button disabled={open || deleting || closing} onclick={() => (confirmDelete = review.id)}
               ><Trash2 size={14} />Remover</button
             >
           </div>
@@ -833,9 +861,10 @@
     color: var(--color-text-muted);
     white-space: nowrap;
   }
-  .rating:has(.rating-track:focus-visible) .rating-value {
-    outline: 2px solid var(--color-red);
-    outline-offset: 3px;
+  .rating-track:focus-visible {
+    outline: 2px solid var(--color-text-muted);
+    outline-offset: 2px;
+    border-radius: var(--radius-btn);
   }
   textarea {
     display: block;

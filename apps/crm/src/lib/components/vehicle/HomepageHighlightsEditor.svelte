@@ -284,14 +284,13 @@
 </div>
             <SelectionOrderActions {index} count={items.length} kind="destaque" disabled={saving} onmove={(direction) => move(index, direction)} onremove={() => remove(index)} />
           </div>
-          {#if choosing === item.vehicleId && vehicle}
-            {#if gallery?.status === 'error' || (gallery?.status === 'ready' && !selectedPhoto?.url)}
+          {#if choosing === item.vehicleId && vehicle && (gallery?.status === 'error' || (gallery?.status === 'ready' && !selectedPhoto?.url))}
               <div class="gallery-status" role="status">
                 <span>Não foi possível carregar as fotografias desta viatura.</span>
                 <Button type="button" variant="outline" onclick={() => void requests.gallery(vehicle.id, true)}>Tentar novamente</Button>
               </div>
-            {:else}
-              <div class="framing-panel" transition:slide|global={disclosureMotion()}>
+          {:else if choosing === item.vehicleId && vehicle}
+              <div class="framing-panel" transition:slide={disclosureMotion()}>
                 <PhotoFramingEditor photo={selectedPhoto} src={selectedPhoto?.url ?? previews[item.photoPath]?.url ?? ''}
                   value={item.framing} context="featured" loading={gallery?.status !== 'ready'} disabled={saving || gallery?.status !== 'ready'}
                   onchange={framing => items = items.map(entry => entry.vehicleId === item.vehicleId ? {...entry, framing} : entry)}>
@@ -302,7 +301,6 @@
                   {/snippet}
                 </PhotoFramingEditor>
               </div>
-            {/if}
           {/if}
         </li>
       {/each}

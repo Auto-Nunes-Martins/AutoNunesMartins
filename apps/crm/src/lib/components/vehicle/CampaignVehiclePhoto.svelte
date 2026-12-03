@@ -1,15 +1,17 @@
 <script lang="ts">
   import { CarFront } from 'lucide-svelte';
-  import { photoFraming, type PhotoFraming } from '@anm/types';
+  import { type PhotoFraming } from '@anm/types';
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
   import type { HighlightGalleryPhoto } from '$lib/highlights/highlightPhotoRequests';
   import { selectPhoto } from '$lib/photos/reusablePhoto';
-  import { photoFallback } from '$lib/photos/vehicleImage';
+  import ProgressivePhoto from '$lib/components/common/ProgressivePhoto.svelte';
 
   let { vehicleId, compact = false }: { vehicleId: string; compact?: boolean } = $props();
   let cover = $state<{ url: string; original: string | null; framing?: PhotoFraming }>();
   let inView = $state(false);
+  let loading = $state(true);
+  let loadedVehicle = '';
 
   function watchVisibility(node: HTMLElement) {
     if (!compact || typeof IntersectionObserver === 'undefined') {
@@ -28,20 +30,26 @@
   $effect(() => {
     const id = vehicleId;
     const controller = new AbortController();
-    cover = undefined;
-    if (!id || (compact && !inView)) return;
+    if (loadedVehicle !== id) { cover = undefined; loadedVehicle = id; }
+    if (!id) { loading = false; return; }
+    if (compact && !inView) return;
+    loading = true;
     const targetWidth = compact ? 240 : 900;
     const query = new URLSearchParams({ viatura: id });
     void sessionFetch(crmPath(`/site/destaques/fotografias?${query}`), {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok) {
+          if (!controller.signal.aborted && [401, 403].includes(response.status)) cover = undefined;
+          return;
+        }
         const { photos } = (await response.json()) as {
           photos?: (HighlightGalleryPhoto & { coverFraming?: PhotoFraming })[];
         };
         const photo = Array.isArray(photos) ? photos[0] : undefined;
-        if (!controller.signal.aborted && photo) {
+        if (!controller.signal.aborted) {
+          if (!photo) { cover = undefined; return; }
           const thumbnail = selectPhoto(photo, targetWidth);
           if (thumbnail)
             cover = { url: thumbnail.url, original: photo.url, framing: photo.coverFraming };
@@ -49,27 +57,18 @@
       })
       .catch(() => {
         // Keep the placeholder when a signed photograph is unavailable.
-      });
+      }).finally(() => { if (!controller.signal.aborted) loading = false; });
     return () => controller.abort();
   });
 </script>
 
 <span class="cover" class:compact use:watchVisibility>
-  {#if cover}
-    <img
-      src={cover.url}
-      use:photoFallback={cover.original}
-      use:photoFraming={{ framing: cover.framing }}
-      alt=""
-      decoding="async"
-      onerror={() => (cover = undefined)}
-    />
-  {:else}
+  <ProgressivePhoto identity={vehicleId} src={cover?.url} fallback={cover?.original} framing={cover?.framing} {loading}>
     <span class="placeholder" aria-hidden="true">
       <CarFront size={compact ? 18 : 34} strokeWidth={1.3} />
       {#if !compact}<span>Sem pré-visualização</span>{/if}
     </span>
-  {/if}
+  </ProgressivePhoto>
 </span>
 
 <style>
@@ -84,19 +83,6 @@
   }
   .cover.compact {
     aspect-ratio: 4 / 3;
-  }
-  img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: var(--photo-desktop, 50% 50%);
-  }
-  @media (max-width: 700px) {
-    img {
-      object-position: var(--photo-mobile, 50% 50%);
-    }
   }
   .placeholder {
     display: grid;
