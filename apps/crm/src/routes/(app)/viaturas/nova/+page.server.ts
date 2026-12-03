@@ -1,11 +1,12 @@
 import { crmPath } from '$lib/paths';
-import { fail, error, redirect } from '@sveltejs/kit';
+import { fail, error, redirect, isRedirect } from '@sveltejs/kit';
 import { vehicleCreateSchema } from '@anm/types';
 import { vehiclesApi } from '$lib/server/vehicles';
 import { ApiError, rethrowAuthError } from '$lib/server/api';
 import { webPublicationAction } from '$lib/server/webPublication';
-import { specificationsFromForm } from '$lib/components/vehicle/vehicleEditDraft';
+import { parseFormToVehicleCreate } from '$lib/server/vehicleCreation';
 import type { Actions, PageServerLoad } from './$types';
+import { z } from 'zod';
 
 export const load: PageServerLoad = async (event) => {
   const draftOwner = event.locals.auth().userId;
@@ -29,42 +30,6 @@ export const load: PageServerLoad = async (event) => {
   return { vehicle, signedPhotos, intendedStatus, draftOwner };
 };
 
-function parseFormToVehicleCreate(formData: FormData) {
-  const get = (k: string) => (formData.get(k) ?? '').toString();
-  const getOptional = (k: string) => {
-    const v = get(k);
-    return v === '' ? undefined : v;
-  };
-  return {
-    brand: get('brand'),
-    model: get('model'),
-    year: get('year'),
-    fuel: get('fuel'),
-    mileage: get('mileage'),
-    vin: get('vin').toUpperCase(),
-    // The license plate is optional: schema preprocessing maps "" to undefined
-    // so we only need to forward the raw value as-is. Backend Zod handles
-    // canonicalization to "XX-XX-XX".
-    licensePlate: getOptional('licensePlate'),
-    purchasePrice: get('purchasePrice'),
-    salePrice: getOptional('salePrice'),
-    status: get('status') || 'AVAILABLE',
-    acquisitionDate: get('acquisitionDate'),
-    description: getOptional('description'),
-    ...(formData.has('specificationsPresent')
-      ? {
-          publicTransmission: get('publicTransmission') || null,
-          publicSpecifications: specificationsFromForm(formData),
-        }
-      : {}),
-    pendingDocFlags: {
-      financing: formData.get('pendingDocFlags.financing') === 'true',
-      imt: formData.get('pendingDocFlags.imt') === 'true',
-      registration: formData.get('pendingDocFlags.registration') === 'true',
-      docs: formData.get('pendingDocFlags.docs') === 'true',
-    },
-  };
-}
 
 export const actions: Actions = {
   webPublication: (event) =>
@@ -72,6 +37,8 @@ export const actions: Actions = {
   submit: async (event) => {
     const formData = await event.request.formData();
     const raw = parseFormToVehicleCreate(formData);
+    const requestKey = z.string().uuid().safeParse(formData.get('creationRequestKey'));
+    if (!requestKey.success) return fail(400, { error: 'Reabra a criação para preparar um pedido seguro.' });
 
     const parsed = vehicleCreateSchema.safeParse(raw);
     if (!parsed.success) {
@@ -82,22 +49,29 @@ export const actions: Actions = {
     }
 
     try {
-      const { id } = await vehiclesApi.create(event, { ...parsed.data, status: 'DRAFT' });
+      const { id, status } = await vehiclesApi.create(event, { ...parsed.data, status: 'DRAFT' }, requestKey.data);
+      // An old, safely replayed request may now belong to a completed/sold vehicle.
+      if (status && status !== 'DRAFT') redirect(303, crmPath(`/viaturas/${id}`));
       redirect(303, crmPath(`/viaturas/nova?viatura=${id}&estado=${parsed.data.status}`));
     } catch (err) {
+      if (isRedirect(err)) throw err;
       if (err instanceof ApiError) {
         const body = err.body as { error?: string } | null;
         const feedback = err.body as {
+          outcomeUnknown?: boolean;
           field?: string;
           issues?: { path: (string | number)[]; message: string }[];
         } | null;
         return fail(err.status, {
+          creationConflict: err.status === 409 && feedback?.outcomeUnknown,
+          outcomeUnknown: err.status >= 500 || feedback?.outcomeUnknown,
           field: feedback?.field,
           issues: feedback?.issues,
           error: body?.error ?? 'Falha ao criar viatura.',
         });
       }
-      throw err;
+      // A transport failure may happen after the transaction committed. Never replay here.
+      return fail(503, { outcomeUnknown: true, error: 'Não foi possível confirmar a criação. Os dados continuam neste ecrã.' });
     }
   },
 };

@@ -125,6 +125,8 @@ export async function saveVehicleEdit(
           if (current.updatedAt.toISOString() !== input.expectedUpdatedAt)
             throw new VehicleStateConflict(
               'A viatura foi alterada entretanto. O rascunho foi mantido; atualize a ficha e reveja as alterações antes de guardar.',
+              409,
+              'expectedUpdatedAt',
             );
           if (
             input.photos.some(

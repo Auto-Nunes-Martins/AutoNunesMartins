@@ -172,6 +172,12 @@
     border-color: var(--color-red);
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
   }
+  .brand-control:has(:global(.brand-query[aria-invalid='true'])) {
+    border-color: var(--color-red);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .brand-control { transition: border-color var(--crm-validation-motion), box-shadow 140ms; }
+  }
   .brand-control:has(.brand-query[aria-expanded='false']:focus-visible) {
     outline: 2px solid var(--color-info);
     outline-offset: 3px;

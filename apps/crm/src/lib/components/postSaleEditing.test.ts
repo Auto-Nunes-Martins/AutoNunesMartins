@@ -35,6 +35,7 @@ const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
   Button,
   DateInput,
   VehicleSpecGlyph: DateIcon,
+  onMount: () => {},
   untrack: (fn: () => unknown) => fn(),
 });
 const Empty = component('<span></span>');

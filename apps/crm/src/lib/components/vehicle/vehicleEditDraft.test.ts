@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { publicDraftFromForm, publicEditKey } from './vehicleEditDraft';
+import type { VehicleDetailResponse } from '$lib/server/vehicles';
+import {
+  publicDraftFromForm,
+  publicEditKey,
+  reviewVehicleEdit,
+  savedInternalDraft,
+  savedPublicDraft,
+} from './vehicleEditDraft';
 it('retains per-photo framing in the draft and dirtiness key, including draft upload identities', () => {
   const form = new FormData(),
     baseline = publicEditKey(publicDraftFromForm(form));
@@ -40,4 +47,53 @@ it('does not treat editor initialization as an edit but retains real formatting 
     '<!--anm:rich-description:v1--><p><strong>Viatura de teste.</strong></p>',
   );
   expect(publicEditKey(publicDraftFromForm(form))).not.toBe(plain);
+});
+
+function savedGallery(photos: string[]) {
+  return {
+    brand: 'BMW',
+    model: 'One',
+    year: 2020,
+    fuel: 'DIESEL',
+    purchasePrice: '10000',
+    acquisitionDate: '2026-01-01',
+    publicTransmission: null,
+    webPublished: false,
+    pendingDocFlags: { financing: false, imt: false, registration: false, docs: false },
+    photos,
+  } as VehicleDetailResponse;
+}
+
+it('preserves server additions and reports photos removed while the local gallery was being edited', () => {
+  const before = savedGallery(['one', 'two', 'three']);
+  const saved = savedGallery(['one', 'three', 'remote']);
+  const attempt = {
+    internal: savedInternalDraft(before),
+    publication: savedPublicDraft(before),
+    photoPaths: ['three', 'two', 'one'],
+  };
+  const review = reviewVehicleEdit(before, attempt, saved, [], []);
+  expect(review.publication.photoPaths).toEqual(['three', 'one', 'remote']);
+  expect(review.unavailable).toBe(true);
+  expect(review.conflicts).toEqual(['photos']);
+});
+
+it('does not keep a staged upload pending after it appears in the verified saved gallery', () => {
+  const before = savedGallery(['one']);
+  const saved = savedGallery(['attached', 'one']);
+  const attempt = {
+    internal: savedInternalDraft(before),
+    publication: savedPublicDraft(before),
+    photoPaths: ['draft', 'one'],
+  };
+  const file = new File(['photo'], 'photo.jpg');
+  const review = reviewVehicleEdit(
+    before,
+    attempt,
+    saved,
+    [{ path: 'draft', url: 'blob:local', file, uploadedPath: 'attached' }],
+    [{ path: 'attached', url: 'https://photos.fixture/attached' }],
+  );
+  expect(review.pending).toEqual([]);
+  expect(review.photos[0]).toEqual({ path: 'attached', url: 'https://photos.fixture/attached' });
 });

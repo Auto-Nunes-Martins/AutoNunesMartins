@@ -13,7 +13,9 @@
     showFormErrors,
     showInvalidFormFields,
   } from '$lib/forms/formFeedback';
-  import { tick, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { sessionFetch } from '$lib/auth/session';
+  import OperationRecovery from '$lib/components/common/OperationRecovery.svelte';
   import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import Button from '$lib/components/common/Button.svelte';
@@ -46,6 +48,7 @@
     /** Independent actions rendered outside the edit form (e.g. delete on edit). */
     extraActions?: Snippet;
     characteristics?: Snippet;
+    photosBeforeValues?: Snippet;
     /** Defaults to `?/submit` form action on the same page. */
     action?: string;
     /** If true, after success goto vehicle detail using returned id. */
@@ -62,6 +65,10 @@
     onsaved?: (location?: string) => void | Promise<void>;
     oncancel?: () => void;
     cancelLabel?: string;
+    creationRequestKey?: string;
+    creationAttempted?: boolean;
+    creationConflict?: boolean;
+    oncreationattempt?: () => Promise<void>;
   }
 
   let {
@@ -69,6 +76,7 @@
     submitLabel = 'Guardar',
     extraActions,
     characteristics,
+    photosBeforeValues,
     action,
     redirectOnSuccess = true,
     saleRecorded = false,
@@ -82,9 +90,71 @@
     onsaved,
     oncancel,
     cancelLabel = 'Cancelar',
+    creationRequestKey = $bindable(),
+    creationAttempted = $bindable(false),
+    creationConflict = $bindable(false),
+    oncreationattempt,
   }: Props = $props();
 
   let dirty = $state(false);
+  let preparing = $state(false), verifying = $state(false);
+  let uncertain = $state(untrack(() => creationAttempted)), checkedEmpty = $state(false);
+  let unavailable = $state(false);
+  let confirmed = $state<{ id: string; status: string } | null>(null);
+  let recoveryMessage = $state('A criação anterior precisa de ser verificada. Os dados foram mantidos.');
+  const creating = $derived(Boolean(creationRequestKey));
+  async function verifyCreation() {
+    if (!creationRequestKey || verifying || submitting) return;
+    verifying = true;
+    checkedEmpty = false;
+    try {
+      const form = document.getElementById(formId) as HTMLFormElement;
+      const response = await sessionFetch(crmPath(`/viaturas/nova/creation-status?key=${encodeURIComponent(creationRequestKey)}`), { method: 'POST', body: new FormData(form), cache: 'no-store' });
+      if (!response.ok) throw Error(response.status === 401 ? 'Entre novamente antes de verificar a criação.' : response.status === 403 ? 'A sua conta não pode consultar este pedido.' : 'Ainda não foi possível verificar. Verifique a ligação e tente novamente.');
+      const result = await response.json();
+      if (result.state === 'applied') {
+        creationConflict = result.matches !== true;
+        confirmed = { id: result.id, status: result.status };
+        recoveryMessage = creationConflict
+          ? 'Este pedido já criou uma viatura com outra versão dos dados. Os valores actuais foram mantidos; consulte a ficha antes de preparar outro pedido.'
+          : 'A criação foi confirmada. Abra a viatura já registada para continuar; não é necessário repetir o pedido.';
+      } else if (result.state === 'not-found') {
+        checkedEmpty = true;
+        recoveryMessage = 'Ainda não foi encontrada uma criação confirmada. Pode repetir este mesmo pedido em segurança, sem alterar os dados.';
+      } else {
+        unavailable = true;
+        recoveryMessage = 'O pedido foi registado, mas a viatura já não está disponível. Para criar outra, prepare explicitamente um novo pedido.';
+      }
+    } catch (error) {
+      recoveryMessage = error instanceof Error ? error.message : 'Ainda não foi possível verificar a criação.';
+    } finally { verifying = false; }
+  }
+  async function recoverCreation() {
+    if (confirmed && !creationConflict) {
+      const status = (document.getElementById(formId) as HTMLFormElement)?.elements.namedItem('status') as HTMLInputElement | null;
+      const location = confirmed.status === 'DRAFT'
+        ? crmPath(`/viaturas/nova?viatura=${confirmed.id}&estado=${status?.value || 'AVAILABLE'}`)
+        : crmPath(`/viaturas/${confirmed.id}`);
+      await onsaved?.(location);
+      uncertain = false;
+      creationAttempted = false;
+      await tick();
+      const form = document.getElementById(formId) as HTMLFormElement;
+      markFormSaved(form);
+      await goto(location);
+    } else if (unavailable || (confirmed && creationConflict)) {
+      // This is a new, explicit operation; never reuse an old/deleted receipt.
+      creationRequestKey = crypto.randomUUID();
+      creationAttempted = false;
+      creationConflict = false;
+      uncertain = false;
+      confirmed = null;
+      unavailable = false;
+      await tick();
+      await oncreationattempt?.();
+    } else await verifyCreation();
+  }
+  onMount(() => { if (creating && creationAttempted) void verifyCreation(); });
   const formId = $props.id();
   function submitNumberOnEnter(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (!unified || event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
@@ -168,24 +238,60 @@
         onstatechange?.(state);
       },
     }}
-    use:enhance={({ formElement, cancel }) => {
+    use:enhance={async ({ formElement, cancel }) => {
       if (unified) {
         cancel();
         onsaveall?.();
         return;
       }
-      if (submitting || disabled || (requireChanges && !dirty)) {
+      if (submitting || verifying || disabled || (requireChanges && !dirty)) {
         cancel();
         return;
       }
+      if (uncertain && !checkedEmpty) { cancel(); void verifyCreation(); return; }
       if (showInvalidFormFields(formElement)) {
         cancel();
         return;
       }
+      preparing = true;
       submitting = true;
+      if (creating) {
+        creationAttempted = true;
+        try {
+          await tick();
+          await oncreationattempt?.();
+        } catch {
+          cancel();
+          creationAttempted = false;
+          preparing = false;
+          submitting = false;
+          await tick();
+          showFormErrors(formElement, { error: 'Não foi possível proteger o rascunho neste dispositivo. Os dados continuam aqui; tente novamente.' });
+          return;
+        }
+      }
+      preparing = false;
+      uncertain = false;
+      checkedEmpty = false;
       return async ({ result, update }) => {
         let guardCleared = false;
         try {
+          const failure = result.type === 'failure' ? result.data as { outcomeUnknown?: boolean; creationConflict?: boolean } : undefined;
+          if (result.type === 'error' || (creating && (failure?.outcomeUnknown || (result.type === 'failure' && result.status >= 500)))) {
+            if (creating) {
+              uncertain = true;
+              creationConflict = Boolean(failure?.creationConflict);
+              recoveryMessage = 'Não foi possível confirmar a criação. Os dados foram mantidos; verifique o pedido antes de o repetir.';
+              submitting = false;
+              await tick();
+              await oncreationattempt?.().catch(() => {});
+            } else {
+              submitting = false;
+              await tick();
+              showFormErrors(formElement, { error: 'Não foi possível confirmar a gravação. Os dados continuam neste ecrã; verifique a ficha antes de repetir.' });
+            }
+            return; // Do not apply SvelteKit's error-page result or replay the POST.
+          }
           if (result.type === 'success' || result.type === 'redirect')
             await onsaved?.(result.type === 'redirect' ? result.location : undefined);
           if (result.type === 'success') {
@@ -205,6 +311,10 @@
               }
             }
           } else if (result.type === 'failure') {
+            creationAttempted = false;
+            submitting = false;
+            await tick();
+            await oncreationattempt?.();
             showFormErrors(formElement, result.data);
           }
           if (result.type === 'redirect') {
@@ -224,7 +334,13 @@
     }}
     class="crm-form-layout space-y-6"
   >
-    <fieldset class="crm-form-sections" class:split-details={unified && !singlePanel} class:single-details={singlePanel} data-save-lock disabled={submitting || disabled}>
+    {#if creating}
+      <input type="hidden" name="creationRequestKey" value={creationRequestKey} />
+      <input type="hidden" name="creationAttempted" value={creationAttempted ? 'true' : 'false'} />
+      <input type="hidden" name="creationConflict" value={creationConflict ? 'true' : 'false'} />
+    {/if}
+    <fieldset class="crm-form-sections" class:split-details={unified && !singlePanel} class:single-details={singlePanel} data-save-lock disabled={(submitting && !preparing) || disabled} inert={uncertain || preparing || verifying}>
+      {@render photosBeforeValues?.()}
       <section class="vehicle-field-panel">
         <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
         <div class="vehicle-field-content">
@@ -459,6 +575,16 @@
     </fieldset>
   </form>
 
+  {#if uncertain && !submitting}
+    <OperationRecovery
+      message={recoveryMessage}
+      pending={verifying}
+      actionLabel={confirmed && !creationConflict ? 'Abrir criação registada' : unavailable || (confirmed && creationConflict) ? 'Preparar outro pedido' : 'Verificar criação'}
+      onrecover={() => void recoverCreation()}
+      href={confirmed && creationConflict ? crmPath(`/viaturas/${confirmed.id}`) : undefined}
+    />
+  {/if}
+
   <!-- Actions -->
   <div class="flex flex-wrap items-center justify-between gap-3" class:pt-2={!singlePanel} class:editor-action-strip={singlePanel && !unified} data-state={singlePanel && !unified && submitting ? 'saving' : undefined}>
     <div>
@@ -467,7 +593,7 @@
       {/if}
     </div>
     {#if !unified}<div class="editor-action-buttons">
-        {#if oncancel}<Button variant="ghost" onclick={oncancel} disabled={submitting || disabled}
+        {#if oncancel}<Button variant="ghost" onclick={oncancel} disabled={submitting || disabled || uncertain || verifying}
             >{cancelLabel}</Button
           >
         {:else}<Button variant="ghost" href={crmPath('/viaturas')}>{cancelLabel}</Button>{/if}
@@ -476,9 +602,9 @@
           type="submit"
           form={formId}
           loading={submitting}
-          disabled={submitting || disabled || (requireChanges && !dirty)}
+          disabled={submitting || disabled || verifying || (uncertain && !checkedEmpty) || (requireChanges && !dirty)}
         >
-          {submitLabel}
+          {submitting && creating ? 'A criar rascunho…' : uncertain && checkedEmpty ? 'Repetir pedido em segurança' : submitLabel}
         </Button>
       </div>{/if}
   </div>
@@ -539,7 +665,7 @@
     gap: 6px;
   }
   .document-checklist {
-    scroll-margin-top: 96px;
+    scroll-margin-top: var(--vehicle-editor-scroll-inset, 96px);
     border: 0;
     padding: 0;
     margin: 0;

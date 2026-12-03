@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { tick } from 'svelte';
-import { disclosureMotion, followDisclosure } from '$lib/photos/reorderMotion';
+import { disclosureMotion } from '$lib/photos/reorderMotion';
+import { expandForFeedback, revealFeedback } from './revealFeedback';
 import { descriptionText } from '@anm/types/richDescription';
 import { vehicleUpdateSchema, licensePlatePtSchema, publicSpecificationsSchema } from '@anm/types';
 import type { publicDraftFromForm } from '$lib/components/vehicle/vehicleEditDraft';
@@ -38,6 +39,15 @@ const labels: Record<string, string> = {
   'pendingDocFlags.registration': 'Documentos pendentes · Registo',
   'pendingDocFlags.docs': 'Documentos pendentes · Documentação',
 };
+export function editFieldLabel(key: string) {
+  return labels[key] ?? key;
+}
+export function editIssueSummary(issue: EditIssue) {
+  const label = labels[issue.key];
+  return label && issue.message.startsWith(`${label}: `)
+    ? { label, detail: issue.message.slice(label.length) }
+    : { label: issue.message, detail: '' };
+}
 export function editIssueSection(key: string) {
   if (key === 'photos') return 'Fotografias';
   if (['publication', 'published', 'publicDescription'].includes(key)) return 'Website';
@@ -232,32 +242,33 @@ export async function focusEditIssue(root: HTMLElement, issue: EditIssue) {
   const field = editIssueTarget(root, issue);
   if (!field) return;
   const closed = field.closest<HTMLElement>('[data-website-panel][inert]');
-  if (closed) {
-    root.ownerDocument.getElementById(closed.getAttribute('aria-labelledby') ?? '')?.click();
-    await tick();
+  try {
+    if (closed) {
+      closed.dataset.feedbackOpen = '';
+      expandForFeedback(root.ownerDocument.getElementById(closed.getAttribute('aria-labelledby') ?? ''));
+      await tick();
+    }
+    if (!field.isConnected || field.closest('[inert]')) return;
+    for (let parent = field.parentElement; parent; parent = parent.parentElement)
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    if (!field.hasAttribute('tabindex') && !field.matches('button,input,select,textarea,a[href],[contenteditable="true"]'))
+      field.tabIndex = -1;
+    const motion = disclosureMotion(400);
+    const gallery = issue.photoPath ? field.closest('.photo-grid-scroll') : null;
+    if (gallery && gallery !== field) {
+      const bounds = gallery.getBoundingClientRect();
+      const photo = field.getBoundingClientRect();
+      if (photo.left < bounds.left || photo.right > bounds.right || photo.top < bounds.top || photo.bottom > bounds.bottom)
+        gallery.scrollBy({
+          left: photo.left - bounds.left - (bounds.width - photo.width) / 2,
+          top: photo.top - bounds.top - (bounds.height - photo.height) / 2,
+          behavior: motion.duration ? 'smooth' : 'instant',
+        });
+    }
+    await revealFeedback(field);
+  } finally {
+    if (closed) delete closed.dataset.feedbackOpen;
   }
-  if (!field.isConnected || field.closest('[inert]')) return;
-  for (let parent = field.parentElement; parent; parent = parent.parentElement)
-    if (parent instanceof HTMLDetailsElement) parent.open = true;
-  if (!field.hasAttribute('tabindex') && !field.matches('button,input,select,textarea,a[href],[contenteditable="true"]'))
-    field.tabIndex = -1;
-  field.focus({ preventScroll: true });
-  const motion = disclosureMotion(400);
-  const gallery = issue.photoPath ? field.closest('.photo-grid-scroll') : null;
-  if (gallery && gallery !== field) {
-    const bounds = gallery.getBoundingClientRect();
-    const photo = field.getBoundingClientRect();
-    if (photo.left < bounds.left || photo.right > bounds.right || photo.top < bounds.top || photo.bottom > bounds.bottom)
-      gallery.scrollBy({
-        left: photo.left - bounds.left - (bounds.width - photo.width) / 2,
-        top: photo.top - bounds.top - (bounds.height - photo.height) / 2,
-        behavior: motion.duration ? 'smooth' : 'instant',
-      });
-  }
-  const toolbar = root.querySelector<HTMLElement>('.edit-save-top .edit-save');
-  const toolbarHeight = toolbar?.getBoundingClientRect().height ?? 0;
-  const top = Number.parseFloat(getComputedStyle(root).getPropertyValue('--crm-sticky-offset'));
-  followDisclosure(field, field, (Number.isFinite(top) ? top : 76) + toolbarHeight + 16, motion.duration);
 }
 export function markEditIssues(root: HTMLElement, issues: EditIssue[], focus = true) {
   clearEditIssueMarks(root);

@@ -18,8 +18,11 @@ function component(source: string, imports: Record<string, unknown> = {}) {
     )
     .replace(/^import \{ enhance \} from '\$lib\/auth\/enhance';/m, '')
     .replace(/^import \{ goto \} from '\$app\/navigation';/m, '')
+    .replace(/^import \{ sessionFetch \} from '\$lib\/auth\/session';/m, '')
     .replace(/^import \{ ([^}]+) \} from 'svelte';/m, 'const { $1 } = imports.svelte;')
     .replace(/^import \{ toast \} from 'svelte-sonner';/m, '')
+    .replace(/^import \{ linkedSuccessToast \} from '\$lib\/components\/common\/linkedSuccessToast';/m, '')
+    .replace(/^import \{ taskSavedToast \} from '\.\/taskSavedToast';/m, '')
     .replace(/^import \{ draftsChanged \} from '\.\/creationLifecycle';/m, '')
     .replace(
       /^import \{ isValidNIF \} from '@anm\/types';/m,

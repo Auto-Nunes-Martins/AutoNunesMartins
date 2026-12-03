@@ -185,7 +185,7 @@ for (const file of [
     const markFormSaved = vi.fn();
     const callback = runInNewContext(
       ts.transpile('const callback = ' + callbacks('lib/components/' + file)[0] + '; callback'),
-      { formElement: {}, markFormSaved, onsaved: vi.fn(), submitting: true, tick: async () => {} },
+      { formElement: {}, markFormSaved, onsaved: vi.fn(), creating: false, submitting: true, tick: async () => {} },
     );
     const update = vi.fn(async () => {
       expect(markFormSaved).toHaveBeenCalledOnce();
@@ -194,3 +194,22 @@ for (const file of [
     expect(update).toHaveBeenCalledWith({ reset: false, invalidateAll: false });
   });
 }
+
+it.each([
+  { type: 'error', status: 500 },
+  { type: 'failure', status: 503, data: { outcomeUnknown: true } },
+])('keeps new-vehicle transport failures on the form for verification ($type)', async (result) => {
+  const context = {
+    formElement: {}, creating: true, submitting: true, uncertain: false,
+    creationAttempted: true, creationConflict: false, recoveryMessage: '',
+    tick: async () => {}, oncreationattempt: vi.fn(async () => {}),
+  };
+  const callback = runInNewContext(
+    ts.transpile('const callback = ' + callbacks('lib/components/vehicle/VehicleForm.svelte')[0] + '; callback'), context,
+  );
+  const update = vi.fn();
+  await callback({ result, update });
+  expect(update).not.toHaveBeenCalled();
+  expect(context).toMatchObject({ uncertain: true, submitting: false, creationAttempted: true });
+  expect(context.oncreationattempt).toHaveBeenCalledOnce();
+});

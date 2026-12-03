@@ -4,7 +4,7 @@
   import { tick, untrack, type Snippet } from 'svelte';
   import { dndzone, TRIGGERS, SOURCES, type DndEvent } from 'svelte-dnd-action';
   import { flip } from 'svelte/animate';
-  import { Star, Trash2 } from 'lucide-svelte';
+  import { Clock3, Star, Trash2 } from 'lucide-svelte';
   import { committedPhotoOrder, type PhotoOrderItem } from './photoOrder';
   import GalleryFramingEditor from './GalleryFramingEditor.svelte';
   import PhotoFramingActions from './PhotoFramingActions.svelte';
@@ -155,6 +155,8 @@
     {@const saved = persisted.includes(item.path)}
 
     {@const isPrincipal = (primaryPath ?? selected[0]) === item.path}
+    {@const awaitingSave = staged && !saved}
+    {@const saveStateId = `${scrollId}-pending-${index}`}
 
     <div
       class="photo-card"
@@ -163,15 +165,15 @@
       data-photo-path={item.path}
       animate:flip={{ duration }}
       aria-label={'Fotografia ' + (index + 1)}
-      aria-describedby={onreorder ? scrollId + '-instructions' : undefined}
+      aria-describedby={[onreorder ? scrollId + '-instructions' : '', awaitingSave ? saveStateId : ''].filter(Boolean).join(' ') || undefined}
     >
       <div class="photo-media">
       {#if photo}<img {...photoAttrs(photo,320,'(max-width:480px) 160px, 210px')} use:photoFraming={{ framing: crop }} use:reusablePhoto={{photo}} alt={'Fotografia ' + (index + 1)} draggable="false" />{/if}
       <span class="order-index" aria-hidden="true">{index + 1}</span>
-      {#if isPrincipal}<span class="primary-badge"><Star size={11} fill="currentColor" aria-hidden="true" />{staged && item.path !== persistedCoverPath ? 'Foto principal · por guardar' : 'Foto principal'}</span>{/if}
+      {#if awaitingSave}<span class="photo-pending" id={saveStateId}><Clock3 size={13} aria-hidden="true" />Por guardar</span>{/if}
+      {#if isPrincipal}<span class="primary-badge"><Star size={11} fill="currentColor" aria-hidden="true" />{staged && !awaitingSave && item.path !== persistedCoverPath ? 'Foto principal · por guardar' : 'Foto principal'}</span>{/if}
       </div>
       <div class="photo-footer">
-      {#if !saved && staged}<p class="photo-pending">Por guardar</p>{/if}
       {#if onpreview}<div use:keepControlsInteractive><button class="caption" type="button" disabled={pending || dragging} onclick={() => onpreview?.(item.path)} aria-label={'Ver fotografia ' + (index + 1)}>Ver fotografia</button></div>{/if}
       <div
         class="actions"
@@ -280,6 +282,7 @@
     position: relative;
     aspect-ratio: 1.4;
     background: var(--color-bg-2);
+    container: photo-thumbnail / inline-size;
     overflow: hidden;
   }
   .photo-media img {
@@ -340,9 +343,31 @@
     border-top: 1px solid var(--color-border);
   }
   .photo-pending {
-    color: var(--color-text-muted);
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-start: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    border: 1px solid color-mix(in srgb, var(--color-warning) 42%, var(--color-border));
+    border-radius: 5px;
+    background: var(--color-bg-1);
+    color: var(--color-text);
     font-size: 11px;
-    line-height: 17px;
+    line-height: 16px;
+    font-weight: 650;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .photo-pending :global(svg) { color: var(--color-warning); }
+  @container photo-thumbnail (max-width: 128px) {
+    .order-index { right: 6px; }
+    .photo-pending {
+      inset-inline-start: 6px;
+      padding-inline: 5px;
+    }
+    .photo-pending :global(svg) { display: none; }
   }
   .actions {
     display: flex;

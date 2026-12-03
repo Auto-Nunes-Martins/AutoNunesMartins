@@ -1,4 +1,5 @@
 import { descriptionHtml } from '@anm/types/richDescription';
+import { revealFeedback } from './revealFeedback';
 type Issue = { path?: PropertyKey[]; message?: string };
 export type FormFailure = { error?: string; field?: string | null; issues?: Issue[] };
 
@@ -230,15 +231,17 @@ function focusField(field: HTMLElement) {
       ) ?? field);
   if (!target.matches('input,select,textarea,button,[tabindex],[contenteditable="true"]'))
     target.tabIndex = -1;
-  target.focus({ preventScroll: true });
-  target.scrollIntoView({ block: 'center' });
+  void revealFeedback(target);
 }
+export function validationSummaryTitle(count: number) {
+  return count === 1 ? '1 correção necessária' : `${count} correções necessárias`;
+}
+
 function summaryTitle(summary: HTMLElement) {
   const count = summary.querySelectorAll('[data-form-error-item]').length;
   const heading = summary.querySelector<HTMLElement>('[data-form-error-heading]');
   if (heading && count)
-    heading.textContent =
-      count === 1 ? 'Corrija o campo indicado.' : `Corrija os ${count} campos indicados.`;
+    heading.textContent = validationSummaryTitle(count);
   else if (
     heading &&
     summary.querySelector('[data-form-failure-message]:not([data-form-error-heading])')
@@ -276,7 +279,7 @@ export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {})
   }
   const summary = document.createElement('div');
   summary.dataset.formErrorSummary = '';
-  summary.className = 'crm-form-error-summary';
+  summary.className = 'crm-form-error-summary crm-validation-summary';
   // Focus announces this summary once. Inline errors are descriptions, not live regions.
   summary.setAttribute('role', 'region');
   summary.tabIndex = -1;
@@ -306,6 +309,7 @@ export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {})
       summary.setAttribute('aria-describedby', `${message.id} ${hint.id}`);
     }
     const list = document.createElement('ul');
+    list.className = 'crm-validation-items';
     for (const entry of entries.values()) {
       const item = document.createElement('li');
       item.dataset.formErrorItem = '';
@@ -318,7 +322,14 @@ export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {})
         item.dataset.formErrorFor = field.id;
         const link = document.createElement('a');
         link.href = `#${field.id}`;
-        link.textContent = text;
+        if (entry.label) {
+          const label = document.createElement('span');
+          const detail = document.createElement('span');
+          detail.className = 'crm-validation-detail';
+          detail.textContent = `: ${reason}`;
+          label.append(entry.label, detail);
+          link.append(label);
+        } else link.textContent = text;
         link.addEventListener('click', (event) => {
           event.preventDefault();
           focusField(field);
@@ -331,8 +342,9 @@ export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {})
   }
   summaryTitle(summary);
   form.prepend(summary);
-  summary.focus({ preventScroll: true });
-  summary.scrollIntoView({ block: 'start' });
+  const only = entries.size === 1 ? [...entries.values()][0]?.field : undefined;
+  if (only) focusField(only);
+  else void revealFeedback(summary);
 }
 
 /** Show native constraints inside the CRM without a browser validation popup. */

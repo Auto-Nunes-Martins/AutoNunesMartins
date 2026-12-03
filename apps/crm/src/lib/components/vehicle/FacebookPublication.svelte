@@ -101,8 +101,13 @@
   let cardsPreview = $state(false);
   let retryingKind = $state<FacebookHistory['posts'][number]['kind'] | null>(null);
   const historyReady = $derived(Boolean(history || lookupFailed || commandError));
-  const websitePending = $derived(websiteToggle ? websitePublished && !websiteSaved : !online);
-  const websiteRemoving = $derived(websiteToggle && websiteSaved && !websitePublished);
+  const websiteLive = $derived(online && !websiteUnconfirmed);
+  const websitePending = $derived(
+    !websiteUnconfirmed && (websiteToggle ? websitePublished && !websiteSaved : !online),
+  );
+  const websiteRemoving = $derived(
+    !websiteUnconfirmed && websiteToggle && websiteSaved && !websitePublished,
+  );
   const websiteChanged = $derived(websiteToggle && websitePublished !== websiteSaved);
   const websiteAction = $derived.by(() => {
     if (websiteUnconfirmed) return 'Alteração por confirmar';
@@ -141,6 +146,7 @@
   }
 
   function frameDisclosure(button: HTMLButtonElement) {
+    if (button.hasAttribute('data-feedback-expansion')) return;
     const panel = document.getElementById(button.getAttribute('aria-controls') ?? '');
     if (panel) revealPublication(button, panel);
   }
@@ -328,11 +334,11 @@
 </script>
 
 <section id="publicacao-facebook" class="destinations" aria-labelledby={controlsId + '-title'}>
-  <header class="heading" class:has-summary={!historyOnly && !channelSummaries}>
+  <header class="heading" class:has-summary={!historyOnly} class:compact-summary={channelSummaries}>
     <h3 id={controlsId + '-title'}><Send size={18} aria-hidden="true" /><span class="heading-divider" aria-hidden="true"></span>
       {historyOnly ? 'Facebook' : 'Destinos de publicação'}
     </h3>
-    {#if !historyOnly && !channelSummaries}
+    {#if !historyOnly}
       <div class="destination-summary-slot">
         {#await history ?? publicationHistory}
           {@render destinationSummary(false)}
@@ -629,36 +635,27 @@
 </section>
 
 {#snippet destinationSummary(facebookLive: boolean)}
-  {#if online || facebookLive || websitePending || enabled || websiteRemoving}
     <div class="destination-summary vehicle-publication-frame" role="group" aria-label="Resumo dos destinos" aria-live="polite">
-      {#if online || facebookLive}
+      {#if websiteLive || facebookLive}
         <div class="destination-group">
           <span class="destination-label">Publicado em</span>
           <div class="destination-list">
-            {#if online}{@render destinationBadge('Website', 'published')}{/if}
+            {#if websiteLive}{@render destinationBadge('Website', 'published')}{/if}
             {#if facebookLive}{@render destinationBadge('Facebook', 'published')}{/if}
           </div>
         </div>
       {/if}
       {#if websitePending || enabled}
-        <div class="destination-group" transition:revealDestinationGroup|global>
+        <div class="destination-group" transition:revealDestinationGroup>
           <span class="destination-label">A publicar</span>
           <div class="destination-list">
             {#if websitePending}{@render destinationBadge('Website', 'planned')}{/if}
-            {#if enabled}
-              {#if !websitePending}
-                {@render destinationBadge('Facebook', 'planned')}
-              {:else}
-                <span class="pending-slot" transition:slide|global={{ ...disclosureMotion(300), axis: 'x' }}>
-                  {@render destinationBadge('Facebook', 'planned')}
-                </span>
-              {/if}
-            {/if}
+            {#if enabled}{@render destinationBadge('Facebook', 'planned')}{/if}
           </div>
         </div>
       {/if}
       {#if websiteRemoving}
-        <div class="destination-group" transition:revealDestinationGroup|global>
+        <div class="destination-group" transition:revealDestinationGroup>
           <span class="destination-label">A retirar</span>
           <div class="destination-list">
             {@render destinationBadge('Website', 'removing')}
@@ -666,7 +663,6 @@
         </div>
       {/if}
     </div>
-  {/if}
 {/snippet}
 
 {#snippet destinationBadge(channel: 'Website' | 'Facebook', state: 'published' | 'planned' | 'removing')}
@@ -682,7 +678,7 @@
     role="img"
     aria-label={label}
     title={label}
-    transition:scale|global={{
+    transition:scale={{
       start: 0.72,
       duration: disclosureMotion().duration ? 260 : 0,
       easing: cubicOut,
@@ -692,7 +688,9 @@
         size={23}
         aria-hidden="true"
       />{/if}
-    {#if state === 'removing'}
+    {#if state === 'planned'}
+      <span class="addition-mark" aria-hidden="true"><Plus size={8} strokeWidth={2.5} /></span>
+    {:else if state === 'removing'}
       <span class="removal-mark" aria-hidden="true"><Minus size={10} strokeWidth={2.5} /></span>
     {/if}
   </span>
@@ -764,7 +762,9 @@
                   <span>{retrying ? 'A pedir novo envio…' : publicationState(post)}</span>
                   {#if post.publishedAt}<small>{publicationDate.format(new Date(post.publishedAt))}</small
                     >{/if}
-                  {#if post.detail && !retrying}<p>{post.detail}</p>{/if}
+                  {#if post.detail && !retrying}
+                    <p class:publication-note={post.state === 'published'}>{post.detail}</p>
+                  {/if}
                 </div>
                 <div class="record-actions">
                   {#if url && post.kind !== 'link'}<a href={url} target="_blank" rel="noreferrer"
@@ -772,7 +772,7 @@
                     >{/if}
                   {#if post.kind === 'gallery' && ['waiting', 'queued', 'preparing', 'failed'].includes(post.state)}
                     <button
-                      class="text-button"
+                      class="text-button record-cancel"
                       type="button"
                       disabled={working || disabled}
                       onclick={() => void command({ action: 'cancel', pageId: history?.page?.id })}
@@ -780,7 +780,7 @@
                     >
                   {/if}
                   {#if post.state === 'failed'}<button
-                      class="text-button"
+                      class="text-button record-retry"
                       type="button"
                       disabled={working || disabled}
                       onclick={() => void retryPost(post.kind)}
@@ -831,6 +831,7 @@
     max-width: 100%;
     padding: var(--summary-block-padding) 13px;
   }
+  .destination-summary:not(:has(> .destination-group)) { display: none; }
   .destination-group {
     display: flex;
     align-items: center;
@@ -854,12 +855,8 @@
   .destination-list > * + * {
     margin-inline-start: 8px;
   }
-  .pending-slot,
   .summary-icon {
     flex: none;
-  }
-  .pending-slot {
-    display: flex;
   }
   .summary-icon {
     width: 44px;
@@ -896,6 +893,9 @@
     background: var(--color-bg-0);
     color: var(--color-warning);
   }
+  .addition-mark {
+    display: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .summary-icon.planned :global(svg) {
       animation: destination-glow 360ms ease-out;
@@ -925,6 +925,7 @@
     flex-wrap: wrap;
   }
   .heading {
+    --destination-title-size: clamp(19px, 2.3cqi, 25px);
     justify-content: space-between;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--color-border);
@@ -945,12 +946,110 @@
   @container publication (max-width: 620px) {
     .heading.has-summary { grid-template-columns: minmax(0, 1fr); }
   }
+  .heading.compact-summary {
+    --summary-icon-height: 34px;
+    --summary-block-padding: 5px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-bottom: 8px;
+  }
+  .compact-summary .destination-summary {
+    display: flex;
+    flex-wrap: nowrap;
+    min-width: 0;
+    align-items: center;
+    padding-inline: 10px;
+    --summary-group-spacing: 13px;
+  }
+  .compact-summary .destination-group {
+    display: flex;
+    gap: 9px;
+    margin-block-start: 0;
+  }
+  .compact-summary .destination-label {
+    font: 600 12px/1.4 var(--font-sans);
+  }
+  .compact-summary .destination-list {
+    padding-inline-start: 9px;
+  }
+  .compact-summary .destination-list > * + * {
+    margin-inline-start: 6px;
+  }
+  .compact-summary .summary-icon {
+    position: relative;
+    width: calc(var(--summary-icon-height) + 2px);
+    border-radius: 6px;
+    box-shadow: none;
+  }
+  .compact-summary .summary-icon > :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .compact-summary .removal-mark {
+    width: 11px;
+    height: 11px;
+    inset-block-end: 1px;
+    inset-inline-end: 1px;
+  }
+  .compact-summary .removal-mark :global(svg) {
+    width: 8px;
+    height: 8px;
+  }
+  @container publication (max-width: 730px) {
+    .heading.compact-summary {
+      --summary-icon-height: 28px;
+      --summary-block-padding: 3px;
+    }
+    .compact-summary .destination-summary {
+      padding-inline: 6px;
+    }
+    .compact-summary .summary-icon > :global(svg) {
+      width: 18px;
+      height: 18px;
+    }
+    .compact-summary .destination-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .compact-summary .destination-list {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+    }
+    .compact-summary .destination-group + .destination-group {
+      margin-inline-start: 4px;
+      padding-inline-start: 4px;
+      border-inline-start: 1px solid var(--color-border);
+    }
+    .compact-summary .addition-mark {
+      position: absolute;
+      inset-block-end: 1px;
+      inset-inline-end: 1px;
+      display: grid;
+      place-items: center;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--color-bg-0);
+    }
+  }
+  @container publication (max-width: 360px) {
+    .heading.compact-summary { gap: 5px; }
+    .compact-summary h3 { gap: 5px; }
+    .compact-summary .heading-divider { display: none; }
+    .compact-summary .summary-icon { width: 26px; }
+    .compact-summary .destination-summary:has(.destination-group:nth-child(3)) .summary-icon {
+      width: 21px;
+    }
+  }
   .heading-divider { width: 1.5px; height: 18px; background: var(--color-red); flex: none; }
   h3 {
     display: flex;
     align-items: center;
     gap: 9px;
-    font: 650 clamp(19px, 2.3cqi, 25px)/1.2 var(--font-display);
+    font: 650 var(--destination-title-size)/1.2 var(--font-display);
     margin: 0;
   }
   .channels {
@@ -1160,6 +1259,9 @@
   .fold.expanded {
     grid-template-rows: 1fr;
     visibility: visible;
+  }
+  .fold.expanded:global([data-feedback-open]) {
+    transition: none;
   }
   .fold > div {
     min-height: 0;
@@ -1393,6 +1495,10 @@
     font-size: 14px;
     overflow-wrap: anywhere;
   }
+  .publication-note {
+    color: var(--color-text-muted);
+    font-size: 12px;
+  }
   .record-actions {
     gap: 8px;
   }
@@ -1404,6 +1510,19 @@
     font-size: 12px;
     min-height: 32px;
     cursor: pointer;
+  }
+  .text-button:is(.record-cancel, .record-retry) {
+    box-shadow: none;
+  }
+  .text-button:is(.record-cancel, .record-retry):not(:disabled):is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .text-button.record-cancel:not(:disabled):is(:hover, :focus-visible) {
+    color: var(--color-danger);
+  }
+  .text-button.record-retry:not(:disabled):is(:hover, :focus-visible) {
+    color: var(--color-info);
   }
   .feedback {
     color: var(--color-danger);

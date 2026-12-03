@@ -213,7 +213,7 @@ it('preserves the exact selection across retries, fiche reorder and the schedule
   expect(publisher.publish).toHaveBeenCalledTimes(2);
 });
 it.each(['before', 'during'])(
-  'blocks a lost selected photo %s staging without substitution',
+  'blocks the gallery when its only selected photo is removed %s staging',
   async (when) => {
     const input = { ...request(), gallery: null, galleryPaths: [photo(2)] };
     await queue.enqueue(id, input);
@@ -227,13 +227,69 @@ it.each(['before', 'during'])(
     await work();
     expect(await post('gallery')).toMatchObject({
       state: 'failed',
-      detail: expect.stringMatching(/selecionada/),
+      detail: 'Nenhuma das fotos selecionadas continua na ficha.',
     });
     expect(publisher.publish).not.toHaveBeenCalled();
     await queue.enqueue(id, input);
     expect(await work()).toBe(false);
   },
 );
+it.each(['before', 'during', 'storage error'])(
+  'keeps remaining selected photos in order after a removal (%s)',
+  async (timing) => {
+    await pg.query('UPDATE "Vehicle" SET photos=$1', [[...photos, photo(3)]]);
+    const input = {
+      ...request(),
+      gallery: 'Legenda guardada',
+      galleryPaths: [photo(3), photo(2), photo(1)],
+    };
+    await queue.enqueue(id, input);
+    const remove = () => pg.query('UPDATE "Vehicle" SET photos=$1', [[photo(1), photo(4), photo(3)]]);
+    if (timing === 'before') {
+      await remove();
+    } else {
+      publisher.upload.mockImplementationOnce(async (path) => {
+        await remove();
+        return path;
+      });
+      if (timing === 'storage error')
+        publisher.upload.mockRejectedValueOnce(new Error('Removed from storage'));
+    }
+
+    await work();
+    if (timing !== 'before') {
+      expect(publisher.publish).not.toHaveBeenCalled();
+      expect((await post('gallery')).state).toBe('queued');
+      await work();
+    }
+    expect(publisher.publish).toHaveBeenCalledTimes(1);
+    expect(publisher.publish).toHaveBeenCalledWith([photo(3), photo(1)], 'Legenda guardada');
+    expect(await post('gallery')).toMatchObject({
+      state: 'published',
+      detail: '2 fotos · 1 retirada da ficha.',
+    });
+    await queue.enqueue(id, input);
+    expect(await work()).toBe(false);
+  },
+);
+it('retains the note after verifying a gallery with an ambiguous publication result', async () => {
+  await queue.enqueue(id, { ...request(), gallery: null, galleryPaths: photos });
+  await pg.query('UPDATE "Vehicle" SET photos=$1', [[photo(1)]]);
+  publisher.publish.mockRejectedValueOnce(new Error('timeout after write'));
+  await work();
+  expect((await post('gallery')).state).toBe('review');
+  await expect(queue.retry(id, page.id, 'gallery')).rejects.toThrow();
+
+  await pg.query('UPDATE "Vehicle" SET photos=$1', [[photo(3)]]);
+  publisher.confirmedPost.mockResolvedValueOnce('123_8');
+  await queue.reconcile(id, page.id, 'gallery', publisher);
+  expect(publisher.confirmedPost).toHaveBeenCalledWith([photo(1)]);
+  expect(await post('gallery')).toMatchObject({
+    state: 'published',
+    detail: '1 foto · 1 retirada da ficha.',
+  });
+  expect(publisher.publish).toHaveBeenCalledTimes(1);
+});
 it('validates selection shape, current public membership and vehicle ownership', async () => {
   const base = { ...request(), gallery: null };
   for (const galleryPaths of [

@@ -26,15 +26,18 @@ type Job = {
 };
 type Snapshot = { paths: string[]; message: string };
 export class FacebookConflict extends Error {}
-function gallerySelection(approved: string[], requested?: string[] | null) {
+function gallerySelection(approved: string[], requested?: string[] | null, allowRemoved = false) {
   if (requested == null) return approved;
   if (!requested.length || new Set(requested).size !== requested.length)
     throw new FacebookConflict('Escolha pelo menos uma fotografia, sem repetições.');
-  if (requested.some((path) => !approved.includes(path)))
+  const remaining = requested.filter((path) => approved.includes(path));
+  if (!allowRemoved && remaining.length !== requested.length)
     throw new FacebookConflict(
       'Uma fotografia selecionada já não está disponível na ficha. A galeria não foi enviada.',
     );
-  return requested;
+  if (!remaining.length)
+    throw new FacebookConflict('Nenhuma das fotos selecionadas continua na ficha.');
+  return remaining;
 }
 export interface FacebookPublisher {
   upload(path: string): Promise<string>;
@@ -78,7 +81,7 @@ async function snapshot(
   const photos = approvedPaths(vehicle);
   const specs = publicSpecificationsSchema.safeParse(vehicle.publicSpecifications).data;
   return {
-    paths: kind === 'arrival' ? photos.slice(0, 1) : gallerySelection(photos, galleryPaths),
+    paths: kind === 'arrival' ? photos.slice(0, 1) : gallerySelection(photos, galleryPaths, true),
     message: caption ?? facebookCaption(kind, { ...vehicle, ...specs }),
   };
 }
@@ -216,15 +219,19 @@ export function facebookQueue(db: FacebookDatabase) {
       [...key(job), state, detail],
     );
   }
-  async function confirm(job: Job, remoteId: string) {
+  async function confirm(job: Job, remoteId: string, mediaCount = 0) {
+    const omitted = job.kind === 'gallery' ? (job.galleryPaths?.length ?? mediaCount) - mediaCount : 0;
+    const detail = mediaCount > 0 && omitted > 0
+      ? `${mediaCount} ${mediaCount === 1 ? 'foto' : 'fotos'} · ${omitted} ${omitted === 1 ? 'retirada' : 'retiradas'} da ficha.`
+      : null;
     await db.transaction(async (tx) => {
       // Serialise both confirmations with enqueue when two separate requests finish together.
       await tx.query('SELECT id FROM "Vehicle" WHERE id=$1 FOR UPDATE', [job.vehicleId]);
       const [post] = await tx.query<{ publishedAt: Date }>(
         `UPDATE "FacebookPublication" SET state='published',
-        "publishedAt"=clock_timestamp(),"remoteId"=$5,detail=NULL,token=NULL,"leaseUntil"=NULL
+        "publishedAt"=clock_timestamp(),"remoteId"=$5,detail=$6,token=NULL,"leaseUntil"=NULL
         WHERE ${owned} AND state IN ('sending','review') RETURNING "publishedAt"`,
-        [...key(job), remoteId],
+        [...key(job), remoteId, detail],
       );
       if (!post) return;
       if (job.kind === 'arrival')
@@ -249,7 +256,7 @@ export function facebookQueue(db: FacebookDatabase) {
     publisher: FacebookPublisher,
   ) {
     const [job] = await db.query<Job & { mediaIds: string[] }>(
-      `SELECT "vehicleId","pageId",kind,caption,token,"mediaIds"
+      `SELECT "vehicleId","pageId",kind,caption,token,"mediaIds","galleryPaths"
       FROM "FacebookPublication" WHERE "vehicleId"=$1 AND "pageId"=$2 AND kind=$3 AND state='review'`,
       [id, page, kind],
     );
@@ -259,7 +266,7 @@ export function facebookQueue(db: FacebookDatabase) {
       throw new FacebookConflict(
         'A Página ainda não confirmou um post com estas fotografias. O envio continua bloqueado.',
       );
-    await confirm(job, postId);
+    await confirm(job, postId, job.mediaIds.length);
   }
   async function runOne(page: string, publisher: FacebookPublisher) {
     const job = await claim(page);
@@ -291,7 +298,8 @@ export function facebookQueue(db: FacebookDatabase) {
         await transition(job, 'cancelled', 'A viatura deixou de estar à venda.');
         return true;
       }
-      if (!draft.paths.length) throw Error();
+      if (!draft.paths.length)
+        throw new FacebookConflict('A ficha já não tem fotografias para este post.');
       const media: string[] = [];
       for (const path of draft.paths) {
         const lease = await db.query(
@@ -300,7 +308,17 @@ export function facebookQueue(db: FacebookDatabase) {
           key(job),
         );
         if (!lease.length) return true;
-        media.push(await publisher.upload(path));
+        try {
+          media.push(await publisher.upload(path));
+        } catch (error) {
+          if (kind !== 'gallery') throw error;
+          // A photo deleted during staging may already be gone from storage.
+          const current = await snapshot(db, job.vehicleId, kind, job.caption, false, job.galleryPaths);
+          if (current?.paths.includes(path)) throw error;
+          if (current) await transition(job, 'queued');
+          else await transition(job, 'cancelled', 'A viatura deixou de estar à venda.');
+          return true;
+        }
       }
       const message = await db.transaction(async (tx) => {
         const latest = await snapshot(tx, job.vehicleId, kind, job.caption, true, job.galleryPaths);
@@ -316,7 +334,7 @@ export function facebookQueue(db: FacebookDatabase) {
       if (message) {
         sending = true;
         const postId = await publisher.publish(media, message);
-        await confirm(job, postId);
+        await confirm(job, postId, media.length);
       }
     } catch (error) {
       const unknown = sending && !(error instanceof FacebookRejected);

@@ -272,11 +272,12 @@ test('real HEIC fallback prepares a browser-decodable JPEG without an upload', {
     await page.route('**/*',route=>{if(route.request().method()==='POST')uploads++;return route.continue();});
     await page.goto(origin);await page.waitForFunction(()=>window.preparePhoto);
     await page.locator('input[type=file]').setInputFiles(process.env.HEIC_TEST_FILE);
-    await page.getByText('Fotografia pronta a guardar',{exact:true}).waitFor({timeout:60000});
+    await page.waitForFunction(()=>window.photoState().at(-1)?.ready,undefined,{timeout:60000});
+    await page.locator('.preparation-status').waitFor({state:'hidden'});
     const photo=(await page.evaluate(()=>window.photoState())).at(-1);
     assert.equal(photo.ready,true);assert.equal(photo.type,'image/jpeg');assert.ok(photo.size<20*1024*1024);assert.equal(uploads,0);
     await page.evaluate(()=>window.waitPhotos());assert.equal(uploads,0);
-    await page.locator('.preparation-status').scrollIntoViewIfNeeded();
+    await page.locator('.photo-pending').scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(appRoot,'.svelte-kit','photo-heic-ready.png')});
     await page.evaluate(()=>window.showPreparedSaved());await page.waitForFunction(()=>document.querySelector('.vehicle-success img')?.naturalWidth>0);
     await page.evaluate(()=>window.dismissSaved());
@@ -305,11 +306,12 @@ test('removing pending photos cancels work; errors can retry and a new batch res
     await page.locator('.preparation-error').getByRole('button',{name:'Remover',exact:true}).click();
     await page.evaluate(()=>window.clearPhotos());
     await input.setInputFiles(Array.from({length:21},(_,i)=>({name:'batch-'+i+'.jpg',mimeType:'image/jpeg',buffer:jpeg})));
-    await page.getByText('20 fotografias prontas a guardar',{exact:true}).waitFor({timeout:30000});
+    await page.waitForFunction(()=>window.photoState().length===20&&window.photoState().every(photo=>photo.ready),undefined,{timeout:30000});
+    await page.locator('.preparation-status').waitFor({state:'hidden'});
     assert.equal((await page.evaluate(()=>window.photoState())).length,20);assert.equal(await input.isDisabled(),true);
     await page.locator('.organize-panel .photo-capacity').getByText(/Ficou uma fotografia por adicionar/).waitFor();
     assert.equal(await page.locator('.notice-reasons').count(), 0);
-    await page.setViewportSize({width:390,height:844});await page.locator('.preparation-status').scrollIntoViewIfNeeded();
+    await page.setViewportSize({width:390,height:844});await page.locator('.photo-capacity').scrollIntoViewIfNeeded();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.screenshot({path:path.join(appRoot,'.svelte-kit','photo-preparation-mobile.png')});
   }finally{release?.();await context.close();}

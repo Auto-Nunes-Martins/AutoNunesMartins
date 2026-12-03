@@ -11,12 +11,16 @@
   import { crmPath } from '$lib/paths';
   import { sessionFetch } from '$lib/auth/session';
   import { listNavigationCache } from '$lib/lists/navigationCache';
-  import { markFormSaved } from '$lib/forms/formFeedback';
+  import { markFormSaved, validationSummaryTitle } from '$lib/forms/formFeedback';
+  import { revealFeedback } from '$lib/forms/revealFeedback';
+  import { operationMessage } from '$lib/forms/operationMessage';
   import { automaticDraft, draftStorage, registerDraftGuard } from '$lib/forms/automaticDraft';
   import {
     validateVehicleEdit,
     serverEditIssues,
     markEditIssues,
+    editIssueSummary,
+    editIssueTarget,
     focusEditIssue,
     clearEditIssueMarks,
     type EditIssue,
@@ -84,6 +88,7 @@
   let draftState = $state('');
   let draftTone = $state<'saved' | 'saving' | 'error'>('saved');
   const stepHeadingId = $props.id();
+  const issuesHeadingId = `${stepHeadingId}-issues`;
   let recoveredPublication = $state<ReturnType<typeof publicDraftFromForm> | undefined>();
   let autosave: ReturnType<typeof automaticDraft<Recovery>> | undefined;
   let unregister: (() => void) | undefined;
@@ -182,7 +187,7 @@
   }
   async function refresh() {
     await tick();
-    if (saving || cancelling || discarded || needsReload || !root?.isConnected) return;
+    if (!ready || saving || cancelling || discarded || needsReload || !root?.isConnected) return;
     completionIssues = snapshot(completionAction)?.errors ?? [];
     if (!completionIssues.some((issue) => issue.key === 'photoPrincipal')) {
       clearEditIssueMarks(root, ['photoPrincipal']);
@@ -258,6 +263,7 @@
       ready = true;
       await tick();
       await refresh();
+      if (disposed) return;
       autosave = automaticDraft({
         capture: captureRecovery,
         persist: (value) =>
@@ -279,6 +285,7 @@
       protectForms();
       unregister = registerDraftGuard({
         flush: autosave.flush,
+        needsFlush: autosave.needsFlush,
         discard: () => discardCreation(false),
         resume: () => {
           if (!serverDiscarded) {
@@ -346,6 +353,7 @@
   }
   async function changeStep(next: number) {
     if (saving || cancelling || discarded || needsReload) return;
+    if (next === step) return;
     if (next === 2) {
       const draft = snapshot('crm');
       const errors = draft?.errors.filter((issue) => internalVehicleFields.has(issue.key)) ?? [];
@@ -357,15 +365,20 @@
     step = next;
     await tick();
     autosave?.update();
-    document.getElementById(stepHeadingId)?.focus();
+    const heading = document.getElementById(stepHeadingId);
+    if (heading) await revealFeedback(heading);
   }
   async function showIssues(next: EditIssue[]) {
     issues = next;
     if (next.some((issue) => internalVehicleFields.has(issue.key))) step = 1;
     else step = 2;
     await tick();
-    markEditIssues(root, next);
-    root.querySelector<HTMLElement>('.creation-errors')?.focus();
+    markEditIssues(root, next, false);
+    if (next.length === 1 && editIssueTarget(root, next[0]!)) await focusEditIssue(root, next[0]!);
+    else {
+      const summary = root.querySelector<HTMLElement>('.creation-errors[tabindex]');
+      if (summary) await revealFeedback(summary);
+    }
   }
   async function visitIssue(issue: EditIssue) {
     step = internalVehicleFields.has(issue.key) ? 1 : 2;
@@ -383,7 +396,6 @@
     if (!draft) return;
     if (draft.errors.length) {
       await showIssues(draft.errors);
-      toast.error('Reveja os campos assinalados.');
       return;
     }
     if (action === 'publish' && !draft.publication.photoPaths.length && !confirmed) {
@@ -407,9 +419,8 @@
     preparedPhotos = 0;
     photoTotal = 0;
     await tick();
-    root
-      .querySelector<HTMLElement>('[data-save-progress]')
-      ?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const progressPanel = root.querySelector<HTMLElement>('[data-save-progress]');
+    if (progressPanel) void revealFeedback(progressPanel, progressPanel, { focus: false });
     let sent = false,
       responded = false,
       committed = false;
@@ -500,7 +511,8 @@
       if (!response.ok) {
         needsReload = !!result.outcomeUnknown || response.status >= 500;
         const feedback = serverEditIssues(result);
-        if (feedback.length) await showIssues(feedback);
+        // Controls are locked until finally. Orient once, after they are usable.
+        if (feedback.length) issues = feedback;
         throw Error(
           feedback[0]?.message ??
             result.error ??
@@ -559,23 +571,26 @@
         ? 'A gravação terminou, mas não foi possível abrir a ficha. Reabra-a para confirmar.'
         : needsReload
           ? 'Não foi possível confirmar o resultado. Não volte a gravar sem reabrir e verificar a ficha. Os dados continuam visíveis neste ecrã.'
-          : error instanceof Error
-            ? error.message
-            : 'Não foi possível guardar. O rascunho foi mantido.';
+          : operationMessage(error, 'Não foi possível guardar. O rascunho foi mantido.');
       const uploadFeedback = !needsReload && stagedPhotoFeedback(photoDraft);
       if (uploadFeedback) message += ` A galeria guardada continua igual. ${uploadFeedback}`;
-      toast.error(message);
     } finally {
       saving = false;
       progress = '';
       await tick();
-      if (issues.length) markEditIssues(root, issues);
+      if (issues.length) {
+        message = ''; // Field feedback owns the announcement and orientation.
+        await showIssues(issues);
+      } else if (message) {
+        const failure = root.querySelector<HTMLElement>('[data-creation-failure]');
+        if (failure) await revealFeedback(failure);
+      }
     }
   }
 </script>
 
-<section bind:this={root} class="creation-wizard" oninput={changed} onchange={changed}>
-  {#if ready}
+<section bind:this={root} class="creation-wizard" aria-busy={!ready} inert={!ready} oninput={changed} onchange={changed}>
+  {#key ready}
     <nav class="wizard-steps" aria-label="Etapas da criação de viatura">
       <button
         type="button"
@@ -599,14 +614,17 @@
         verifyAfterSave={completionAction === 'publish'}
         label={progress || 'A verificar o rascunho…'}
       />{/if}
-    {#if issues.length}<div class="creation-errors status-surface" data-tone="danger" role="alert" tabindex="-1">
-        <strong>Reveja os campos indicados:</strong>
-        <ul>
-          {#each issues as issue}<li>
-              <button type="button" onclick={() => void visitIssue(issue)}>{issue.message}</button>
-            </li>{/each}
+    {#if issues.length}<div class="creation-errors crm-form-error-summary crm-validation-summary status-surface" data-tone="danger" role="region" aria-labelledby={issuesHeadingId} aria-describedby={`${issuesHeadingId}-hint`} tabindex="-1">
+        <strong id={issuesHeadingId}>{validationSummaryTitle(issues.length)}</strong>
+        <p id={`${issuesHeadingId}-hint`}>Os dados e as fotografias foram mantidos.</p>
+        <ul class="crm-validation-items">
+          {#each issues as issue}
+            {@const summary = editIssueSummary(issue)}
+            <li><button type="button" onclick={() => void visitIssue(issue)}>
+              <span>{summary.label}<span class="crm-validation-detail">{summary.detail}</span></span>
+            </button></li>
+          {/each}
         </ul>
-        <p>As fotografias e os dados preenchidos foram mantidos.</p>
       </div>{/if}
     <header class="creation-step-header">
       <div>
@@ -654,12 +672,15 @@
         {/snippet}
       </WebPublicationPanel>
     </div>
-    {#if message}<p class="creation-errors status-surface" data-tone="danger" role="alert">{message}</p>{/if}
+    {#if message}<div class="creation-errors crm-validation-summary status-surface" data-tone="danger"
+        data-creation-failure role="region" tabindex="-1" aria-labelledby={`${issuesHeadingId}-message`}>
+        <p id={`${issuesHeadingId}-message`}>{message}</p>
+      </div>{/if}
     {#if needsReload}<a href={crmPath(`/viaturas/${baseline.id}`)}
         >Abrir ficha guardada para confirmar →</a
       >{/if}
     <footer class="creation-footer editor-action-strip" data-state={saving || cancelling ? 'saving' : message || needsReload ? 'error' : draftTone}>
-      <p class="editor-action-status" role="status">{saving ? progress || 'A guardar…' : cancelling ? 'A cancelar…' : message || needsReload ? 'Rever alterações' : draftState || (newCreation ? 'Criação em curso' : baseline.status === 'DRAFT' ? 'Rascunho' : 'Alterações na viatura')}</p>
+      <p class="editor-action-status" role="status">{!ready ? 'A recuperar rascunho…' : saving ? progress || 'A guardar…' : cancelling ? 'A cancelar…' : message || needsReload ? 'Rever alterações' : draftState || (newCreation ? 'Criação em curso' : baseline.status === 'DRAFT' ? 'Rascunho' : 'Alterações na viatura')}</p>
       <div class="creation-actions editor-action-buttons">
         {#if baseline.status === 'DRAFT'}
           {#if newCreation}<Button
@@ -696,7 +717,7 @@
         </ul>
       </div>
     {/if}
-  {:else}<p role="status">A recuperar rascunho…</p>{/if}
+  {/key}
 </section>
 <ConfirmDialog
   bind:open={confirmCancel}
@@ -794,17 +815,15 @@
     outline-offset: 3px;
   }
   .creation-errors {
-    padding: 16px;
+    padding: 12px 14px;
     border-radius: var(--radius-btn);
     font-size: 13px;
     line-height: 1.6;
   }
-  .creation-errors ul,
   .creation-requirements ul {
     padding-left: 20px;
     list-style: disc;
   }
-  .creation-errors li button,
   .creation-requirements li button {
     text-decoration: underline;
     text-align: left;

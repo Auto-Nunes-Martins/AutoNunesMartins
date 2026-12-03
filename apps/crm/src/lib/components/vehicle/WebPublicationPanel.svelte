@@ -56,6 +56,8 @@
     onstatechange,
     creation = false,
     recoveredDraft,
+    restoredEditDraft,
+    retainedPhotos,
     editorId,
     editorRevision = 0,
     hidePublication = false,
@@ -72,7 +74,7 @@
     photos?: SignedVariantPhoto[];
     managePhotos?: boolean;
     draftPublished?: boolean;
-    vehicleDetails?: Snippet<[Snippet]>;
+    vehicleDetails?: Snippet<[Snippet, Snippet?]>;
     disabled?: boolean;
     busy?: boolean;
     unified?: boolean;
@@ -82,6 +84,8 @@
     onstatechange?: (state: { dirty: boolean; valid: boolean }) => void;
     creation?: boolean;
     recoveredDraft?: ReturnType<typeof publicDraftFromForm>;
+    restoredEditDraft?: ReturnType<typeof publicDraftFromForm>;
+    retainedPhotos?: EditPhoto[];
     editorId?: string;
     editorRevision?: number;
     hidePublication?: boolean;
@@ -91,6 +95,7 @@
     onhistory?: (history: FacebookHistory) => void;
     facebookSelection?: FacebookSelection | null;
   } = $props();
+  const photosInVehicleDetails = $derived(managePhotos && unified && !creation && !!vehicleDetails);
   const brand = $derived(listingDetails?.brand || vehicle.brand);
   const model = $derived(listingDetails?.model || vehicle.model);
   const year = $derived(listingDetails?.year || vehicle.year);
@@ -206,15 +211,15 @@
       (!price || numericPrice > 0) &&
       descriptionText(description).length > 0,
   );
-  function savedPublicationDraft() {
-    if (creation && recoveredDraft) {
-      const details = recoveredDraft.specifications as typeof recoveredDraft.specifications &
-        Record<string, unknown>;
+  function savedPublicationDraft(restored?: typeof restoredEditDraft) {
+    const draft = restored ?? (creation ? recoveredDraft : undefined);
+    if (draft) {
+      const details = draft.specifications;
       return {
-        description: recoveredDraft.description,
-        transmission: recoveredDraft.transmission ?? '',
+        description: draft.description,
+        transmission: draft.transmission ?? '',
         selected: allowedPhotos,
-        galleryFraming: recoveredDraft.galleryFraming ?? {},
+        galleryFraming: draft.galleryFraming,
         specs: {
           version: details.version,
           powerHp: String(details.powerHp ?? ''),
@@ -247,16 +252,14 @@
     };
   }
   function resetPublicationDraft() {
-    framing =
-      creation && recoveredDraft
-        ? (recoveredDraft.galleryFraming ?? {})
-        : (vehicle.galleryFraming ?? {});
-    const saved = savedPublicationDraft();
+    const saved = savedPublicationDraft(restoredEditDraft);
+    framing = saved.galleryFraming;
     description = saved.description;
     transmission = saved.transmission;
     specs = saved.specs;
     selected = saved.selected;
-    draftPublished = (creation ? recoveredDraft?.published : undefined) ?? vehicle.webPublished;
+    draftPublished =
+      (restoredEditDraft ?? (creation ? recoveredDraft : undefined))?.published ?? vehicle.webPublished;
   }
   const draftKey = $derived(
     publicationDraftKey({
@@ -384,19 +387,26 @@
   />
 {/snippet}
 
-{#if managePhotos}
+{#snippet draftPhotos()}
+  <VehiclePhotoDraft
+    {onDiscardPrepared}
+    bind:photos={photoDraft}
+    bind:selected
+    persisted={vehicle.photos}
+    persistedCoverPath={vehiclePrincipalPath(vehicle) ?? vehicle.photos[0]}
+    restoredCoverPath={restoredEditDraft?.photoPaths[0]}
+    {retainedPhotos}
+    {editorRevision}
+    form={publicationFormId}
+    headingLevel={photosInVehicleDetails ? 2 : 3}
+    bind:framing
+    {disabled}
+  />
+{/snippet}
+
+{#if managePhotos && !photosInVehicleDetails}
   {#if unified}
-    <VehiclePhotoDraft
-      {onDiscardPrepared}
-      bind:photos={photoDraft}
-      bind:selected
-      persisted={vehicle.photos}
-      persistedCoverPath={vehiclePrincipalPath(vehicle) ?? vehicle.photos[0]}
-      {editorRevision}
-      form={publicationFormId}
-      bind:framing
-      {disabled}
-    />
+    {@render draftPhotos()}
   {:else}
     <PhotoGallery
       vehicleId={vehicle.id}
@@ -429,7 +439,7 @@
 
 <div class:editing-panels={unified}>
   {#if vehicleDetails}
-    {@render vehicleDetails(vehicleCharacteristics)}
+    {@render vehicleDetails(vehicleCharacteristics, photosInVehicleDetails ? draftPhotos : undefined)}
   {:else}
     <section class="standalone-characteristics">{@render vehicleCharacteristics()}</section>
   {/if}

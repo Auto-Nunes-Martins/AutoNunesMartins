@@ -473,6 +473,9 @@
     border-color: var(--color-red);
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .editor-host { transition: border-color var(--crm-validation-motion), box-shadow 140ms; }
+  }
   .editor-host :global(.tiptap) {
     min-height: 230px;
     padding: 14px 16px;

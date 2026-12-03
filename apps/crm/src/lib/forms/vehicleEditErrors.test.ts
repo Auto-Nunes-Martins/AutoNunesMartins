@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { issueKey, serverEditIssues, validateVehicleEdit } from './vehicleEditErrors';
+import { editIssueSummary, issueKey, serverEditIssues, validateVehicleEdit } from './vehicleEditErrors';
 import { publicDraftFromForm } from '$lib/components/vehicle/vehicleEditDraft';
 
 it('does not require individual approval of the principal when publishing', () => {
@@ -48,6 +48,14 @@ describe('guided vehicle edit error contract', () => {
         issues: [{ path: ['publication', 'photoPaths'], message: 'Fotografia indisponível.' }],
       }),
     ).toEqual([{ key: 'photos', message: 'Fotografias: Fotografia indisponível.' }]);
+  });
+  it('only separates the detail when an issue starts with a recognised field label', () => {
+    expect(editIssueSummary({ key: 'vin', message: 'VIN: Reveja o valor.' })).toEqual({
+      label: 'VIN', detail: ': Reveja o valor.',
+    });
+    expect(editIssueSummary({ key: 'form', message: 'Outra indicação: volte a tentar.' })).toEqual({
+      label: 'Outra indicação: volte a tentar.', detail: '',
+    });
   });
   it('explains limits in Portuguese and supports duplicate-field feedback', () => {
     expect(

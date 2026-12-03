@@ -87,26 +87,38 @@ describe('CRM load latency boundaries', () => {
     expect(mocks.get).not.toHaveBeenCalled();
     expect(mocks.photos).not.toHaveBeenCalled();
   });
-  it('returns vehicle details while gallery and highlights are still pending', async () => {
+  it('resolves both header reads before rendering, while the gallery can still be pending', async () => {
     const gallery = deferred<{ photos: { path: string; url: string }[] }>();
     const highlights = deferred<{ items: { id: string }[] }>();
+    const facebook = deferred<{ posts: { kind: string; state: string }[] }>();
     mocks.photos.mockReturnValue(gallery.promise);
     mocks.highlights.mockReturnValue(highlights.promise);
-    const result = (await detailLoad(event)) as any;
-    expect(result.vehicle.id).toBe('car');
-    expect(mocks.photos).toHaveBeenCalledOnce();
-    expect(mocks.highlights).toHaveBeenCalledOnce();
-    gallery.resolve({ photos: [{ path: 'car/a.jpg', url: 'signed' }] });
+    mocks.api.mockReturnValue(facebook.promise);
+    const pending = Promise.resolve(detailLoad(event));
+    let ready = false;
+    void pending.then(() => { ready = true; });
+    await vi.waitFor(() => {
+      expect(mocks.photos).toHaveBeenCalledOnce();
+      expect(mocks.highlights).toHaveBeenCalledOnce();
+      expect(mocks.api).toHaveBeenCalledWith(event, '/api/vehicles/car/facebook');
+    });
     highlights.resolve({ items: [{ id: 'car' }] });
+    await Promise.resolve();
+    expect(ready).toBe(false);
+    const history = { posts: [{ kind: 'arrival', state: 'published' }] };
+    facebook.resolve(history);
+    const result = await pending;
+    if (!result) throw new Error('Expected the vehicle details load result');
+    expect(result.vehicle.id).toBe('car');
+    expect(result.homepageHighlight).toBe('live');
+    expect(result.facebookHistory).toEqual(history);
+    gallery.resolve({ photos: [{ path: 'car/a.jpg', url: 'signed' }] });
     expect(await result.signedPhotos).toHaveLength(1);
-    expect(await result.isFeatured).toBe(true);
-    expect(await result.homepageHighlight).toBe('live');
   });
   it('keeps a persisted but hidden selection distinct from live and from a failed read', async () => {
     mocks.highlights.mockResolvedValueOnce({ items: [], configuredVehicleIds: ['car'] });
     const hidden = (await detailLoad(event)) as any;
     expect(await hidden.homepageHighlight).toBe('hidden');
-    expect(await hidden.isFeatured).toBe(false);
     mocks.highlights.mockRejectedValueOnce(new ApiError(503, null));
     const failed = (await detailLoad(event)) as any;
     expect(await failed.homepageHighlight).toBe('unknown');

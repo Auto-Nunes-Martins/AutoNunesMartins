@@ -1,4 +1,4 @@
-import { cubicInOut, cubicOut } from 'svelte/easing';
+import { cubicInOut, cubicOut, sineInOut } from 'svelte/easing';
 
 /** Read the preference at interaction time so a system change takes effect immediately. */
 export function reorderMotion() {
@@ -18,35 +18,55 @@ let activeScroll: AbortController | undefined;
 export function followDisclosure(
   start: HTMLElement,
   end: HTMLElement,
-  inset: number,
-  duration = disclosureMotion().duration,
+  inset: number | (() => number),
+  timing: number | 'feedback' = disclosureMotion().duration,
 ) {
   activeScroll?.abort();
+  const from = window.scrollY;
+  const position = () => {
+    const row = start.getBoundingClientRect();
+    const extent = Math.max(row.height, end.getBoundingClientRect().bottom - row.top);
+    const padding = typeof inset === 'function' ? inset() : inset;
+    const desiredTop = padding + Math.max(0, (innerHeight - padding - 16 - extent) / 2);
+    const max = Math.max(0, (document.scrollingElement?.scrollHeight ?? innerHeight) - innerHeight);
+    return Math.max(0, Math.min(max, window.scrollY + row.top - desiredTop));
+  };
+  const feedback = timing === 'feedback';
+  const distance = feedback ? Math.abs(position() - from) : 0;
+  // Give an uphill trip through a form more time than a nearby correction.
+  const duration = timing === 'feedback'
+    ? disclosureMotion(Math.min(850, 390 + distance * 0.28)).duration
+    : timing;
+  const easing = feedback ? sineInOut : cubicInOut;
+  if (feedback) window.dispatchEvent(new CustomEvent('crm:reveal', { detail: duration + 150 }));
+
   const controller = new AbortController();
   activeScroll = controller;
   const cancel = () => controller.abort();
-  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
+  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate'])
     window.addEventListener(event, cancel, {
       once: true,
       passive: true,
       signal: controller.signal,
     });
-  const from = window.scrollY;
   let beginning: number | undefined;
+  let arrived = false;
   function frame(now: number) {
     if (controller.signal.aborted) return;
     if (!start.isConnected || !end.isConnected || start.closest('[inert]')) return cancel();
     beginning ??= now;
     const t = duration ? Math.min(1, (now - beginning) / duration) : 1;
-    const row = start.getBoundingClientRect();
-    const extent = Math.max(row.height, end.getBoundingClientRect().bottom - row.top);
-    const desiredTop = inset + Math.max(0, (innerHeight - inset - 16 - extent) / 2);
-    const target = window.scrollY + row.top - desiredTop;
-    window.scrollTo({ top: from + (target - from) * cubicInOut(t), behavior: 'instant' });
+    window.scrollTo({ top: from + (position() - from) * easing(t), behavior: 'instant' });
     if (t < 1) requestAnimationFrame(frame);
-    else cancel();
+    else {
+      arrived = true;
+      cancel();
+    }
   }
-  requestAnimationFrame(frame);
+  return new Promise<boolean>((resolve) => {
+    controller.signal.addEventListener('abort', () => resolve(arrived), { once: true });
+    requestAnimationFrame(frame);
+  });
 }
 
 export function revealFraming(button: HTMLElement) {

@@ -2,7 +2,7 @@
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { photoAttrs } from '$lib/photos/vehicleImage';
   import { onDestroy, untrack } from 'svelte';
-  import { Camera, Plus, Upload, X, Check, LoaderCircle, TriangleAlert } from 'lucide-svelte';
+  import { Camera, Plus, Upload, X, LoaderCircle, TriangleAlert } from 'lucide-svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import PublicPhotoPicker from './PublicPhotoPicker.svelte';
   import type { EditPhoto } from './vehicleEditDraft';
@@ -14,8 +14,11 @@
     selected = $bindable<string[]>([]),
     persisted,
     persistedCoverPath,
+    restoredCoverPath,
+    retainedPhotos = [],
     editorRevision = 0,
     form,
+    headingLevel = 3,
     disabled = false,
     onDiscardPrepared,
     framing = $bindable<Record<string, GalleryPhotoFraming>>({}),
@@ -24,8 +27,11 @@
     selected: string[];
     persisted: string[];
     persistedCoverPath?: string;
+    restoredCoverPath?: string;
+    retainedPhotos?: EditPhoto[];
     editorRevision?: number;
     form: string;
+    headingLevel?: 2 | 3;
     disabled?: boolean;
     onDiscardPrepared?: (paths: string[]) => Promise<void>;
     framing?: Record<string, GalleryPhotoFraming>;
@@ -55,7 +61,7 @@
   const pendingCount = $derived(newPhotos.length - readyCount - failedCount);
   $effect(() => {
     editorRevision;
-    principalPath = untrack(() => persistedCoverPath);
+    principalPath = untrack(() => restoredCoverPath ?? persistedCoverPath);
     rejectedPhotos = [];
     capacitySkipped = 0;
     failedCoverUrl = '';
@@ -68,7 +74,8 @@
     photo.preparation = preparePhoto(photo.file!, controller.signal);
     void photo.preparation
       .then((file) => {
-        const current = photos.find((item) => item.path === photo.path);
+        const current = photos.find((item) => item.path === photo.path) ??
+          retainedPhotos.find((item) => item.path === photo.path);
         if (!current || controller.signal.aborted) return;
         current.preparedFile = file;
         // Passthrough has already validated the original bytes. Keep its live
@@ -85,7 +92,8 @@
         failedCoverUrl = '';
       })
       .catch((error) => {
-        const current = photos.find((item) => item.path === photo.path);
+        const current = photos.find((item) => item.path === photo.path) ??
+          retainedPhotos.find((item) => item.path === photo.path);
         if (current && !controller.signal.aborted)
           current.preparationError = `${photo.file!.name}: ${error.message}`;
       });
@@ -94,13 +102,13 @@
     for (const photo of photos)
       if (photo.file && !photo.preparation && !photo.preparedFile) enqueue(photo);
     for (const [path, controller] of controllers)
-      if (!photos.some((photo) => photo.path === path)) {
+      if (!photos.some((photo) => photo.path === path) && !retainedPhotos.some((photo) => photo.path === path)) {
         controller.abort();
         controllers.delete(path);
       }
   });
   $effect(() => {
-    const used = new Set(photos.map((photo) => photo.url));
+    const used = new Set([...photos, ...retainedPhotos].map((photo) => photo.url));
     for (const url of urls)
       if (!used.has(url)) {
         URL.revokeObjectURL(url);
@@ -175,7 +183,7 @@
 </script>
 
 <section class="photo-draft">
-  <PanelHeader icon={Camera} title="Fotografias" metaCount meta={`${photos.length} / 20`} />
+  <PanelHeader icon={Camera} title="Fotografias" level={headingLevel} metaCount meta={`${photos.length} / 20`} />
   <div class="draft-content">
     <input
       id={uploadId}
@@ -300,17 +308,14 @@
               ></button
             >{/snippet}
         </PublicPhotoPicker>
-        {#if newPhotos.length}
+        {#if pendingCount || failedCount}
           <p class="preparation-status" class:preparing={pendingCount > 0} class:problem={failedCount > 0} role="status" aria-atomic="true">
             {#if pendingCount}
               <LoaderCircle size={15} aria-hidden="true" />
               <span>A preparar fotografias: {readyCount} de {newPhotos.length}</span>
-            {:else if failedCount}
+            {:else}
               <TriangleAlert size={15} aria-hidden="true" />
               <span>{failedCount === 1 ? 'Uma fotografia precisa de revisão' : `${failedCount} fotografias precisam de revisão`}</span>
-            {:else}
-              <Check size={15} aria-hidden="true" />
-              <span>{readyCount === 1 ? 'Fotografia pronta a guardar' : `${readyCount} fotografias prontas a guardar`}</span>
             {/if}
           </p>
         {/if}
@@ -335,7 +340,7 @@
     font-size: 12px;
     line-height: 1.45;
   }
-  .preparation-status :global(svg) { flex-shrink: 0; color: var(--color-success); }
+  .preparation-status :global(svg) { flex-shrink: 0; }
   .preparation-status.preparing :global(svg) { color: var(--color-info); }
   .preparation-status.problem { color: var(--color-danger); }
   .preparation-status.problem :global(svg) { color: inherit; }

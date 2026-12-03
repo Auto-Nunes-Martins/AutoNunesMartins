@@ -15,6 +15,9 @@
   const key = untrack(() => `vehicle:${draftOwner}:new`);
   let root: HTMLElement;
   let ready = $state(false);
+  let creationRequestKey = $state('');
+  let creationAttempted = $state(false);
+  let creationConflict = $state(false);
   let submitting = $state(false),
     cancelling = $state(false),
     confirmCancel = $state(false);
@@ -92,6 +95,9 @@
         const saved = await draftStorage.read<Values>(key);
         if (disposed) return;
         if (saved) {
+          creationRequestKey = saved.creationRequestKey || crypto.randomUUID();
+          creationAttempted = saved.creationAttempted === 'true';
+          creationConflict = saved.creationConflict === 'true';
           transmission = saved.publicTransmission ?? '';
           specs = Object.fromEntries(
             Object.keys(specs).map((key) => [key, saved[key] ?? '']),
@@ -115,8 +121,10 @@
         status = 'Não foi possível recuperar os dados neste dispositivo';
       }
       if (disposed) return;
+      creationRequestKey ||= crypto.randomUUID();
       ready = true;
       await tick();
+      if (disposed) return;
       autosave = automaticDraft({
         capture,
         persist: (value) =>
@@ -137,6 +145,7 @@
       markFormSaved(form());
       unregister = registerDraftGuard({
         flush: autosave.flush,
+        needsFlush: autosave.needsFlush,
         discard: discardLocal,
         resume: autosave.resume,
         busy: () => submitting || cancelling,
@@ -150,13 +159,17 @@
   });
 </script>
 
-<div bind:this={root} oninput={changed} onchange={changed}>
-  {#if ready}
+<div bind:this={root} aria-busy={!ready} oninput={changed} onchange={changed}>
+  {#key ready}
     <VehicleForm
       singlePanel
+      bind:creationRequestKey
+      bind:creationAttempted
+      bind:creationConflict
+      oncreationattempt={async () => { await tick(); await autosave?.flush(); }}
       {initial}
       bind:submitting
-      disabled={cancelling}
+      disabled={!ready || cancelling}
       submitLabel="Continuar"
       onsaved={completed}
       cancelLabel="Cancelar criação"
@@ -166,8 +179,8 @@
         <VehicleCharacteristics bind:transmission bind:specs />
       {/snippet}
     </VehicleForm>
-    {#if status}<p class="draft-status" role="status">{status}</p>{/if}
-  {:else}<p role="status">A recuperar rascunho…</p>{/if}
+  {/key}
+  <p class="draft-status" role="status">{ready ? status : 'A recuperar rascunho…'}</p>
 </div>
 <ConfirmDialog
   bind:open={confirmCancel}
@@ -183,6 +196,7 @@
 <style>
   .draft-status {
     margin-top: 16px;
+    min-height: 1.5em;
     color: var(--color-text-muted);
     font-size: 12px;
   }

@@ -13,8 +13,7 @@ export const load: PageServerLoad = async (event) => {
   try {
     const vehicle = await vehiclesApi.get(event, event.params.id);
 
-    // Only the vehicle is required to render the page. Start independent
-    // lookups together and stream them so storage cannot block its details.
+    // Keep storage off the navigation's critical path.
     const signedPhotos =
       vehicle.photos.length > 0
         ? vehiclesApi
@@ -29,8 +28,8 @@ export const load: PageServerLoad = async (event) => {
             })
         : Promise.resolve([]);
 
-    // Persisted carousel membership and public eligibility come from the same
-    // authoritative read as the homepage, never from contextual editor drafts.
+    // Resolve both header reads before rendering the destination, so returning
+    // from the editor cannot briefly show the wrong action or a partial badge.
     const homepageHighlight = dashboardApi
       .highlights(event)
       .then((selection) => homepageHighlightStatus(selection, vehicle.id))
@@ -38,16 +37,14 @@ export const load: PageServerLoad = async (event) => {
         rethrowAuthError(err);
         return 'unknown' as HighlightStatus;
       });
-    const isFeatured = homepageHighlight.then((status) => status === 'live');
-    // SvelteKit owns delivery of streamed rejections. Attach handlers now as
-    // either lookup can fail before the initial response has been serialized.
+    // The streamed result can reject before the header reads resolve.
     void signedPhotos.catch(() => {});
-    void isFeatured.catch(() => {});
 
     const facebookHistory = event.parent().then(({currentUser}) =>
       currentUser?.role === 'ADMIN' ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`) : null
     ).catch(() => null);
-    return { vehicle, signedPhotos, isFeatured, homepageHighlight, facebookHistory };
+    const [highlight, history] = await Promise.all([homepageHighlight, facebookHistory]);
+    return { vehicle, signedPhotos, homepageHighlight: highlight, facebookHistory: history };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       throw error(404, 'Viatura não encontrada');

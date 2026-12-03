@@ -7,7 +7,7 @@
   let {
     vehicle,
     history,
-  }: { vehicle: WebsiteVehicle; history?: FacebookHistory | Promise<FacebookHistory | null> } =
+  }: { vehicle: WebsiteVehicle; history?: FacebookHistory | null | Promise<FacebookHistory | null> } =
     $props();
   const website = $derived(websiteVisibility(vehicle).visible);
 </script>

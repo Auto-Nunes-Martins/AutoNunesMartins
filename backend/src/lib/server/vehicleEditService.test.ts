@@ -22,7 +22,13 @@ vi.mock('./vehicleService.js', () => ({
   updateVehicleInTransaction: mocked.update,
   VehicleNotFound: class extends Error {},
   VehicleStateConflict: class extends Error {
-    status = 409;
+    constructor(
+      message: string,
+      public readonly status = 409,
+      public readonly field?: string,
+    ) {
+      super(message);
+    }
   },
 }));
 vi.mock('./webPublicationService.js', () => ({
@@ -223,7 +229,11 @@ describe('single vehicle edit transaction', () => {
   });
   it('rejects a stale revision before any mutation or approval', async () => {
     row.updatedAt = new Date('2026-10-17T10:00:01Z');
-    await expect(saveVehicleEdit(id, input(), actor)).rejects.toThrow('alterada entretanto');
+    await expect(saveVehicleEdit(id, input(), actor)).rejects.toMatchObject({
+      message: expect.stringContaining('alterada entretanto'),
+      status: 409,
+      field: 'expectedUpdatedAt',
+    });
     expect(mocked.update).not.toHaveBeenCalled();
     expect(mocked.publication).not.toHaveBeenCalled();
   });

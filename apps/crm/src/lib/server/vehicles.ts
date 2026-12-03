@@ -171,9 +171,10 @@ export const vehiclesApi = {
   get(event: Ev, id: string): Promise<VehicleDetailResponse> {
     return apiJson<VehicleDetailResponse>(event, `/api/vehicles/${id}`);
   },
-  create(event: Ev, body: VehicleCreate): Promise<{ id: string }> {
-    return apiJson<{ id: string }>(event, '/api/vehicles', {
+  create(event: Ev, body: VehicleCreate, requestKey?: string): Promise<{ id: string; status?: string }> {
+    return apiJson<{ id: string; status?: string }>(event, '/api/vehicles', {
       method: 'POST',
+      ...(requestKey ? { headers: { 'Idempotency-Key': requestKey } } : {}),
       body: JSON.stringify(body),
     });
   },

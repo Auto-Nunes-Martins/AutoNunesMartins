@@ -78,7 +78,7 @@ function fixture(query = '') {
         realProfit: '7197.07',
       },
     },
-    isFeatured: false,
+    homepageHighlight: 'none',
     signedPhotos: empty ? [] : [{ path: photo, url: image }],
   };
 }

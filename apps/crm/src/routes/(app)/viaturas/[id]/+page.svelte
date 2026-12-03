@@ -33,7 +33,6 @@
   import ProfitCard from '$lib/components/vehicle/ProfitCard.svelte';
   import { formatDate, formatEUR, formatKm, formatLisbonDateTime } from '$lib/utils/format';
   import type { PageData } from './$types';
-  import type { HighlightStatus } from '$lib/highlights/highlightStatus';
 
   interface Props {
     data: PageData;
@@ -49,12 +48,13 @@
       ? formatLisbonDateTime(v.updatedAt)
       : null,
   );
-  const highlightStatus = $derived(
-    data.homepageHighlight ??
-      Promise.resolve(data.isFeatured).then<HighlightStatus>((featured) =>
-        featured ? 'live' : 'none',
-      ),
-  );
+  const highlightStatus = $derived(data.homepageHighlight);
+  const highlightLabel = $derived({
+    live: 'Ver destaque',
+    hidden: 'Rever destaque',
+    unknown: 'Ver destaques',
+    none: 'Destacar viatura',
+  }[highlightStatus]);
 
   const FUEL_LABELS: Record<string, string> = {
     GASOLINE: 'Gasolina',
@@ -148,34 +148,19 @@
           <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       {/if}
-      {#await highlightStatus}
-        <Button
-          variant="outline"
-          href={crmPath(`/site/destaques?viatura=${encodeURIComponent(v.id)}`)}
-          ><Star class="h-4 w-4" />Ver destaques</Button
-        >
-      {:then status}
-        <Button
-          variant="outline"
-          class={status === 'live' ? 'featured-vehicle-action' : ''}
-          href={crmPath(`/site/destaques?viatura=${encodeURIComponent(v.id)}`)}
-          ><Star class="h-4 w-4" fill={status === 'live' ? 'currentColor' : 'none'} />{status ===
-          'live'
-            ? 'Ver destaque'
-            : status === 'hidden'
-              ? 'Rever destaque'
-              : status === 'unknown'
-                ? 'Ver destaques'
-                : 'Destacar viatura'}</Button
-        >
-      {:catch}<Button
-          variant="outline"
-          href={crmPath(`/site/destaques?viatura=${encodeURIComponent(v.id)}`)}
-          ><Star class="h-4 w-4" />Ver destaques</Button
-        >{/await}
+      <Button
+        variant="outline"
+        class={highlightStatus === 'live' ? 'featured-vehicle-action' : ''}
+        neutralFeedback={highlightStatus !== 'live'}
+        href={crmPath(`/site/destaques?viatura=${encodeURIComponent(v.id)}`)}
+      >
+        <Star class="h-4 w-4" fill={highlightStatus === 'live' ? 'currentColor' : 'none'} />
+        {highlightLabel}
+      </Button>
       <Button
         variant="outline"
         class="edit-vehicle-action"
+        neutralFeedback={false}
         href={crmPath(`/viaturas/${v.id}/editar`)}
       >
         <Pencil class="h-4 w-4" />

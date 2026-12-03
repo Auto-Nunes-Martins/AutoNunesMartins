@@ -33,7 +33,8 @@
   const picked = $derived(
     kind === 'arrival' ? photos.slice(0, 1) : paths.flatMap((path) => byPath.get(path) ?? []),
   );
-  const tiles = $derived(picked.slice(0, 4));
+  const tiles = $derived(picked.slice(0, 5));
+  const additional = $derived(picked.length > tiles.length ? picked.length - (tiles.length - 1) : 0);
   let active = $state('');
   let fullCaption = $state(false);
   let captionHeight = $state(0);
@@ -107,11 +108,12 @@
                 (i + 1) +
                 (photo.path === photos[0]?.path ? ' · principal da ficha' : '')}
             />{:else}<Images aria-label="Sem pré-visualização" />{/if}
-          {#if i === 3 && picked.length > tiles.length}<span
-              class="more"
-              aria-label={picked.length - tiles.length + ' fotografias adicionais'}
-              >+{picked.length - tiles.length}</span
-            >{/if}
+          {#if additional && i === tiles.length - 1}
+            <span class="more">
+              <span class="more-count" aria-hidden="true">Mais {additional}</span>
+              <span class="sr-only">Mais {additional} fotografias, incluindo esta</span>
+            </span>
+          {/if}
         </div>
       {:else}<span class="empty"><Images size={26} />Escolha fotografias para a galeria.</span
         >{/each}
@@ -335,25 +337,43 @@
   .mosaic[data-count='1'] img {
     object-fit: contain;
   }
-  .mosaic[data-count='2']:not(.portrait) {
-    aspect-ratio: clamp(0.74, var(--photo-ratio) / 2, 1.3);
-  }
-  .mosaic[data-count='3']:not(.portrait) {
+  .mosaic.portrait[data-count='1'] {
     aspect-ratio: 1;
-    grid-template-rows: 1.45fr 1fr;
+    max-block-size: min(420px, 60svh);
+  }
+  .mosaic[data-count='3']:not(.portrait),
+  .mosaic[data-count='4'] {
+    grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
   }
   .mosaic[data-count='2'] .tile,
   .mosaic[data-count='3'] .tile:first-child {
     grid-column: span 2;
   }
-  .mosaic.portrait[data-count='2'] {
-    aspect-ratio: 0.9;
+  .mosaic[data-count='4'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .mosaic.portrait[data-count='2'] .tile,
+  .mosaic[data-count='4'] .tile:first-child {
+    grid-column: 1 / -1;
+  }
   .mosaic.portrait[data-count='3'] .tile:first-child {
     grid-column: span 1;
     grid-row: span 2;
   }
+  .mosaic[data-count='5'] {
+    grid-template-areas:
+      'photo1 photo3'
+      'photo1 photo3'
+      'photo1 photo4'
+      'photo2 photo4'
+      'photo2 photo5'
+      'photo2 photo5';
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+  }
+  .mosaic[data-count='5'] .tile:nth-child(1) { grid-area: photo1; }
+  .mosaic[data-count='5'] .tile:nth-child(2) { grid-area: photo2; }
+  .mosaic[data-count='5'] .tile:nth-child(3) { grid-area: photo3; }
+  .mosaic[data-count='5'] .tile:nth-child(4) { grid-area: photo4; }
+  .mosaic[data-count='5'] .tile:nth-child(5) { grid-area: photo5; }
   .empty,
   .more {
     display: grid;
@@ -368,9 +388,16 @@
   .more {
     position: absolute;
     inset: 0;
-    background: #10141ca6;
+    background: #10141c73;
+  }
+  .more-count {
+    max-inline-size: 100%;
+    padding: 5px 9px;
+    border: 1px solid #fff4;
+    border-radius: var(--radius-btn);
+    background: #10141cdb;
     color: white;
-    font: 700 clamp(22px, 3.1cqi, 40px)/1 var(--font-display);
+    font: 700 clamp(14px, 1.8cqi, 22px)/1.2 var(--font-display);
   }
   .tools {
     display: grid;

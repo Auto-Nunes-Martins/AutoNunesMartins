@@ -6,10 +6,10 @@
   import { sessionFetch } from '$lib/auth/session';
   import { listNavigationCache } from '$lib/lists/navigationCache';
   import { crmPath } from '$lib/paths';
-  import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import { onMount, onDestroy, tick, untrack, flushSync } from 'svelte';
   import { ArrowUpRight, ListChecks, TriangleAlert } from 'lucide-svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
-  import { invalidateAll } from '$app/navigation';
+  import { invalidateAll, afterNavigate } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import VehicleSaveProgress from '$lib/components/vehicle/VehicleSaveProgress.svelte';
   import { vehicleSavedFeedback } from '$lib/components/vehicle/vehicleSaveFeedback';
@@ -20,7 +20,8 @@
   import VehicleDeletePanel from '$lib/components/vehicle/VehicleDeletePanel.svelte';
   import WebPublicationPanel from '$lib/components/vehicle/WebPublicationPanel.svelte';
   import FacebookPublication from '$lib/components/vehicle/FacebookPublication.svelte';
-  import { markFormSaved } from '$lib/forms/formFeedback';
+  import { markFormSaved, refreshFormFeedback, validationSummaryTitle } from '$lib/forms/formFeedback';
+  import { operationMessage } from '$lib/forms/operationMessage';
   import {
     validateVehicleEdit,
     serverEditIssues,
@@ -28,7 +29,9 @@
     focusEditIssue,
     clearEditIssueMarks,
     editIssueSection,
+    editIssueSummary,
     editIssueTarget,
+    editFieldLabel,
     type EditIssue,
   } from '$lib/forms/vehicleEditErrors';
   import {
@@ -37,7 +40,10 @@
     publicDraftFromForm,
     publicEditKey,
     resolveFacebookSelection,
+    internalDraftFromForm,
+    reviewVehicleEdit,
     type EditPhoto,
+    type VehicleEditAttempt,
   } from '$lib/components/vehicle/vehicleEditDraft';
   import type { VehicleDetailResponse } from '$lib/server/vehicles';
   import type { PageData } from './$types';
@@ -51,12 +57,21 @@
   let confirmationOpen = $state(false),
     confirmationMessage = $state(''),
     confirmationLabel = $state('Confirmar'),
+    confirmationTitle = $state('Guardar alterações?'),
+    confirmationCancelLabel = $state('Continuar a editar'),
     confirmationTone = $state<'default' | 'danger'>('default');
   let resolveConfirmation: ((value: boolean) => void) | undefined;
-  function confirmEdit(message: string, label: string, tone: 'default' | 'danger' = 'default') {
+  function confirmEdit(
+    message: string,
+    label: string,
+    tone: 'default' | 'danger' = 'default',
+    copy?: { title: string; cancelLabel: string },
+  ) {
     confirmationMessage = message;
     confirmationLabel = label;
     confirmationTone = tone;
+    confirmationTitle = copy?.title ?? (tone === 'danger' ? 'Descartar alterações?' : 'Guardar alterações?');
+    confirmationCancelLabel = copy?.cancelLabel ?? 'Continuar a editar';
     confirmationOpen = true;
     return new Promise<boolean>((resolve) => {
       resolveConfirmation = resolve;
@@ -74,6 +89,9 @@
   let saveActions: HTMLElement;
   let saveDockAnchor: HTMLElement;
   let dockFrame = 0;
+  let dockReadyFrame = 0;
+  let issueVisit = 0;
+  let followingIssue = $state(false);
   const publicationEditorId = $props.id();
   const progressId = publicationEditorId + '-save-progress';
   const progressStatusId = progressId + '-status';
@@ -96,6 +114,11 @@
     if (!saveActions || !saveDockAnchor || dockFrame) return;
     dockFrame = requestAnimationFrame(() => {
       dockFrame = 0;
+      applySaveBarDocking();
+    });
+  }
+  function applySaveBarDocking() {
+      if (!saveActions || !saveDockAnchor) return;
       const distance = saveDockDistance();
       if (distance <= 0) {
         overlayProgress = false;
@@ -103,9 +126,31 @@
       }
       const progress = Math.max(0, Math.min(1, distance / 180));
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      saveActions.style.setProperty('--vehicle-edit-dock', String(reduced ? Number(progress > 0) : progress));
-    });
+      const dock = String(reduced ? Number(progress > 0) : progress);
+      if (saveActions.style.getPropertyValue('--vehicle-edit-dock') !== dock)
+        saveActions.style.setProperty('--vehicle-edit-dock', dock);
+      const inset = (Number.parseFloat(getComputedStyle(saveActions).top) || 0) + saveActions.getBoundingClientRect().height + 16;
+      if (root && root.style.getPropertyValue('--vehicle-editor-scroll-inset') !== `${inset}px`)
+        root.style.setProperty('--vehicle-editor-scroll-inset', `${inset}px`);
   }
+  afterNavigate((navigation) => {
+    if (!saveActions) return;
+    saveActions.classList.add('dock-restoring');
+    applySaveBarDocking();
+    // The router has restored the hash/history now. Resolve the dock before paint,
+    // rather than animating its dimensions while the browser anchors the section.
+    const hash = navigation.to?.url.hash;
+    if (hash && navigation.type !== 'popstate') {
+      let id = hash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* An incomplete fragment is not a field. */ }
+      const target = document.getElementById(id);
+      if (target && root?.contains(target)) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+    cancelAnimationFrame(dockReadyFrame);
+    dockReadyFrame = requestAnimationFrame(() => {
+      dockReadyFrame = requestAnimationFrame(() => saveActions?.classList.remove('dock-restoring'));
+    });
+  });
   function resizeSaveBar() {
     editorHeading?.style.removeProperty('block-size');
     updateSaveBarDocking();
@@ -130,6 +175,15 @@
     needsReload = $state(false);
   let alterationsDiscarded = $state(false);
   let versionConflict = $state(false);
+  type SavedState = Pick<PageData, 'vehicle' | 'signedPhotos'>;
+  let verifiedState = $state.raw<SavedState>();
+  let attemptedEdit: VehicleEditAttempt | undefined;
+  let restoredInternal = $state<VehicleEditAttempt['internal']>();
+  let restoredPublication = $state<VehicleEditAttempt['publication']>();
+  let retainedPhotos = $state.raw<EditPhoto[]>([]);
+  let recoveryNotice = $state('');
+  const verifiedWebsite = $derived(verifiedState && websiteVisibility(verifiedState.vehicle));
+  const verifiedWebsiteUrl = $derived(verifiedState && publishedVehicleUrl(PUBLIC_WEBSITE_URL, verifiedState.vehicle));
   const saveInProgress = $derived(saving || reconcilingSave);
   const compactSaving = $derived(saveInProgress && !progressExpanded);
   let internalDirty = $state(false),
@@ -160,7 +214,13 @@
     const actions: { channel: string; label: string; note?: string; tone?: 'done' | 'warning' }[] = [];
     if (websiteOperation) {
       const [planned, active, complete] = websiteActions[websiteOperation];
-      if (websiteConfirmed) actions.push({ channel: 'Website', label: complete, tone: 'done' });
+      if (verifiedWebsite) actions.push({
+        channel: 'Website',
+        label: verifiedWebsite.label,
+        note: 'Versão guardada',
+        tone: verifiedWebsite.visible ? 'done' : undefined,
+      });
+      else if (websiteConfirmed) actions.push({ channel: 'Website', label: complete, tone: 'done' });
       else if (saveProblem || saveFinished)
         actions.push({ channel: 'Website', label: planned, note: !versionConflict && (needsReload || saveFinished) ? 'Por confirmar' : 'Por aplicar', tone: 'warning' });
       else actions.push({ channel: 'Website', label: savePhase < 3 ? planned : active });
@@ -209,9 +269,20 @@
         : progress || 'A verificar a ficha…',
   );
   async function visitEditIssue(issue: EditIssue) {
+    const visit = ++issueVisit;
+    followingIssue = true;
     progressOverride = false;
-    await tick();
-    if (root) await focusEditIssue(root, issue);
+    try {
+      await tick();
+      if (root && visit === issueVisit) await focusEditIssue(root, issue);
+    } finally {
+      if (visit === issueVisit) followingIssue = false;
+    }
+  }
+  function visitFirstEditIssue() {
+    const editor = root;
+    const issue = editor && editIssues.find((entry) => editIssueTarget(editor, entry));
+    if (issue) void visitEditIssue(issue);
   }
   function showSavedConfirmation() {
     saveFinished = true;
@@ -294,10 +365,12 @@
     if (!saving && !discarding && form && initialPublicKey)
       publicDirty = publicEditKey(publicDraftFromForm(new FormData(form))) !== initialPublicKey;
   }
-  function restoreEditor(saved: Pick<PageData, 'vehicle' | 'signedPhotos'>) {
+  function restoreEditor(saved: SavedState) {
     // Keep an off-screen title rewrap from moving the dock and the form below it.
     if (editorHeading && saveDockDistance() > 0)
       editorHeading.style.blockSize = `${editorHeading.getBoundingClientRect().height}px`;
+    restoredInternal = undefined;
+    restoredPublication = undefined;
     baseline = JSON.parse(JSON.stringify(saved.vehicle));
     signedPhotos = saved.signedPhotos;
     photoDraft = initialPhotos();
@@ -330,14 +403,15 @@
   });
   onMount(() => {
     void rememberSavedForms();
-    updateSaveBarDocking();
     const mobile = matchMedia('(max-width: 767px)');
     const updateViewport = () => (compactViewport = mobile.matches);
-    updateViewport();
+    flushSync(updateViewport);
+    applySaveBarDocking();
     mobile.addEventListener('change', updateViewport);
     const stopStaging = photoStaging.start();
     return () => {
       cancelAnimationFrame(dockFrame);
+      cancelAnimationFrame(dockReadyFrame);
       mobile.removeEventListener('change', updateViewport);
       stopStaging();
     };
@@ -371,26 +445,18 @@
     return changes.join(' ') || 'Ordem das fotografias guardada.';
   }
   async function checkSavedState() {
-    if (checkingSave || discarding || !needsReload || versionConflict) return;
+    if (checkingSave || discarding || !needsReload) return;
     checkingSave = true;
     try {
       const saved = await freshState();
       if (saveFailed) {
-        if (attemptedGallery) {
-          if (sameGallery(saved.vehicle.photos, attemptedGallery)) {
-            saveProblem = 'A galeria guardada coincide com esta edição. Para carregar a ficha guardada, use «Descartar alterações».';
-          } else if (saved.vehicle.updatedAt === baseline.updatedAt && sameGallery(saved.vehicle.photos, baseline.photos)) {
-            // The final write still checks this revision, even if the interrupted request is still in flight.
-            needsReload = false;
-            saveProblem = 'A galeria guardada continua igual. Pode voltar a guardar para aplicar as alterações.';
-          } else {
-            saveProblem = 'A galeria guardada difere desta edição e existe uma versão mais recente. Use «Descartar alterações» para a carregar.';
-          }
-          return;
-        }
-        saveProblem = saved.vehicle.updatedAt === baseline.updatedAt
-          ? 'A versão guardada continua igual. O resultado do pedido permanece por confirmar e o rascunho continua nesta página.'
-          : 'Já existe uma versão mais recente no servidor. O rascunho continua nesta página. Para repor a versão guardada, use «Descartar alterações».';
+        verifiedState = saved;
+        const sameVersion = saved.vehicle.updatedAt === baseline.updatedAt;
+        const confirmed = attemptedGallery && sameGallery(saved.vehicle.photos, attemptedGallery);
+        const state = confirmed ? 'A galeria guardada coincide com esta edição.'
+          : sameVersion ? 'A versão guardada continua igual.'
+          : 'Confirmei uma versão guardada mais recente.';
+        saveProblem = `${state} Pode rever as alterações antes de voltar a guardar.`;
         return;
       }
       galleryResult = confirmedGalleryResult(saved.vehicle.photos);
@@ -414,6 +480,70 @@
       checkingSave = false;
     }
   }
+  async function reviewPendingChanges() {
+    if (!verifiedState || !attemptedEdit || checkingSave || confirmationOpen) return;
+    const saved = verifiedState;
+    const review = reviewVehicleEdit(baseline, attemptedEdit, saved.vehicle, photoDraft, saved.signedPhotos);
+    const conflicts = review.conflicts.map(editFieldLabel).join(', ');
+    const warnings = [
+      conflicts ? `Também mudaram na versão guardada: ${conflicts}. Pode rever a sua proposta antes de voltar a guardar.` : '',
+      review.unavailable ? 'Há fotografias entretanto retiradas que já não podem voltar à galeria.' : '',
+      review.lockedChanges ? 'O estado da viatura mudou e a alteração de disponibilidade ou de publicação já não pode ser reaplicada.' : '',
+    ].filter(Boolean);
+    if (
+      warnings.length &&
+      !(await confirmEdit(warnings.join(' '), 'Rever edição', 'default', {
+        title: 'Rever alterações?',
+        cancelLabel: 'Voltar',
+      }))
+    ) return;
+    checkingSave = true;
+    const checkFacebook = facebookRequested;
+    retainedPhotos = review.photos.filter((photo) => photo.file);
+    try {
+      needsReload = false;
+      versionConflict = false;
+      saveFailed = false;
+      saveProblem = '';
+      editIssues = [];
+      message = '';
+      verifiedState = undefined;
+      attemptedEdit = undefined;
+      attemptedGallery = null;
+      galleryResult = '';
+      websiteOperation = null;
+      websiteConfirmed = false;
+      facebookRequested = false;
+      facebookOutcome = null;
+      facebookEnabled = false;
+      facebookSelection = null;
+      restoreEditor(saved);
+      await rememberSavedForms();
+      if (review.pending.length) {
+        restoredInternal = review.internal;
+        restoredPublication = review.publication;
+        photoDraft = review.photos;
+        revision += 1;
+        await tick();
+        const current = forms();
+        if (current.internal) {
+          listingDetails = listingDetailsFromForm(new FormData(current.internal));
+          refreshFormFeedback(current.internal);
+        }
+        if (current.publication) refreshFormFeedback(current.publication);
+      }
+      recoveryNotice = [
+        review.pending.length
+          ? `Versão guardada atualizada. Por guardar: ${review.pending.map(editFieldLabel).join(', ')}.`
+          : warnings.length ? 'Não há outras alterações aplicáveis nesta ficha.' : 'A versão guardada já contém os valores desta edição.',
+        ...warnings,
+        checkFacebook ? 'Consulte o histórico antes de voltar a pedir publicação no Facebook.' : '',
+      ].filter(Boolean).join(' ');
+    } finally {
+      retainedPhotos = [];
+      checkingSave = false;
+    }
+  }
   async function saveAll() {
     if (!root || saveInProgress || discarding || deleting || checkingSave || needsReload || confirmationOpen || !dirty) return;
     const current = forms();
@@ -428,27 +558,7 @@
     const changingPublication = !saleClosed && publication.published !== baseline.webPublished;
     const wantsFacebook = !saleClosed && facebookEnabled;
     const facebook = wantsFacebook ? facebookSelection : null;
-    const get = (key: string) => String(internal.get(key) ?? '');
-    const details = {
-      brand: get('brand'),
-      model: get('model'),
-      year: get('year'),
-      fuel: get('fuel'),
-      mileage: get('mileage'),
-      vin: get('vin').toUpperCase(),
-      licensePlate: get('licensePlate') || null,
-      purchasePrice: get('purchasePrice'),
-      salePrice: get('salePrice').trim() || null,
-      status: get('status'),
-      acquisitionDate: get('acquisitionDate'),
-      description: get('description'),
-      pendingDocFlags: Object.fromEntries(
-        ['financing', 'imt', 'registration', 'docs'].map((key) => [
-          key,
-          internal.get('pendingDocFlags.' + key) === 'true',
-        ]),
-      ),
-    };
+    const details = internalDraftFromForm(internal);
     const principal = root.querySelector<HTMLElement>('.photo-card.is-cover')?.dataset.photoPath;
     const orderedPhotos = principal
       ? [principal, ...photoDraft.map((photo) => photo.path).filter((path) => path !== principal)]
@@ -471,6 +581,7 @@
       automaticCollapse = false;
       saveFailed = true;
       message = '';
+      visitFirstEditIssue();
       return;
     }
     const warnings: string[] = [];
@@ -503,6 +614,9 @@
     attemptedGallery = null;
     galleryResult = '';
     saving = true;
+    attemptedEdit = { internal: details, publication, photoPaths: orderedPhotos };
+    verifiedState = undefined;
+    recoveryNotice = '';
     saveFailed = false;
     savePhase = 0;
     saveActivity = '';
@@ -521,8 +635,9 @@
       if (latest.vehicle.updatedAt !== baseline.updatedAt) {
         needsReload = true;
         versionConflict = true;
+        verifiedState = latest;
         throw new Error(
-          'O rascunho continua nesta página. Para repor a versão mais recente da ficha, use «Descartar alterações».',
+          'A versão guardada mudou antes do envio. As suas alterações continuam no rascunho.',
         );
       }
       const files = photoDraft.filter((photo) => photo.file);
@@ -609,7 +724,10 @@
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         uncertainResult = Boolean(result.outcomeUnknown) || response.status >= 500;
-        editIssues = serverEditIssues(result);
+        versionConflict = response.status === 409 &&
+          serverEditIssues(result).some((issue) => issue.key === 'expectedUpdatedAt');
+        if (versionConflict) needsReload = true;
+        else editIssues = serverEditIssues(result);
         throw new Error(
           editIssues[0]?.message ??
             saveAccessMessage(response.status) ??
@@ -672,12 +790,7 @@
       confirmed = true;
     } catch (error) {
       saveFailed = !committed;
-      message =
-        error instanceof TypeError
-          ? 'Não foi possível ligar ao CRM. Verifique a ligação e tente novamente.'
-          : error instanceof Error
-          ? error.message
-          : 'Não foi possível guardar. O rascunho foi mantido.';
+      message = operationMessage(error, 'Não foi possível guardar. O rascunho foi mantido.');
       if (activePhoto) {
         const detail = activePhoto.preparationError || message;
         const filename = activePhoto.file?.name;
@@ -716,6 +829,7 @@
       if (confirmed) showSavedConfirmation();
       reconcilingSave = false;
       progress = '';
+      if (!committed && !needsReload && editIssues.length) visitFirstEditIssue();
     }
     if (confirmed) {
       if (savedFeedback) savedToast = vehicleSavedFeedback(savedFeedback);
@@ -725,7 +839,7 @@
   async function discard() {
     if (confirmationOpen || saveInProgress || discarding || deleting || checkingSave || !dirty) return;
     if (!(await confirmEdit(
-      'A ficha volta à última versão guardada.',
+      'Serão descartadas as alterações que ainda estão por guardar. A versão guardada mantém-se.',
       'Descartar alterações',
       'danger',
     ))) return;
@@ -747,6 +861,9 @@
       message = '';
       needsReload = false;
       versionConflict = false;
+      verifiedState = undefined;
+      attemptedEdit = undefined;
+      recoveryNotice = '';
       saveFailed = false;
       saveProblem = '';
       saveFinished = false;
@@ -789,7 +906,7 @@
     <p class="edit-message">{websiteVisibility(baseline).detail}</p>
   {/if}
   <div class="save-dock-anchor" aria-hidden="true" bind:this={saveDockAnchor}></div>
-  <div id="vehicle-edit-actions" class="edit-save-top" data-tone={editTone} bind:this={saveActions}>
+  <div id="vehicle-edit-actions" class="edit-save-top dock-restoring" class:following-issue={followingIssue} data-tone={editTone} bind:this={saveActions}>
     <div class="edit-save" data-tone={editTone}>
       <div class="edit-state">
         <p role="status">
@@ -856,27 +973,34 @@
               framed={false}
             />
           {/if}
-          {#if needsReload && !versionConflict}
+          {#if needsReload}
             <div class="edit-recovery">
-              <button type="button" disabled={checkingSave} onclick={() => void checkSavedState()}>
-                {checkingSave ? 'A consultar…' : saveFailed ? 'Verificar versão guardada' : 'Atualizar ficha'}
-              </button>
+              {#if verifiedWebsite}
+                <p>Estado guardado · {verifiedWebsite.visible ? 'Publicado no Website' : verifiedWebsite.label}</p>
+                {#if verifiedWebsiteUrl}<a href={verifiedWebsiteUrl} target="_blank" rel="noopener noreferrer">Ver ficha pública <ArrowUpRight size={14} /></a>{/if}
+                <button type="button" disabled={checkingSave} onclick={() => void reviewPendingChanges()}>Rever alterações</button>
+              {:else}
+                <button type="button" disabled={checkingSave} onclick={() => void checkSavedState()}>
+                  {checkingSave ? 'A consultar…' : saveFailed ? 'Verificar versão guardada' : 'Atualizar ficha'}
+                </button>
+              {/if}
             </div>
           {/if}
           {#if editIssues.length}
-            <div class="edit-errors status-fade" role="alert">
+            <div class="edit-errors crm-validation-summary status-fade" role="alert">
               <div class="edit-errors-heading">
                 <TriangleAlert size={18} aria-hidden="true" />
                 <div>
-                  <strong>{editIssues.length === 1 ? 'Um ponto a rever' : `${editIssues.length} pontos a rever`}</strong>
+                  <strong>{validationSummaryTitle(editIssues.length)}</strong>
                   {#if !saveProblem}<p>O rascunho continua nesta página.</p>{/if}
                 </div>
               </div>
-              <ul>
+              <ul class="crm-validation-items">
                 {#each editIssues as issue}
+                  {@const summary = editIssueSummary(issue)}
                   <li>
                     {#snippet issueText()}
-                      <span><small>{editIssueSection(issue.key)}</small>{issue.message}</span>
+                      <span><small class="crm-validation-detail">{editIssueSection(issue.key)}</small>{summary.label}<span class="crm-validation-detail">{summary.detail}</span></span>
                     {/snippet}
                     {#if root && editIssueTarget(root, issue)}
                       <button type="button" onclick={() => void visitEditIssue(issue)}>
@@ -894,6 +1018,7 @@
       </div>
     </div>
   </div>
+    {#if recoveryNotice}<p class="edit-message" role="status">{recoveryNotice}</p>{/if}
     <div class="grid min-w-0 gap-6" data-edit-revision={revision}>
       <WebPublicationPanel
         bind:draftPublished={websitePublished}
@@ -904,6 +1029,8 @@
         bind:facebookSelection
         {facebookReceipt}
         {publicationHistory}
+        restoredEditDraft={restoredPublication}
+        {retainedPhotos}
         onhistory={(value) => liveHistory = {id: baseline.id, value}}
         editorId={publicationEditorId}
         hidePublication={saleClosed}
@@ -918,10 +1045,13 @@
         onsaveall={() => void saveAll()}
         onstatechange={publicChanged}
       >
-        {#snippet vehicleDetails(characteristics)}
+        {#snippet vehicleDetails(characteristics, photosBeforeValues)}
           <VehicleForm
-            initial={initial(baseline)}
+            initial={restoredInternal
+              ? { ...restoredInternal, salePrice: restoredInternal.salePrice ?? '' }
+              : initial(baseline)}
             {characteristics}
+            {photosBeforeValues}
             saleRecorded={!!baseline.sale}
             unified
             disabled={saving || discarding || deleting || needsReload}
@@ -963,10 +1093,10 @@
 
 <ConfirmDialog
   bind:open={confirmationOpen}
-  title={confirmationTone === 'danger' ? 'Descartar alterações?' : 'Guardar alterações?'}
+  title={confirmationTitle}
   message={confirmationMessage}
   confirmLabel={confirmationLabel}
-  cancelLabel="Continuar a editar"
+  cancelLabel={confirmationCancelLabel}
   tone={confirmationTone}
   onconfirm={() => answerConfirmation(true)}
   oncancel={() => answerConfirmation(false)}
@@ -1067,11 +1197,6 @@
   .edit-errors-heading { display: flex; align-items: flex-start; gap: 8px; }
   .edit-errors-heading :global(svg) { margin-top: 2px; }
   .edit-errors-heading p { color: var(--color-text-muted); margin: 0; }
-  .edit-errors ul {
-    list-style: none;
-    padding: 0;
-    margin: 4px 0 0;
-  }
   .edit-errors button,
   .edit-issue-text {
     text-align: left;
@@ -1081,8 +1206,8 @@
     gap: 12px;
     width: 100%;
     border: 0;
-    min-height: 44px;
-    padding: 7px 8px;
+    min-height: 40px;
+    padding: 4px 6px;
     border-radius: var(--radius-btn);
     color: var(--color-text);
     text-decoration: none;
@@ -1102,12 +1227,24 @@
   }
   .edit-recovery {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
     justify-content: flex-end;
     margin-top: -6px;
     padding: 6px 12px;
     background: var(--color-bg-elevated);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
+  }
+  .edit-recovery p {
+    margin-inline-end: auto;
+  }
+  .edit-recovery a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-decoration: underline;
   }
   @media (prefers-reduced-motion: no-preference) {
     .edit-progress-disclosure {
@@ -1268,8 +1405,13 @@
   }
   .edit-save:has(button.primary:enabled) { border-inline-start-color: var(--color-warning); }
   .edit-save[data-tone='success'] { border-inline-start-color: var(--edit-accent); }
+  /* The router restores the document position while the dock takes its final size. */
+  :global(html:has(.edit-save-top:is(.dock-restoring, .following-issue))) { overflow-anchor: none; }
+  .edit-save-top.dock-restoring,
+  .dock-restoring .edit-save { transition: none; }
   @media (prefers-reduced-motion: no-preference) {
     .edit-save-top { transition: --vehicle-edit-dock 360ms cubic-bezier(.22, .7, .2, 1); }
+    .edit-save-top.following-issue { transition: none; }
     .edit-save { transition: background-color var(--edit-color-transition), border-color var(--edit-color-transition); }
     .edit-progress-toggle,
     .edit-actions button { transition: background-color var(--edit-color-transition), border-color var(--edit-color-transition), color var(--edit-color-transition); }
