@@ -2,10 +2,15 @@ import { scrollFrame, setScrollStyle } from '../motion/scrollFrame';
 
 type Options = { enabled: boolean; open: boolean; close: () => void };
 
-/** Finish arriving when the hero leaves the viewport. Keep startup JS in sync. */
-export function compactNavProgress(scrollY: number, heroBottom: number, viewportHeight: number) {
+/** Use the statistics section on desktop and the original hero timing elsewhere. */
+export function compactNavProgress(
+  scrollY: number,
+  heroBottom: number,
+  viewportHeight: number,
+  statsTop?: number,
+) {
   const distance = Math.max(100, Math.min(180, viewportHeight * 0.18));
-  const start = Math.max(100, heroBottom - distance);
+  const start = statsTop ?? Math.max(100, heroBottom - distance);
   return {
     pinned: scrollY >= start,
     progress: Math.max(0, Math.min(1, (scrollY - start) / distance)),
@@ -16,7 +21,8 @@ export function compactNavProgress(scrollY: number, heroBottom: number, viewport
 export function hybridNav(header: HTMLElement, initial: Options) {
   let options = initial;
   const root = header.parentElement!;
-  let heroBottom: number | undefined;
+  const mobile = matchMedia('(max-width: 700px), (pointer: coarse)');
+  let geometry: { heroBottom: number; statsTop?: number } | undefined;
   let lastPinned: boolean | undefined;
   let lastProgress: number | undefined;
   const reset = () => {
@@ -33,12 +39,16 @@ export function hybridNav(header: HTMLElement, initial: Options) {
     }
     const y = Math.max(0, window.scrollY);
     // The header cannot pin in the first 100px, regardless of the hero's height.
-    if (y >= 100 && heroBottom === undefined) {
+    if (y >= 100 && !geometry) {
       const hero = root.querySelector<HTMLElement>('.home-hero, .site-intro');
       if (!hero) return reset;
-      heroBottom = hero.getBoundingClientRect().bottom + y;
+      const stats = mobile.matches ? null : root.querySelector<HTMLElement>('.site-stats');
+      geometry = {
+        heroBottom: hero.getBoundingClientRect().bottom + y,
+        statsTop: stats ? stats.getBoundingClientRect().top + y : undefined,
+      };
     }
-    const state = compactNavProgress(y, heroBottom ?? 0, innerHeight);
+    const state = compactNavProgress(y, geometry?.heroBottom ?? 0, innerHeight, geometry?.statsTop);
     // Never fade a menu or a keyboard target out from under its current user.
     const wasPinned = y > 100 && root.classList.contains('nav-pinned');
     const engaged =
@@ -65,7 +75,7 @@ export function hybridNav(header: HTMLElement, initial: Options) {
     task.schedule();
   };
   const measure = () => {
-    heroBottom = undefined;
+    geometry = undefined;
     schedule();
   };
   const keydown = (event: KeyboardEvent) => {
@@ -77,6 +87,7 @@ export function hybridNav(header: HTMLElement, initial: Options) {
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', measure);
   window.addEventListener('pageshow', measure);
+  mobile.addEventListener('change', measure);
   header.addEventListener('focusin', schedule);
   header.addEventListener('focusout', schedule);
   header.addEventListener('keydown', keydown);
@@ -100,6 +111,7 @@ export function hybridNav(header: HTMLElement, initial: Options) {
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', measure);
       window.removeEventListener('pageshow', measure);
+      mobile.removeEventListener('change', measure);
       header.removeEventListener('focusin', schedule);
       header.removeEventListener('focusout', schedule);
       header.removeEventListener('keydown', keydown);

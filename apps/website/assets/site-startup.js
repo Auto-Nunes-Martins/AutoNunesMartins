@@ -278,10 +278,15 @@ window.initializeSiteDocument = function () {
     if (siteHero && siteRoot.classList.contains('site-home')) {
       // Same distance-based arrival as compactNavProgress; no first-paint flash on reload.
       var navDistance = Math.max(100, Math.min(180, innerHeight * 0.18));
-      var navStart =
-        scrollY < 100
-          ? 100
+      var navStart = 100;
+      if (scrollY >= 100) {
+        var navStats = matchMedia('(max-width: 700px), (pointer: coarse)').matches
+          ? null
+          : siteRoot.querySelector('.site-stats');
+        navStart = navStats
+          ? navStats.getBoundingClientRect().top + scrollY
           : Math.max(100, siteHero.getBoundingClientRect().bottom + scrollY - navDistance);
+      }
       var navProgress = Math.max(0, Math.min(1, (scrollY - navStart) / navDistance));
       var navPinned = scrollY >= navStart;
       siteRoot.classList.toggle('nav-pinned', navPinned);

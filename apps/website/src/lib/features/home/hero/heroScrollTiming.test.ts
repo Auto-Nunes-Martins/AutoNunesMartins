@@ -16,6 +16,8 @@ function startupProgress(
   documentTop: number,
   scroll: number,
   width = 1440,
+  coarsePointer = false,
+  statsTop?: number,
 ) {
   const values = new Map<string, number>();
   const rect = {
@@ -38,12 +40,13 @@ function startupProgress(
     },
   };
   const root = {
-    querySelector: (selector: string) =>
-      selector === '.home-hero, .site-intro'
-        ? scene
-        : selector === '.stand-header'
-          ? { style: scene.style, setAttribute() {} }
-          : null,
+    querySelector(selector: string) {
+      if (selector === '.home-hero, .site-intro') return scene;
+      if (selector === '.stand-header') return { style: scene.style, setAttribute() {} };
+      if (selector === '.site-stats' && statsTop !== undefined)
+        return { getBoundingClientRect: () => ({ top: statsTop - scroll }) };
+      return null;
+    },
     querySelectorAll: () => [scene],
     classList: {
       add: () => {},
@@ -60,7 +63,9 @@ function startupProgress(
     location: { pathname: '/' },
     addEventListener: () => {},
     setTimeout: () => {},
-    matchMedia: () => ({ matches: false }),
+    matchMedia: (query: string) => ({
+      matches: query === '(max-width: 700px), (pointer: coarse)' && (width <= 700 || coarsePointer),
+    }),
     performance: { getEntriesByType: () => [] },
     sessionStorage: { getItem: () => null },
     innerHeight: viewport,
@@ -86,11 +91,20 @@ describe('navbar first-paint parity', () => {
     'matches hydration at every scroll position for %ipx height',
     (viewport) => {
       const bottom = 94 + 700 + viewport * 0.04;
-      for (const scroll of [0, bottom - 200, bottom - 90, bottom - 1, bottom, bottom + 200]) {
-        expect(startupProgress(viewport, 700, 94, scroll).get('--nav-progress')).toBeCloseTo(
-          compactNavProgress(scroll, bottom, viewport).progress,
-          12,
-        );
+      const distance = Math.max(100, Math.min(180, viewport * 0.18));
+      const statsTop = bottom + 42;
+      const modes = [
+        { width: 1440, coarse: false, anchor: statsTop },
+        { width: 390, coarse: false, anchor: undefined },
+        { width: 852, coarse: true, anchor: undefined },
+      ];
+      for (const { width, coarse, anchor } of modes) {
+        const start = anchor ?? bottom - distance;
+        const end = start + distance;
+        for (const scroll of [0, start - 1, start, start + 1, bottom, end - 1, end, end + 100]) {
+          expect(startupProgress(viewport, 700, 94, scroll, width, coarse, statsTop).get('--nav-progress'))
+            .toBeCloseTo(compactNavProgress(scroll, bottom, viewport, anchor).progress, 12);
+        }
       }
     },
   );
