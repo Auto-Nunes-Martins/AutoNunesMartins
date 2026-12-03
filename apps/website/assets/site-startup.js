@@ -202,7 +202,7 @@ window.initializeHomePhotoPriority = function (scope) {
     });
 };
 
-window.initializeSiteDocument = function () {
+function initializeSiteLayout() {
   // The full SSR layout exists here; streamed heroes may already have painted.
   // The featured card's approved scale also reduces its occupied layout height.
   // Seed the same untransformed measurement as anchorStart before scroll/nav
@@ -394,4 +394,12 @@ window.initializeSiteDocument = function () {
     }
   }
   window.initializeHomePhotoPriority();
+}
+
+window.initializeSiteDocument = function () {
+  if (typeof window.initializeStyledSite === 'function') {
+    window.initializeStyledSite(initializeSiteLayout);
+  } else {
+    initializeSiteLayout();
+  }
 };

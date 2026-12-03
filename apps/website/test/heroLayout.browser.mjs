@@ -18,6 +18,7 @@ import { heroDelivery } from './heroDelivery.mjs';
 import { checkFeaturedEntry, featuredFraming } from './featuredEntry.mjs';
 import { slowDevices } from './slowDevices.mjs';
 import { galleryRotation } from './galleryRotation.mjs';
+import { siteStyleRecovery } from './siteStyleRecovery.mjs';
 
 const site = fileURLToPath(new URL('../', import.meta.url));
 const streaming = process.argv.includes('--stream');
@@ -31,6 +32,7 @@ const heroDeliveryCheck = process.argv.includes('--hero-delivery');
 const featuredEntryCheck = process.argv.includes('--featured-entry');
 const slowDeviceCheck = process.argv.includes('--slow-devices');
 const galleryRotationCheck = process.argv.includes('--gallery-rotation');
+const styleRecoveryCheck = process.argv.includes('--style-recovery');
 const campaignPreview =
   process.argv.includes('--campaign-preview') ||
   cardPromotionPreview ||
@@ -247,6 +249,7 @@ try {
     await checkFeaturedEntry(browser, origin, photo, (gate) => (pendingHighlights = gate));
   if (slowDeviceCheck) await slowDevices(browser, origin, vehicles[0].slug, photo);
   if (galleryRotationCheck) await galleryRotation(browser, origin, vehicles[0].slug);
+  if (styleRecoveryCheck) await siteStyleRecovery(browser, origin);
   if (productionCampaignCheck) {
     const response = await fetch(origin);
     const html = await response.text();
@@ -608,6 +611,7 @@ try {
     featuredEntryCheck ||
     slowDeviceCheck ||
     galleryRotationCheck ||
+    styleRecoveryCheck ||
     effectsCheck
       ? []
       : streaming
@@ -850,6 +854,7 @@ try {
     !featuredEntryCheck &&
     !slowDeviceCheck &&
     !galleryRotationCheck &&
+    !styleRecoveryCheck &&
     !effectsCheck
   ) {
     console.log(`${results.length} profiles passed; evidence: ${output}`);
