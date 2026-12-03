@@ -72,7 +72,6 @@
     if (saving || event.button !== 0) return;
     const before = rating;
     const track = event.currentTarget as HTMLElement;
-    track.focus({ preventScroll: true });
     track.setPointerCapture(event.pointerId);
     rating = pointerRating(event);
     hoverRating = 0;

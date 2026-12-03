@@ -117,6 +117,37 @@ async function assertBoundedTextResize(page){
   await field.fill(original);await field.evaluate(el=>el.style.removeProperty('height'));await assertStableCardFocus(page);
 }
 
+for (const width of [1440, 390]) test(`review rating focus after entering the author name at ${width}px`, async () => {
+  const mobile = width === 390;
+  const context = await browser.newContext({ viewport: { width, height: 1000 }, hasTouch: mobile, isMobile: mobile });
+  const page = await context.newPage();
+  try {
+    await page.goto(origin + '/crm');
+    await page.getByRole('button', { name: 'Adicionar review', exact: true }).first().click();
+    const author = page.getByLabel('Nome público do autor');
+    await author.pressSequentially('Maria Silva');
+    await expect(author).toBeFocused();
+    const slider = page.getByRole('slider', { name: 'Avaliação em estrelas' });
+    const star = slider.locator('[data-star="4"]');
+    const box = await star.boundingBox();
+    const position = { x: box.width / 4, y: box.height / 2 };
+    if (mobile) await star.tap({ position });
+    else await star.click({ position });
+    await expect(slider).toHaveAttribute('aria-valuenow', '3.5');
+    await expect(page.locator('.rating-value')).toHaveText('3,5 de 5');
+    await expect(slider).toHaveCSS('outline-style', 'none');
+
+    await author.focus();
+    await page.keyboard.press('Tab');
+    await expect(slider).toBeFocused();
+    await expect(slider).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('ArrowRight');
+    await expect(slider).toHaveAttribute('aria-valuenow', '4');
+  } finally {
+    await context.close();
+  }
+});
+
 for(const width of [1440,390])test(`manual review authoring, photo, initials, errors and public empty state at ${width}px`,async()=>{
   items=[];images.clear();nextId=0;
   const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
