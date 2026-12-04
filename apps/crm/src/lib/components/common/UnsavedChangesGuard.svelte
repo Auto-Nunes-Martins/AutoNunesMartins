@@ -1,15 +1,33 @@
 <script lang="ts">
   import { beforeNavigate, goto } from '$app/navigation';
+  import type { BeforeNavigate } from '@sveltejs/kit';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import { toast } from 'svelte-sonner';
   import { hasUnsavedForms } from '$lib/forms/formFeedback';
   import { isSessionNavigationDeferred } from '$lib/auth/session';
   import { activeDraftGuard } from '$lib/forms/automaticDraft';
+  type Departure = {
+    href: string;
+    traversal?: { from: string; delta: number; restored: Promise<boolean> };
+  };
   let open = $state(false);
-  let destination = $state<string | null>(null);
-  let approved: string | null = null;
+  let destination: Departure | undefined;
+  let approved: Departure | undefined;
   let automaticFailure = $state(false);
   let pending = $state(false);
+
+  function deferDeparture(navigation: BeforeNavigate): Departure | undefined {
+    navigation.cancel();
+    const href = navigation.to?.url.href;
+    if (!href) return;
+    const from = navigation.from?.url.href;
+    if (navigation.type !== 'popstate' || !from) return { href };
+    // Kit undoes a cancelled traversal before it can be resumed.
+    const restored = new Promise<boolean>((resolve) => {
+      window.addEventListener('popstate', () => resolve(location.href === from), { once: true });
+    });
+    return { href, traversal: { from, delta: navigation.delta, restored } };
+  }
 
   async function protectAndLeave() {
     if (pending) return;
@@ -28,29 +46,35 @@
   beforeNavigate((navigation) => {
     // Refresh and external navigation use the browser's native beforeunload dialog.
     if (navigation.willUnload) return;
-    if (approved === navigation.to?.url.href) {
-      approved = null;
-      return;
-    }
+    const permitted = approved;
+    approved = undefined;
+    if (permitted && permitted.href === navigation.to?.url.href &&
+      (!permitted.traversal || (navigation.type === 'popstate' &&
+        navigation.delta === permitted.traversal.delta && navigation.from?.url.href === permitted.traversal.from))) return;
     if (isSessionNavigationDeferred()) return;
     if (
       navigation.to?.url.pathname === navigation.from?.url.pathname &&
       navigation.to?.url.search === navigation.from?.url.search
     )
       return;
-    if (activeDraftGuard()) {
+    if (pending) {
       navigation.cancel();
-      if (activeDraftGuard()?.busy?.()) {
+      return;
+    }
+    const guard = activeDraftGuard();
+    if (guard) {
+      if (guard.busy?.()) {
+        navigation.cancel();
         toast.error('Aguarde que a operação em curso termine antes de sair.');
         return;
       }
-      destination = navigation.to?.url.href ?? null;
+      if (!guard.needsFlush()) return;
+      destination = deferDeparture(navigation);
       void protectAndLeave();
       return;
     }
     if (hasUnsavedForms()) {
-      navigation.cancel();
-      destination = navigation.to?.url.href ?? null;
+      destination = deferDeparture(navigation);
       automaticFailure = false;
       open = true;
     }
@@ -59,11 +83,18 @@
     const target = destination;
     open = false;
     if (!target) return;
-    approved = target;
     try {
-      await goto(target);
+      if (target.traversal) {
+        const { from, delta, restored } = target.traversal;
+        if (!(await restored) || location.href !== from) return;
+        approved = target;
+        history.go(delta);
+      } else {
+        approved = target;
+        await goto(target.href);
+      }
     } catch {
-      approved = null;
+      approved = undefined;
       activeDraftGuard()?.resume?.();
       toast.error('Não foi possível abrir a página. As alterações continuam neste ecrã.');
     }
@@ -101,5 +132,5 @@
   busy={pending}
   tone="danger"
   onconfirm={() => void discardAndLeave()}
-  oncancel={() => (destination = null)}
+  oncancel={() => (destination = undefined)}
 />

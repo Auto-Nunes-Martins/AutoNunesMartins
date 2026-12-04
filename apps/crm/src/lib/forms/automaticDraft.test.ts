@@ -20,7 +20,9 @@ describe('automatic vehicle recovery drafts', () => {
       protected: protectedState,
       state: () => {},
     });
+    expect(draft.needsFlush()).toBe(false);
     text = 'first';
+    expect(draft.needsFlush()).toBe(true);
     const writing = draft.flush();
     text = 'newer';
     expect(protectedState).not.toHaveBeenCalled();
@@ -28,6 +30,7 @@ describe('automatic vehicle recovery drafts', () => {
     await writing;
     expect(saved).toEqual(['first', 'newer']);
     expect(protectedState).toHaveBeenCalledTimes(1);
+    expect(draft.needsFlush()).toBe(false);
     await draft.flush();
     expect(saved).toHaveLength(2);
   });
@@ -46,6 +49,7 @@ describe('automatic vehicle recovery drafts', () => {
     });
     text = 'edited';
     await expect(draft.flush()).rejects.toThrow('Quota');
+    expect(draft.needsFlush()).toBe(true);
     expect(state).toHaveBeenLastCalledWith('error');
     expect(protectedState).not.toHaveBeenCalled();
     await draft.flush();
@@ -82,7 +86,7 @@ describe('automatic vehicle recovery drafts', () => {
   });
 
   it('does not let a stale component unregister the current page guard', () => {
-    const first = { flush: async () => {}, discard: async () => {} };
+    const first = { flush: async () => {}, discard: async () => {}, needsFlush: () => false };
     const second = { ...first };
     const removeFirst = registerDraftGuard(first);
     const removeSecond = registerDraftGuard(second);

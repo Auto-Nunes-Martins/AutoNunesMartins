@@ -137,6 +137,7 @@
       markFormSaved(form());
       unregister = registerDraftGuard({
         flush: autosave.flush,
+        needsFlush: autosave.needsFlush,
         discard: discardLocal,
         resume: autosave.resume,
         busy: () => submitting || cancelling,

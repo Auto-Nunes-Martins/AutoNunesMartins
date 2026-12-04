@@ -1,6 +1,7 @@
 export interface DraftGuard {
   flush(): Promise<void>;
   discard(): Promise<void>;
+  needsFlush(): boolean;
   resume?(): void;
   busy?(): boolean;
   discardMessage?: string;
@@ -129,6 +130,7 @@ export function automaticDraft<T>(options: {
   }
   return {
     flush,
+    needsFlush: () => !stopped && (!!running || draftFingerprint(options.capture()) !== saved),
     update,
     discard,
     abandon,

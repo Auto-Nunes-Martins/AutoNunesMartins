@@ -273,6 +273,7 @@
       protectForms();
       unregister = registerDraftGuard({
         flush: autosave.flush,
+        needsFlush: autosave.needsFlush,
         discard: () => discardCreation(false),
         resume: () => {
           if (!serverDiscarded) {

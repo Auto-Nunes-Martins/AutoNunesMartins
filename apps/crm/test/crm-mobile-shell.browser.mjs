@@ -1847,6 +1847,59 @@ test(
   },
 );
 
+test('one browser Back leaves new vehicle creation and preserves Forward and the local draft', { timeout: 90000 }, async () => {
+  for (const width of [1366, 390]) {
+    const context = await openSession(width);
+    try {
+      const page = await context.newPage();
+      const previous = origin + '/viaturas?fuel=DIESEL';
+      const creation = origin + '/viaturas/nova';
+      await page.goto(previous);
+      await expect(page.getByRole('heading', { name: 'Viaturas', exact: true })).toBeVisible();
+      await page.waitForFunction(() => document.querySelector('.topbar')?.style.getPropertyValue('--tb-visible-height'));
+      const entryCount = await page.evaluate(() => {
+        window.creationHistoryMoves = [];
+        const go = history.go.bind(history);
+        history.go = (delta) => {
+          window.creationHistoryMoves.push(delta);
+          go(delta);
+        };
+        return history.length;
+      });
+      await page.locator('.topbar').getByRole('link', { name: /^Adicionar viatura$/i }).click();
+      await expect(page).toHaveURL(creation);
+      const model = page.locator('input[name="model"]');
+      await expect(model).toBeEnabled();
+      assert.deepEqual(await page.evaluate(() => window.creationHistoryMoves), []);
+      assert.equal(await page.evaluate(() => history.length), entryCount + 1);
+
+      await page.evaluate(() => history.back());
+      await expect(page).toHaveURL(previous);
+      await expect(page.getByRole('heading', { name: 'Viaturas', exact: true })).toBeVisible();
+      await expect(page.getByRole('status', { name: 'A abrir página' })).toHaveCount(0);
+      assert.deepEqual(await page.evaluate(() => window.creationHistoryMoves), []);
+      assert.equal(await page.evaluate(() => history.length), entryCount + 1);
+      await page.evaluate(() => history.forward());
+      await expect(page).toHaveURL(creation);
+      await expect(model).toBeEnabled();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await model.evaluate((input) => {
+        input.value = 'Modelo recuperado pelo histórico';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        history.back();
+      });
+      await expect(page).toHaveURL(previous);
+      await expect(page.getByRole('heading', { name: 'Viaturas', exact: true })).toBeVisible();
+      assert.equal(await page.evaluate(() => history.length), entryCount + 1);
+      await page.evaluate(() => history.forward());
+      await expect(page).toHaveURL(creation);
+      await expect(model).toHaveValue('Modelo recuperado pelo histórico');
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async () => {
   const context = await openSession(1366);
   try {
