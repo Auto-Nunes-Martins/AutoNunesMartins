@@ -25,16 +25,22 @@ before(async () => {
     export {default as ClerkLoading} from './ClerkLoading.svelte';
     const context=$state({isLoaded:true,session:null,step:'identifier'});
     export const useClerkContext=()=>context;
-    window.loginReview={activate(){context.session={id:'session-fixture'};},code(){context.step='code';},unload(){context.isLoaded=false;},shallow(){history.pushState({},'', '/crm/a-entrar');}};
+    window.loginReview={activate(){context.session={id:'session-fixture'};},code(){context.step='code';},reset(){context.step='reset';},unload(){context.isLoaded=false;},shallow(){history.pushState({},'', '/crm/a-entrar');}};
   `);
   await write('ClerkLoading.svelte', '<script>let {children}=$props();</script>');
   await write('SignIn.svelte', `
-    <script>import {useClerkContext} from './clerk.svelte.js';const fixture=useClerkContext();</script>
+    <script>import {useClerkContext} from './clerk.svelte.js';const fixture=useClerkContext();let digits=$state('');</script>
     <div class="cl-rootBox login-auth-root"><div class="cl-cardBox"><div class="cl-card login-auth-card">
       <div class="cl-main">
       {#if fixture.step==='code'}
       <p>Check your email</p>
-      <div class="cl-otpCodeFieldInputs">{#each Array(6) as _,i}<input class="cl-otpCodeFieldInput" aria-label={'Digit '+(i+1)} maxlength="1" />{/each}</div>
+      <div class="cl-otpCodeFieldInputContainer" style="position:relative">
+        <div class="cl-otpCodeFieldInputs">{#each Array(6) as _,i}<div class="cl-otpCodeFieldInput">{digits[i] ?? ''}</div>{/each}</div>
+        <input data-input-otp class="cl-input" autocomplete="one-time-code" aria-label="Code" maxlength="6" bind:value={digits} style="position:absolute;inset:0;height:100%" />
+      </div>
+      {:else if fixture.step==='reset'}
+      <button class="cl-alternativeMethodsBlockButton">Reset your password</button>
+      <div class="cl-formFieldRow"><input type="checkbox" class="login-field-input cl-formFieldCheckboxInput" id="devices" /><label class="cl-formFieldCheckboxLabel" for="devices">Sign out of all other devices</label></div>
       {:else}
       <button type="button" class="login-social-button">Continue with Google</button>
       <div class="fixture-divider">or</div>
@@ -127,8 +133,25 @@ for (const width of [1440, 780, 390, 320]) test(`login controls and focus remain
       const r=el.getBoundingClientRect();
       return [...el.querySelectorAll('input,button')].every(control=>{const c=control.getBoundingClientRect();return c.left>=r.left-1 && c.right<=r.right+1;});
     }));
-    await page.locator('.cl-otpCodeFieldInput').last().focus();
+    const code = page.getByLabel('Code', {exact:true});
+    await code.fill('246803');
+    assert.deepEqual(await page.locator('.cl-otpCodeFieldInput').allTextContents(), [...'246803']);
+    assert.equal(await code.evaluate(el=>getComputedStyle(el).opacity),'0');
+    for (const theme of ['light','dark']) {
+      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      assert.ok(await page.locator('.cl-otpCodeFieldInput').first().evaluate(el=>{
+        const style=getComputedStyle(el);
+        return style.color!==style.backgroundColor && el.clientHeight>=40 && el.clientWidth>=30;
+      }));
+    }
     if(process.env.LOGIN_REVIEW_SCREENSHOTS)await page.screenshot({path:path.join(process.env.LOGIN_REVIEW_SCREENSHOTS,`login-code-${width}.png`),fullPage:true});
+    await page.evaluate(()=>window.loginReview.reset());
+    const reset = page.getByRole('button',{name:'Reset your password'});
+    await reset.waitFor();
+    assert.equal(await reset.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+    const checkbox=page.getByRole('checkbox');
+    await checkbox.check();
+    assert.equal(Math.round((await checkbox.boundingBox()).width),18);
   } finally { await page.close(); }
 });
 

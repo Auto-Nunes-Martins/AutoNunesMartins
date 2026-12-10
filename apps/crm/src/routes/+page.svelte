@@ -128,7 +128,7 @@
   }
   .login-page :global(.cl-footer) {
     background: transparent !important;
-    border-top: 1px solid var(--color-border);
+    border-top: 0;
   }
   .login-page :global(.cl-footerActionText),
   .login-page :global(.cl-footerItem),
@@ -327,7 +327,7 @@
     flex-shrink: 1;
   }
   .login-page :global(.login-social-button),
-  .login-page :global(.login-field-input),
+  .login-page :global(.login-field-input:not([type='checkbox']):not([data-input-otp])),
   .login-page :global(.login-primary-button) {
     box-sizing: border-box;
     width: 100%;
@@ -359,7 +359,7 @@
     margin-bottom: 7px;
     color: var(--color-text);
   }
-  .login-page :global(.login-field-input) {
+  .login-page :global(.login-field-input:not([type='checkbox']):not([data-input-otp])) {
     min-height: 46px;
     border: 1px solid var(--color-border);
     box-shadow: none;
@@ -403,6 +403,76 @@
   .login-page :global(.cl-alert) {
     border: 1px solid var(--color-border);
     border-radius: 6px;
+  }
+  .auth-container :global(.cl-main > .cl-alternativeMethodsBlockButton),
+  .auth-container :global(.login-primary-button) {
+    min-height: 46px;
+    background: #cf101d;
+    color: #fff !important;
+  }
+  .auth-container :global(.cl-alternativeMethods) {
+    gap: 12px;
+  }
+  .auth-container :global(.cl-alternativeMethods .cl-alternativeMethodsBlockButton) {
+    min-height: 46px;
+    color: var(--color-text) !important;
+    padding: 10px 14px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 6px;
+    box-shadow: none;
+  }
+  .auth-container :global(.cl-lastAuthenticationStrategyBadge) {
+    background: var(--color-bg-1);
+    line-height: 1.4;
+    padding: 1px 6px;
+  }
+  .auth-container :global(input[data-input-otp]) {
+    /* Clerk captures typing on this overlay and paints the digits in separate slots. */
+    opacity: 0 !important;
+  }
+  .auth-container :global(.cl-otpCodeFieldInputs) {
+    display: flex;
+    gap: clamp(4px, 1vw, 8px);
+    justify-content: center;
+  }
+  .auth-container :global(.cl-otpCodeFieldInput) {
+    width: clamp(32px, 9vw, 44px);
+    height: 46px;
+    padding: 0;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 6px;
+    background: var(--color-bg-1);
+    color: var(--color-text);
+    font: 600 20px/1.2 Inter, system-ui, sans-serif;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .auth-container :global(.cl-otpCodeFieldInputContainer:focus-within .cl-otpCodeFieldInputs) {
+    outline: 2px solid var(--color-text-muted);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  .auth-container :global(:is(input[type='checkbox'], .cl-formFieldCheckboxInput)) {
+    width: 18px !important;
+    min-width: 18px;
+    max-width: 18px;
+    height: 18px;
+    min-height: 18px;
+    padding: 0;
+    flex: none;
+    accent-color: #cf101d;
+  }
+  .auth-container :global(.cl-formFieldRow:has(input[type='checkbox'])) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .auth-container :global(.cl-formFieldCheckboxLabel) {
+    flex: 1 1 auto;
+    text-align: start;
+    line-height: 1.5;
+    margin: 0;
   }
   @media (max-width: 1000px) {
     .login-form-side {
