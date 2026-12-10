@@ -10,6 +10,7 @@
     reload?: boolean;
     disabled?: boolean;
     loading?: boolean;
+    hasPopup?: 'dialog';
     /** Opt out for outline buttons with a bespoke or semantic surface. */
     neutralFeedback?: boolean;
     onclick?: (e: MouseEvent) => void;
@@ -26,6 +27,7 @@
     reload = false,
     disabled,
     loading,
+    hasPopup,
     neutralFeedback = true,
     onclick,
     children,
@@ -71,6 +73,7 @@
   </a>
 {:else}
   <button
+    aria-haspopup={hasPopup}
     {type}
     {form}
     disabled={disabled || loading}

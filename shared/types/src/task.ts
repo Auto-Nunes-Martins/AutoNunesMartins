@@ -1,30 +1,38 @@
 import { z } from 'zod';
 import { PriorityEnum, RecurrenceEnum, TaskStatusEnum } from './enums.js';
 
-export const taskCreateSchema = z
-  .object({
-    title: z.string().min(1, 'Título obrigatório').max(160),
-    description: z.string().max(6500).optional(),
-    contactKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-    status: TaskStatusEnum.default('TODO'),
-    priority: PriorityEnum.default('MEDIUM'),
-    assigneeId: z.string().optional(),
-    startDate: z.coerce.date().optional(),
-    dueDate: z.coerce.date().optional(),
-    reminderDate: z.coerce.date().optional(),
-    recurrence: RecurrenceEnum.default('NONE'),
-  })
-  .superRefine((data, ctx) => {
-    // Recurring tasks need a dueDate — the day-of-month of that date is
-    // what we shift forward each cycle, so without it we can't reschedule.
-    if (data.recurrence !== 'NONE' && !data.dueDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['dueDate'],
-        message: 'Tarefas recorrentes precisam de uma data de prazo.',
-      });
-    }
-  });
+export const taskCreateFields = z.object({
+  title: z.string().min(1, 'Título obrigatório').max(160),
+  description: z.string().max(6500).optional(),
+  contactKey: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  status: TaskStatusEnum.default('TODO'),
+  priority: PriorityEnum.default('MEDIUM'),
+  assigneeId: z.string().optional(),
+  startDate: z.coerce.date().optional(),
+  dueDate: z.coerce.date().optional(),
+  reminderDate: z.coerce.date().optional(),
+  recurrence: RecurrenceEnum.default('NONE'),
+});
+
+export function validateTaskRecurrence(
+  data: Pick<z.infer<typeof taskCreateFields>, 'recurrence' | 'dueDate'>,
+  ctx: z.RefinementCtx,
+) {
+  // Recurring tasks need a dueDate — the day-of-month of that date is
+  // what we shift forward each cycle, so without it we can't reschedule.
+  if (data.recurrence !== 'NONE' && !data.dueDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['dueDate'],
+      message: 'Tarefas recorrentes precisam de uma data de prazo.',
+    });
+  }
+}
+
+export const taskCreateSchema = taskCreateFields.superRefine(validateTaskRecurrence);
 export type TaskCreate = z.infer<typeof taskCreateSchema>;
 
 // `.partial()` doesn't exist on ZodEffects, so we rebuild the base shape

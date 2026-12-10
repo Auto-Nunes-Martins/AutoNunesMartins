@@ -17,6 +17,7 @@
     showFormErrors,
   } from '$lib/forms/formFeedback';
   import CustomerForm from '$lib/components/customer/CustomerForm.svelte';
+  import SaleOpportunityPicker from '$lib/components/sale/SaleOpportunityPicker.svelte';
   import type { CustomerListItem } from '$lib/server/customers';
   import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
@@ -77,7 +78,7 @@
   }
   let saleForm: HTMLFormElement;
   let customerSearch = $state('');
-  let customerId = $state('');
+  let customerId = $state(untrack(() => data.suggestedCustomerId ?? ''));
   let selectedFromSearch = $state<CustomerListItem | null>(null);
   let remoteCustomers = $state<CustomerListItem[] | null>(null);
   let remoteCustomerTotal = $state(0);
@@ -350,8 +351,9 @@
           if (result.type === 'success') {
             markFormSaved(formElement);
             toast.success('Venda registada.');
-            const saleId = (result.data as { id?: string })?.id;
-            const next = documentWarning && saleId ? `/vendas/${saleId}#documentos` : `/viaturas/${v.id}`;
+            const sale = result.data as { id?: string; opportunityId?: string };
+            const next = documentWarning && sale.id ? `/vendas/${sale.id}#documentos`
+              : sale.opportunityId && sale.id ? `/vendas/${sale.id}` : `/viaturas/${v.id}`;
             await goto(crmPath(next), { invalidateAll: true });
             return;
           } else if (result.type === 'failure') {
@@ -499,6 +501,17 @@
                 pretendido.
               </p>{/if}
           {/if}
+          {#key customerId}
+            {#if customerId}
+            <SaleOpportunityPicker
+              vehicleId={v.id}
+              {customerId}
+              origin={data.opportunityContext}
+              preferredCustomerId={data.suggestedCustomerId}
+              disabled={submitting}
+            />
+            {/if}
+          {/key}
         </div>
       </Panel>
 

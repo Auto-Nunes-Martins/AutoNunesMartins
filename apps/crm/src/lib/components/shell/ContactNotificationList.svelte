@@ -2,6 +2,7 @@
   import { Check, Mail, Trash2 } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   interface Item {
+    opportunityId?: string;
     draftKey?: string | null;
     id: string;
     name: string;
@@ -27,7 +28,11 @@
       <time datetime={item.createdAt}>{timestamp(item.createdAt)}</time>
     </div>
     <div class="actions">
-      <a class="create" href={crmPath('/tarefas/nova?' + (item.draftKey ? 'contacto=' + encodeURIComponent(item.draftKey) : 'aviso=' + encodeURIComponent(item.id)))} onclick={onNavigate}>Criar tarefa</a>
+      {#if item.opportunityId}
+        <a class="create" href={crmPath('/oportunidades?id=' + encodeURIComponent(item.opportunityId))} onclick={onNavigate}>Abrir oportunidade</a>
+      {:else}
+        <a class="create" href={crmPath('/tarefas/nova?' + (item.draftKey ? 'contacto=' + encodeURIComponent(item.draftKey) : 'aviso=' + encodeURIComponent(item.id)))} onclick={onNavigate}>Criar tarefa</a>
+      {/if}
       <button class="seen" type="button" disabled={!!deletingId} onclick={() => onSeen(item.id)} aria-label={'Marcar contacto de ' + item.name + ' como visto'} title="Marcar como visto"><Check size={15} aria-hidden="true" /> Visto</button>
       <button class="remove" type="button" disabled={!!deletingId} onclick={() => onDelete(item.id)} aria-label={'Eliminar aviso de ' + item.name + ' para toda a equipa'} title="Eliminar para todos"><Trash2 size={14} aria-hidden="true" /> Eliminar para todos</button>
     </div>

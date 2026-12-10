@@ -22,6 +22,11 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().min(1).optional(),
   CONTACT_FROM_EMAIL: z.string().email().optional(),
   CONTACT_TO_EMAIL: z.string().email().optional(),
+  OPPORTUNITY_EMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
+  OPPORTUNITY_RESEND_RECEIVING_KEY: z.string().min(1).optional(),
+  OPPORTUNITY_REPLY_DOMAIN: z.string().max(180).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i).optional(),
+  OPPORTUNITY_REPLY_SECRET: z.string().min(32).optional(),
+  OPPORTUNITY_RESEND_WEBHOOK_SECRET: z.string().min(16).optional(),
 
   DATABASE_URL: z.string().min(1),
   DIRECT_URL: z.string().min(1).optional(),

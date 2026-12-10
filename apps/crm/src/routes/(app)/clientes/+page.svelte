@@ -1,9 +1,10 @@
 <script lang="ts">
   import ListFreshness from '$lib/components/common/ListFreshness.svelte';
   import ListCount from '$lib/components/common/ListCount.svelte';
+  import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import { crmPath } from '$lib/paths';
-  import { Plus, Search, Users, X } from 'lucide-svelte';
+  import { Plus, Users } from 'lucide-svelte';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
@@ -46,12 +47,6 @@
         class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
         <PageDate />
-        {#await $listView.value ?? data.list then list}
-          {#if !list._error}
-            <span class="text-[var(--color-text-faint)]">·</span>
-            <ListCount label={`${list.total} no registo`} updating={$listView.updating} />
-          {/if}
-        {/await}
       </div>
     </div>
     <div class="flex items-center gap-2 md:flex-shrink-0">
@@ -78,42 +73,25 @@
     </div>
   </div>
 
-  <!-- Search (renders immediately, independent of data) -->
-  <Panel>
-    <div class="p-4 flex flex-wrap items-center gap-3">
-      <div
-        class="flex-1 relative flex items-center h-11 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] focus-within:border-[var(--color-red)] transition-colors"
-        style="border-radius: var(--radius-btn);"
-      >
-        <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
-        <input
-          type="search"
-          aria-label="Pesquisar clientes por nome, NIF, telefone ou email"
-          placeholder="Pesquisar por nome, NIF, telefone ou email…"
-          value={data.filters.q ?? ''}
-          oninput={(e) => setQ(e.currentTarget.value)}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') navigation.flush();
-          }}
-          class="min-w-0 flex-1 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
-        />
-      </div>
-      {#if hasFilters}
-        <button
-          type="button"
-          onclick={() => setQ('')}
-          class="inline-flex items-center gap-1.5 px-3 h-11 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--color-text-muted)] hover:text-[var(--color-red)] transition-colors"
-        >
-          <X class="h-3 w-3" />
-          Limpar
-        </button>
-      {/if}
-    </div>
-  </Panel>
+  <ListFilterBar
+    label="Pesquisar clientes por nome, NIF, telefone ou email"
+    placeholder="Pesquisar por nome, NIF, telefone ou email…"
+    value={data.filters.q ?? ''}
+    onSearch={setQ}
+    onCommit={navigation.flush}
+    onClear={hasFilters ? () => navigation.clear() : undefined}
+  />
 
   <ListFreshness snapshot={$listView} />
   <!-- Streamed table -->
   <Panel busy={$listView.updating}>
+    {#snippet header()}
+      {#await $listView.value ?? data.list}
+        <ListCount updating />
+      {:then list}
+        <ListCount label={list._error ? undefined : list.total + ' no registo'} updating={$listView.updating} />
+      {/await}
+    {/snippet}
     {#await $listView.value ?? data.list}
       <CustomerTableSkeleton rows={6} />
     {:then list}

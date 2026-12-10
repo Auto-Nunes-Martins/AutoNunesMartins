@@ -197,8 +197,10 @@ for (const scenario of ['normal', 'pending', 'blocked'])
     const context = await browser.newContext({ viewport: { width: 390, height: 900 } }),
       page = await context.newPage();
     let posts = 0;
+    await page.route('**/vender/oportunidades?*', (route) => route.fulfill({ json: { items: [] } }));
     await page.route('**/?/submit', async (route) => {
       posts++;
+      assert.match(route.request().postData() ?? '', /WALK_IN/);
       await route.fulfill({
         json: { type: 'failure', status: 422, data: { error: 'Falha de teste: dados mantidos.' } },
       });
@@ -207,6 +209,9 @@ for (const scenario of ['normal', 'pending', 'blocked'])
       await page.goto(`${origin}/?${scenario}`);
       await page.waitForFunction(() => window.reviewReady);
       await page.getByRole('button', { name: /Cliente teste/ }).click();
+      const source = page.getByRole('combobox', { name: 'Origem do negócio' });
+      assert.equal(await source.locator('option').first().textContent(), 'Por identificar');
+      await source.selectOption('WALK_IN');
       const submit = page.getByRole('button', { name: 'Registar venda', exact: true });
       if (scenario === 'normal') {
         const calculation = page.getByText('Ver cálculo', { exact: true });
@@ -239,6 +244,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         document.querySelector('[data-sonner-toast]')?.textContent?.includes('Falha de teste'),
       );
       assert.equal(posts, 1, 'one POST after continuation, without repeat confirmation');
+      assert.equal(await source.inputValue(), 'WALK_IN');
       await page.getByRole('dialog', { name: 'Vender com documentos em falta?' }).waitFor({ state: 'hidden' });
       assert.equal(await page.locator('[name=salePrice]').inputValue(), '19000');
     } finally {

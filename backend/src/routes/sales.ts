@@ -7,6 +7,8 @@ import {
   DeliveryStatusEnum,
   saleCommissionSchema,
   saleCreateSchema,
+  saleAttributionSchema,
+  saleOriginSchema,
 } from '@anm/types';
 import {
   SaleNotFound,
@@ -19,6 +21,7 @@ import {
   listSales,
   updateSaleCommission,
   updateSaleDelivery,
+  updateSaleAttribution,
 } from '../lib/server/saleService.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
 import { TaskValidationError } from '../lib/server/taskService.js';
@@ -26,6 +29,7 @@ import { param } from '../lib/http.js';
 import { readCrmList } from '../lib/data/crmListCache.js';
 import { addSaleThumbnails } from '../lib/server/saleListThumbnails.js';
 import { logger } from '../logger.js';
+import { OpportunityError } from '../lib/server/opportunityService.js';
 
 import { saleCancellationDecisionSchema, saleCancellationSchema } from '@anm/types';
 import {
@@ -59,6 +63,8 @@ const deliveryUpdateSchema = z.object({
 });
 
 const listQuerySchema = z.object({
+  origin: saleOriginSchema.optional(),
+  websiteContact: z.literal('1').optional(),
   state: z.enum(['ACTIVE', 'CANCELLED']).default('ACTIVE'),
   q: z.string().optional(),
   deliveryStatus: DeliveryStatusEnum.optional(),
@@ -115,6 +121,10 @@ router.post(
       });
       res.status(201).json(result);
     } catch (err) {
+      if (err instanceof OpportunityError) {
+        res.status(err.status).json({ error: err.message, field: err.field });
+        return;
+      }
       if (err instanceof SaleCancellationError) {
         res.status(err.status).json({ error: err.message });
         return;
@@ -161,6 +171,35 @@ router.get(
       return;
     }
     res.json(sale);
+  }),
+);
+
+router.patch(
+  '/:id/attribution',
+  requireUser,
+  asyncHandler(async (req: AuthedRequest, res: Response) => {
+    const parsed = saleAttributionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Reveja a origem e a conversa selecionadas.' });
+      return;
+    }
+    try {
+      await updateSaleAttribution(param(req, 'id'), parsed.data, {
+        actorId: req.user!.id,
+        actorName: req.user!.name,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof SaleNotFound) {
+        res.status(404).json({ error: 'Venda não encontrada.' });
+        return;
+      }
+      if (err instanceof OpportunityError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
   }),
 );
 

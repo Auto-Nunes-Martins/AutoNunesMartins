@@ -51,6 +51,7 @@ beforeEach(() => {
       const snapshot = rows.map((row) => ({ ...row }));
       const tx = {
         $queryRaw: mocks.lock,
+        opportunity: { findUnique: async () => null },
         task: {
           findUnique: async ({ where }: any) => rows.find((row) => row.id === where.id) ?? null,
           findFirst: async ({ where }: any) => {

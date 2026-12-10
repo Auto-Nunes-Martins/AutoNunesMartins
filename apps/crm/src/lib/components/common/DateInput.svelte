@@ -26,6 +26,8 @@
   ];
   const uid = $props.id();
   function portal(node: HTMLElement) {
+    // Keep popovers inside a modal's active subtree so they stay interactive.
+    if (node.closest('dialog')) return;
     document.body.appendChild(node);
     return {
       destroy() {

@@ -1,5 +1,7 @@
 # Pedidos de contacto por email
 
+Na V2, os pedidos novos também criam uma oportunidade e um aviso persistido antes da tentativa de envio da cópia interna. O aviso aponta para a ficha. As regras do formulário e o envio para a caixa do stand conservam o fluxo descrito neste documento. [Gestão de oportunidades e configuração do email comercial](commercial-opportunities.md)
+
 Implementado em 10 de outubro de 2026. O envio está desativado por omissão; faltam os dados oficiais e a configuração do serviço. Não houve envio real nem aprovação de publicação.
 
 Cada colaborador ativo pode marcar um contacto como visto no sino. O último «Visto» da equipa ativa elimina o aviso e as respetivas marcas de leitura. «Eliminar para todos» remove o aviso partilhado e regista a ação e o colaborador na atividade recente. Esse registo não contém o nome, o email ou a mensagem do visitante. Para pedidos com rascunho disponível, o sino e o email abrem o mesmo formulário de criação de tarefa. Nos restantes avisos, o sino permite preparar uma nova tarefa com o nome e o assunto ainda visíveis.

@@ -15,8 +15,8 @@
   }
 
   .design.site.site-home .about {
-    margin-top: 48px;
-    padding-block: 40px;
+    margin-top: 32px;
+    padding-block: var(--site-space-section);
     gap: 24px;
     border-top-color: var(--line);
   }

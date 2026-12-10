@@ -13,3 +13,5 @@ export * from './photoFraming.js';
 export * from './photoFramingBrowser.js';
 export * from './review.js';
 export * from './facebookPublication.js';
+export * from './opportunity.js';
+export { descriptionText, RICH_DESCRIPTION_PREFIX } from './richDescription.js';

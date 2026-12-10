@@ -4,6 +4,8 @@ import type {
   DeliveryStatus,
   Fuel,
   SaleCreate,
+  SaleOrigin,
+  SaleAttribution,
   SaleCancellation,
   SaleCancellationDecision,
   TradeInDisposition,
@@ -13,6 +15,7 @@ import { apiJson } from './api.js';
 
 export interface SaleListItem {
   id: string;
+  origin: SaleOrigin;
   saleDate: string;
   salePrice: string;
   purchasePrice: string;
@@ -62,6 +65,8 @@ export interface SaleListResponse {
 }
 
 export interface SaleListParams {
+  origin?: SaleOrigin;
+  websiteContact?: '1';
   state?: 'ACTIVE' | 'CANCELLED';
   q?: string;
   deliveryStatus?: DeliveryStatus;
@@ -85,6 +90,8 @@ function toQuery(params: Record<string, unknown>): string {
 }
 
 export interface SaleDetailResponse {
+  origin: SaleOrigin;
+  opportunity: { id: string; subject: string } | null;
   documents: string[];
   documentTaskId: string | null;
   documentTaskCreated: boolean;
@@ -254,6 +261,11 @@ export interface CancellationReview extends Omit<ResolutionContext, 'tradeIn'> {
 }
 
 export const salesApi = {
+  updateAttribution(event: Ev, id: string, body: SaleAttribution) {
+    return apiJson(event, '/api/sales/' + encodeURIComponent(id) + '/attribution', {
+      method: 'PATCH', body: JSON.stringify(body),
+    });
+  },
   resolutionContext(event: Ev, id: string): Promise<ResolutionContext> {
     return apiJson(event, `/api/sales/${id}/cancellation/context`);
   },

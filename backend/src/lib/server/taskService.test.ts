@@ -39,6 +39,7 @@ beforeEach(() => {
   mocks.transaction.mockImplementation(async (callback) =>
     callback({
       $queryRaw: mocks.queryRaw,
+      opportunity: { findUnique: async () => null },
       task: {
         deleteMany: mocks.deleteMany,
         create: mocks.create,

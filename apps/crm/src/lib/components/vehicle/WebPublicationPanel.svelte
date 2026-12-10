@@ -1,7 +1,8 @@
 <script lang="ts">
   import DialogDismiss from '../common/DialogDismiss.svelte';
   import { normalizeDecimal } from '$lib/forms/numericField';
-  import { ArrowUpRight, Eye, ImageOff } from 'lucide-svelte';
+  import { Eye, ImageOff } from 'lucide-svelte';
+  import PublicVehicleLink from './PublicVehicleLink.svelte';
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { photoAttrs, type SignedVariantPhoto } from '$lib/photos/vehicleImage';
   import { framingStyle, photoFraming, type FacebookHistory, type FacebookSelection, type GalleryPhotoFraming } from '@anm/types';
@@ -447,10 +448,7 @@
   <div class="publication-editor" id={editorId} hidden={hidePublication}>
     <div id="publicacao" class="publication-anchor"></div>
     {#snippet publicLink(slug: string)}
-      <a class="public-view-link" href={publicVehicleUrl(PUBLIC_WEBSITE_URL, slug)}
-        target="_blank" rel="noopener noreferrer" aria-label="Ver ficha pública">
-        <span class="public-view-text">Ver ficha pública</span><ArrowUpRight size={16} aria-hidden="true" />
-      </a>
+      <PublicVehicleLink href={publicVehicleUrl(PUBLIC_WEBSITE_URL, slug)} />
     {/snippet}
     {#snippet websiteEditor()}
     <section class="web-publication" class:embedded={unified} aria-label="Dados do website">
@@ -711,10 +709,8 @@
   .editing-panels > :global(*) {
     min-width: 0;
   }
-  .public-view-link {
-    margin-left: auto;
-    align-self: center;
-    white-space: nowrap;
+  .heading > :global(.public-view-link) {
+    margin-inline-start: auto;
   }
   .publication-group-title {
     font-size: 13px;
@@ -789,31 +785,6 @@
     line-height: 1.7;
     margin: 15px 0;
   }
-  a {
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 13px;
-  }
-  .public-view-text {
-    position: relative;
-    text-decoration: none;
-    text-underline-offset: 4px;
-  }
-  .public-view-text::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    width: 0;
-    height: 1px;
-    background: currentColor;
-    transition: width 420ms ease;
-  }
-  .public-view-link:is(:hover, :focus-visible) .public-view-text::after {
-    width: 100%;
-  }
   form {
     margin-top: 20px;
   }
@@ -866,7 +837,6 @@
   .website-public-link {
     grid-area: 1 / 2;
   }
-  .website-public-link .public-view-link { min-height: 40px; }
   @container publication (max-width: 480px) {
     .publication-preview-tools {
       grid-template-columns: minmax(0, 1fr);
@@ -876,7 +846,6 @@
       grid-area: 2 / 1;
       justify-self: start;
     }
-    .website-public-link .public-view-link { font-size: 12px; gap: 5px; }
     .publication-preview > summary { padding-inline: 8px; gap: 5px; }
     .publication-preview > summary > span { white-space: normal; }
   }
@@ -1012,7 +981,7 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
-  :is(button, input, a):focus-visible {
+  :is(button, input):focus-visible {
     outline: 2px solid var(--color-text);
     outline-offset: 3px;
   }
@@ -1025,42 +994,4 @@
     }
   }
 
-  .public-view-link {
-    align-self: center;
-    align-items: center;
-    min-height: 44px;
-    padding-block: 0;
-    gap: 8px;
-  }
-  .public-view-link:focus-visible :global(svg) {
-    transform: translate(3px, -3px);
-  }
-  @media (hover: hover) {
-    .public-view-link:hover :global(svg) {
-      transform: translate(3px, -3px);
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .public-view-link :global(svg) {
-      transition:
-        transform 220ms ease,
-        color 300ms ease;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .public-view-link :global(svg),
-    .public-view-link:is(:hover, :focus-visible) :global(svg) {
-      transition: none;
-      transform: none;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .public-view-text::after {
-      transition: none;
-    }
-  }
-  .public-view-link :global(svg) {
-    position: relative;
-    top: -1px;
-  }
 </style>

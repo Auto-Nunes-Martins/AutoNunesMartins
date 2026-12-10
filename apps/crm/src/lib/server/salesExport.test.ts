@@ -11,6 +11,7 @@ const items = Array.from(
     ({
       id: `sale-${i}`,
       saleDate: '2026-01-01',
+      origin: 'WEBSITE',
       salePrice: '100',
       purchasePrice: '50',
       expensesTotal: '10',
@@ -54,15 +55,18 @@ describe('complete filtered sales exports', () => {
   });
   it('exports all 205 CSV rows, preserving filters and backend page cap', async () => {
     const response = await GET({
-      url: new URL('http://test/vendas/export?format=csv&q=Ford&dateFrom=2026-01-01&sortDir=asc'),
+      url: new URL('http://test/vendas/export?format=csv&q=Ford&origin=WEBSITE&websiteContact=1&dateFrom=2026-01-01&sortDir=asc'),
     } as any);
     const csv = await response.text();
     expect(csv.trim().split(/\r?\n/)).toHaveLength(206);
     expect(csv).toContain('Client-204');
+    expect(csv).toContain('Website do stand');
     expect(mocks.apiJson).toHaveBeenCalledTimes(3);
     for (const [, path] of mocks.apiJson.mock.calls) {
       const query = new URL(path, 'http://test').searchParams;
       expect(query.get('q')).toBe('Ford');
+      expect(query.get('origin')).toBe('WEBSITE');
+      expect(query.get('websiteContact')).toBe('1');
       expect(query.get('dateFrom')).toBe('2026-01-01');
       expect(query.get('sortDir')).toBe('asc');
       expect(query.get('pageSize')).toBe('100');

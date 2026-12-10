@@ -1,4 +1,5 @@
 import type { Fuel, VehicleStatus, DeliveryStatus } from '@anm/types';
+import { saleOriginSchema } from '@anm/types/sale';
 import type { VehicleListParams } from '$lib/server/vehicles';
 import type { SaleListParams } from '$lib/server/sales';
 import type { CustomerListParams } from '$lib/server/customers';
@@ -57,6 +58,8 @@ function pickDeliveryStatus(value: string | null): DeliveryStatus | undefined {
 export function salesFilters(url: URL): SaleListParams {
   const sp = url.searchParams;
   const params: SaleListParams = {
+    origin: saleOriginSchema.safeParse(sp.get('origin')).data,
+    websiteContact: sp.get('websiteContact') === '1' ? '1' : undefined,
     q: sp.get('q') ?? undefined,
     deliveryStatus: pickDeliveryStatus(sp.get('deliveryStatus')),
     dateFrom: sp.get('dateFrom') ?? undefined,

@@ -17,7 +17,9 @@ export type ContactReservation =
   | { kind: 'limited'; retryAfter: number }
   | { kind: 'conflict' };
 export interface ContactBudgetStore {
-  reserve(visitor: string, requestId: string, payload: string): Promise<ContactReservation>;
+  reserve(
+    visitor: string, requestId: string, payload: string, enquiry?: ContactEmailData,
+  ): Promise<ContactReservation>;
   finish(
     key: string,
     token: number,
@@ -31,25 +33,30 @@ const RETRY_HOURS = 23;
 const RETENTION_DAYS = 35;
 const MAX_ROWS = 10_000;
 
+/** Serialize contact writers across replicas. Never hold this lock during a send. */
+export async function lockContactBudget(tx: BudgetQuery) {
+  await tx.query(`INSERT INTO "ContactBudgetCounter" ("key","count","expiresAt")
+    VALUES ('lock',0,'9999-01-01') ON CONFLICT ("key") DO NOTHING`);
+  await tx.query(`SELECT "key" FROM "ContactBudgetCounter" WHERE "key"='lock' FOR UPDATE`);
+}
+
 export function createContactBudgetStore(
   db: ContactBudgetDatabase,
   secret: string,
   limits: ContactLimits,
+  recordEnquiry?: (tx: BudgetQuery, key: string, payloadHash: string, enquiry: ContactEmailData) => Promise<void>,
 ): ContactBudgetStore {
   const digest = (scope: string, value: string) =>
     createHmac('sha256', secret)
       .update(scope + ':' + value)
       .digest('hex');
   return {
-    reserve(visitor, requestId, payload) {
+    reserve(visitor, requestId, payload, enquiry) {
       const key = digest('request', requestId);
       const payloadHash = digest('payload', payload);
       const visitorKey = 'visitor:' + digest('visitor', visitor);
       return db.transaction(async (tx) => {
-        // Serialize only reservations across replicas; never hold this lock during a send.
-        await tx.query(`INSERT INTO "ContactBudgetCounter" ("key","count","expiresAt")
-          VALUES ('lock',0,'9999-01-01') ON CONFLICT ("key") DO NOTHING`);
-        await tx.query(`SELECT "key" FROM "ContactBudgetCounter" WHERE "key"='lock' FOR UPDATE`);
+        await lockContactBudget(tx);
         const [clock] = await tx.query<{ now: Date }>('SELECT clock_timestamp() AS now');
         if (!clock) throw new Error('Database clock unavailable');
         const current = new Date(clock.now);
@@ -77,13 +84,12 @@ export function createContactBudgetStore(
           [key],
         );
         if (!attempt) {
-          // A retained CRM event also prevents replay after attempt metadata expires.
-          // Once both the attempt and shared notice are removed, that guarantee ends.
-          const [event] = await tx.query<{ metadata: { payloadHash?: string } }>(
+          // Legacy notices mean the provider accepted the stand email.
+          const [event] = await tx.query<{ metadata: { payloadHash?: string; opportunityId?: string } }>(
             'SELECT "metadata" FROM "ActivityLog" WHERE "id"=$1',
             ['contact:' + key],
           );
-          if (event)
+          if (event && !event.metadata.opportunityId)
             return event.metadata.payloadHash === payloadHash
               ? { kind: 'sent' }
               : { kind: 'conflict' };
@@ -149,6 +155,9 @@ export function createContactBudgetStore(
             [bucket.key, bucket.end, current],
           );
         }
+        if (!attempt && recordEnquiry && (await tx.query(
+          'SELECT 1 FROM "OpportunityEvent" WHERE "requestKey"=$1', [key],
+        )).length) return { kind: 'conflict' };
         const token = (attempt?.token ?? 0) + 1;
         // Every provider attempt consumes all budgets, even on timeout or provider rejection.
         // Never refund uncertain attempts: a provider may have accepted them before a timeout.
@@ -166,6 +175,7 @@ export function createContactBudgetStore(
             token,
           ],
         );
+        if (enquiry && recordEnquiry) await recordEnquiry(tx, key, payloadHash, enquiry);
         return { kind: 'send', key, token };
       });
     },
@@ -194,7 +204,13 @@ export function createContactBudgetStore(
               [key, slug],
             );
           }
-          // Acceptance and one shared CRM event commit together; removal is shared too.
+          const [event] = recordEnquiry
+            ? await tx.query<{ opportunityId: string }>(
+                'SELECT "opportunityId" FROM "OpportunityEvent" WHERE "requestKey"=$1', [key],
+              )
+            : [];
+          // Requests recorded before opportunity intake still need the old notice.
+          if (event) return;
           const name = preview.name.slice(0, 120),
             subject = preview.subject.slice(0, 120);
           await tx.query(

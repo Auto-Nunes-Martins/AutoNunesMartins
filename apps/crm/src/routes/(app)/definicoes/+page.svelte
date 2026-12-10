@@ -5,7 +5,6 @@
   import { crmPath } from '$lib/paths';
   import { ArrowUpRight, Moon, Palette, Settings as SettingsIcon, Sun } from 'lucide-svelte';
   import AccountProfile from '$lib/components/account/AccountProfile.svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
@@ -25,17 +24,7 @@
   <title>Definições · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="pt-8 pb-12 space-y-6">
-  <div>
-    <PageTitle text="Definições" size="lg" />
-    <p
-      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
-    >
-      <span class="text-[var(--color-red)]">●</span>
-      Preferências do painel e perfil do utilizador
-    </p>
-  </div>
-
+<section class="space-y-6" aria-label="Preferências e perfil">
   <!-- Appearance -->
   <Panel>
     <PanelHeader icon={Palette} title="Aparência" />

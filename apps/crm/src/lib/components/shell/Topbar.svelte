@@ -30,6 +30,7 @@
     if (path.startsWith(crmPath('/viaturas'))) return ['Painel', 'Viaturas'];
     if (path.startsWith(crmPath('/clientes'))) return ['Painel', 'Clientes'];
     if (path.startsWith(crmPath('/tarefas'))) return ['Painel', 'Tarefas'];
+    if (path.startsWith(crmPath('/oportunidades'))) return ['Painel', 'Oportunidades'];
     if (path.startsWith(crmPath('/vendas'))) return ['Painel', 'Vendas'];
     if (path.startsWith(crmPath('/financeiro'))) return ['Painel', 'Financeiro'];
     if (path.startsWith(crmPath('/atividade'))) return ['Painel', 'Atividade'];

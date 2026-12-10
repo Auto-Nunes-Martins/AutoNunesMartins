@@ -68,8 +68,44 @@ export const saleCommissionSchema = moneySchema.refine(
   'A comissão deve ser entre 0 e 9 999 999 999,99 €.',
 );
 
+export const saleOriginSchema = z.enum([
+  'UNKNOWN',
+  'WEBSITE',
+  'WALK_IN',
+  'STANDVIRTUAL',
+  'OLX',
+  'SOCIAL_MEDIA',
+  'REFERRAL',
+  'RETURNING_CUSTOMER',
+  'OTHER',
+]);
+export type SaleOrigin = z.infer<typeof saleOriginSchema>;
+export const saleOriginLabels: Record<SaleOrigin, string> = {
+  UNKNOWN: 'Por identificar',
+  WEBSITE: 'Website do stand',
+  WALK_IN: 'Visita ao stand',
+  STANDVIRTUAL: 'Standvirtual',
+  OLX: 'OLX',
+  SOCIAL_MEDIA: 'Redes sociais',
+  REFERRAL: 'Recomendação',
+  RETURNING_CUSTOMER: 'Cliente habitual',
+  OTHER: 'Outra origem',
+};
+
+export const saleAttributionSchema = z
+  .object({
+    origin: saleOriginSchema.optional(),
+    opportunityId: z.string().uuid().optional(),
+    expectedOrigin: saleOriginSchema,
+    expectedOpportunityId: z.string().uuid().nullable(),
+  })
+  .strict();
+export type SaleAttribution = z.infer<typeof saleAttributionSchema>;
+
 export const saleCreateSchema = z.object({
   vehicleId: z.string().min(1),
+  origin: saleOriginSchema.optional(),
+  opportunityId: z.string().uuid().optional(),
   customerId: z.string().min(1),
   salePrice: moneySchema,
   saleDate: z.coerce.date(),

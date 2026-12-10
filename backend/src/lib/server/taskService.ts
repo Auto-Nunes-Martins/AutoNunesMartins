@@ -267,6 +267,27 @@ async function applyTaskStatus(
     spawnedTaskId = spawned.id;
     nextOccurrenceDate = newDueDate ? newDueDate.toISOString() : null;
 
+    const opportunity = await tx.opportunity.findUnique({
+      where: { taskId: id },
+      select: { id: true },
+    });
+    if (opportunity) {
+      const followed = await tx.opportunity.updateMany({
+        where: { id: opportunity.id, taskId: id, state: 'OPEN' },
+        data: { taskId: spawned.id, revision: { increment: 1 }, lastActivity: completion },
+      });
+      if (followed.count)
+        await tx.opportunityEvent.create({
+          data: {
+            opportunityId: opportunity.id,
+            actorId: actor.actorId,
+            kind: 'TASK',
+            subject: spawned.title,
+            source: nextOccurrenceDate?.slice(0, 10),
+          },
+        });
+    }
+
     await emitActivity(tx, {
       actorId: actor.actorId,
       type: 'TASK_CREATED',

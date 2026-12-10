@@ -13,45 +13,48 @@
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
     <PageTitle text="Nova" accent=" Viatura" size="lg" />
-    <p
-      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
-    >
+    <p class="mt-2 text-[13px] text-[var(--color-text-muted)]">
       <span class="text-[var(--color-red)]">●</span>
       Adicionar entrada ao inventário
     </p>
   </div>
 
   {#key data.draftOwner}
-  {#if !data.vehicle}<ol class="creation-steps" aria-label="Etapas da criação de viatura">
-      <li aria-current={!data.vehicle ? 'step' : undefined}>
-        <span>1</span>
-        <div>
-          <strong>Dados da viatura</strong><small>Identificação, aquisição e valores</small>
-        </div>
-      </li>
-      <li aria-current={data.vehicle ? 'step' : undefined}>
-        <span>2</span>
-        <div>
-          <strong>Preparar a ficha</strong><small
-            >Prepare a apresentação e escolha se publica</small
-          >
-        </div>
-      </li>
-    </ol>{/if}
-  {#if data.vehicle}
-    {#key data.vehicle.id}<VehicleCreationWizard
-        vehicle={data.vehicle}
-        photos={data.signedPhotos}
-        intendedStatus={data.intendedStatus}
-        draftOwner={data.draftOwner}
-      />{/key}
-  {:else}
-    <NewVehicleDraftForm draftOwner={data.draftOwner} />
-    <p class="text-sm text-[var(--color-text-muted)]">
-      Ao continuar, é criado um rascunho fora do stock definitivo. No passo seguinte pode
-      adicionar fotografias e escolher onde publicar.
-    </p>
-  {/if}
+    {#if data.vehicle}
+      {#key data.vehicle.id}<VehicleCreationWizard
+          vehicle={data.vehicle}
+          photos={data.signedPhotos}
+          intendedStatus={data.intendedStatus}
+          draftOwner={data.draftOwner}
+        />{/key}
+    {:else}
+      <NewVehicleDraftForm draftOwner={data.draftOwner}>
+        {#snippet steps()}
+          <ol class="creation-steps" aria-label="Etapas da criação de viatura">
+            <li aria-current={!data.vehicle ? 'step' : undefined}>
+              <span>1</span>
+              <div>
+                <strong>Dados da viatura</strong><small>Identificação, aquisição e valores</small>
+              </div>
+            </li>
+            <li aria-current={data.vehicle ? 'step' : undefined}>
+              <span>2</span>
+              <div>
+                <strong>Preparar a ficha</strong><small
+                  >Prepare a apresentação e escolha se publica</small
+                >
+              </div>
+            </li>
+          </ol>
+        {/snippet}
+        {#snippet footerNote()}
+          <p class="text-sm text-[var(--color-text-muted)]">
+            Ao continuar, é criado um rascunho fora do stock definitivo. No passo seguinte pode
+            adicionar fotografias e escolher onde publicar.
+          </p>
+        {/snippet}
+      </NewVehicleDraftForm>
+    {/if}
   {/key}
 </section>
 

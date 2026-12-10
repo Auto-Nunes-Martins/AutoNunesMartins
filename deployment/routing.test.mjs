@@ -11,6 +11,7 @@ test('explicit host and prefix boundaries; encoded/dot paths are rejected', () =
     ['/crm/_app/a.js', 'crm'],
     ['/crm/api/users', 'crm'],
     ['/api/public/vehicles', 'backend'],
+    ['/webhooks/opportunities/resend', 'backend'],
     ['/api/contact', 'website'],
     ['/crmobile', 'website'],
     ['/healthz', 'health'],
@@ -198,6 +199,9 @@ test('proxy isolation, forwarded-header injection, POST origin, bearer API and e
       body: 'hello',
     });
     assert.equal(action.status, 200);
+    const webhook = await request('/webhooks/opportunities/resend', { method: 'POST', body: 'fixture' });
+    assert.equal((await webhook.json()).service, 'backend');
+    assert.equal((await request('/webhooks/opportunities/resend/extra', { method: 'POST' })).status, 403);
     assert.equal(
       (
         await request('/', {

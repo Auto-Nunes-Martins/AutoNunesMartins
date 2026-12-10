@@ -7,7 +7,7 @@
   import { page } from '$app/stores';
   import { activeCreationDraftId } from '$lib/forms/activeCreationDraft';
   import { draftNotificationsRevision } from '$lib/components/vehicle/creationLifecycle';
-  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks } from 'lucide-svelte';
+  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks, X } from 'lucide-svelte';
   import ContactNotificationList from './ContactNotificationList.svelte';
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
@@ -209,28 +209,19 @@
       class="alerts-panel fixed left-2 right-2 top-[76px] w-auto md:absolute md:left-auto md:right-0 md:top-[calc(100%+8px)] md:w-[390px] border border-[var(--color-border)] shadow-xl z-50 panel-surface"
       style="border-radius: var(--radius-card);"
       role="dialog"
-      aria-label="Alertas"
+      aria-labelledby={uid + '-title'}
       transition:panelTransition
     >
-      <header
-        class="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border)]"
-      >
-        <div class="flex items-center gap-2.5">
-          <BrandBell class="h-[18px] w-[18px] text-[var(--color-text)]" />
-          <div class="h-[18px] w-[1.5px] bg-[var(--color-red)]"></div>
-          <h3
-            class="font-display text-[19px] font-bold italic tracking-[-0.01em] leading-none text-[var(--color-text)]"
-          >
-            Alertas
-          </h3>
+      <header class="alerts-header">
+        <span class="alerts-header-icon" aria-hidden="true">
+          <BrandBell class="h-[18px] w-[18px]" />
+        </span>
+        <div class="alerts-header-copy">
+          <h3 id={uid + '-title'}>Alertas</h3>
+          {#if badge > 0}
+            <span class="pending-count">{badge} pendente{badge === 1 ? '' : 's'}</span>
+          {/if}
         </div>
-        {#if badge > 0}
-          <span
-            class="pending-count"
-          >
-            {badge} pendente{badge === 1 ? '' : 's'}
-          </span>
-        {/if}
         <button
           type="button"
           aria-label="Fechar alertas"
@@ -238,7 +229,7 @@
           onclick={() => {
             close();
             buttonEl?.focus({ preventScroll: true });
-          }}><span aria-hidden="true">×</span></button
+          }}><X size={17} aria-hidden="true" /></button
         >
       </header>
 
@@ -342,9 +333,62 @@
   .activity-row time { font-size: .68rem; font-variant-numeric: tabular-nums; }
   .activity-row:is(a):hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
   .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
-  .alerts-close { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:var(--radius-btn); background:transparent; box-shadow:none; color:var(--color-text-muted); font-size:1rem; line-height:1; }
-  @media (hover: hover) { .alerts-close:hover { color:var(--color-text); background:color-mix(in srgb,var(--color-text) 7%, transparent); } }
-  .pending-count { margin-inline-start: auto; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-warning); }
+  .alerts-header {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 10px 12px 16px;
+    border-block-end: 1px solid var(--color-border);
+  }
+  .alerts-header-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-2);
+    color: var(--color-text-muted);
+  }
+  .alerts-header-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+  .alerts-header-copy h3 {
+    color: var(--color-text);
+    font: 650 16px/1.2 var(--font-sans);
+    letter-spacing: -0.015em;
+  }
+  .pending-count {
+    margin-inline-start: auto;
+    color: var(--color-warning);
+    font: 550 12px/1.35 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .alerts-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-btn);
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text-muted);
+  }
+  .alerts-close:focus-visible { color: var(--color-text); }
+  @media (hover: hover) {
+    .alerts-close:hover {
+      color: var(--color-text);
+      background: var(--color-interaction-hover);
+    }
+  }
   .activity-actor { display: block; margin-top: .15rem; font-size: .74rem; color: var(--color-text-muted); }
   .group-items { padding: .25rem .25rem .3rem; }
   .group-items:not([hidden]) { display: grid; gap: .35rem; }

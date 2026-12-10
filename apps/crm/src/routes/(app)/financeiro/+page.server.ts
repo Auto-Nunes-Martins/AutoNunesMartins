@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import {
   OpExpenseCategoryEnum,
   operationalExpenseCreateSchema,
@@ -11,6 +11,8 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   event.depends?.('crm:overview');
   const sp = event.url.searchParams;
+  const requestedPage = Number(sp.get('page') ?? 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
   const expensesParams: OperationalExpenseListParams = {
     category: (sp.get('category') as OperationalExpenseListParams['category']) ?? undefined,
@@ -21,7 +23,7 @@ export const load: PageServerLoad = async (event) => {
     sortDir: sp.get('sortDir') === 'asc' ? 'asc' : 'desc',
   };
 
-  const expenses = await opExpensesApi.list(event, expensesParams).catch((err) => ({
+  const expenses = await opExpensesApi.list(event, { ...expensesParams, page }).catch((err) => ({
     items: [] as never[],
     total: 0,
     page: 1,
@@ -30,6 +32,14 @@ export const load: PageServerLoad = async (event) => {
     totalSum: '0',
     _error: (err as Error).message,
   }));
+
+  const lastPage = Math.max(1, expenses.totalPages);
+  if (!('_error' in expenses) && page > lastPage) {
+    const url = new URL(event.url);
+    if (lastPage > 1) url.searchParams.set('page', String(lastPage));
+    else url.searchParams.delete('page');
+    redirect(307, url.pathname + url.search + '#despesas');
+  }
 
   return {
     expensesFilters: expensesParams,

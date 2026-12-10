@@ -7,15 +7,11 @@
   import { framingStyle } from '@anm/types';
   import { dashboardPhotoFraming } from '$lib/highlights/dashboardPhotoFraming';
   import Button from '$lib/components/common/Button.svelte';
+  import PublicVehicleLink from '$lib/components/vehicle/PublicVehicleLink.svelte';
   import {
     ArrowLeft,
     ArrowRight,
-    ArrowUpRight,
-    Calendar,
-    Fuel,
-    Gauge,
     Star,
-    Tag,
   } from 'lucide-svelte';
   import type { DashboardHighlight } from '$lib/server/dashboard';
   import { formatEUR, formatInt, formatKm } from '$lib/utils/format';
@@ -67,49 +63,23 @@
 
 <section class="hero-block" class:without-highlight={!current} aria-label="Destaques da homepage" aria-roledescription={current ? 'carrossel' : undefined}>
   <div class="hero-copy">
-    <p class="eyebrow"><span></span>Montra · Site público</p>
+    <p class="eyebrow"><span class="eyebrow-mark"></span><span>Montra <span class="eyebrow-separator">·</span> Site público</span></p>
     {#if current && vehicle}
       <h2>{vehicle.brand}<br /><span>{vehicle.model}</span></h2>
       <div class="description">{@html preview || 'Viatura em destaque na homepage.'}</div>
-      <div class="specs">
-        <div>
-          <span class="spec-icon"><Calendar size={17} aria-hidden="true" /></span>
-          <span><strong>{vehicle.year}</strong><small>Ano</small></span>
-        </div>
-        <div>
-          <span class="spec-icon"><Gauge size={17} aria-hidden="true" /></span>
-          <span><strong>{formatKm(vehicle.mileage)}</strong><small>Quilometragem</small></span>
-        </div>
-        <div>
-          <span class="spec-icon"><Tag size={17} aria-hidden="true" /></span>
-          <span>
-            <strong>{vehicle.price ? formatEUR(vehicle.price) : 'Sob consulta'}</strong>
-            <small>Preço anunciado</small>
-          </span>
-        </div>
-        <div>
-          <span class="spec-icon"><Fuel size={17} aria-hidden="true" /></span>
-          <span>
-            <strong>{fuelLabels[vehicle.fuel] ?? vehicle.fuel}</strong>
-            <small>{vehicle.availability === 'RESERVED' ? 'Reservada' : 'Disponível'}</small>
-          </span>
-        </div>
-      </div>
+      <dl class="specs">
+        <div><dt>Ano</dt><dd>{vehicle.year}</dd></div>
+        <div><dt>Quilometragem</dt><dd>{formatKm(vehicle.mileage)}</dd></div>
+        <div><dt>Preço anunciado</dt><dd>{vehicle.price ? formatEUR(vehicle.price) : 'Sob consulta'}</dd></div>
+        <div><dt>Combustível</dt><dd>{fuelLabels[vehicle.fuel] ?? vehicle.fuel}</dd></div>
+      </dl>
       <div class="links">
         <Button href={crmPath(`/viaturas/${current.id}`)}>
           Ver ficha completa <ArrowRight size={15} aria-hidden="true" />
         </Button>
         {#if canManage}<Button variant="outline" href={crmPath('/site/destaques')}>Gerir destaques</Button>{/if}
         {#if vehicle.slug}
-          <a
-            class="public-view-link"
-            href={publicVehicleUrl(PUBLIC_WEBSITE_URL, vehicle.slug)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span class="public-view-text">Ver ficha pública</span>
-            <ArrowUpRight size={16} aria-hidden="true" />
-          </a>
+          <PublicVehicleLink href={publicVehicleUrl(PUBLIC_WEBSITE_URL, vehicle.slug)} />
         {/if}
       </div>
     {:else}
@@ -234,6 +204,13 @@
     flex-direction: column;
     min-width: 0;
     container-type: inline-size;
+    background: linear-gradient(
+      135deg,
+      transparent 12%,
+      color-mix(in srgb, var(--color-text) 3%, transparent) 40%,
+      color-mix(in srgb, var(--color-text) 1%, transparent) 57%,
+      transparent 78%
+    );
   }
   .eyebrow {
     display: flex;
@@ -242,15 +219,16 @@
     font-family: var(--font-mono);
     font-size: 10px;
     text-transform: uppercase;
-    letter-spacing: 0.2em;
-    color: var(--color-red);
+    letter-spacing: 0.12em;
+    color: var(--color-text-muted);
     margin-bottom: 18px;
   }
-  .eyebrow span {
+  .eyebrow-mark {
     width: 20px;
     height: 1px;
-    background: currentColor;
+    background: var(--color-red);
   }
+  .eyebrow-separator { color: var(--color-red); }
   h2 {
     font-family: var(--font-display);
     font-size: clamp(30px, 3.3vw, 52px);
@@ -267,7 +245,7 @@
   .description {
     font-size: 14px;
     line-height: 1.6;
-    color: var(--color-text-muted);
+    color: color-mix(in srgb, var(--color-text) 72%, var(--color-bg-1));
     margin: 14px 0 20px;
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -303,42 +281,47 @@
     list-style: decimal;
   }
   .specs {
+    --fact-min-row: calc(16px * 1.3 + 11px * 1.5 + 2px);
+    position: relative;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--fact-min-row), auto);
     gap: 13px 10px;
     margin: auto 0 0;
   }
+  .specs::before {
+    content: '';
+    position: absolute;
+    inset: -12px 0 auto;
+    border-top: 1px solid var(--color-border);
+  }
   .specs > div {
     display: flex;
-    gap: 8px;
-    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
     min-width: 0;
   }
-  .specs > div > span:last-child {
-    min-width: 0;
+  .specs > div:nth-child(even) {
+    padding-inline-start: 18px;
+    border-inline-start: 1px solid var(--color-border);
   }
-  .spec-icon {
-    display: grid;
-    flex: 0 0 32px;
-    height: 32px;
-    place-items: center;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: var(--color-control, var(--color-bg-0));
-    color: var(--color-red);
+  .specs dt {
+    color: var(--color-text-muted);
+    font: 500 10px/14px var(--font-sans);
+    letter-spacing: 0.055em;
+    text-transform: uppercase;
   }
-  .specs strong {
-    display: block;
-    overflow-wrap: anywhere;
-    font: 650 16px/1.3 var(--font-sans);
-    font-variant-numeric: tabular-nums;
+  .specs dd {
     color: var(--color-text);
+    font: 600 20px/23px var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
   }
   @container (max-width: 265px) {
-    .specs {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 10px;
-    }
+    .specs { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .specs > div:nth-child(even) { padding-inline-start: 0; border-inline-start: 0; }
   }
   small {
     display: block;
@@ -352,24 +335,6 @@
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 20px;
-  }
-  .public-view-text {
-    position: relative;
-    text-decoration: none;
-    text-underline-offset: 4px;
-  }
-  .public-view-text::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    width: 0;
-    height: 1px;
-    background: currentColor;
-    transition: width 420ms ease;
-  }
-  .public-view-link:is(:hover, :focus-visible) .public-view-text::after {
-    width: 100%;
   }
   .hero-photo {
     position: relative;
@@ -605,11 +570,10 @@
       height: 36px;
     }
     .specs {
+      --fact-min-row: calc(15px * 1.3 + 11px * 1.5 + 2px);
       gap: 16px 10px;
     }
-    .specs strong {
-      font-size: 15px;
-    }
+    .specs dd { font-size: 19px; line-height: 22px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hero-photo > img {
@@ -617,48 +581,4 @@
     }
   }
 
-  .public-view-link {
-    display: inline-flex;
-    align-self: center;
-    align-items: center;
-    min-height: 44px;
-    padding-block: 0;
-    gap: 8px;
-    color: var(--color-text-muted);
-    font-weight: 550;
-  }
-  .public-view-link:is(:hover, :focus-visible) {
-    color: var(--color-text);
-  }
-  .public-view-link:focus-visible :global(svg) {
-    transform: translate(3px, -3px);
-  }
-  @media (hover: hover) {
-    .public-view-link:hover :global(svg) {
-      transform: translate(3px, -3px);
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .public-view-link :global(svg) {
-      transition:
-        transform 220ms ease,
-        color 300ms ease;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .public-view-link :global(svg),
-    .public-view-link:is(:hover, :focus-visible) :global(svg) {
-      transition: none;
-      transform: none;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .public-view-text::after {
-      transition: none;
-    }
-  }
-  .public-view-link :global(svg) {
-    position: relative;
-    top: -1px;
-  }
 </style>

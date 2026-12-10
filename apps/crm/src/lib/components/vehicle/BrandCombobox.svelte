@@ -3,6 +3,8 @@
   import { brandLogo } from '$lib/vehicles/brandLogos';
   import { ChevronDown } from 'lucide-svelte';
   import { tick } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { fly } from 'svelte/transition';
   let { value = $bindable(''), name = 'brand' }: { value?: string; name?: string } = $props();
   const id = $props.id();
   let query = $state('');
@@ -123,7 +125,13 @@
       Marca antiga: {value}. Selecione uma marca da lista para guardar.
     </p>{/if}
   {#if open}
-    <div class="brand-list" id={id + '-list'} role="listbox" aria-label="Marcas registadas">
+    <div
+      class="brand-list"
+      id={id + '-list'}
+      role="listbox"
+      aria-label="Marcas registadas"
+      transition:fly={{ y: -4, duration: prefersReducedMotion.current ? 0 : 180 }}
+    >
       {#each results as brand, i (brand.key)}
         <button
           type="button"
@@ -210,6 +218,14 @@
   }
   .brand-toggle:is(:hover, [aria-expanded='true']) {
     color: var(--color-red);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .brand-toggle :global(svg) {
+      transition: rotate 180ms var(--ease-brand);
+    }
+    .brand-toggle[aria-expanded='true'] :global(svg) {
+      rotate: 180deg;
+    }
   }
   .brand-toggle:focus-visible {
     outline-offset: -3px;

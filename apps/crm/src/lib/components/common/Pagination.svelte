@@ -1,6 +1,5 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
-  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
 
   interface Props {
@@ -24,7 +23,6 @@
   }: Props = $props();
 
   const fragment = $derived(anchor ? '#' + anchor : '');
-  const otherParams = $derived([...$page.url.searchParams].filter(([key]) => key !== pageParam));
   const resultEnd = $derived(Math.min(currentPage * pageSize, total));
   const resultStart = $derived(total === 0 ? 0 : Math.min((currentPage - 1) * pageSize + 1, total));
 
@@ -42,13 +40,6 @@
     return $page.url.pathname + (query ? '?' + query : '') + fragment;
   }
 
-  function jump(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
-    event.preventDefault();
-    const target = Number(new FormData(event.currentTarget).get(pageParam));
-    if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) {
-      void goto(buildHref(target));
-    }
-  }
 </script>
 
 <nav class="pagination" aria-label={label}>
@@ -84,31 +75,6 @@
         ><ChevronRight size={15} aria-hidden="true" /></a>
       </div>
 
-      {#if totalPages > 5}
-        <form class="page-jump" method="GET" action={$page.url.pathname + fragment} onsubmit={jump}>
-          {#each otherParams as [name, value]}
-            <input type="hidden" {name} {value} />
-          {/each}
-          <label>
-            <span>Página</span>
-            {#key currentPage}
-              <input
-                type="number"
-                data-inline-edit
-                aria-label="Número da página"
-                name={pageParam}
-                value={currentPage}
-                inputmode="numeric"
-                min="1"
-                max={totalPages}
-                step="1"
-                required
-              />
-            {/key}
-          </label>
-          <button type="submit" class="crm-secondary page-control">Ir</button>
-        </form>
-      {/if}
     </div>
   {/if}
 </nav>
@@ -127,15 +93,9 @@
     font-variant-numeric: tabular-nums;
   }
   .pagination-actions,
-  .page-links,
-  .page-jump,
-  .page-jump label {
+  .page-links {
     display: flex;
     align-items: center;
-  }
-  .pagination-actions {
-    flex-wrap: wrap;
-    gap: 6px 12px;
   }
   .page-links {
     flex-wrap: wrap;
@@ -152,12 +112,10 @@
     border-radius: var(--radius-btn);
     transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }
-  .page-control[href],
-  button.page-control {
+  .page-control[href] {
     cursor: pointer;
   }
-  .page-control[href]:hover,
-  button.page-control:hover {
+  .page-control[href]:hover {
     color: var(--color-text);
     border-color: var(--color-border-strong);
     background-color: var(--color-interaction-hover);
@@ -174,25 +132,6 @@
   }
   .page-gap {
     padding-inline: 1px;
-  }
-  .page-jump,
-  .page-jump label {
-    gap: 6px;
-  }
-  .page-jump input[type='number'] {
-    width: 58px;
-    min-height: 34px;
-    height: 34px;
-    padding: 4px 6px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-control, var(--color-bg-0));
-    color: var(--color-text);
-    font-size: 12px;
-  }
-  .page-jump input:focus-visible {
-    outline: 2px solid var(--color-info);
-    outline-offset: 2px;
   }
   @media (max-width: 520px) {
     .pagination {

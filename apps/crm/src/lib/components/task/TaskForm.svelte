@@ -30,12 +30,17 @@
     creating?: boolean;
     vehicle?: TaskVehicle | null;
     contactKey?: string | null;
-    users: TaskAssignee[];
+    users: Pick<TaskAssignee, 'id' | 'name'>[];
     /** Current user's Prisma User.id — used as default assignee on create. */
     currentUserId?: string | null;
     submitLabel?: string;
     extraActions?: Snippet;
     redirectOnSuccess?: boolean;
+    formAction?: string;
+    fields?: Snippet;
+    onCancel?: () => void;
+    onSaved?: () => void;
+    onBusyChange?: (busy: boolean) => void;
   }
 
   let {
@@ -48,6 +53,11 @@
     submitLabel = 'Guardar',
     extraActions,
     redirectOnSuccess = true,
+    formAction = '?/submit',
+    fields,
+    onCancel,
+    onSaved,
+    onBusyChange,
   }: Props = $props();
 
   // When editing, use the task's current assignee. When creating fresh, default
@@ -118,37 +128,43 @@
 <form
   id={formId}
   method="POST"
-  action="?/submit"
+  action={formAction}
   use:formFeedback={{ onstatechange: (state) => (dirty = state.dirty) }}
   use:enhance={({ formElement, cancel }) => {
-    if (submitting) {
+    if (submitting || !formElement.isConnected) {
       cancel();
       return;
     }
     saveFailed = false;
     submitting = true;
+    onBusyChange?.(true);
     return async ({ result, update }) => {
-      submitting = false;
-      if (result.type === 'success') {
-        markFormSaved(formElement);
-        taskSavedToast('Tarefa guardada.');
-        if (redirectOnSuccess) {
-          await goto(crmPath('/tarefas'));
-          return;
+      try {
+        if (result.type === 'success') {
+          markFormSaved(formElement);
+          taskSavedToast('Tarefa guardada.');
+          if (redirectOnSuccess) {
+            await goto(crmPath('/tarefas'));
+            return;
+          }
+        } else if (result.type === 'failure') {
+          saveFailed = true;
+          showFormErrors(formElement, result.data);
+          toast.error((result.data as { error?: string } | undefined)?.error ?? 'Falha ao guardar.');
         }
-      } else if (result.type === 'failure') {
-        saveFailed = true;
-        showFormErrors(formElement, result.data);
-
-        toast.error((result.data as { error?: string } | undefined)?.error ?? 'Falha ao guardar.');
+        if (result.type === 'redirect') markFormSaved(formElement);
+        await update({ reset: false, invalidateAll: result.type === 'success' });
+        if (result.type === 'success') onSaved?.();
+      } finally {
+        submitting = false;
+        onBusyChange?.(false);
       }
-      if (result.type === 'redirect') markFormSaved(formElement);
-      await update({ reset: false, invalidateAll: result.type === 'success' });
     };
   }}
   class="crm-form-layout space-y-6"
   class:composer={creating}
 >
+  {@render fields?.()}
   {#if contactKey}<input type="hidden" name="contactKey" value={contactKey} />{/if}
   {#if vehicle}
     <a class="vehicle-link" href={crmPath(`/viaturas/${encodeURIComponent(vehicle.id)}`)}
@@ -297,11 +313,15 @@
   </details>
 </form>
 
-  <div class="flex flex-wrap items-center justify-between gap-3" class:editor-action-strip={!creating} data-state={creating ? undefined : saveState}>
+  <div class="flex flex-wrap items-center justify-between gap-3" class:editor-action-strip={!creating} class:dialog-actions={!!onCancel} data-state={creating ? undefined : saveState}>
     {#if !creating}<p class="editor-action-status" role="status">{submitting ? 'A guardar…' : saveFailed ? 'Rever alterações' : dirty ? 'Alterações por guardar' : 'Sem alterações por guardar'}</p>{/if}
     {#if extraActions}<div>{@render extraActions()}</div>{/if}
     <div class="editor-action-buttons">
-      <Button variant={creating ? 'ghost' : 'outline'} href={crmPath('/tarefas')}>Cancelar</Button>
+      {#if onCancel}
+        <Button variant="ghost" onclick={onCancel} disabled={submitting}>Cancelar</Button>
+      {:else}
+        <Button variant={creating ? 'ghost' : 'outline'} href={crmPath('/tarefas')}>Cancelar</Button>
+      {/if}
       <Button variant="primary" type="submit" form={formId} loading={submitting} disabled={submitting}>
         {submitLabel}
       </Button>
@@ -310,6 +330,14 @@
 </div>
 
 <style>
+  .dialog-actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    padding-block: 10px 4px;
+    border-block-start: 1px solid var(--color-border);
+    background: var(--color-bg-elevated);
+  }
   .writing-area {
     display: grid;
     gap: 1rem;

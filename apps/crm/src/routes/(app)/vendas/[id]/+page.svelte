@@ -29,11 +29,13 @@
   import SpecRow from '$lib/components/brand/SpecRow.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
+  import Pagination from '$lib/components/common/Pagination.svelte';
   import { formatDate, formatDateLong, formatEUR } from '$lib/utils/format';
   import { activityStyle as styleFor } from '$lib/activity/activityPresentation';
   import type { PageData } from './$types';
   import type { ActionData } from './$types';
   import DocumentTaskCard from '$lib/components/sale/DocumentTaskCard.svelte';
+  import SaleOriginEditor from '$lib/components/sale/SaleOriginEditor.svelte';
   import CancellationPanel from '$lib/components/sale/CancellationPanel.svelte';
 
   interface Props {
@@ -129,6 +131,9 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+      {#if s.opportunity}
+        <Button variant="outline" href={crmPath('/oportunidades?id=' + encodeURIComponent(s.opportunity.id))}>Ver oportunidade</Button>
+      {/if}
       <Button variant="outline" href={crmPath(`/viaturas/${v.id}`)}>Ver viatura</Button>
       <Button variant="outline" href={crmPath(`/viaturas/${v.id}/editar`)}
         >Editar viatura e preços</Button
@@ -309,6 +314,9 @@
         {#if c.email}
           <SpecRow icon={UserIcon} label="Email" value={c.email} />
         {/if}
+        {#key s.id}
+          <SaleOriginEditor sale={s} error={form?.attributionError} />
+        {/key}
       </div>
     </Panel>
   </div>
@@ -535,7 +543,7 @@
     </Panel>
   {/if}
   <!-- Deal timeline: stream events for the sale and linked vehicle without blocking the rest of the page. Show a skeleton while ActivityLog loads, then group entries by day using the activity page layout with icon, accent line, text, author and relative time. Header metadata shows the event count in scope. -->
-  <Panel>
+  <Panel id="historico-do-negocio" class="scroll-mt-20">
     {#await data.timeline}
       <PanelHeader icon={Activity} title="Histórico do negócio" />
       <div class="p-4 space-y-2">
@@ -680,6 +688,17 @@
             {/each}
           </ul>
         {/each}
+      {/if}
+      {#if !tl._error && tl.total > 0}
+        <Pagination
+          currentPage={tl.page}
+          totalPages={tl.pageCount}
+          total={tl.total}
+          pageSize={tl.pageSize}
+          pageParam="activityPage"
+          anchor="historico-do-negocio"
+          label="Paginação do histórico do negócio"
+        />
       {/if}
     {/await}
   </Panel>
