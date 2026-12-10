@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
+  import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
   import { ChevronRight, ListChecks, X } from 'lucide-svelte';
@@ -54,6 +55,7 @@
     controller: AbortController | undefined,
     generation = 0;
   const needle = $derived(query.trim());
+  const allowedShortcut = (hit: SearchHit) => hit.href !== '/viaturas/nova' || $page.data?.currentUser?.role === 'ADMIN';
   const groups = $derived(
     needle
       ? results
@@ -64,8 +66,8 @@
           ].filter((group) => group.hits.length)
         : []
       : [
-          ...(recentHits.length ? [{ label: 'Recentes nesta sessão', hits: recentHits }] : []),
-          { label: 'Acesso rápido', hits: searchShortcuts },
+          ...(recentHits.length ? [{ label: 'Recentes nesta sessão', hits: recentHits.filter(allowedShortcut) }] : []),
+          { label: 'Acesso rápido', hits: searchShortcuts.filter(allowedShortcut) },
         ],
   );
   const flat = $derived(groups.flatMap((group) => group.hits));

@@ -3,7 +3,7 @@
   import { page } from '$app/stores';
   import { get } from 'svelte/store';
   import { onMount } from 'svelte';
-  import { Activity, ChevronLeft, Globe, X } from 'lucide-svelte';
+  import { Activity, ChevronLeft, UsersRound, Globe, X } from 'lucide-svelte';
   import type { IconComponent } from '$lib/types/ui';
   // Hand-drawn icons from the index.html prototype's `I.*` library
   // (same look/feel as the dashboard KPI icons).
@@ -175,7 +175,8 @@
     items: NavItem[];
   }
 
-  const sections: NavSection[] = [
+  const isAdmin = $derived($page.data?.currentUser?.role === 'ADMIN');
+  const sections: NavSection[] = $derived([
     {
       heading: 'Operação',
       items: [
@@ -213,11 +214,11 @@
     {
       heading: 'Recursos',
       items: [
-        { href: crmPath('/site/destaques'), label: 'Site público', icon: Globe },
+        ...(isAdmin ? [{ href: crmPath('/site/destaques'), label: 'Site público', icon: Globe }, { href: crmPath('/equipa'), label: 'Equipa e acessos', icon: UsersRound }] : []),
         { href: crmPath('/guia'), label: 'Guia de Fluxo', icon: BrandDoc },
       ],
     },
-  ];
+  ]);
 
   // Prefer the explicit username; fall back to the user's full name, else
   // first name. (Avoids showing the email-prefix as a name.)
@@ -373,7 +374,7 @@
         </div>
         <div class="user-meta">
           <div class="user-name">{userName}</div>
-          <div class="user-role">Gerente</div>
+          <div class="user-role">{isAdmin ? 'Administrador' : 'Gerente'}</div>
         </div>
       </a>
       <SignOutButton class="sign-out" redirectUrl={crmPath('/')}>

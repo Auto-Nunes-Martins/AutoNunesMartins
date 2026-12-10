@@ -2,7 +2,8 @@
   import { numericField } from '$lib/forms/numericField';
   import { enhance } from '$lib/auth/enhance';
   import { toast } from 'svelte-sonner';
-  import { Moon, Palette, Settings as SettingsIcon, Sun } from 'lucide-svelte';
+  import { crmPath } from '$lib/paths';
+  import { ArrowUpRight, Moon, Palette, Settings as SettingsIcon, Sun } from 'lucide-svelte';
   import AccountProfile from '$lib/components/account/AccountProfile.svelte';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
@@ -78,7 +79,8 @@
     </div>
   </Panel>
 
-  <!-- Dashboard settings -->
+  {#if data.currentUser?.role === 'ADMIN'}
+  <a class="crm-secondary inline-flex items-center gap-2 px-4 py-3" href={crmPath('/equipa')}>Equipa e acessos <ArrowUpRight size={16}/></a>
   <Panel>
     <PanelHeader icon={SettingsIcon} title="Painel" />
     {#if data.error}
@@ -151,5 +153,6 @@
     {/if}
   </Panel>
 
+  {/if}
   <AccountProfile />
 </section>

@@ -11,7 +11,7 @@ const router = Router();
 const USERS_TTL_MS = 60_000;
 const USERS_CACHE_KEY = 'users:list';
 
-/** List users that can be assigned to tasks. Only active profiles after the lifecycle migration (single role ADMIN). */
+/** List users that can be assigned to tasks. Only active profiles after the lifecycle migration. */
 router.get(
   '/',
   requireUser,

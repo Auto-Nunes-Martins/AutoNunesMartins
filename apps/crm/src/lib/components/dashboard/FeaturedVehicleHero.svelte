@@ -26,12 +26,14 @@
     salesThisMonth,
     revenueYtd,
     metrics,
+    canManage = false,
   }: {
     highlights: DashboardHighlight[];
     stockCount?: number;
     salesThisMonth?: number;
     revenueYtd?: string | null;
     metrics?: Snippet;
+    canManage?: boolean;
   } = $props();
   let index = $state(0);
   let failedImages = $state<Record<string, boolean>>({});
@@ -97,7 +99,7 @@
         <Button href={crmPath(`/viaturas/${current.id}`)}>
           Ver ficha completa <ArrowRight size={15} aria-hidden="true" />
         </Button>
-        <Button variant="outline" href={crmPath('/site/destaques')}>Gerir destaques</Button>
+        {#if canManage}<Button variant="outline" href={crmPath('/site/destaques')}>Gerir destaques</Button>{/if}
         {#if vehicle.slug}
           <a
             class="public-view-link"
@@ -112,7 +114,7 @@
       </div>
     {:else}
       <h2>Sem <span>destaques</span></h2>
-      <p class="description">
+      {#if canManage}<p class="description">
         Escolha as viaturas e fotografias em «Site público». A mesma seleção aparece aqui e na
         homepage.
       </p>
@@ -120,7 +122,7 @@
         <Button href={crmPath('/site/destaques')}>
           Escolher destaques <ArrowRight size={15} aria-hidden="true" />
         </Button>
-      </div>
+      </div>{/if}
     {/if}
   </div>
   <div class="hero-photo">

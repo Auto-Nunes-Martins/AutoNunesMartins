@@ -1,3 +1,4 @@
+import { requireAdmin } from '../middleware/admin.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
@@ -36,6 +37,7 @@ function isKnownKey(k: string): k is SettingKey {
 router.get(
   '/',
   requireUser,
+  requireAdmin,
   asyncHandler(async (_req: AuthedRequest, res: Response) => {
     const entries = await Promise.all(
       (Object.keys(SETTINGS_REGISTRY) as SettingKey[]).map(async (key) => {
@@ -51,6 +53,7 @@ router.get(
 router.put(
   '/:key',
   requireUser,
+  requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });

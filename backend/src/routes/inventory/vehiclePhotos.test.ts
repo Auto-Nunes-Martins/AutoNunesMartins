@@ -51,7 +51,7 @@ vi.mock('../../lib/server/vehiclePhotoCleanup.js', () => ({
 vi.mock('../../db.js', () => ({ prisma: mocks }));
 vi.mock('../../logger.js', () => ({ logger: mocks.logger }));
 vi.mock('../../middleware/clerk.js', () => ({
-  requireUser: (_req: unknown, _res: unknown, next: () => void) => next(),
+  requireUser: (req: { user?: unknown }, _res: unknown, next: () => void) => { req.user = { id: 'photo-admin', role: 'ADMIN' }; next(); },
 }));
 vi.mock('../../lib/data/storage.js', () => ({
   deleteObjects: mocks.deleteObjects,

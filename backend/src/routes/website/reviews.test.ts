@@ -15,7 +15,7 @@ vi.mock('../../db.js', () => ({ prisma: { webReview: db } }));
 vi.mock('../../middleware/clerk.js', () => ({
   requireUser: (req: any, res: any, next: any) =>
     req.headers.authorization === 'Bearer fixture'
-      ? next()
+      ? (req.user = { role: 'ADMIN' }, next())
       : res.status(401).json({ error: 'Unauthorized' }),
 }));
 vi.mock('../../lib/server/photoOptimization.js', async (importOriginal) => ({

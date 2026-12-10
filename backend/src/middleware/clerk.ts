@@ -23,7 +23,7 @@ const clerkClient = createClerkClient({
 });
 
 export interface AuthedRequest extends Request {
-  user?: { id: string; clerkId: string; email: string; name: string; role: 'ADMIN' };
+  user?: { id: string; clerkId: string; email: string; name: string; role: 'ADMIN' | 'MANAGER' };
 }
 
 interface ClerkUserShape {

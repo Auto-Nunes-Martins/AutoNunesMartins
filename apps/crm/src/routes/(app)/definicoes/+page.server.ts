@@ -4,6 +4,7 @@ import { ApiError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
+  if ((await event.parent()).currentUser.role !== 'ADMIN') return { settings: [] };
   try {
     const settings = await settingsApi.list(event);
     return { settings: settings.items };

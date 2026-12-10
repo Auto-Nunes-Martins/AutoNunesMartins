@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../middleware/admin.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
@@ -102,6 +103,7 @@ const putSchema = z.object({
 router.put(
   '/featured-vehicle',
   requireUser,
+  requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });

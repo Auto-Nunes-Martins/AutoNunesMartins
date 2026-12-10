@@ -38,6 +38,7 @@
     if ($page.route.id === '/(app)/site/campanhas') return ['Painel', 'Site público', 'Campanhas'];
     if (path.startsWith(crmPath('/site')))
       return ['Painel', 'Site público', 'Destaques da homepage'];
+    if (path.startsWith(crmPath('/equipa'))) return ['Painel', 'Equipa e acessos'];
     if (path.startsWith(crmPath('/definicoes'))) return ['Painel', 'Definições'];
     return ['Painel'];
   });
@@ -308,7 +309,7 @@
 
         <NotificationBell bind:isOpen={notificationsOpen} />
 
-        {#if showAddVehicle}
+        {#if showAddVehicle && $page.data?.currentUser?.role === 'ADMIN'}
           <Button href={crmPath('/viaturas/nova')} class="tb-add-label">
             <BrandPlus class="h-4 w-4" />
             Adicionar viatura

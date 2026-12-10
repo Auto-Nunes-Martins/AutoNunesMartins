@@ -92,10 +92,10 @@
     <!-- Desktop-only action buttons — mobile has the icon CTA in the topbar. -->
     <div class="hidden md:flex items-center gap-2">
       <ExportMenu baseHref={crmPath('/viaturas/export')} extraQuery={$page.url.search} />
-      <Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
+      {#if data.currentUser?.role === 'ADMIN'}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
         <Plus class="h-4 w-4" />
         Adicionar viatura
-      </Button>
+      </Button>{/if}
     </div>
   </div>
 
@@ -111,7 +111,7 @@
     {#if drafts._error}
       <Panel>{@render loadFailure('Não foi possível carregar os rascunhos.', drafts._status)}</Panel
       >
-    {:else if drafts.items.length > 0}
+    {:else if drafts.items.length > 0 && data.currentUser?.role === 'ADMIN'}
       <Panel class="border-l-4 !border-l-[var(--color-warning)]" busy={$draftsView.updating}>
         <PanelHeader
           icon={Tag}
@@ -216,12 +216,12 @@
           title="Nenhuma viatura encontrada"
           description={filtered
             ? 'Ajuste os filtros para encontrar a viatura.'
-            : 'Adicione uma viatura para começar a organizar o stock.'}
+            : 'Sem viaturas no inventário.'}
         >
           {#snippet actions()}
             {#if filtered}<Button variant="outline" size="md" href={crmPath('/viaturas?status=ALL')}
                 >Limpar filtros</Button
-              >{:else}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
+              >{:else if data.currentUser?.role === 'ADMIN'}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
                 <Plus class="h-4 w-4" />
                 Adicionar primeira viatura
               </Button>{/if}

@@ -256,7 +256,7 @@ async function main() {
           clerkId: `seed_user_${t.email}`,
           email: t.email,
           name: t.name,
-          role: 'ADMIN',
+          role: 'MANAGER',
         },
       });
       teammates.push({ id: created.id, name: created.name });

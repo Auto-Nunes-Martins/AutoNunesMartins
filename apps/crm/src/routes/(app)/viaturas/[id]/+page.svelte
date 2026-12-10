@@ -148,6 +148,7 @@
           <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       {/if}
+      {#if data.currentUser?.role === 'ADMIN'}
       <Button
         variant="outline"
         class={highlightStatus === 'live' ? 'featured-vehicle-action' : ''}
@@ -166,6 +167,7 @@
         <Pencil class="h-4 w-4" />
         Editar
       </Button>
+      {/if}
 
       {#if !v.sale && ['AVAILABLE', 'RESERVED', 'DOCS_PENDING'].includes(v.status)}
         <Button
@@ -182,7 +184,7 @@
 
 
   <!-- The DRAFT banner always appears first for an inventory vehicle that is not ready for sale because its price is missing. The CTA opens the publication flow, which requires a price and description. -->
-  {#if v.status === 'DRAFT'}
+  {#if v.status === 'DRAFT' && data.currentUser?.role === 'ADMIN'}
     <a
       href={crmPath(`/viaturas/nova?viatura=${v.id}`)}
       class="vehicle-context-link flex items-center gap-3 p-4 pl-5 border bg-[color-mix(in_oklab,var(--color-warning)_8%,transparent)] hover:bg-[color-mix(in_oklab,var(--color-warning)_14%,transparent)] transition-colors group"
@@ -322,7 +324,7 @@
           <div class="document-summary">
             <FileText size={17} aria-hidden="true" />
             <p>{docsKnown ? 'Sem pendências documentais' : 'Não foi possível confirmar as pendências documentais.'}</p>
-            <a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>
+            {#if data.currentUser?.role === 'ADMIN'}<a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>{/if}
           </div>
         {:else}
           <Panel>
@@ -337,11 +339,11 @@
                     <FileText size={14} aria-hidden="true" />{document.label}
                   </li>{/each}
               </ul>
-              <Button
+              {#if data.currentUser?.role === 'ADMIN'}<Button
                 variant="outline"
                 size="sm"
                 href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</Button
-              >
+              >{/if}
             </div>
           </Panel>
         {/if}
@@ -406,7 +408,7 @@
       </div>
     </Panel>
   {/if}
-  <VehicleDeletePanel id={v.id} brand={v.brand} model={v.model} blocked={!!v.sale} />
+  {#if data.currentUser?.role === 'ADMIN'}<VehicleDeletePanel id={v.id} brand={v.brand} model={v.model} blocked={!!v.sale} />{/if}
   {#if created || edited}
     <section class="vehicle-record-history" aria-label="Registo no CRM">
       <dl class="vehicle-record-times">

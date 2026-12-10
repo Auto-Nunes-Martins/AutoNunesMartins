@@ -148,7 +148,7 @@ beforeEach(() => {
   state = fixture();
   lockTail = Promise.resolve();
   mocks.auth.mockImplementation((req, _res, next) => {
-    req.user = { id: 'admin', name: 'Admin' };
+    req.user = { id: 'admin', name: 'Admin', role: 'ADMIN' };
     next();
   });
   mocks.db.$transaction.mockImplementation(async (work) => {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/stores';
+  const isAdmin = $derived($page.data?.currentUser?.role === 'ADMIN');
   import { photoFallback } from '$lib/photos/vehicleImage';
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
@@ -24,7 +26,7 @@
 
   function destination(vehicle: VehicleListItem) {
     return crmPath(
-      vehicle.status === 'DRAFT'
+      vehicle.status === 'DRAFT' && isAdmin
         ? `/viaturas/nova?viatura=${vehicle.id}`
         : `/viaturas/${vehicle.id}`,
     );
@@ -32,7 +34,7 @@
 
   function actionsFor(vehicle: VehicleListItem) {
     const actions: ComponentProps<typeof RowActions>['actions'] =
-      vehicle.status === 'DRAFT'
+      vehicle.status === 'DRAFT' && isAdmin
         ? [{ label: 'Completar ficha', href: destination(vehicle), icon: Tag }]
         : [
             { label: 'Ver ficha', href: destination(vehicle), icon: FileText },
@@ -46,7 +48,7 @@
                 ]
               : []),
           ];
-    actions.push({
+    if (isAdmin) actions.push({
       label: vehicle.status === 'DRAFT' ? 'Eliminar rascunho' : 'Eliminar viatura',
       icon: Trash2,
       danger: true,
@@ -65,7 +67,7 @@
 {#snippet rowActions(v: VehicleListItem, compact = false)}
   <RowActions
     label={`${v.brand} ${v.model}${v.licensePlate ? ` · ${v.licensePlate}` : ''}`}
-    editHref={v.status === 'DRAFT' ? destination(v) : crmPath(`/viaturas/${v.id}/editar`)}
+    editHref={!isAdmin ? undefined : v.status === 'DRAFT' ? destination(v) : crmPath(`/viaturas/${v.id}/editar`)}
     actions={actionsFor(v)}
     {compact}
   />

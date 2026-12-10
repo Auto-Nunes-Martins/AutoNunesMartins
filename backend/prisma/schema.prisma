@@ -49,7 +49,7 @@ model User {
   imageUrl      String?
   /// Terminal local deactivation after a verified Clerk user.deleted event.
   deactivatedAt DateTime?
-  role          Role      @default(ADMIN)
+  role          Role      @default(MANAGER)
   createdAt     DateTime  @default(now())
 
   tasks                    Task[]                    @relation("assignee")
@@ -396,6 +396,7 @@ model AppSetting {
 // ─── Enums ───────────────────────────────────────────────────────────────
 enum Role {
   ADMIN
+  MANAGER
 }
 
 enum VehicleStatus {
@@ -527,4 +528,13 @@ model ContactNotificationRead {
 
   @@id([eventId, userId])
   @@index([userId])
+}
+
+model TeamRoleChange {
+  id String @id @default(cuid())
+  actorId String
+  targetId String
+  previous Role
+  role Role
+  createdAt DateTime @default(now())
 }

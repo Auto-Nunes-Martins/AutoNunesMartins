@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../middleware/admin.js';
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from '../../db.js';
@@ -12,7 +13,7 @@ import {
 } from '../../lib/server/vehicleCampaigns.js';
 
 const router = Router();
-router.use(requireUser);
+router.use(requireUser, requireAdmin);
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();

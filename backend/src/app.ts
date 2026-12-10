@@ -24,6 +24,7 @@ import customersRouter from './routes/customers.js';
 import salesRouter from './routes/sales.js';
 import tasksRouter from './routes/tasks/tasks.js';
 import taskStatsRouter from './routes/tasks/taskStats.js';
+import teamRouter from './routes/team.js';
 import usersRouter from './routes/users.js';
 import dashboardRouter from './routes/dashboard/dashboard.js';
 import dashboardTasksRouter from './routes/dashboard/dashboardTasks.js';
@@ -110,6 +111,7 @@ app.use('/api/sales', salesRouter);
 // Stats first so /stats resolves before tasks router's /:id route.
 app.use('/api/tasks', taskStatsRouter);
 app.use('/api/tasks', tasksRouter);
+app.use('/api/team', teamRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/dashboard', dashboardTasksRouter);

@@ -74,14 +74,14 @@
            /dashboard/export produces an executive snapshot of KPIs and aggregates
            for the last twelve months, top sellers and active alerts. -->
       <ExportMenu baseHref={crmPath('/dashboard/export')} size="md" />
-      <Button href={crmPath('/viaturas/nova')}>
+      {#if data.currentUser?.role === 'ADMIN'}<Button href={crmPath('/viaturas/nova')}>
         <BrandPlus class="h-4 w-4" />
         Adicionar viatura
-      </Button>
+      </Button>{/if}
     </div>
   </header>
 
-  <FeaturedVehicleHero highlights={data.highlights}>
+  <FeaturedVehicleHero canManage={data.currentUser?.role === 'ADMIN'} highlights={data.highlights}>
     {#snippet metrics()}
         {#if data.dashboard.kind === 'ok'}
           <span

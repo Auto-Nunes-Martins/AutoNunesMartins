@@ -49,7 +49,7 @@ export async function syncLocalUser(clerkId: string, profile: Profile, updateExi
     return tx.user.upsert({
       where: { clerkId },
       update: updateExisting ? profile : {},
-      create: { clerkId, ...profile, role: 'ADMIN' },
+      create: { clerkId, ...profile, role: clerkId === process.env.CRM_BOOTSTRAP_ADMIN_CLERK_ID ? 'ADMIN' : 'MANAGER' },
       select: { ...userIdentitySelect, ...(ready ? { deactivatedAt: true } : {}) },
     });
   });

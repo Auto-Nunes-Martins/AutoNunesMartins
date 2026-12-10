@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../middleware/admin.js';
 import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { requireUser, type AuthedRequest } from '../../middleware/clerk.js';
@@ -15,6 +16,7 @@ import {
 
 const router = Router();
 router.use(requireUser);
+router.use((req, res, next) => req.method === 'GET' && req.path === '/showcase' ? next() : requireAdmin(req, res, next));
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();

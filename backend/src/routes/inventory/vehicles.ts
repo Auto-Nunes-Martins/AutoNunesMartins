@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../middleware/admin.js';
 import { duplicateVehicleFeedback } from '../../lib/domain/vehicleConflict.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { VehicleStateConflict } from '../../lib/server/vehicleService.js';
@@ -30,7 +31,7 @@ import { CreationRequestConflict, creationReceipt, creationRequestHash } from '.
 
 const router = Router();
 
-router.post('/creation-requests/:key/verify', requireUser, asyncHandler(async (req: AuthedRequest, res: Response) => {
+router.post('/creation-requests/:key/verify', requireUser, requireAdmin, asyncHandler(async (req: AuthedRequest, res: Response) => {
   res.set('Cache-Control', 'private, no-store');
   if (!req.user) { res.status(401).json({ error: 'Sessão indisponível.' }); return; }
   const key = z.string().uuid().safeParse(param(req, 'key'));
@@ -49,7 +50,7 @@ router.get('/creation-requests/:key', requireUser, asyncHandler(async (req: Auth
 
 router.put(
   '/:id/edit',
-  requireUser,
+  requireUser, requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     res.set('Cache-Control', 'no-store');
     if (!req.user || req.user.role !== 'ADMIN') {
@@ -178,7 +179,7 @@ router.get(
 
 router.post(
   '/',
-  requireUser,
+  requireUser, requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = vehicleCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -218,7 +219,7 @@ router.post(
 
 router.patch(
   '/:id',
-  requireUser,
+  requireUser, requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = vehicleUpdateSchema.omit({ id: true }).safeParse(req.body);
     if (!parsed.success) {
@@ -269,7 +270,7 @@ const publishSchema = z.object({
 
 router.post(
   '/:id/publish',
-  requireUser,
+  requireUser, requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = publishSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -305,7 +306,7 @@ router.post(
 
 router.delete(
   ['/:id', '/:id/draft'],
-  requireUser,
+  requireUser, requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });

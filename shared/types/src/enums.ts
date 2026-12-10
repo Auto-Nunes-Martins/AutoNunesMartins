@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const RoleEnum = z.enum(['ADMIN']);
+export const RoleEnum = z.enum(['ADMIN', 'MANAGER']);
 export type Role = z.infer<typeof RoleEnum>;
 
 export const VehicleStatusEnum = z.enum([

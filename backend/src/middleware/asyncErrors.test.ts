@@ -176,7 +176,7 @@ describe('Express 4 async failures', () => {
     expect((await fetch(base + '/me')).status).toBe(200);
     expect(mocks.user.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ clerkId: 'user_invitednew', role: 'ADMIN' }),
+        create: expect.objectContaining({ clerkId: 'user_invitednew', role: 'MANAGER' }),
       }),
     );
   });

@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../middleware/admin.js';
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { reviewInputSchema } from '@anm/types';
@@ -67,7 +68,7 @@ publicReviewsRouter.get(
 );
 
 const router = Router();
-router.use(requireUser);
+router.use(requireUser, requireAdmin);
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();

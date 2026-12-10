@@ -4,7 +4,7 @@ import { apiJson, ApiError, apiErrorMessage, rethrowAuthError } from '$lib/serve
 import type { LayoutServerLoad } from './$types';
 
 interface MeResponse {
-  user: { id: string; clerkId: string; email: string; name: string; role: 'ADMIN' };
+  user: { id: string; clerkId: string; email: string; name: string; role: 'ADMIN' | 'MANAGER' };
 }
 
 interface VehicleStatsResponse {
