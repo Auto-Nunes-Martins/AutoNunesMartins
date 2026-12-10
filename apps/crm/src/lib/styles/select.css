@@ -76,6 +76,39 @@ select:not([multiple]):not([size]):hover:not(:disabled) {
   select:not([multiple]):not([size]) option:disabled {
     color: var(--color-text-faint);
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    select:not([multiple]):not([size])::picker-icon {
+      transition: rotate 180ms var(--ease-brand), color 140ms;
+    }
+    select:not([multiple]):not([size]):open::picker-icon {
+      rotate: 180deg;
+    }
+    @supports (transition-behavior: allow-discrete) {
+      select:not([multiple]):not([size])::picker(select) {
+        opacity: 0;
+        translate: 0 -4px;
+        pointer-events: none;
+        transition:
+          opacity 140ms ease-out,
+          translate 140ms var(--ease-brand),
+          display 140ms allow-discrete,
+          overlay 140ms allow-discrete;
+      }
+      select:not([multiple]):not([size]):open::picker(select) {
+        opacity: 1;
+        translate: none;
+        pointer-events: auto;
+        transition-duration: 180ms;
+      }
+      @starting-style {
+        select:not([multiple]):not([size]):open::picker(select) {
+          opacity: 0;
+          translate: 0 -4px;
+        }
+      }
+    }
+  }
 }
 [data-theme='light'] select::picker(select) {
   background: var(--color-bg-elevated);

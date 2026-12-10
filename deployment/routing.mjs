@@ -71,7 +71,7 @@ export function selectRoute(settings, host, rawUrl) {
     return { service: 'crm', origin: settings.crm.origin };
   }
   if (
-    pathname === '/webhooks/clerk' ||
+    pathname === '/webhooks/clerk' || pathname === '/webhooks/opportunities/resend' ||
     (pathname.startsWith('/api/') && pathname !== '/api/contact')
   ) {
     return {

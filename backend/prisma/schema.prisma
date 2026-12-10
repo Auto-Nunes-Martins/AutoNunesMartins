@@ -54,6 +54,8 @@ model User {
 
   tasks                    Task[]                    @relation("assignee")
   contactNotificationsRead ContactNotificationRead[]
+  opportunities Opportunity[]
+  opportunityEvents OpportunityEvent[]
   activity                 ActivityLog[]
 
   @@index([email])
@@ -79,6 +81,7 @@ model VehicleBrand {
 // ─── Vehicles ────────────────────────────────────────────────────────────
 model Vehicle {
   facebookPosts   FacebookPublication[]
+  opportunities   Opportunity[]
   tasks           Task[]
   id              String                   @id @default(cuid())
   brand           String
@@ -237,7 +240,21 @@ model Customer {
 }
 
 // ─── Sales ───────────────────────────────────────────────────────────────
+enum SaleOrigin {
+  WEBSITE
+  WALK_IN
+  STANDVIRTUAL
+  OLX
+  SOCIAL_MEDIA
+  REFERRAL
+  RETURNING_CUSTOMER
+  OTHER
+  UNKNOWN
+}
+
 model Sale {
+  origin               SaleOrigin     @default(UNKNOWN)
+  opportunity          Opportunity?
   documentTaskId       String? @unique
   documentTask         Task? @relation(fields: [documentTaskId], references: [id], onDelete: SetNull)
   id                   String         @id @default(cuid())
@@ -276,6 +293,7 @@ model Sale {
   @@index([customerId])
   @@index([originalVehicleId])
   @@index([cancelledAt, saleDate])
+  @@index([origin, cancelledAt, saleDate])
   @@index([vatDate])
   @@index([commissionDate])
 }
@@ -319,6 +337,7 @@ model TradeIn {
 // ─── Tasks ───────────────────────────────────────────────────────────────
 model Task {
   documentSale       Sale?
+  opportunity        Opportunity?
   id                 String     @id @default(cuid())
   title              String
   description        String?    @db.Text
@@ -527,4 +546,106 @@ model ContactNotificationRead {
 
   @@id([eventId, userId])
   @@index([userId])
+}
+
+enum OpportunityState {
+  OPEN
+  LOST
+  WON
+}
+
+enum OpportunityEventKind {
+  WEB
+  INBOUND_EMAIL
+  OUTBOUND_EMAIL
+  CONTACT
+  OWNER
+  STAGE
+  TASK
+  LOST
+  WON
+  VEHICLE
+}
+
+enum OpportunityEmailStatus {
+  PENDING
+  ACCEPTED
+  DELIVERED
+  FAILED
+  UNCERTAIN
+}
+
+model OpportunityStage {
+  id            String @id @default(uuid())
+  name          String @db.VarChar(60)
+  position      Int
+  opportunities Opportunity[]
+
+  @@index([position])
+}
+
+model OpportunityRouting {
+  id           String   @id
+  mode         String   @default("manual") @db.VarChar(12)
+  sellers      String[] @default([])
+  paused       String[] @default([])
+  lastSellerId String?
+  revision     Int      @default(0)
+}
+
+model Opportunity {
+  id           String @id @default(uuid())
+  buyerName    String @db.VarChar(120)
+  buyerEmail   String? @db.VarChar(254)
+  subject      String @db.VarChar(120)
+  vehicleId    String?
+  vehicleLabel String?
+  ownerId      String?
+  stageId      String
+  taskId       String? @unique
+  saleId       String? @unique
+  state        OpportunityState @default(OPEN)
+  needsReply   Boolean @default(true)
+  revision     Int @default(0)
+  createdAt    DateTime @default(now())
+  lastActivity DateTime @default(now())
+  closedAt     DateTime?
+
+  owner    User? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  stage    OpportunityStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  vehicle  Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  nextTask Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  sale     Sale? @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  events   OpportunityEvent[]
+
+  @@index([state, needsReply, lastActivity])
+  @@index([ownerId, state])
+}
+
+model OpportunityEvent {
+  id            String @id @default(uuid())
+  opportunityId String
+  actorId       String?
+  kind          OpportunityEventKind
+  senderName    String? @db.VarChar(120)
+  subject       String? @db.VarChar(254)
+  body          String? @db.Text
+  source        String? @db.VarChar(300)
+  requestKey    String? @unique @db.VarChar(64)
+  providerId    String? @unique @db.VarChar(100)
+  internetId    String? @db.VarChar(500)
+  internetReferences String? @db.VarChar(900)
+  replyToEventId String?
+  emailAttachments Json?
+  emailStatus   OpportunityEmailStatus?
+  statusAt      DateTime?
+  createdAt     DateTime @default(now())
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  actor       User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  replyTo     OpportunityEvent? @relation("OpportunityEmailReply", fields: [replyToEventId], references: [id], onDelete: SetNull)
+  replies     OpportunityEvent[] @relation("OpportunityEmailReply")
+
+  @@index([opportunityId, createdAt, id])
+  @@index([replyToEventId])
 }

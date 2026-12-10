@@ -53,10 +53,10 @@
       data.filters.brand ||
       data.filters.model ||
       data.filters.agedStock ||
-      data.filters.yearMin ||
-      data.filters.yearMax ||
-      data.filters.mileageMin ||
-      data.filters.mileageMax,
+      data.filters.yearMin != null ||
+      data.filters.yearMax != null ||
+      data.filters.mileageMin != null ||
+      data.filters.mileageMax != null,
     ),
   );
 
@@ -81,12 +81,6 @@
         class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
         <PageDate />
-        {#await $listView.value ?? data.list then list}
-          {#if !list._error}
-            <span class="text-[var(--color-text-faint)]">·</span>
-            <ListCount label={`${list.total} no inventário`} updating={$listView.updating} />
-          {/if}
-        {/await}
       </div>
     </div>
     <!-- Desktop-only action buttons — mobile has the icon CTA in the topbar. -->
@@ -99,12 +93,7 @@
     </div>
   </div>
 
-  <!-- Filters render immediately (independent of data) -->
-  <Panel>
-    <div class="p-4">
-      <VehicleFilters filters={data.filters} />
-    </div>
-  </Panel>
+  <VehicleFilters filters={data.filters} />
 
   <!-- Drafts use the standard neutral Panel surface. Orange is only an accent on the 4px left stripe, header icon and CTA. Drafts older than five days receive a subtle urgency highlight. Render this section only when drafts exist. -->
   {#await $draftsView.value ?? data.drafts then drafts}
@@ -205,6 +194,13 @@
   <ListFreshness snapshot={$draftsView} label="Lista de rascunhos" />
   <!-- Streamed table: skeleton first, then data flows in -->
   <Panel busy={$listView.updating}>
+    {#snippet header()}
+      {#await $listView.value ?? data.list}
+        <ListCount updating />
+      {:then list}
+        <ListCount label={list._error ? undefined : list.total + ' no inventário'} updating={$listView.updating} />
+      {/await}
+    {/snippet}
     {#await $listView.value ?? data.list}
       <VehicleTableSkeleton rows={6} />
     {:then list}

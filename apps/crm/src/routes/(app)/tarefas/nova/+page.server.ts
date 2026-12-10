@@ -3,6 +3,7 @@ import { taskCreateSchema } from '@anm/types';
 import { tasksApi, usersApi } from '$lib/server/tasks';
 import { notificationsApi } from '$lib/server/notifications';
 import { ApiError } from '$lib/server/api';
+import { readTaskForm } from '$lib/server/taskForm';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -30,30 +31,10 @@ export const load: PageServerLoad = async (event) => {
   return { users: users.items, draft, contactKey, noticeId };
 };
 
-function parseForm(fd: FormData) {
-  const get = (k: string) => (fd.get(k) ?? '').toString().trim();
-  const opt = (k: string) => {
-    const v = get(k);
-    return v === '' ? undefined : v;
-  };
-  return {
-    contactKey: opt('contactKey'),
-    title: get('title'),
-    description: opt('description'),
-    status: get('status') || 'TODO',
-    priority: get('priority') || 'MEDIUM',
-    assigneeId: opt('assigneeId'),
-    startDate: opt('startDate'),
-    dueDate: opt('dueDate'),
-    reminderDate: opt('reminderDate'),
-    recurrence: get('recurrence') || 'NONE',
-  };
-}
-
 export const actions: Actions = {
   submit: async (event) => {
     const fd = await event.request.formData();
-    const parsed = taskCreateSchema.safeParse(parseForm(fd));
+    const parsed = taskCreateSchema.safeParse(readTaskForm(fd));
     if (!parsed.success) {
       return fail(400, {
         error: parsed.error.issues[0]?.message ?? 'Dados inválidos',

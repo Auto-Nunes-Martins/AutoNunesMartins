@@ -1,5 +1,6 @@
 export type SearchHit = { id: string; primary: string; secondary: string | null; href: string };
 export const searchShortcuts: SearchHit[] = [
+  { id: 'opportunities', primary: 'Oportunidades', secondary: 'Acompanhar pedidos comerciais', href: '/oportunidades' },
   { id: 'stock', primary: 'Viaturas', secondary: 'Consultar o stock', href: '/viaturas' },
   {
     id: 'new-vehicle',
@@ -23,7 +24,7 @@ export const searchShortcuts: SearchHit[] = [
 ];
 export function safeSearchHit(hit: SearchHit) {
   return (
-    /^\/(?:viaturas|clientes|tarefas|vendas)(?:[/?#]|$)/.test(hit.href) && !hit.href.includes('\\')
+    /^\/(?:viaturas|clientes|tarefas|vendas|oportunidades)(?:[/?#]|$)/.test(hit.href) && !hit.href.includes('\\')
   );
 }
 export function rememberSearchHit(recent: SearchHit[], hit: SearchHit) {

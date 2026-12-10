@@ -5,17 +5,23 @@
   import { crmPath } from '$lib/paths';
   import { enhance } from '$lib/auth/enhance';
   import { filterNavigation } from '$lib/lists/filterNavigation';
-  import { page } from '$app/stores';
+  import { navigating, page } from '$app/stores';
   import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-svelte';
+  import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import PageDate from '$lib/components/brand/PageDate.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
+  import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
+  import EmptyState from '$lib/components/common/EmptyState.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
+  import ListCount from '$lib/components/common/ListCount.svelte';
+  import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
+  import RowActions from '$lib/components/common/RowActions.svelte';
   import SortHeading from '$lib/components/common/SortHeading.svelte';
+  import Pagination from '$lib/components/common/Pagination.svelte';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import type { OpExpenseCategory } from '@anm/types';
   import type { PageData } from './$types';
@@ -30,6 +36,12 @@
   const sortBy = $derived(data.expensesFilters.sortBy ?? 'date');
   const sortDir = $derived(data.expensesFilters.sortDir ?? 'desc');
   const exp = $derived(data.expenses);
+  const filters = $derived(data.expensesFilters);
+  const hasFilters = $derived(Boolean(filters.q || filters.category || filters.dateFrom || filters.dateTo));
+  const updating = $derived(
+    $navigating?.to?.url.pathname === $page.url.pathname &&
+      $navigating.to.url.search !== $page.url.search,
+  );
 
   function setSort(by: 'date' | 'amount') {
     navigation.setMany({ sortBy: by, sortDir: sortBy === by && sortDir === 'desc' ? 'asc' : 'desc' });
@@ -39,6 +51,13 @@
   let editingId = $state<string | null>(null);
   let submitting = $state(false);
   let savingId = $state<string | null>(null);
+  let newExpenseInput = $state<HTMLInputElement>();
+  let editingInput = $state<HTMLInputElement>();
+  let deleteForm = $state<HTMLFormElement>();
+  let deleteTarget = $state<{ id: string; description: string }>();
+  let deleteOpen = $state(false);
+  let deleting = $state(false);
+  let deleteOpener: HTMLButtonElement | null = null;
 
   const CATEGORIES: { value: OpExpenseCategory; label: string }[] = [
     { value: 'RENT', label: 'Renda' },
@@ -55,9 +74,18 @@
     navigation.set(name, value, name === 'q');
   }
 
-  function startEdit(id: string) {
+  async function addExpense() {
+    showAdd = true;
+    editingId = null;
+    await tick();
+    newExpenseInput?.focus();
+  }
+
+  async function startEdit(id: string) {
     editingId = id;
     showAdd = false;
+    await tick();
+    editingInput?.focus();
   }
 
   function cancelEdit() {
@@ -71,7 +99,7 @@
   <title>Financeiro · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="reading-frame finance-frame pt-8 pb-12 space-y-6">
+<section class="list-frame pt-8 pb-12 space-y-6">
   <!-- Page header -->
   <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
     <div class="min-w-0">
@@ -82,47 +110,36 @@
         <PageDate date={today} />
       </div>
     </div>
-    <!-- Desktop-only export menu; the user explicitly chooses the format. -->
-    <div class="hidden md:flex items-center gap-2">
-      <ExportMenu baseHref={crmPath('/financeiro/despesas/export')} extraQuery={$page.url.search} />
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="hidden md:inline-flex">
+        <ExportMenu baseHref={crmPath('/financeiro/despesas/export')} extraQuery={$page.url.search} />
+      </div>
+      <Button variant="primary" onclick={addExpense}>
+        <Plus size={16} aria-hidden="true" />
+        Nova despesa
+      </Button>
     </div>
   </div>
 
-  <!-- Per-vehicle profit analysis used to live here as a second tab; it now
-       sits inside /vendas (single source of truth). This page is dedicated to
-       operational expenses (rent, bills, services). -->
-  <Panel class="expense-layout">
-    <PanelHeader icon={Wallet} title="Filtros" />
-    <div class="p-4 expense-filters">
-      <label class="flex flex-col">
-        <span
-          class="crm-field-caption mb-1"
-        >
-          Pesquisar
-        </span>
-        <input
-          type="search"
-          placeholder="descrição…"
-          value={data.expensesFilters.q ?? ''}
-          oninput={(e) => setParam('q', e.currentTarget.value || undefined)}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') navigation.flush();
-          }}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
-        />
-      </label>
-      <label class="flex flex-col">
+  <ListFilterBar
+    label="Pesquisar despesas por descrição"
+    placeholder="Pesquisar despesas…"
+    value={filters.q ?? ''}
+    onSearch={(value) => setParam('q', value || undefined)}
+    onCommit={navigation.flush}
+    onClear={hasFilters ? () => navigation.clear() : undefined}
+  >
+    <div class="list-filter-fields">
+      <label class:applied={Boolean(filters.category)}>
         <span
           class="crm-field-caption mb-1"
         >
           Categoria
         </span>
         <select
-          value={data.expensesFilters.category ?? ''}
+          value={filters.category ?? ''}
           onchange={(e) => setParam('category', e.currentTarget.value || undefined)}
-          class="crm-filter-select h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
+          class="crm-filter-select list-filter-control"
         >
           <option value="">— Todas —</option>
           {#each CATEGORIES as c (c.value)}
@@ -130,43 +147,41 @@
           {/each}
         </select>
       </label>
-      <label class="flex flex-col">
+      <label class:applied={Boolean(filters.dateFrom)}>
         <span
           class="crm-field-caption mb-1"
         >
-          De
+          Despesa desde
         </span>
         <DateInput
-          value={data.expensesFilters.dateFrom ?? ''}
+          value={filters.dateFrom ?? ''}
           onchange={(e) => setParam('dateFrom', e.currentTarget.value || undefined)}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
+          class="list-filter-control"
         />
       </label>
-      <label class="flex flex-col">
+      <label class:applied={Boolean(filters.dateTo)}>
         <span
           class="crm-field-caption mb-1"
         >
-          Até
+          Despesa até
         </span>
         <DateInput
-          value={data.expensesFilters.dateTo ?? ''}
+          value={filters.dateTo ?? ''}
           onchange={(e) => setParam('dateTo', e.currentTarget.value || undefined)}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
+          class="list-filter-control"
         />
       </label>
-      <div class="flex justify-end">
-        <Button variant="primary" size="md" onclick={() => (showAdd = true)}>
-          <Plus class="h-4 w-4" />
-          Nova despesa
-        </Button>
-      </div>
     </div>
-  </Panel>
+  </ListFilterBar>
 
-  <Panel class="expense-layout">
-    <PanelHeader icon={Wallet} title="Despesas operacionais" meta="" />
+  <Panel id="despesas" class="expense-layout scroll-mt-20" busy={updating}>
+    {#snippet header()}
+      <ListCount
+        title="Despesas operacionais"
+        label={'_error' in exp ? undefined : exp.total + (exp.total === 1 ? ' registo' : ' registos')}
+        {updating}
+      />
+    {/snippet}
 
     {#if showAdd}
       <form
@@ -214,6 +229,7 @@
             Descrição
           </span>
           <input
+            bind:this={newExpenseInput}
             name="description"
             type="text"
             required
@@ -263,11 +279,19 @@
       {#if '_error' in exp && exp._error}
         <div class="p-4"><InlineNotice title={exp._error} /></div>
       {:else if exp.items.length === 0}
-        <div
-          class="p-8 text-center crm-field-caption"
+        <EmptyState
+          icon={Wallet}
+          title={hasFilters ? 'Nenhuma despesa encontrada' : 'Sem despesas registadas'}
+          description={hasFilters ? 'Ajuste a pesquisa, a categoria ou o período.' : 'Adicione uma despesa para começar.'}
         >
-          Sem despesas registadas
-        </div>
+          {#snippet actions()}
+            {#if hasFilters}
+              <Button variant="outline" onclick={() => navigation.clear()}>Limpar filtros</Button>
+            {:else if !showAdd}
+              <Button variant="primary" onclick={addExpense}>Nova despesa</Button>
+            {/if}
+          {/snippet}
+        </EmptyState>
       {:else}
         <!-- Keyboard access to native horizontal scrolling. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -279,7 +303,7 @@
         >
           <!-- Preserve table semantics when mobile rows use CSS grid. -->
           <!-- svelte-ignore a11y_no_redundant_roles -->
-          <table role="table" class="crm-table crm-list-table expense-table w-full text-[13px] min-w-[640px]">
+          <table role="table" class="crm-table crm-list-table expense-table operational-expense-table w-full text-[13px] min-w-[640px]">
             <thead>
               <tr>
                 <th
@@ -294,7 +318,7 @@
                 </th>
                 <SortHeading label="Data" accessibleLabel="Ordenar despesas por data" direction={sortBy === 'date' ? sortDir : undefined} onclick={() => setSort('date')} />
                 <SortHeading label="Valor" accessibleLabel="Ordenar despesas por valor" direction={sortBy === 'amount' ? sortDir : undefined} onclick={() => setSort('amount')} />
-                <th class="w-20"></th>
+                <th class="w-20 text-right" scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -354,6 +378,7 @@
                             Descrição
                           </span>
                           <input
+                            bind:this={editingInput}
                             name="description"
                             type="text"
                             required
@@ -429,7 +454,7 @@
                         {categoryLabel(e.category as OpExpenseCategory)}
                       </span>
                     </td>
-                    <td data-column="description" class="px-4 py-2.5">{e.description}</td>
+                    <td data-column="description" class="crm-list-title px-4 py-2.5">{e.description}</td>
                     <td
                       data-column="date"
                       class="px-4 py-2.5 tabular-nums text-[12px] text-right text-[var(--color-text-muted)]"
@@ -440,50 +465,23 @@
                       {formatEUR(e.amount)}
                     </td>
                     <td data-column="actions" class="px-4 py-2.5">
-                      <div class="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onclick={() => startEdit(e.id)}
-                          class="text-[var(--color-text-faint)] hover:text-[var(--color-text)] p-1.5 transition-colors"
-                          aria-label={`Editar despesa: ${e.description}`}
-                        >
-                          <Pencil class="h-3.5 w-3.5" /><span class="expense-action-label"
-                            >Editar</span
-                          >
-                        </button>
-                        <form
-                          method="POST"
-                          action="?/deleteExpense"
-                          use:enhance={({ cancel }) => {
-                            if (!window.confirm('Eliminar despesa?')) {
-                              cancel();
-                              return;
-                            }
-                            return async ({ result, update }) => {
-                              if (result.type === 'success') {
-                                toast.success('Despesa eliminada.');
-                              } else if (result.type === 'failure') {
-                                toast.error(
-                                  (result.data as { error?: string } | undefined)?.error ??
-                                    'Falha.',
-                                );
-                              }
-                              await update({ reset: false });
-                            };
-                          }}
-                        >
-                          <input type="hidden" name="expenseId" value={e.id} />
-                          <button
-                            type="submit"
-                            class="text-[var(--color-text-faint)] hover:text-[var(--color-red)] p-1.5 transition-colors"
-                            aria-label={`Eliminar despesa: ${e.description}`}
-                          >
-                            <Trash2 class="h-3.5 w-3.5" /><span class="expense-action-label"
-                              >Eliminar</span
-                            >
-                          </button>
-                        </form>
-                      </div>
+                      <RowActions
+                        label={e.description}
+                        compact
+                        actions={[
+                          { label: 'Editar despesa', icon: Pencil, onselect: () => void startEdit(e.id) },
+                          {
+                            label: 'Eliminar despesa',
+                            icon: Trash2,
+                            danger: true,
+                            onselect: (trigger) => {
+                              deleteTarget = { id: e.id, description: e.description };
+                              deleteOpener = trigger;
+                              deleteOpen = true;
+                            },
+                          },
+                        ]}
+                      />
                     </td>
                   {/if}
                 </tr>
@@ -495,7 +493,7 @@
                   colspan="3"
                   class="px-4 py-3 crm-field-caption text-right"
                 >
-                  Total ({exp.total} {exp.total === 1 ? 'registo' : 'registos'})
+                  Total das despesas
                 </td>
                 <td class="px-4 py-3 num-value text-[16px] text-right">
                   {formatEUR(exp.totalSum)}
@@ -505,15 +503,65 @@
             </tfoot>
           </table>
         </div>
+        <Pagination
+          currentPage={exp.page}
+          totalPages={exp.totalPages}
+          total={exp.total}
+          pageSize={exp.pageSize}
+          anchor="despesas"
+          label="Paginação das despesas"
+        />
       {/if}
   </Panel>
 </section>
 
-<style>
-  .finance-frame {
-    max-width: 1320px;
-  }
+<form
+  bind:this={deleteForm}
+  method="POST"
+  action="?/deleteExpense"
+  hidden
+  use:enhance={({ cancel, formData }) => {
+    if (!deleteOpen || !deleteTarget || formData.get('expenseId') !== deleteTarget.id || deleting) {
+      cancel();
+      return;
+    }
+    deleting = true;
+    return async ({ result, update }) => {
+      try {
+        if (result.type === 'success') {
+          await update({ reset: false });
+          deleteOpen = false;
+          toast.success('Despesa eliminada.');
+        } else {
+          toast.error(
+            result.type === 'failure'
+              ? (result.data as { error?: string } | undefined)?.error ?? 'Não foi possível eliminar a despesa.'
+              : 'Não foi possível confirmar a eliminação da despesa.',
+          );
+        }
+      } finally {
+        deleting = false;
+      }
+    };
+  }}
+>
+  <input type="hidden" name="expenseId" value={deleteTarget?.id ?? ''} />
+</form>
+<ConfirmDialog
+  bind:open={deleteOpen}
+  title="Eliminar despesa?"
+  message={deleteTarget ? `A despesa «${deleteTarget.description}» será eliminada.` : undefined}
+  confirmLabel="Eliminar despesa"
+  tone="danger"
+  busy={deleting}
+  oncancel={async () => {
+    await tick();
+    deleteOpener?.focus();
+  }}
+  onconfirm={() => deleteForm?.requestSubmit()}
+/>
 
+<style>
   @container (width < 680px) {
     .expense-table thead {
       position: static;
@@ -537,7 +585,11 @@
       clip-path: inset(50%);
     }
     .expense-table thead :global(.sortable-heading[scope='col']) {
+      position: static;
+      width: auto;
+      height: auto;
       padding: 0;
+      clip-path: none;
     }
   }
 </style>

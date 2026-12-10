@@ -323,6 +323,13 @@
   --site-type-control: 16px;
 }
 
+/* Keep the homepage chapters on a compact shared rhythm; inner pages retain theirs. */
+.design.site.site-home {
+  --site-space-section: clamp(64px, 6vw, 88px);
+  --site-space-arrival: clamp(80px, 7vw, 112px);
+  --site-space-heading: clamp(28px, 3vw, 40px);
+}
+
 /* Preserve the Full HD frame; wider CSS viewports switch directly to 1440px. */
 @media (width > 1920px) {
   :root {
@@ -351,7 +358,8 @@
 }
 
 .design.site-home .showroom {
-  padding-block: var(--site-space-section) 0;
+  /* Keep the original arrival space above the stock heading. */
+  padding-block: clamp(64px, 6vw, 96px) 0;
 }
 
 /* Solid glyphs stay readable while the existing title/photo choreography runs. */
@@ -396,7 +404,8 @@
 
 .design.site-home .car-grid {
   grid-auto-rows: 1fr;
-  gap: var(--site-space-half) 24px;
+  /* Preserve the original row spacing independently of the chapter rhythm. */
+  gap: calc(clamp(64px, 6vw, 96px) / 2) 24px;
 }
 
 .design.site-home .about {

@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
-import { pendingSaleDocuments, type SaleDocumentTaskDates } from '@anm/types';
+import { pendingSaleDocuments, saleOriginLabels, type SaleAttribution, type SaleOrigin, type SaleDocumentTaskDates } from '@anm/types';
 import { insertTask, TaskValidationError } from './taskService.js';
 import { lockTaskBoard } from './taskBoardOrder.js';
 import type { SaleCreate, DeliveryStatus } from '@anm/types';
@@ -10,8 +10,11 @@ import { sumVehicleExpenses, sumVehicleExpenseVat } from '../data/vehicle.js';
 import { computeSaleFigures } from '../domain/sale.js';
 import { SaleCancellationError } from './saleCancellationService.js';
 import { lockVehicle, recomputeSaleIfExists, saleMutation } from './saleFinancials.js';
+import { OpportunityError, recordOpportunitySale } from './opportunityService.js';
 
 export interface ListSalesParams {
+  origin?: SaleOrigin;
+  websiteContact?: '1';
   state?: 'ACTIVE' | 'CANCELLED';
   q?: string;
   deliveryStatus?: DeliveryStatus;
@@ -25,6 +28,7 @@ export interface ListSalesParams {
 
 export interface SaleListRow {
   id: string;
+  origin: SaleOrigin;
   saleDate: string;
   salePrice: string;
   purchasePrice: string;
@@ -79,9 +83,11 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
 
   const where: Prisma.SaleWhereInput = {
     cancelledAt: params.state === 'CANCELLED' ? { not: null } : null,
+    origin: params.origin,
   };
 
   if (params.deliveryStatus) where.deliveryStatus = params.deliveryStatus;
+  if (params.websiteContact) where.opportunity = { events: { some: { kind: 'WEB' } } };
 
   if (params.dateFrom || params.dateTo) {
     where.saleDate = {};
@@ -129,6 +135,7 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
     where,
     select: {
       id: true,
+      origin: true,
       saleDate: true,
       salePrice: true,
       vatAmount: true,
@@ -178,6 +185,7 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
     const marginPct = salePriceNum > 0 ? (realProfitNum / salePriceNum) * 100 : 0;
     return {
       id: r.id,
+      origin: r.origin,
       saleDate: r.saleDate.toISOString(),
       salePrice: r.salePrice.toString(),
       purchasePrice: r.cancelledAt
@@ -312,6 +320,19 @@ interface ActorContext {
   actorName: string;
 }
 
+async function resolveSaleOrigin(
+  tx: Prisma.TransactionClient,
+  origin?: SaleOrigin,
+  opportunityId?: string,
+): Promise<SaleOrigin> {
+  if (origin) return origin;
+  if (!opportunityId) return 'UNKNOWN';
+  const enquiry = await tx.opportunityEvent.findFirst({
+    where: { opportunityId, kind: 'WEB' }, select: { id: true },
+  });
+  return enquiry ? 'WEBSITE' : 'UNKNOWN';
+}
+
 export async function createSale(
   data: SaleCreate,
   actor: ActorContext,
@@ -357,6 +378,7 @@ export async function createSale(
 
     const sale = await tx.sale.create({
       data: {
+        origin: await resolveSaleOrigin(tx, data.origin, data.opportunityId),
         vehicleId: vehicle.id,
         originalVehicleId: vehicle.id,
         customerId: customer.id,
@@ -374,6 +396,9 @@ export async function createSale(
         deliveryStatus: data.deliveryStatus ?? 'PENDING',
       },
     });
+
+    if (data.opportunityId)
+      await recordOpportunitySale(tx, data.opportunityId, vehicle.id, sale.id, actor.actorId, customer.id, customer.email);
 
     // Flip vehicle to SOLD (or DELIVERED if delivery already done at creation time)
     const nextVehicleStatus = data.deliveryStatus === 'DELIVERED' ? 'DELIVERED' : 'SOLD';
@@ -406,6 +431,8 @@ export async function createSale(
       entityId: sale.id,
       message: `Venda registada: ${vehicle.brand} ${vehicle.model} → ${customer.name}`,
       metadata: {
+        origin: sale.origin,
+        opportunityId: data.opportunityId ?? null,
         vehicleId: vehicle.id,
         customerId: customer.id,
         salePrice: data.salePrice,
@@ -528,6 +555,75 @@ export async function createSale(
         realProfit: figures.realProfit.toString(),
       },
     };
+  });
+}
+
+export async function updateSaleAttribution(
+  id: string,
+  input: SaleAttribution,
+  actor: ActorContext,
+) {
+  await saleMutation(async (tx) => {
+    const ref = await tx.sale.findUnique({ where: { id }, select: { originalVehicleId: true } });
+    if (!ref) throw new SaleNotFound(id);
+    await lockVehicle(tx, ref.originalVehicleId);
+    const sale = await tx.sale.findUnique({
+      where: { id },
+      select: {
+        origin: true,
+        cancelledAt: true,
+        customerId: true,
+        opportunity: { select: { id: true } },
+      },
+    });
+    if (!sale) throw new SaleNotFound(id);
+    if (sale.cancelledAt) throw new OpportunityError(409, 'Esta venda foi anulada.');
+    const linked = sale.opportunity?.id ?? null;
+    if (sale.origin !== input.expectedOrigin || linked !== input.expectedOpportunityId)
+      throw new OpportunityError(
+        409,
+        'A origem ou a conversa mudou. Atualize a ficha antes de guardar.',
+      );
+    if (linked && input.opportunityId && linked !== input.opportunityId)
+      throw new OpportunityError(409, 'Esta venda já tem uma conversa associada.');
+    const newLink = linked ? undefined : input.opportunityId;
+    if (newLink) {
+      await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${sale.customerId} FOR UPDATE`;
+      const customer = await tx.customer.findUniqueOrThrow({
+        where: { id: sale.customerId },
+        select: { email: true },
+      });
+      await recordOpportunitySale(
+        tx,
+        newLink,
+        ref.originalVehicleId,
+        id,
+        actor.actorId,
+        sale.customerId,
+        customer.email,
+      );
+    }
+    const origin = await resolveSaleOrigin(
+      tx,
+      input.origin,
+      input.opportunityId ?? linked ?? undefined,
+    );
+    if (origin === sale.origin && !newLink) return;
+    await tx.sale.update({ where: { id }, data: { origin } });
+    await emitActivity(tx, {
+      actorId: actor.actorId,
+      type: 'SALE_UPDATED',
+      entityType: 'sale',
+      entityId: id,
+      message: newLink
+        ? 'Conversa associada à venda · ' + saleOriginLabels[origin]
+        : 'Origem do negócio · ' + saleOriginLabels[origin],
+      metadata: {
+        origin,
+        previousOrigin: sale.origin,
+        opportunityId: input.opportunityId ?? linked,
+      },
+    });
   });
 }
 
@@ -685,6 +781,7 @@ export async function getSaleById(id: string, actorId?: string) {
     where: { id },
     include: {
       documentTask: { select: { id: true, assigneeId: true } },
+      opportunity: { select: { id: true, subject: true } },
       vehicle: {
         select: {
           id: true,

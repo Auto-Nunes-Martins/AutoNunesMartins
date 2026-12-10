@@ -4,27 +4,23 @@
   container-type: inline-size;
   min-width: 0;
 }
-.expense-fields,
-.expense-filters {
+.expense-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: 12px;
 }
-.expense-fields > *,
-.expense-filters > * {
+.expense-fields > * {
   min-width: 0;
 }
-.expense-fields :is(input:not([type='checkbox']), select),
-.expense-filters :is(input, select) {
+.expense-fields :is(input:not([type='checkbox']), select) {
   width: 100%;
   min-width: 0;
 }
 .expense-fields input[name='amount'] {
   max-width: 150px;
 }
-.expense-fields .crm-date-control,
-.expense-filters .crm-date-control {
+.expense-fields .crm-date-control {
   max-width: 170px;
 }
 .expense-fields .expense-confirm,
@@ -35,14 +31,10 @@
   flex-wrap: wrap;
 }
 @container (min-width: 480px) {
-  .expense-fields,
-  .expense-filters {
+  .expense-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .expense-fields .expense-description {
-    grid-column: 1 / -1;
-  }
-  .expense-filters > :last-child {
     grid-column: 1 / -1;
   }
 }
@@ -54,17 +46,8 @@
     grid-column: auto;
   }
 }
-@container (min-width: 960px) {
-  .expense-filters {
-    grid-template-columns: minmax(0, 1fr) 160px 150px 150px auto;
-  }
-  .expense-filters > :last-child {
-    grid-column: auto;
-  }
-}
 @media (pointer: coarse) {
-  .expense-fields :is(input:not([type='checkbox']), select),
-  .expense-filters :is(input, select) {
+  .expense-fields :is(input:not([type='checkbox']), select) {
     min-height: 44px;
     font-size: 16px;
   }
@@ -72,7 +55,7 @@
 .expense-action-label {
   display: none;
 }
-.expense-table [data-column='actions'] button {
+.expense-table:not(.operational-expense-table) [data-column='actions'] button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -101,7 +84,7 @@
   .expense-table [data-column='description'] {
     overflow-wrap: anywhere;
   }
-  .expense-table [data-column='actions'] button {
+  .expense-table:not(.operational-expense-table) [data-column='actions'] button {
     min-width: 32px;
     min-height: 32px;
     border-radius: var(--radius-btn);
@@ -174,7 +157,7 @@
   .expense-table [data-column='actions'] {
     grid-area: 2 / 3;
   }
-  .expense-table [data-column='actions'] button {
+  .expense-table:not(.operational-expense-table) [data-column='actions'] button {
     min-height: 44px;
     width: 44px;
     padding: 0;
@@ -183,7 +166,7 @@
     color: var(--color-text-muted);
     background: var(--color-bg-2);
   }
-  .expense-table [data-column='actions'] button:hover {
+  .expense-table:not(.operational-expense-table) [data-column='actions'] button:hover {
     color: var(--color-text);
   }
   .expense-action-label {

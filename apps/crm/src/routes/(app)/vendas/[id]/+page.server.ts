@@ -3,13 +3,14 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import {
   saleDocumentTaskSchema,
+  saleAttributionSchema,
   DeliveryStatusEnum,
   saleCancellationDecisionSchema,
   saleCancellationSchema,
   saleCommissionSchema,
 } from '@anm/types';
 import { salesApi } from '$lib/server/sales';
-import { activityApi, type ActivityListResult } from '$lib/server/activity';
+import { activityApi, type ActivityListParams, type ActivityListResult } from '$lib/server/activity';
 import { ApiError, rethrowAuthError, apiFailure } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -26,15 +27,23 @@ export const load: PageServerLoad = async (event) => {
     // or "viatura adicionada", since the doc-checklist lives on the Vehicle
     // model (pendingDocFlags), not on the Sale. Streamed so the rest of the
     // page renders immediately.
+    const requestedPage = Number(event.url.searchParams.get('activityPage') ?? 1);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const timelineParams: ActivityListParams = {
+      scope: [
+        { type: 'sale', id: sale.id },
+        { type: 'vehicle', id: sale.vehicle.id },
+      ],
+      pageSize: 100,
+    };
     const timeline: Promise<ActivityListResult & { _error?: string; _status?: number }> =
       activityApi
-        .list(event, {
-          scope: [
-            { type: 'sale', id: sale.id },
-            { type: 'vehicle', id: sale.vehicle.id },
-          ],
-          pageSize: 100,
-        })
+        .list(event, { ...timelineParams, page })
+        .then((result) =>
+          page > result.pageCount
+            ? activityApi.list(event, { ...timelineParams, page: result.pageCount })
+            : result,
+        )
         .catch((err) => ({
           items: [],
           total: 0,
@@ -60,15 +69,44 @@ const deliverySchema = z.object({
 });
 
 export const actions: Actions = {
+  attribution: async (event) => {
+    const fields = await event.request.formData();
+    const input = saleAttributionSchema.safeParse({
+      origin: fields.get('origin') || undefined,
+      opportunityId: fields.get('opportunityId') || undefined,
+      expectedOrigin: fields.get('expectedOrigin'),
+      expectedOpportunityId: fields.get('expectedOpportunityId') || null,
+    });
+    if (!input.success) return fail(400, { attributionError: 'Reveja a origem do negócio.' });
+    try {
+      await salesApi.updateAttribution(event, event.params.id, input.data);
+      return { attributionSaved: true };
+    } catch (err) {
+      if (err instanceof ApiError)
+        return fail(err.status, {
+          attributionError:
+            (err.body as { error?: string })?.error ?? 'Não foi possível guardar a origem.',
+        });
+      throw err;
+    }
+  },
   documentTask: async (event) => {
     const fields = await event.request.formData();
-    const dates = saleDocumentTaskSchema.safeParse({ dueDate: fields.get('dueDate'), reminderDate: fields.get('reminderDate') || undefined });
-    if (!dates.success) return fail(400, { documentTaskError: dates.error.issues[0]?.message ?? 'Reveja as datas.' });
+    const dates = saleDocumentTaskSchema.safeParse({
+      dueDate: fields.get('dueDate'),
+      reminderDate: fields.get('reminderDate') || undefined,
+    });
+    if (!dates.success)
+      return fail(400, { documentTaskError: dates.error.issues[0]?.message ?? 'Reveja as datas.' });
     try {
       await salesApi.createDocumentTask(event, event.params.id, dates.data);
       return { documentTaskSaved: true };
     } catch (err) {
-      if (err instanceof ApiError) return fail(err.status, { documentTaskError: (err.body as {error?: string})?.error ?? 'Não foi possível criar a tarefa.' });
+      if (err instanceof ApiError)
+        return fail(err.status, {
+          documentTaskError:
+            (err.body as { error?: string })?.error ?? 'Não foi possível criar a tarefa.',
+        });
       throw err;
     }
   },

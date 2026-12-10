@@ -4,6 +4,7 @@ import { customerCreateSchema, saleCreateSchema } from '@anm/types';
 import { vehiclesApi } from '$lib/server/vehicles';
 import { customersApi } from '$lib/server/customers';
 import { salesApi } from '$lib/server/sales';
+import { opportunitiesApi } from '$lib/server/opportunities';
 import { ApiError, rethrowAuthError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -17,13 +18,33 @@ export const load: PageServerLoad = async (event) => {
       throw redirect(302, crmPath(`/viaturas/${event.params.id}`));
     }
     // Pre-load customers for the picker. Cap at 200 — fine for a small dealership.
+    const opportunityId = event.url.searchParams.get('oportunidade');
+    const opportunity = opportunityId ? await opportunitiesApi.get(event, opportunityId) : null;
+    if (opportunity && (opportunity.state !== 'OPEN' || opportunity.vehicle?.id !== vehicle.id))
+      throw redirect(303, crmPath('/oportunidades?id=' + opportunity.id));
     const customers = await customersApi.list(event, {
       page: 1,
       pageSize: 200,
       sortBy: 'name',
       sortDir: 'asc',
     });
-    return { vehicle, customers: customers.items };
+    const suggestedCustomerId = opportunity?.suggestedCustomerId ?? '';
+    if (suggestedCustomerId && !customers.items.some((item) => item.id === suggestedCustomerId)) {
+      try {
+        const { sales, ...contact } = await customersApi.get(event, suggestedCustomerId);
+        customers.items.unshift({ ...contact, _count: { sales: sales.length } });
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+      }
+    }
+    return {
+      vehicle, customers: customers.items,
+      opportunityContext: opportunity ? {
+        id: opportunity.id, subject: opportunity.subject, stage: opportunity.stage,
+        lastActivity: opportunity.lastActivity,
+      } : null,
+      suggestedCustomerId: customers.items.some((item) => item.id === suggestedCustomerId) ? suggestedCustomerId : '',
+    };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       throw error(404, 'Viatura não encontrada');
@@ -65,6 +86,8 @@ function parseForm(fd: FormData) {
     : undefined;
   return {
     vehicleId: get('vehicleId'),
+    opportunityId: get('opportunityId') || undefined,
+    origin: get('origin') || undefined,
     customerId: get('customerId'),
     salePrice: get('salePrice'),
     saleDate: get('saleDate'),
@@ -138,7 +161,7 @@ export const actions: Actions = {
     }
     try {
       const { id } = await salesApi.create(event, parsed.data);
-      return { id };
+      return { id, ...(parsed.data.opportunityId && { opportunityId: parsed.data.opportunityId }) };
     } catch (err) {
       if (err instanceof ApiError) {
         // Forward field when the backend identifies a conflict in a specific

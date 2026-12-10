@@ -3,19 +3,27 @@
 
   interface Props {
     children?: Snippet;
+    header?: Snippet;
+    id?: string;
     class?: string;
     busy?: boolean;
   }
 
-  let { children, class: className = '', busy }: Props = $props();
+  let { children, header, id, class: className = '', busy }: Props = $props();
 </script>
 
 <section
-  aria-busy={busy || undefined}
+  {id}
+  aria-busy={!header && busy ? true : undefined}
   class="panel-surface overflow-hidden border border-[var(--color-border)] {className}"
   style="border-radius: var(--radius-card);"
 >
-  {@render children?.()}
+  {#if header}
+    {@render header()}
+    <div aria-busy={busy || undefined}>{@render children?.()}</div>
+  {:else}
+    {@render children?.()}
+  {/if}
 </section>
 
 <style>

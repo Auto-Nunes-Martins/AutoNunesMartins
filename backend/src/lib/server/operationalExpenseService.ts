@@ -47,7 +47,7 @@ export async function listOperationalExpenses(params: ListOperationalExpensesPar
   const [items, total, totalSumAgg] = await Promise.all([
     prisma.operationalExpense.findMany({
       where,
-      orderBy: { [sortBy]: sortDir },
+      orderBy: [{ [sortBy]: sortDir }, { id: sortDir }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),

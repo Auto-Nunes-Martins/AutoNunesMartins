@@ -1,13 +1,14 @@
 <script lang="ts">
   import ListFreshness from '$lib/components/common/ListFreshness.svelte';
   import ListCount from '$lib/components/common/ListCount.svelte';
+  import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
-  import { ArrowRightLeft, Car, Receipt, ReceiptText, Search, X } from 'lucide-svelte';
+  import { ArrowRightLeft, Car, Receipt, ReceiptText } from 'lucide-svelte';
   import Button from '$lib/components/common/Button.svelte';
   import { photoFallback } from '$lib/photos/vehicleImage';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
@@ -22,6 +23,7 @@
   import SortHeading from '$lib/components/common/SortHeading.svelte';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import type { DeliveryStatus } from '@anm/types';
+  import { saleOriginLabels, saleOriginSchema } from '@anm/types/sale';
   import type { SaleListItem, SaleListParams } from '$lib/server/sales';
   import type { PageData } from './$types';
 
@@ -45,7 +47,7 @@
 
   const hasFilters = $derived(
     Boolean(
-      data.filters.q || data.filters.deliveryStatus || data.filters.dateFrom || data.filters.dateTo,
+      data.filters.q || data.filters.origin || data.filters.websiteContact || data.filters.deliveryStatus || data.filters.dateFrom || data.filters.dateTo,
     ),
   );
 
@@ -100,12 +102,6 @@
         class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
       >
         <PageDate />
-        {#await $listView.value ?? data.list then list}
-          {#if !list._error}
-            <span class="text-[var(--color-text-faint)]">·</span>
-            <ListCount label={`${list.total} ${list.total === 1 ? 'registada' : 'registadas'}`} updating={$listView.updating} />
-          {/if}
-        {/await}
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
@@ -119,47 +115,35 @@
     </div>
   </div>
 
-  <!-- Filters (renders immediately, independent of the list promise) -->
-  <Panel>
-    <div class="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-      <!-- Search: wider on desktop because the matched fields (vehicle brand,
-           VIN, plate, customer name, NIF) are all free-form. -->
-      <label class="md:col-span-5 flex flex-col">
-        <span
-          class="crm-field-caption mb-1"
-        >
-          Pesquisar
-        </span>
-        <div
-          class="relative flex items-center h-10 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] focus-within:border-[var(--color-red)] transition-colors"
-          style="border-radius: var(--radius-btn);"
-        >
-          <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
-          <input
-            type="search"
-            aria-label="Pesquisar vendas"
-            placeholder="viatura, VIN, matrícula, cliente, NIF…"
-            value={data.filters.q ?? ''}
-            oninput={(e) => setParam('q', e.currentTarget.value || undefined)}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') navigation.flush();
-            }}
-            class="flex-1 bg-transparent px-2 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
-          />
-        </div>
+  <ListFilterBar
+    label="Pesquisar vendas"
+    placeholder="Pesquisar por viatura, VIN, matrícula, cliente ou NIF…"
+    value={data.filters.q ?? ''}
+    onSearch={(value) => setParam('q', value || undefined)}
+    onCommit={navigation.flush}
+    onClear={hasFilters ? clearFilters : undefined}
+  >
+    <div class="list-filter-fields">
+      <label class:applied={Boolean(data.filters.origin)}>
+        <span class="crm-field-caption mb-1">Origem do negócio</span>
+        <select value={data.filters.origin ?? ''} onchange={(e) => setParam('origin', e.currentTarget.value)}
+          class="crm-filter-select list-filter-control">
+          <option value="">Todas as origens</option>
+          {#each saleOriginSchema.options as value (value)}
+            <option value={value}>{saleOriginLabels[value]}</option>
+          {/each}
+        </select>
       </label>
-
-      <label class="md:col-span-3 flex flex-col">
+      <label class:applied={Boolean(data.filters.deliveryStatus)}>
         <span
           class="crm-field-caption mb-1"
         >
-          Estado entrega
+          Estado da entrega
         </span>
         <select
           value={data.filters.deliveryStatus ?? ''}
           onchange={(e) => setParam('deliveryStatus', e.currentTarget.value || undefined)}
-          class="crm-filter-select h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
+          class="crm-filter-select list-filter-control"
         >
           <option value="">— Todos —</option>
           {#each DELIVERY_OPTIONS as o (o.value)}
@@ -168,7 +152,7 @@
         </select>
       </label>
 
-      <label class="md:col-span-2 flex flex-col">
+      <label class:applied={Boolean(data.filters.dateFrom)}>
         <span
           class="crm-field-caption mb-1"
         >
@@ -177,12 +161,11 @@
         <DateInput
           value={data.filters.dateFrom ?? ''}
           onchange={(e) => setParam('dateFrom', e.currentTarget.value || undefined)}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
+          class="list-filter-control"
         />
       </label>
 
-      <label class="md:col-span-2 flex flex-col">
+      <label class:applied={Boolean(data.filters.dateTo)}>
         <span
           class="crm-field-caption mb-1"
         >
@@ -191,30 +174,28 @@
         <DateInput
           value={data.filters.dateTo ?? ''}
           onchange={(e) => setParam('dateTo', e.currentTarget.value || undefined)}
-          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-          style="border-radius: var(--radius-btn);"
+          class="list-filter-control"
         />
       </label>
-
-      {#if hasFilters}
-        <div class="md:col-span-12 flex justify-end">
-          <button
-            type="button"
-            onclick={clearFilters}
-            class="inline-flex items-center gap-1.5 px-3 h-9 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_8%,transparent)] text-xs font-medium transition-colors cursor-pointer"
-            style="border-radius: var(--radius-btn);"
-          >
-            <X class="h-3 w-3" />
-            Limpar filtros
-          </button>
-        </div>
-      {/if}
     </div>
-  </Panel>
+    <label class="inline-flex min-h-9 items-center gap-2 text-[13px] text-[var(--color-text-muted)]">
+      <input type="checkbox" checked={data.filters.websiteContact === '1'}
+        onchange={(e) => setParam('websiteContact', e.currentTarget.checked ? '1' : undefined)}
+        class="h-4 w-4 accent-[var(--color-red)]" />
+      Só com pedido pelo website
+    </label>
+  </ListFilterBar>
 
   <ListFreshness snapshot={$listView} />
   <!-- Streamed table -->
   <Panel busy={$listView.updating}>
+    {#snippet header()}
+      {#await $listView.value ?? data.list}
+        <ListCount updating />
+      {:then list}
+        <ListCount label={list._error ? undefined : list.total + (list.total === 1 ? ' registada' : ' registadas')} updating={$listView.updating} />
+      {/await}
+    {/snippet}
     {#await $listView.value ?? data.list}
       <div class="crm-list-stack">
         {#each Array(6) as _, i (i)}
@@ -235,7 +216,13 @@
           description={hasFilters
             ? 'Ajusta os filtros para ver mais resultados.'
             : 'Ainda não foram registadas vendas. Cria a primeira a partir de uma viatura disponível.'}
-        />
+        >
+          {#snippet actions()}
+            {#if hasFilters}
+              <Button variant="outline" size="md" onclick={clearFilters}>Limpar filtros</Button>
+            {/if}
+          {/snippet}
+        </EmptyState>
       {:else}
         <div class="crm-list-stack md:hidden">
           {#each list.items as s (s.id)}

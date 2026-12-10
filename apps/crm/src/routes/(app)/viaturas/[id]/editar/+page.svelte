@@ -3,6 +3,7 @@
   import { readyPhoto } from '$lib/photos/photoPreparation';
   import { PUBLIC_WEBSITE_URL } from '$env/static/public';
   import { publishedVehicleUrl } from '$lib/utils/publicVehicleUrl';
+  import PublicVehicleLink from '$lib/components/vehicle/PublicVehicleLink.svelte';
   import { sessionFetch } from '$lib/auth/session';
   import { listNavigationCache } from '$lib/lists/navigationCache';
   import { crmPath } from '$lib/paths';
@@ -977,7 +978,7 @@
             <div class="edit-recovery">
               {#if verifiedWebsite}
                 <p>Estado guardado · {verifiedWebsite.visible ? 'Publicado no Website' : verifiedWebsite.label}</p>
-                {#if verifiedWebsiteUrl}<a href={verifiedWebsiteUrl} target="_blank" rel="noopener noreferrer">Ver ficha pública <ArrowUpRight size={14} /></a>{/if}
+                {#if verifiedWebsiteUrl}<PublicVehicleLink href={verifiedWebsiteUrl} />{/if}
                 <button type="button" disabled={checkingSave} onclick={() => void reviewPendingChanges()}>Rever alterações</button>
               {:else}
                 <button type="button" disabled={checkingSave} onclick={() => void checkSavedState()}>
@@ -1243,12 +1244,6 @@
   }
   .edit-recovery p {
     margin-inline-end: auto;
-  }
-  .edit-recovery a {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    text-decoration: underline;
   }
   @media (prefers-reduced-motion: no-preference) {
     .edit-progress-disclosure {

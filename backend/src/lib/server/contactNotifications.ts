@@ -1,6 +1,7 @@
 import type { BudgetQuery, ContactBudgetDatabase } from './contactBudget.js';
 
 export interface ContactNotification {
+  opportunityId?: string;
   draftKey: string | null;
   id: string;
   name: string;
@@ -10,7 +11,7 @@ export interface ContactNotification {
 export async function readContactNotifications(db: BudgetQuery, userId: string) {
   const rows = await db.query<{
     id: string;
-    metadata: { name: string; subject: string };
+    metadata: { name: string; subject: string; opportunityId?: string };
     createdAt: Date;
     unread: number;
     draftKey: string | null;
@@ -31,6 +32,7 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     unread: rows[0]?.unread ?? 0,
     items: rows.map((row) => ({
       id: row.id,
+      ...(row.metadata.opportunityId && { opportunityId: row.metadata.opportunityId }),
       draftKey: row.draftKey,
       name: row.metadata.name,
       subject: row.metadata.subject,

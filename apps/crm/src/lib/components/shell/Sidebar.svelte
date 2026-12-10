@@ -3,7 +3,7 @@
   import { page } from '$app/stores';
   import { get } from 'svelte/store';
   import { onMount } from 'svelte';
-  import { Activity, ChevronLeft, Globe, X } from 'lucide-svelte';
+  import { Activity, ChevronLeft, Globe, Inbox, Settings, X } from 'lucide-svelte';
   import type { IconComponent } from '$lib/types/ui';
   // Hand-drawn icons from the index.html prototype's `I.*` library
   // (same look/feel as the dashboard KPI icons).
@@ -189,6 +189,7 @@
         // Sits between Viaturas and Clientes to mirror the natural workflow:
         // first the car enters inventory, then it gets sold, then the buyer
         // shows up in the customer registry.
+        { href: crmPath('/oportunidades'), label: 'Oportunidades', icon: Inbox },
         { href: crmPath('/vendas'), label: 'Vendas', icon: BrandReceipt },
         { href: crmPath('/clientes'), label: 'Clientes', icon: BrandUsers },
         {
@@ -215,6 +216,7 @@
       items: [
         { href: crmPath('/site/destaques'), label: 'Site público', icon: Globe },
         { href: crmPath('/guia'), label: 'Guia de Fluxo', icon: BrandDoc },
+        { href: crmPath('/definicoes'), label: 'Definições', icon: Settings },
       ],
     },
   ];
@@ -361,7 +363,6 @@
         href={crmPath('/definicoes')}
         aria-label={`Definições de ${userName}`}
         use:navHint={{ enabled: collapsed, label: 'Definições' }}
-        aria-current={isActive(crmPath('/definicoes'), $page.url.pathname) ? 'page' : undefined}
       >
         <div class="user-avatar">
           {#if avatarUrl}

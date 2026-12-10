@@ -1,11 +1,11 @@
 <script lang="ts">
-  let { pending, confirmed }: { pending: boolean; confirmed: boolean } = $props();
+  let { pending, confirmed, size = 16 }: { pending: boolean; confirmed: boolean; size?: number } = $props();
 </script>
 
 <svg
   class:confirmed
-  width="16"
-  height="16"
+  width={size}
+  height={size}
   viewBox="0 0 24 24"
   fill="none"
   stroke-linecap="round"

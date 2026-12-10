@@ -9,7 +9,6 @@
   import { invalidateAll } from '$app/navigation';
   import {
     CalendarDays,
-    Check,
     CheckSquare,
     RotateCcw,
     UserRound,
@@ -96,8 +95,13 @@
   const busy = $derived(pending || loading);
   const locked = $derived(busy || !!pendingId || !!swipingId);
   const confirmationDuration = 1100;
-  const swipeConfirmationDuration = 1050;
   const swipeFailureDuration = 720;
+  const swipeLabels = [
+    { status: 'preview', label: 'Concluir' },
+    { status: 'pending', label: 'A concluir…' },
+    { status: 'confirmed', label: 'Concluída' },
+    { status: 'failed', label: 'Por confirmar' },
+  ] as const;
   const moveDuration = $derived($reducedMotion ? 0 : confirmingSwipe ? 360 : 520);
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -180,7 +184,7 @@
         node.toggleAttribute('data-swipe-ready', press.ready);
         node.style.setProperty('--swipe-x', `${offset}px`);
         slot?.style.setProperty('--swipe-progress', String(progress));
-        slot?.style.setProperty('--swipe-tint', `${4 + 13 * progress ** 2}%`);
+        slot?.style.setProperty('--swipe-tint', `${3 + 9 * progress ** 2}%`);
       },
       { signal },
     );
@@ -330,7 +334,7 @@
             ...(track?.getAnimations().map((animation) => animation.finished) ?? []),
           ]);
         } else {
-          await wait(swipeConfirmationDuration);
+          await wait(confirmationDuration);
         }
       } else {
         await wait(confirmationDuration);
@@ -407,7 +411,7 @@
       class="task-viewport"
       style:height={listHeight === undefined ? undefined : `${listHeight}px`}
       style:--task-move-duration={`${moveDuration}ms`}
-      style:--swipe-confirmation-duration={`${swipeConfirmationDuration}ms`}
+      style:--swipe-confirmation-duration={`${confirmationDuration}ms`}
     >
       <div class="task-layout" bind:offsetHeight={listHeight}>
         {#if pending}
@@ -430,6 +434,7 @@
               {@const swipeCommitted = pendingId === task.id && confirmingSwipe}
               {@const swipeConfirmed = swipeCommitted && confirmed}
               {@const swipeFailed = swipeCommitted && swipeFailure !== null}
+              {@const swipeStatus = swipeFailed ? 'failed' : swipeConfirmed ? 'confirmed' : swipeCommitted ? 'pending' : 'preview'}
               {@const buttonPending = pendingId === task.id && !confirmed && !confirmingSwipe}
               {@const buttonLabel = pendingId === task.id && confirmed
                 ? 'Tarefa concluída'
@@ -449,22 +454,15 @@
                 in:fly={{ y: 16, duration: moveDuration, easing: cubicInOut }}
               >
                 {#if canComplete}
-                  <span class="swipe-track" aria-hidden="true">
-                    <span class="swipe-track-icon">
-                      {#if swipeCommitted}
-                        <SwipeCompletionMark
-                          status={swipeFailed ? 'failed' : swipeConfirmed ? 'confirmed' : 'pending'}
-                          reducedMotion={$reducedMotion}
-                        />
-                      {:else}
-                        <Check size={18} strokeWidth={2.15} />
-                      {/if}
+                  <span class="swipe-track status-fade" aria-hidden="true">
+                    <span class="check-target">
+                      <SwipeCompletionMark status={swipeStatus} />
                     </span>
-                    {#if swipeFailed}
-                      <span>Por confirmar</span>
-                    {:else if swipeConfirmed || !swipeCommitted}
-                      <span>{swipeConfirmed ? 'Concluída' : 'Concluir'}</span>
-                    {/if}
+                    <span class="swipe-labels">
+                      {#each swipeLabels as { status, label } (status)}
+                        <span class="swipe-label" class:active={swipeStatus === status}>{label}</span>
+                      {/each}
+                    </span>
                   </span>
                 {/if}
                 <div
@@ -477,6 +475,12 @@
                   use:swipeToComplete={{ task, enabled: canComplete }}
                 >
                   <div class="task-details">
+                    <div class="task-classification">
+                      <span class="task-priority">{priority.label}</span>
+                      {#if task.status === 'IN_PROGRESS' && task.dueDate}
+                        <span>{TASK_STATUS_LABELS.IN_PROGRESS}</span>
+                      {/if}
+                    </div>
                     <a
                       class="task-copy row-link"
                       href={crmPath(`/tarefas/${task.id}/editar`)}
@@ -484,13 +488,26 @@
                       draggable="false"
                     >
                       <span class="task-title">{task.title}</span>
-                      <span class="task-meta">
-                        <span class="task-priority-badge">{priority.label}</span>
-                        {#if task.status === 'IN_PROGRESS' && task.dueDate}
-                          <span>{TASK_STATUS_LABELS.IN_PROGRESS}</span>
+                    </a>
+                    <div class="task-meta">
+                      <span class="task-assignee" title={task.assignee?.name ?? 'Geral'}>
+                        {#if task.assignee}<UserRound size={14} aria-hidden="true" />
+                        {:else}<UsersRound size={14} aria-hidden="true" />{/if}
+                        <span>{task.assignee?.name ?? 'Geral'}</span>
+                      </span>
+                      <span
+                        class="due"
+                        class:overdue={task.isOverdue}
+                        title={task.dueDate ? formatDate(task.dueDate) : undefined}
+                      >
+                        {#if task.dueDate}
+                          <CalendarDays size={13} aria-hidden="true" />
+                          <time datetime={task.dueDate}>{dueLabel(task)}</time>
+                        {:else}
+                          {dueLabel(task)}
                         {/if}
                       </span>
-                    </a>
+                    </div>
                     {#if canComplete}
                       <button
                         class="complete-task"
@@ -509,25 +526,6 @@
                         </span>
                       </button>
                     {/if}
-                  </div>
-                  <div class="task-owner">
-                    <span class="task-assignee" title={task.assignee?.name ?? 'Geral'}>
-                      {#if task.assignee}<UserRound size={13} aria-hidden="true" />
-                      {:else}<UsersRound size={13} aria-hidden="true" />{/if}
-                      <span>{task.assignee?.name ?? 'Geral'}</span>
-                    </span>
-                    <span
-                      class="due"
-                      class:overdue={task.isOverdue}
-                      title={task.dueDate ? formatDate(task.dueDate) : undefined}
-                    >
-                      {#if task.dueDate}
-                        <CalendarDays size={13} aria-hidden="true" />
-                        <time datetime={task.dueDate}>{dueLabel(task)}</time>
-                      {:else}
-                        {dueLabel(task)}
-                      {/if}
-                    </span>
                   </div>
                 </div>
               </li>
@@ -615,7 +613,7 @@
   .task-list {
     position: relative;
     display: grid;
-    gap: 8px;
+    gap: 6px;
     list-style: none;
     padding: 0;
     margin: 0;
@@ -624,11 +622,30 @@
     position: relative;
     min-width: 0;
   }
+  .task-slot,
+  .pending-row {
+    --dashboard-task-bg: color-mix(in srgb, var(--color-bg-elevated) 64%, var(--color-bg-2));
+  }
   .task-slot.departing {
     pointer-events: none;
   }
   .task-item {
+    --task-inner-radius: calc(var(--radius-btn) - 1px);
     translate: var(--swipe-x, 0px) 0;
+  }
+  .task-item::before {
+    border-inline-start-width: 2px;
+    border-inline-start-color: color-mix(in srgb, var(--task-priority) 72%, var(--color-border));
+  }
+  .task-item,
+  .pending-row,
+  .swipe-track {
+    border-radius: var(--radius-btn);
+  }
+  .task-item,
+  .pending-row {
+    --task-details-bg: var(--dashboard-task-bg);
+    box-shadow: none;
   }
   .departing .task-item {
     opacity: 0;
@@ -644,6 +661,17 @@
   .pending-row {
     background-color: var(--task-details-bg);
   }
+  .task-item {
+    --task-hover-bg: color-mix(in srgb, var(--task-priority) 3%, var(--task-details-bg));
+  }
+  .task-item:not(.confirmed):has(.task-copy:focus-visible) {
+    background-color: var(--task-hover-bg);
+  }
+  @media (hover: hover) {
+    .task-item:not(.confirmed):hover:not(:has(.complete-task:hover)):not(:global([data-swiping])) {
+      background-color: var(--task-hover-bg);
+    }
+  }
   .task-item.confirmed {
     --status-fade-accent: var(--color-success);
     --status-fade-strength: 14%;
@@ -653,44 +681,56 @@
   }
   .swipe-track {
     --swipe-accent: var(--color-success);
+    --status-fade-accent: var(--swipe-accent);
+    --status-fade-strength: var(--swipe-tint, 3%);
+    --status-fade-base: var(--dashboard-task-bg);
     position: absolute;
     inset: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
     align-items: center;
-    gap: 10px;
-    padding-inline: 22px 14px;
-    border-radius: calc(var(--radius-card) + 3px);
+    column-gap: 10px;
+    padding-inline: 14px;
     opacity: 0;
     pointer-events: none;
-    color: var(--swipe-accent);
-    background: color-mix(in srgb, var(--swipe-accent) var(--swipe-tint, 4%), var(--color-bg-elevated));
-    font-size: 13px;
-    font-weight: 650;
+    color: var(--color-text-muted);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    font: 600 13px/1.35 var(--font-sans);
+    white-space: nowrap;
   }
-  .swipe-track-icon {
+  .swipe-track .check-target {
+    width: 32px;
+    height: 32px;
+    color: var(--swipe-accent);
+    border-color: color-mix(in srgb, var(--swipe-accent) 42%, var(--color-border));
+  }
+  .swipe-labels {
     display: grid;
-    place-items: center;
-    flex: 0 0 30px;
-    height: 30px;
-    border-radius: 50%;
+    justify-items: start;
+    min-width: 0;
+  }
+  .swipe-label {
+    grid-area: 1 / 1;
+    opacity: 0;
+  }
+  .swipe-label.active {
+    opacity: 1;
   }
   .task-slot:has(:global([data-swipe-preview])) .swipe-track {
     opacity: calc(0.28 + 0.72 * var(--swipe-progress, 0));
   }
   .task-slot.confirming-swipe .swipe-track {
     opacity: 1;
-    --swipe-tint: 23%;
-    color: var(--color-text);
-  }
-  .confirming-swipe .swipe-track-icon {
-    flex-basis: 34px;
-    height: 34px;
-    color: var(--swipe-accent);
-    background: color-mix(in srgb, var(--swipe-accent) 8%, var(--color-bg-elevated));
-    border: 1px solid color-mix(in srgb, var(--swipe-accent) 32%, var(--color-border));
+    --status-fade-strength: 12%;
   }
   .task-slot:is(.confirmed-swipe, .failed-swipe) .swipe-track {
-    font-size: 15px;
+    --status-fade-strength: 14%;
+    color: var(--color-text);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--swipe-accent) 45%, var(--color-border));
+  }
+  .task-slot:is(.confirmed-swipe, .failed-swipe) .swipe-track .check-target {
+    border-color: var(--swipe-accent);
+    background-color: color-mix(in srgb, var(--swipe-accent) 14%, transparent);
   }
   .failed-swipe .swipe-track {
     --swipe-accent: var(--color-danger);
@@ -701,18 +741,28 @@
   .returning-swipe .task-item {
     translate: 0;
   }
-  .task-details,
+  .task-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    align-content: center;
+    gap: 5px 10px;
+    min-height: 92px;
+    padding: 12px 12px 12px 14px;
+  }
+  .task-details:has(.complete-task) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .pending-row {
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 14px 8px 11px 12px;
-  }
-  .pending-row {
-    min-height: 104px;
+    gap: 10px;
+    padding: 12px 12px 12px 14px;
+    min-height: 92px;
   }
   .task-copy {
-    flex: 1;
+    grid-column: 1;
+    grid-row: 2;
     min-width: 0;
     text-decoration: none;
     color: var(--color-text);
@@ -723,46 +773,66 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-    font: 700 15px/1.35 var(--font-sans);
+    font: 650 15px/1.35 var(--font-sans);
     overflow-wrap: anywhere;
   }
-  .task-meta {
+  .task-classification {
+    grid-column: 1;
+    grid-row: 1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
-    margin-top: 6px;
+    gap: 2px 10px;
     color: var(--color-text-muted);
     font-size: 11px;
-    line-height: 18px;
+    line-height: 16px;
   }
-  .due {
+  .task-priority {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    justify-self: end;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    gap: 6px;
+    color: var(--color-text);
+    font-size: 12px;
+    font-weight: 650;
   }
-  .task-owner {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .task-priority::before {
+    content: '';
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: var(--task-priority);
+  }
+  .task-meta {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding: 0 12px 15px;
+    margin-top: 4px;
     color: var(--color-text-muted);
     font-size: 11px;
     line-height: 16px;
   }
   .task-assignee {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
+    min-width: 0;
   }
   .task-assignee > span {
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .task-assignee :global(svg) {
+    flex-shrink: 0;
+  }
+  .due {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .due.overdue {
@@ -773,19 +843,21 @@
     color: var(--color-text-muted);
   }
   .complete-task {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     width: 44px;
     height: 44px;
     flex-shrink: 0;
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: var(--radius-btn);
     box-shadow: none;
     color: var(--color-text-muted);
     cursor: pointer;
   }
   .check-target {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border: 1px solid var(--color-border-strong);
     border-radius: 50%;
     display: grid;
@@ -838,8 +910,16 @@
     }
     .swipe-track {
       transition:
-        opacity 280ms ease-out,
-        background-color 280ms ease-out;
+        opacity 240ms ease-out,
+        background-color 260ms ease,
+        color 150ms ease,
+        box-shadow 150ms ease;
+    }
+    .swipe-label {
+      transition: opacity 95ms ease-out;
+    }
+    .swipe-label.active {
+      transition: opacity 150ms var(--ease-brand) 50ms;
     }
     .task-slot:has(:global([data-swiping])) .swipe-track {
       transition:
@@ -852,9 +932,6 @@
     }
     .confirming-swipe .swipe-track {
       transition: opacity 100ms ease-out, background-color 100ms ease-out;
-    }
-    .swipe-track-icon {
-      transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
     }
     .task-slot.confirmed-swipe .swipe-track {
       opacity: 0;

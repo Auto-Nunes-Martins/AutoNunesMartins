@@ -22,6 +22,7 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
       items: [
         { id: 'contact:one', name: '<script>alert(1)</script>', subject: 'Conceição & revisão ç', createdAt: '2026-10-27T12:00:00Z' },
         { id: 'contact:two', name: 'João', draftKey: 'a'.repeat(64), subject: 'Visita', createdAt: '2026-10-27T12:01:00Z' },
+        { id: 'contact:three', name: 'Maria', opportunityId: 'fixture-opportunity', subject: 'Visita', createdAt: '2026-10-27T12:02:00Z' },
       ], onDelete: () => {},
     } });
     process.stdout.write(result.body);
@@ -35,6 +36,7 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
   expect(html).toContain('Eliminar para todos');
   expect(html).toContain('/crm/tarefas/nova?contacto=' + 'a'.repeat(64));
   expect(html).toContain('/crm/tarefas/nova?aviso=contact%3Aone');
+  expect(html).toContain('/crm/oportunidades?id=fixture-opportunity');
   expect(html).toContain('para toda a equipa');
   expect(html).not.toContain('mantém o email');
   expect(html).not.toContain('Lida por si');

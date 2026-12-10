@@ -40,7 +40,7 @@ export interface NotificationsPayload {
   };
   contacts?: {
     unread: number;
-    items: Array<{ draftKey?: string | null; id: string; name: string; subject: string; createdAt: string }>;
+    items: Array<{ opportunityId?: string; draftKey?: string | null; id: string; name: string; subject: string; createdAt: string }>;
   };
   total: number;
   recent: ActivityRow[];

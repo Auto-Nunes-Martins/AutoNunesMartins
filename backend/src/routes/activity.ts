@@ -211,7 +211,7 @@ router.get(
       const [rows, total] = await Promise.all([
         prisma.activityLog.findMany({
           where,
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip,
           take: params.pageSize,
           include: { actor: { select: { id: true, name: true } } },

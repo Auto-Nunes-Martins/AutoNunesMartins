@@ -18,15 +18,15 @@ export const contactSchema = z
       .trim()
       .min(1)
       .max(120)
-      .refine((v) => !/[\r\n]/.test(v)),
+      .refine((v) => !/[\r\n]/.test(v) && !v.includes('\0')),
     email: z.string().trim().email().max(254),
     subject: z
       .string()
       .trim()
       .min(1)
       .max(120)
-      .refine((v) => !/[\r\n]/.test(v)),
-    message: z.string().trim().min(1).max(5000),
+      .refine((v) => !/[\r\n]/.test(v) && !v.includes('\0')),
+    message: z.string().trim().min(1).max(5000).refine((v) => !v.includes('\0')),
     page: z
       .string()
       .max(300)
@@ -106,9 +106,10 @@ export function createPublicContactRouter(
           req.header('x-contact-client') ?? req.ip ?? 'unknown',
           data.requestId,
           JSON.stringify(email),
+          data,
         );
       } catch {
-        res.status(503).json({ error: 'O envio de pedidos est� temporariamente indispon�vel.' });
+        res.status(503).json({ error: 'O envio de pedidos está temporariamente indisponível.' });
         return;
       }
       if (reservation.kind === 'sent') {
@@ -125,9 +126,11 @@ export function createPublicContactRouter(
       if (reservation.kind === 'conflict') {
         res
           .status(409)
-          .json({ error: 'Este pedido j� n�o pode ser repetido. Abra um novo formul�rio.' });
+          .json({ error: 'Este pedido já não pode ser repetido. Abra um novo formulário.' });
         return;
       }
+      cache.clearPrefix('notifications:');
+      cache.clearPrefix('dashboard:');
       try {
         const taskUrl =
           config.crmBaseUrl &&

@@ -52,12 +52,13 @@ export function createGateway(
       res.end();
       return;
     }
-    // Public backend projection and signed webhook keep their existing verification.
+    const signedWebhook = req.url === '/webhooks/clerk' || req.url === '/webhooks/opportunities/resend';
+    // Signed webhooks authenticate their raw body in the backend.
     // Private API access uses bearer tokens; browser sessions go via guarded CRM relays.
     if (
       route.service === 'backend' &&
       !req.url.startsWith('/api/public/') &&
-      req.url !== '/webhooks/clerk' &&
+      !signedWebhook &&
       !/^Bearer \S+$/.test(req.headers.authorization || '')
     ) {
       res.writeHead(401, headers);
@@ -65,7 +66,7 @@ export function createGateway(
       return;
     }
     const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-    if (unsafe && req.url !== '/webhooks/clerk' && req.headers.origin !== route.origin) {
+    if (unsafe && !signedWebhook && req.headers.origin !== route.origin) {
       res.writeHead(403, headers);
       res.end();
       return;

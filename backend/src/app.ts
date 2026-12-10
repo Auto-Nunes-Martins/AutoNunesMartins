@@ -1,6 +1,7 @@
 import { createContactBudgetStore } from './lib/server/contactBudget.js';
 import reviewsRouter, { publicReviewsRouter } from './routes/website/reviews.js';
 import { contactBudgetDatabase } from './lib/server/contactBudgetDatabase.js';
+import { recordWebOpportunity } from './lib/server/opportunityIntake.js';
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import { createPublicContactRouter } from './routes/public/publicContact.js';
@@ -35,8 +36,20 @@ import activityRouter from './routes/activity.js';
 import searchRouter from './routes/search.js';
 import { contactErrorHandler, errorHandler } from './middleware/errorHandler.js';
 import { prisma } from './db.js';
+import { createOpportunityRouter } from './routes/opportunities.js';
+import { createOpportunityWebhook } from './routes/webhooks/opportunityEmail.js';
 
 const env = getEnv();
+const opportunityMail = {
+  enabled: env.OPPORTUNITY_EMAIL_ENABLED === 'true',
+  sendKey: env.RESEND_API_KEY,
+  from: env.CONTACT_FROM_EMAIL,
+  standMailbox: env.CONTACT_TO_EMAIL,
+  inboundDomain: env.OPPORTUNITY_REPLY_DOMAIN,
+  receivingKey: env.OPPORTUNITY_RESEND_RECEIVING_KEY,
+  replySecret: env.OPPORTUNITY_REPLY_SECRET,
+  webhookSecret: env.OPPORTUNITY_RESEND_WEBHOOK_SECRET,
+};
 export const app = express();
 
 app.use(helmet());
@@ -69,10 +82,12 @@ app.use(
     createContactBudgetStore(contactBudgetDatabase(prisma), env.CONTACT_RELAY_SECRET ?? '', {
       daily: env.CONTACT_DAILY_LIMIT,
       monthly: env.CONTACT_MONTHLY_LIMIT,
-    }),
+    }, recordWebOpportunity),
   ),
 );
 app.use('/api/public/contact', contactErrorHandler);
+app.use('/webhooks/opportunities/resend', createOpportunityWebhook(prisma, opportunityMail));
+app.use('/webhooks/opportunities/resend', contactErrorHandler);
 app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
 app.use(pinoHttp({ logger }));
 app.use(
@@ -107,6 +122,7 @@ app.use('/api/vehicles/:vehicleId/photos', vehiclePhotosRouter);
 app.use('/api/vehicle-expenses', vehicleExpensesRouter);
 app.use('/api/customers', customersRouter);
 app.use('/api/sales', salesRouter);
+app.use('/api/opportunities', createOpportunityRouter(opportunityMail));
 // Stats first so /stats resolves before tasks router's /:id route.
 app.use('/api/tasks', taskStatsRouter);
 app.use('/api/tasks', tasksRouter);

@@ -2,9 +2,10 @@
   import { numericField } from '$lib/forms/numericField';
   import FilterChoice from '$lib/components/common/FilterChoice.svelte';
   import FilterChoiceGroup from '$lib/components/common/FilterChoiceGroup.svelte';
+  import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import { page } from '$app/stores';
   import { filterNavigation } from '$lib/lists/filterNavigation';
-  import { ChevronDown, Search, X } from 'lucide-svelte';
+  import { ChevronDown } from 'lucide-svelte';
   import type { Fuel, VehicleStatus } from '@anm/types';
 
   interface Props {
@@ -70,10 +71,7 @@
       filters.model ||
       filters.fuel ||
       filters.status ||
-      filters.yearMin ||
-      filters.yearMax ||
-      filters.mileageMin ||
-      filters.mileageMax ||
+      activeRanges.length ||
       filters.q,
     ),
   );
@@ -83,40 +81,14 @@
   }
 </script>
 
-<div class="space-y-4">
-  <!-- Search row. flex-wrap so the "Limpar filtros" chip drops to its own
-       row on a narrow viewport instead of squeezing the input below
-       readable width. -->
-  <div class="flex flex-wrap items-center gap-3">
-    <div
-      class="flex-1 relative flex items-center h-11 px-3 border border-[var(--color-border)] bg-[var(--color-bg-elevated)] focus-within:border-[var(--color-red)] transition-colors"
-      style="border-radius: var(--radius-btn);"
-    >
-      <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
-      <input
-        type="search"
-        aria-label="Pesquisar viaturas por marca, modelo, matrícula ou VIN"
-        placeholder="Pesquisar por marca, modelo ou VIN…"
-        value={filters.q ?? ''}
-        oninput={(e) => navigation.set('q', e.currentTarget.value, true)}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') navigation.flush();
-        }}
-        class="min-w-0 flex-1 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
-      />
-    </div>
-    {#if hasFilters}
-      <button
-        type="button"
-        onclick={clearAll}
-        class="inline-flex items-center gap-1.5 px-3 h-11 crm-field-caption hover:text-[var(--color-red)] transition-colors"
-      >
-        <X class="h-3 w-3" />
-        Limpar filtros
-      </button>
-    {/if}
-  </div>
-
+<ListFilterBar
+  label="Pesquisar viaturas por marca, modelo, matrícula ou VIN"
+  placeholder="Pesquisar por marca, modelo, matrícula ou VIN…"
+  value={filters.q ?? ''}
+  onSearch={(value) => navigation.set('q', value, true)}
+  onCommit={navigation.flush}
+  onClear={hasFilters ? clearAll : undefined}
+>
   {#if filters.agedStock}<div
       class="flex flex-wrap items-center gap-2 text-[12px] text-[var(--color-text-muted)]"
     >
@@ -128,6 +100,16 @@
       >
     </div>{/if}
   <div class="flex flex-col gap-2">
+    {#if filters.brand || filters.model}
+      <FilterChoiceGroup label="Filtros aplicados">
+        {#if filters.brand}<FilterChoice selected onclick={() => setFilter('brand', undefined)}>
+          Marca · {filters.brand}
+        </FilterChoice>{/if}
+        {#if filters.model}<FilterChoice selected onclick={() => setFilter('model', undefined)}>
+          Modelo · {filters.model}
+        </FilterChoice>{/if}
+      </FilterChoiceGroup>
+    {/if}
     <FilterChoiceGroup label="Estado">
       {#each STATUSES as s (s.value)}
         <FilterChoice
@@ -231,7 +213,7 @@
       />
     </label>
   </div>
-</div>
+</ListFilterBar>
 
 <style>
   .range-toggle,

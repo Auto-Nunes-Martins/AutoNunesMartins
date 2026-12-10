@@ -68,7 +68,9 @@
             </p>{/if}
         </div>
       </a>
-      {@render rowActions(c, true)}
+      <div class="self-start">
+        {@render rowActions(c, true)}
+      </div>
     </article>
   {/each}
 </div>
