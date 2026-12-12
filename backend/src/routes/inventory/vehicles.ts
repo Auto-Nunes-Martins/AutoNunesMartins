@@ -1,3 +1,6 @@
+import { requireCapability } from '../../middleware/roleAccess.js';
+import { reserveVehicle, reservationSchema, cancelReservation } from '../../lib/server/vehicleReservation.js';
+import { SaleAccountError } from '../../lib/server/saleAccounts.js';
 import { requireAdmin } from '../../middleware/admin.js';
 import { duplicateVehicleFeedback } from '../../lib/domain/vehicleConflict.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
@@ -31,7 +34,29 @@ import { CreationRequestConflict, creationReceipt, creationRequestHash } from '.
 
 const router = Router();
 
-router.post('/creation-requests/:key/verify', requireUser, requireAdmin, asyncHandler(async (req: AuthedRequest, res: Response) => {
+router.post('/:id/reservation', requireUser, asyncHandler(async (req: AuthedRequest, res) => {
+  const parsed = reservationSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'Reveja o cliente e os dados do sinal.' }); return; }
+  try { res.json(await reserveVehicle(param(req, 'id'), parsed.data, req.user!)); }
+  catch (err) {
+    if (!(err instanceof SaleAccountError)) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+}));
+
+router.post('/:id/reservation/:reservationId/cancel', requireUser, asyncHandler(async (req: AuthedRequest, res) => {
+  const reason = z.string().trim().min(3).max(500).safeParse(req.body.reason);
+  if (!reason.success) { res.status(400).json({ error: 'Indique o motivo do cancelamento.' }); return; }
+  try {
+    await cancelReservation(param(req, 'id'), param(req, 'reservationId'), reason.data, req.user!);
+    res.json({ ok: true });
+  } catch (err) {
+    if (!(err instanceof SaleAccountError)) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+}));
+
+router.post('/creation-requests/:key/verify', requireUser, requireCapability('createVehicle'), asyncHandler(async (req: AuthedRequest, res: Response) => {
   res.set('Cache-Control', 'private, no-store');
   if (!req.user) { res.status(401).json({ error: 'Sessão indisponível.' }); return; }
   const key = z.string().uuid().safeParse(param(req, 'key'));
@@ -50,10 +75,10 @@ router.get('/creation-requests/:key', requireUser, asyncHandler(async (req: Auth
 
 router.put(
   '/:id/edit',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     res.set('Cache-Control', 'no-store');
-    if (!req.user || req.user.role !== 'ADMIN') {
+    if (!req.user) {
       res.status(403).json({ error: 'Forbidden' });
       return;
     }
@@ -179,7 +204,7 @@ router.get(
 
 router.post(
   '/',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('createVehicle'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = vehicleCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -219,7 +244,7 @@ router.post(
 
 router.patch(
   '/:id',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = vehicleUpdateSchema.omit({ id: true }).safeParse(req.body);
     if (!parsed.success) {
@@ -270,7 +295,7 @@ const publishSchema = z.object({
 
 router.post(
   '/:id/publish',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = publishSchema.safeParse(req.body);
     if (!parsed.success) {

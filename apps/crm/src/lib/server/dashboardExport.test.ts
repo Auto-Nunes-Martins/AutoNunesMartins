@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+vi.mock('$env/static/public', () => ({ PUBLIC_BACKEND_URL: 'http://backend.test' }));
 const mocks = vi.hoisted(() => ({ get: vi.fn(), pdfLoaded: vi.fn(), engineLoaded: vi.fn() }));
 vi.mock('$lib/server/dashboard', () => ({ dashboardApi: { get: mocks.get } }));
 vi.mock('$lib/server/dashboardPdf', () => {

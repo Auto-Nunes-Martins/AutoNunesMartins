@@ -54,7 +54,7 @@ function send(value: unknown) {
   });
 }
 it('requires admin and leaves the unconfigured integration idle', async () => {
-  expect((await fetch(url)).status).toBe(403);
+  expect((await fetch(url)).status).toBe(401);
   expect(await (await fetch(url, { headers: { authorization: 'fixture' } })).json()).toEqual({
     page: null,
     posts: [],

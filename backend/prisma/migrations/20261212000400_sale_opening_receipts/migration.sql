@@ -1,0 +1,1 @@
+ALTER TABLE "Sale" ADD COLUMN "receiptsReviewed" BOOLEAN NOT NULL DEFAULT false;

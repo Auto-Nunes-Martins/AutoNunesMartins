@@ -1,4 +1,4 @@
-import { requireAdmin } from '../../middleware/admin.js';
+import { requireCapability } from '../../middleware/roleAccess.js';
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from '../../db.js';
@@ -13,7 +13,7 @@ import {
 } from '../../lib/server/vehicleCampaigns.js';
 
 const router = Router();
-router.use(requireUser, requireAdmin);
+router.use(requireUser, requireCapability('editCatalog'));
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
@@ -26,8 +26,8 @@ router.get(
 );
 export function campaignAdditionHandler(db: PrismaClient) {
   return asyncHandler(async (req: AuthedRequest, res) => {
-    if (req.user?.role !== 'ADMIN') {
-      res.status(req.user ? 403 : 401).json({ error: 'Acesso reservado a administradores.' });
+    if (!req.user) {
+      res.sendStatus(401);
       return;
     }
     const parsed = campaignAddition.safeParse(req.body);

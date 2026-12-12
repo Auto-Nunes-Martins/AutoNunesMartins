@@ -8,6 +8,28 @@ import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
 import { normalizeDecimal } from '$lib/forms/numericField';
 import { calculateInvoiceVat } from '$lib/vehicles/invoiceVat';
 import type { Actions, PageServerLoad } from './$types';
+import type { RequestEvent } from '@sveltejs/kit';
+
+async function submitReservation(event: RequestEvent, cancel: boolean) {
+  const form = await event.request.formData();
+  const field = (name: string) => String(form.get(name) ?? '').trim();
+  const amount = normalizeDecimal(field('amount'));
+  const id = field('reservationId');
+  const body = cancel ? { reason: field('reason') } : {
+    id, customerId: field('customerId'),
+    ...(field('withSignal') && { signal: { amount, receivedOn: field('receivedOn'), method: field('method'), reference: field('reference') } }),
+  };
+  try {
+    await apiJson(event, `/api/vehicles/${encodeURIComponent(event.params.id!)}/reservation${cancel ? '/' + encodeURIComponent(id) + '/cancel' : ''}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return { reservationSaved: true };
+  } catch (err) {
+    rethrowAuthError(err);
+    if (err instanceof ApiError) return fail(err.status, { reservationError: (err.body as { error?: string })?.error ?? 'Não foi possível guardar a reserva.' });
+    throw err;
+  }
+}
 
 export const load: PageServerLoad = async (event) => {
   try {
@@ -40,9 +62,7 @@ export const load: PageServerLoad = async (event) => {
     // The streamed result can reject before the header reads resolve.
     void signedPhotos.catch(() => {});
 
-    const facebookHistory = event.parent().then(({currentUser}) =>
-      currentUser?.role === 'ADMIN' ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`) : null
-    ).catch(() => null);
+    const facebookHistory = (await event.parent()).access.socialPublishing ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`).catch(() => null) : null;
     const [highlight, history] = await Promise.all([homepageHighlight, facebookHistory]);
     return { vehicle, signedPhotos, homepageHighlight: highlight, facebookHistory: history };
   } catch (err) {
@@ -55,6 +75,8 @@ export const load: PageServerLoad = async (event) => {
 };
 
 export const actions: Actions = {
+  reserve: (event) => submitReservation(event, false),
+  cancelReservation: (event) => submitReservation(event, true),
   addExpense: async (event) => {
     const fd = await event.request.formData();
     const get = (k: string) => (fd.get(k) ?? '').toString();

@@ -7,12 +7,14 @@
     id?: string;
     class?: string;
     busy?: boolean;
+    validationSection?: string;
   }
 
-  let { children, header, id, class: className = '', busy }: Props = $props();
+  let { children, header, id, class: className = '', busy, validationSection }: Props = $props();
 </script>
 
 <section
+  data-validation-section={validationSection}
   {id}
   aria-busy={!header && busy ? true : undefined}
   class="panel-surface overflow-hidden border border-[var(--color-border)] {className}"

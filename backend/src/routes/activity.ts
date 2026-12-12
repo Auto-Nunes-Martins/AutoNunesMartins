@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { cache } from '../lib/data/cache.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
 import { contextualActivity, type ActivityContext } from '../lib/server/activityContext.js';
+import { managerActivityScope } from '../lib/server/dashboardService.js';
 
 const router = Router();
 
@@ -190,11 +191,13 @@ router.get(
     }
     const params = parsed.data;
     const where = buildWhere(params);
+    if (req.user?.role === 'MANAGER') where.AND = [await managerActivityScope(req.user.id)];
     const skip = (params.page - 1) * params.pageSize;
 
     // Cache key includes every filter dimension so different filter combinations
     // get independent cache slots. 10s TTL — the feed is read-heavy.
     const cacheKey = `activity:list:${JSON.stringify({
+      viewer: req.user?.role === 'MANAGER' ? req.user.id : 'admin',
       actorId: params.actorId ?? '',
       type: params.type ?? '',
       entityType: params.entityType ?? '',
@@ -207,7 +210,7 @@ router.get(
       pageSize: params.pageSize,
     })}`;
 
-    const payload = await cache.wrap<ListPayload>(cacheKey, 10_000, async () => {
+    const read = async (): Promise<ListPayload> => {
       const [rows, total] = await Promise.all([
         prisma.activityLog.findMany({
           where,
@@ -235,7 +238,8 @@ router.get(
         pageSize: params.pageSize,
         pageCount: Math.max(1, Math.ceil(total / params.pageSize)),
       };
-    });
+    };
+    const payload = req.user?.role === 'MANAGER' ? await read() : await cache.wrap(cacheKey, 10_000, read);
 
     res.set('Cache-Control', 'private, no-store');
     res.json(payload);

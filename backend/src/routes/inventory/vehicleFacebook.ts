@@ -1,3 +1,4 @@
+import { requireCapability } from '../../middleware/roleAccess.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { facebookSelectionSchema } from '@anm/types';
@@ -25,8 +26,8 @@ const command = z.discriminatedUnion('action', [
 ]);
 router
   .route('/:id/facebook')
-  .all(requireUser, (req: AuthedRequest, res, next) => {
-    if (req.user?.role !== 'ADMIN') {
+  .all(requireUser, requireCapability('socialPublishing'), (req: AuthedRequest, res, next) => {
+    if (!req.user) {
       res.sendStatus(403);
       return;
     }

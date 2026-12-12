@@ -21,7 +21,5 @@
 </script>
 
 <h1 class="font-display text-[var(--color-text)] {sizes[size]} {typography[variant]}">
-  {text}{#if accent}
-    <span class="text-[var(--color-red)]">{accent}</span>
-  {/if}
+  {text}{#if accent}{' '}<span class="text-[var(--color-red)]">{accent}</span>{/if}
 </h1>

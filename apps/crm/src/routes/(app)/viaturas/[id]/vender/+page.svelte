@@ -1,14 +1,23 @@
 <script lang="ts">
+  import PendingDocuments from "$lib/components/vehicle/PendingDocuments.svelte";
+  import SaleSummaryAmount from '$lib/components/sale/SaleSummaryAmount.svelte';
+  import SaleOpeningReceipts, {type DraftPayment} from '$lib/components/sale/SaleOpeningReceipts.svelte';
+  import VehiclePlate from '$lib/components/vehicle/VehiclePlate.svelte';
+  import SaleDocuments from '$lib/components/vehicle/SaleDocuments.svelte';
   import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
-  import { numericField, normalizeDecimal } from '$lib/forms/numericField';
+  import { normalizeDecimal } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import BrandCombobox from '$lib/components/vehicle/BrandCombobox.svelte';
-  import { tradeInCreateSchema, licensePlatePtSchema } from '@anm/types';
+  import { tradeInCreateSchema, licensePlatePtSchema, matchBuyers, receiptBalance, openingBalanceError, type SaleBuyerContact, type SaleOrigin } from '@anm/types';
   import { sessionFetch } from '$lib/auth/session';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import { saleDocumentWarning } from '$lib/forms/saleDocumentWarning';
   import { crmPath } from '$lib/paths';
   import { tick, untrack } from 'svelte';
+  import { prefersReducedMotion as reducedMotion } from 'svelte/motion';
+  import { fade, slide } from 'svelte/transition';
+  import { cubicOut, sineInOut } from 'svelte/easing';
   import { enhance } from '$lib/auth/enhance';
   import {
     formFeedback,
@@ -21,7 +30,16 @@
   import type { CustomerListItem } from '$lib/server/customers';
   import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
-  import { ArrowRightLeft, Calendar, Search, Tag, User as UserIcon } from 'lucide-svelte';
+  import {
+    ArrowRightLeft,
+    BriefcaseBusiness,
+    TriangleAlert,
+    Wallet,
+    ChevronDown,
+    Search,
+    Tag,
+    User as UserIcon,
+  } from 'lucide-svelte';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
@@ -36,6 +54,7 @@
 
   let { data }: Props = $props();
   const v = $derived(data.vehicle);
+  let vehicleNotes = $derived(v.description?.trim() ?? '');
   const documentWarning = $derived(saleDocumentWarning(v));
   let documentWarningOpen = $state(false);
   let resolveDocumentWarning: ((continueSale: boolean) => void) | undefined;
@@ -45,7 +64,7 @@
     resolveDocumentWarning = undefined;
     resolve?.(continueSale);
   }
-  const today = new Date().toISOString().slice(0, 10);
+  let saleDate = $state<string | null>(new Date().toISOString().slice(0, 10));
 
   let customerDialog: HTMLDialogElement;
   let customerDialogOpen = $state(false);
@@ -77,22 +96,73 @@
     saleForm?.querySelector<HTMLInputElement>('[name="salePrice"]')?.focus({ preventScroll: true });
   }
   let saleForm: HTMLFormElement;
+  let outcome = $state<'idle' | 'error' | 'success'>('idle');
+  let pinned = $state(false);
+  let documentsAnchor: HTMLDivElement;
+
+  function followDocuments(node: HTMLElement) {
+    let frame = 0;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const form = node.closest('form');
+    function measure() {
+      frame = 0;
+      const threshold = parseFloat(getComputedStyle(node).top) || 0;
+      if (getComputedStyle(node).position !== 'sticky') {
+        pinned = false;
+        documentsAnchor.style.minHeight = '';
+        node.style.setProperty('--sale-doc-dock', '0');
+        form?.style.setProperty('--documents-inset', 'var(--crm-sticky-offset, 12px)');
+        return;
+      }
+      const distance = threshold - documentsAnchor.getBoundingClientRect().top;
+      const progress = reducedMotion.matches
+        ? Number(distance > 0)
+        : Math.min(1, Math.max(0, distance / 180));
+      node.style.setProperty('--sale-doc-dock', String(progress));
+      form?.style.setProperty('--documents-inset', threshold + node.offsetHeight + 12 + 'px');
+      const next = distance > 0;
+      if (!pinned) documentsAnchor.style.minHeight = node.offsetHeight + 'px';
+      pinned = next;
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(measure);
+    }
+    const observer = new ResizeObserver(schedule);
+    observer.observe(node);
+    reducedMotion.addEventListener('change', schedule);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    schedule();
+    return {
+      destroy() {
+        observer.disconnect();
+        reducedMotion.removeEventListener('change', schedule);
+        window.removeEventListener('scroll', schedule);
+        window.removeEventListener('resize', schedule);
+        cancelAnimationFrame(frame);
+      },
+    };
+  }
   let customerSearch = $state('');
+  let promptCustomer = $state(false);
+  let manualOrigin = $state<SaleOrigin | ''>('');
   let customerId = $state(untrack(() => data.suggestedCustomerId ?? ''));
-  let selectedFromSearch = $state<CustomerListItem | null>(null);
-  let remoteCustomers = $state<CustomerListItem[] | null>(null);
+  let selectedFromSearch = $state<SaleBuyerContact | null>(null);
+  let remoteCustomers = $state<SaleBuyerContact[] | null>(null);
   let remoteCustomerTotal = $state(0);
   let searchingCustomers = $state(false);
-  let customerSearchError = $state('');
+  let customerSearchFailed = $state(false);
+  let searchAttempt = $state(0);
   $effect(() => {
     const q = customerSearch.trim();
+    void searchAttempt;
     remoteCustomers = null;
-    customerSearchError = '';
+    customerSearchFailed = false;
     searchingCustomers = false;
-    if (!q || customerId) return;
+    if (!q || customerId || data.hasFullCustomerList) return;
     const controller = new AbortController();
+    searchingCustomers = true;
     const timeout = setTimeout(async () => {
-      searchingCustomers = true;
       try {
         const response = await sessionFetch(
           crmPath(`/clientes/pesquisar?q=${encodeURIComponent(q)}`),
@@ -101,13 +171,12 @@
           },
         );
         if (!response.ok) throw new Error('Pesquisa indisponível');
-        const result = (await response.json()) as { items: CustomerListItem[]; total: number };
+        const result = (await response.json()) as { items: SaleBuyerContact[]; total: number };
         if (controller.signal.aborted) return;
         remoteCustomers = result.items;
         remoteCustomerTotal = result.total;
       } catch {
-        if (!controller.signal.aborted)
-          customerSearchError = 'Não foi possível pesquisar todos os clientes. Tente novamente.';
+        if (!controller.signal.aborted) customerSearchFailed = true;
       } finally {
         if (!controller.signal.aborted) searchingCustomers = false;
       }
@@ -129,6 +198,54 @@
   // on, the intake form appears and a TradeIn row is persisted alongside
   // the Sale. Its acquisition cost does not change this sale's margin.
   let hasTradeIn = $state(false);
+
+  function revealFields(node: HTMLElement) {
+    return slide(node, {
+      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280,
+      easing: cubicOut,
+    });
+  }
+
+  let tradeScroll: { from: number; distance: number; lastY: number; startProgress?: number } | undefined;
+
+  function startTradeScroll(event: Event) {
+    const fields = event.currentTarget as HTMLElement;
+    const panel = fields.closest<HTMLElement>('.trade-panel');
+    if (!panel) return;
+    const viewport = window.visualViewport;
+    const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight);
+    const remainingGrowth = Math.max(0, fields.scrollHeight - fields.getBoundingClientRect().height);
+    const clearance = parseFloat(getComputedStyle(panel).scrollMarginBottom);
+    const distance = panel.getBoundingClientRect().bottom + remainingGrowth + clearance - bottom;
+    tradeScroll = undefined;
+    if (distance <= 0) return;
+    if (prefersReducedMotion()) {
+      window.scrollBy({ top: distance, behavior: 'instant' });
+      return;
+    }
+    tradeScroll = { from: scrollY, lastY: scrollY, distance };
+  }
+
+  function revealTradeFields(node: HTMLElement) {
+    const reduced = prefersReducedMotion();
+    return {
+      ...slide(node, { duration: reduced ? 0 : 480, easing: sineInOut }),
+      tick(progress: number) {
+        const plan = tradeScroll;
+        if (!plan || !hasTradeIn) return;
+        if (Math.abs(scrollY - plan.lastY) > 2) {
+          tradeScroll = undefined;
+          return;
+        }
+        // Use the slide's own progress, including when a partial close is reversed.
+        plan.startProgress ??= progress;
+        const fraction = progress === 1 ? 1 : (progress - plan.startProgress) / (1 - plan.startProgress);
+        window.scrollTo({ top: plan.from + plan.distance * fraction, behavior: 'instant' });
+        plan.lastY = scrollY;
+        if (progress === 1) tradeScroll = undefined;
+      },
+    };
+  }
   let tradeInBrand = $state('');
   let tradeInModel = $state('');
   let tradeInYear = $state('');
@@ -139,9 +256,73 @@
   let tradeInPlate = $state('');
   let tradeInVin = $state('');
   let tradeInAllowance = $state('');
+  const finalPrice = $derived(Number(normalizeDecimal(salePriceInput)));
+  const hasPrice = $derived(Number.isFinite(finalPrice) && finalPrice > 0);
+  let payments = $state<DraftPayment[]>([]);
+  let receipts: SaleOpeningReceipts;
+  let editingReceipt = $state<string | null>(null);
+  let financeExpected = $state('');
+  const deposit = $derived(v.reservation?.deposit ?? '0');
+  const balance = $derived(receiptBalance(normalizeDecimal(salePriceInput), hasTradeIn ? normalizeDecimal(tradeInAllowance) : '0',
+    financeExpected || null, [{payer:'CUSTOMER', amount:deposit}, ...payments]));
+  const balanceKnown = $derived(hasPrice && (!hasTradeIn || tradeInAllowance !== ''));
+  const balanceError = $derived(balanceKnown ? openingBalanceError(balance) : null);
+  const canAddReceipt = $derived(payments.length < 100 && !balanceError && (!balanceKnown || balance.remaining > 0));
+  const balanceLabel = $derived(!balanceKnown || balanceError || balance.remaining > 0 ? 'Por receber' :
+    balance.remaining < 0 ? 'A devolver' : 'Liquidado');
+  const balanceText = $derived(!balanceKnown ? 'Por apurar' : balanceError ? 'Rever valores' : formatEUR(Math.abs(balance.remaining) / 100));
+  const canSplit = $derived(balanceKnown && !balanceError && (balance.lenderRemaining ?? 0) > 0);
+  let splitHidden = $state(false);
+  $effect(() => { if (!canSplit) splitHidden = false; });
+  function focusMissingSaleField() {
+    if (!customerId) promptCustomer = true;
+    const field = saleForm.querySelector<HTMLInputElement>(
+      customerId ? '[name="salePrice"]' : '[data-error-field="customerId"]',
+    );
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({
+      block: 'center',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
   // STOCK creates a draft with the same identification rules as the main form.
   // SCRAP sends the car for dismantling and never adds it to inventory.
   let tradeInDisposition = $state<'STOCK' | 'SCRAP'>('STOCK');
+  let destinationPicker = $state<HTMLDivElement>(null!);
+  let revealStockDocuments = false;
+  function showStockDocuments(event: Event) {
+    if (!revealStockDocuments || !hasTradeIn || tradeInDisposition !== 'STOCK') return;
+    revealStockDocuments = false;
+    const panel = event.currentTarget as HTMLElement;
+    // The wrapper is collapsing or expanding. Measure the unscaled content
+    // inside it so the browser can scroll once, alongside the transition.
+    const content = panel.firstElementChild;
+    const card = panel.closest('.trade-panel');
+    if (!content || !card) return;
+    const remainingGrowth = content.getBoundingClientRect().height + 18 - panel.getBoundingClientRect().height;
+    const bottom = card.getBoundingClientRect().bottom + remainingGrowth;
+    const clearance = parseFloat(getComputedStyle(card).scrollMarginBottom);
+    const viewport = window.visualViewport;
+    const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    const distance = bottom + clearance - visibleBottom;
+    if (distance > 0) window.scrollBy({
+      top: distance,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+  function chooseDestination(value: typeof tradeInDisposition) {
+    if (tradeInDisposition === value) return;
+    tradeInDisposition = value;
+    revealStockDocuments = value === 'STOCK';
+    if (revealStockDocuments) return;
+    const top = destinationPicker.getBoundingClientRect().top;
+    if (top < parseFloat(getComputedStyle(destinationPicker).scrollMarginTop)) {
+      destinationPicker.scrollIntoView({
+        block: 'start',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    }
+  }
   let tradeInNotes = $state('');
   let tradeInDocs = $state({ financing: false, imt: false, registration: false, docs: false });
   // Field-level errors returned by the backend.
@@ -151,20 +332,32 @@
   let tradeInVinError = $state<string | null>(null);
   let tradeInPlateError = $state<string | null>(null);
   let submitting = $state(false);
+  const saleTone = $derived(
+    outcome === 'success'
+      ? 'success'
+      : submitting
+        ? 'saving'
+        : outcome === 'error'
+          ? 'error'
+          : 'saved',
+  );
 
   const matchingCustomers = $derived.by(() => {
     const q = customerSearch.trim().toLowerCase();
     if (remoteCustomers !== null && q) return remoteCustomers;
     if (!q) return customers;
-    return customers.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.nif.includes(q) ||
-        c.phone.includes(q) ||
-        (c.email ?? '').toLowerCase().includes(q),
-    );
+    return matchBuyers(customers, q);
   });
   const filteredCustomers = $derived(matchingCustomers.slice(0, 50));
+
+  function fitBuyerList(rows: HTMLElement) {
+    const list = rows.parentElement!;
+    const measure = () => list.style.setProperty('--rows-height', rows.offsetHeight + 'px');
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(rows);
+    return { destroy: () => observer.disconnect() };
+  }
 
   const selectedCustomer = $derived(
     customerId
@@ -221,6 +414,18 @@
     };
   });
 
+  const estimatedProfit = $derived(Number(figures.profit));
+  const resultLabel = $derived.by(() => {
+    if (!hasPrice) return 'Resultado por apurar';
+    if (estimatedProfit > 0) return 'Lucro estimado do stand';
+    if (estimatedProfit < 0) return 'Prejuízo estimado do stand';
+    return 'Sem lucro nem prejuízo';
+  });
+  const showMargin = $derived(hasPrice && (Number(figures.vat) > 0 || Number(figures.commission) > 0));
+
+  const displayedPrice = $derived(hasPrice ? formatEUR(finalPrice) : 'Por indicar');
+  const displayedResult = $derived(hasPrice ? formatEUR(figures.profit) : '—');
+
   // Client-side guard: refuse submit when the trade-in is enabled but its
   // mandatory fields aren't filled. The allowance is NOT capped by the
   // sale price anymore (the trade-in is a parallel deal — it can perfectly
@@ -252,18 +457,123 @@
     return null;
   }
 
-  async function pickCustomer(id: string) {
+  let buyerStage: HTMLDivElement;
+  let buyerResize: Animation | undefined;
+  const buyerMotion = { duration: 320, easing: 'cubic-bezier(0.22, 0.7, 0.2, 1)' };
+  const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let displayedBuyer = $state.raw(untrack(() => selectedCustomer));
+  function fitSummaryBuyer(slot: HTMLElement) {
+    let resize: Animation | undefined;
+    $effect.pre(() => {
+      const next = selectedCustomer;
+      const instant = reducedMotion.current;
+      if (instant) {
+        for (const animation of slot.getAnimations({ subtree: true })) animation.cancel();
+        resize = undefined;
+        displayedBuyer = next;
+        slot.style.height = '';
+        return;
+      }
+      if (!resize && untrack(() => displayedBuyer === next) && !slot.style.height) return;
+      const from = slot.getBoundingClientRect().height;
+      slot.style.height = from + 'px';
+      resize?.cancel();
+      resize = undefined;
+
+      let current = true;
+      async function showBuyer() {
+        if (displayedBuyer === next) return;
+        const tag = () => slot.querySelector<HTMLElement>('.buyer-display .buyer-kind')!;
+        const previousTop = tag().getBoundingClientRect().top - slot.getBoundingClientRect().top;
+        displayedBuyer = next;
+        await tick();
+        if (!current) return;
+        const delta = previousTop - (tag().getBoundingClientRect().top - slot.getBoundingClientRect().top);
+        if (Math.abs(delta) > 1) tag().animate(
+          [{ transform: `translateY(${delta}px)` }, { transform: 'none' }],
+          { duration: 180, easing: buyerMotion.easing },
+        );
+      }
+      void tick().then(async () => {
+        if (!current) return;
+        const content = slot.querySelector<HTMLElement>('.buyer-measure') ?? slot.firstElementChild!;
+        const to = content.getBoundingClientRect().height;
+        // Keep the smaller identity on screen while the available space changes.
+        // The larger identity only appears when every line and the NIF already fit.
+        if (to <= from) await showBuyer();
+        if (!current) return;
+        if (Math.abs(to - from) > 0.5) {
+          resize = slot.animate([{ height: from + 'px' }, { height: to + 'px' }],
+            { duration: 240, easing: 'ease-in-out', fill: 'both' });
+          await resize.finished.catch(() => {});
+        }
+        if (!current) return;
+        await showBuyer();
+        if (!current) return;
+        slot.style.height = '';
+        resize?.cancel();
+        resize = undefined;
+      });
+      return () => { current = false; };
+    });
+  }
+
+  function fadeBuyerList(node: HTMLElement) {
+    return fade(node, { duration: prefersReducedMotion() ? 0 : 140 });
+  }
+
+  function resizeBuyerStage(from: number, content: HTMLElement) {
+    buyerResize?.cancel();
+    if (prefersReducedMotion()) return;
+    buyerResize = buyerStage.animate(
+      [{ height: from + 'px' }, { height: content.offsetHeight + 'px' }],
+      buyerMotion,
+    );
+  }
+
+  async function pickCustomer(id: string, row: HTMLButtonElement) {
+    const from = row.getBoundingClientRect();
+    const previousHeight = buyerStage.getBoundingClientRect().height;
+    row.dataset.departing = '';
     selectedFromSearch = filteredCustomers.find((customer) => customer.id === id) ?? null;
     customerId = id;
     customerSearch = '';
     await tick();
+    const card = buyerStage.querySelector<HTMLElement>('.selected-person');
+    if (card) {
+      resizeBuyerStage(previousHeight, card);
+      if (!prefersReducedMotion()) {
+        const to = card.getBoundingClientRect();
+        card.animate([
+          {
+            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
+            width: from.width + 'px',
+            padding: '8px 10px',
+            minHeight: from.height + 'px',
+            borderColor: 'transparent',
+          },
+          { transform: 'none', width: to.width + 'px', padding: '14px', minHeight: to.height + 'px' },
+        ], buyerMotion);
+        card.querySelector('.change-customer')?.animate(
+          [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }],
+          buyerMotion,
+        );
+        card.querySelector('.selected-person-name')?.animate([{ fontSize: '14px' }, { fontSize: '16px' }], buyerMotion);
+      }
+    }
     saleForm?.querySelector<HTMLInputElement>('[name="salePrice"]')?.focus({ preventScroll: true });
   }
 
   async function clearCustomer() {
+    const previousHeight = buyerStage.getBoundingClientRect().height;
+    buyerStage.querySelector('[data-departing]')?.removeAttribute('data-departing');
+    promptCustomer = false;
     customerId = '';
     selectedFromSearch = null;
     await tick();
+    const picker = buyerStage.querySelector<HTMLElement>('.buyer-picker');
+    if (picker) resizeBuyerStage(previousHeight, picker);
     saleForm
       ?.querySelector<HTMLInputElement>('[data-error-field="customerId"]')
       ?.focus({ preventScroll: true });
@@ -290,7 +600,7 @@
     const group = event.currentTarget as HTMLElement;
     select(choices[next]!);
     void tick().then(() =>
-      group.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus(),
+      group.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true }),
     );
   }
 </script>
@@ -299,39 +609,56 @@
   <title>Registar Venda · {v.brand} {v.model}</title>
 </svelte:head>
 
-<section class="sale-workflow pt-8 pb-12 space-y-6">
-  <div>
-    <PageTitle text="Registar venda" size="lg" />
-    <p
-      class="mt-2 text-[13px] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
-    >
-      <span class="text-[var(--color-red)]">●</span>
-      <span>{v.brand} {v.model}</span>
-      <span class="text-[var(--color-text-faint)]">·</span>
-      <span>{v.year}</span>
-      <span class="text-[var(--color-text-faint)]">·</span>
-      <span>{v.licensePlate ?? v.vin}</span>
-    </p>
-  </div>
+<section data-edit-tone={saleTone} class="list-frame sale-workflow pt-8 pb-12 space-y-6" class:trade-open={hasTradeIn}>
+  <header class="sale-heading">
+    <PageTitle text="Registar Venda" size="lg" />
+    <div class="vehicle-identity">
+      <strong class="vehicle-name">{v.brand} <span>{v.model}</span></strong>
+      <span class="vehicle-year">{v.year}</span>
+    </div>
+    {#if v.licensePlate}<VehiclePlate plate={v.licensePlate} large />
+    {:else if v.vin}<span class="vehicle-vin">VIN {v.vin}</span>{/if}
+  </header>
 
   <form
     method="POST"
+    enctype="multipart/form-data"
     action="?/submit"
     bind:this={saleForm}
     use:formFeedback
+    oninput={() => (outcome = 'idle')}
+    onchange={() => (outcome = 'idle')}
+    oninvalidcapture={() => (outcome = 'error')}
     use:enhance={async ({ cancel, formElement }) => {
       if (submitting || documentWarningOpen) {
         cancel();
         return;
       }
+      if (editingReceipt) {
+        cancel();
+        void receipts.openPayment();
+        return;
+      }
       if (!customerId) {
+        outcome = 'error';
         toast.error('Seleciona um cliente.');
         cancel();
         return;
       }
       const tradeInError = validateTradeIn();
       if (tradeInError) {
+        outcome = 'error';
         toast.error(tradeInError);
+        cancel();
+        return;
+      }
+      const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Lisbon'}).format(new Date());
+      const invalidReceiptDate = payments.some(row => row.receivedOn && (row.receivedOn > today || (saleDate && row.receivedOn > saleDate)));
+      const receiptError = invalidReceiptDate ? 'A data do recebimento não pode ser posterior à venda nem a hoje.' : balanceError;
+      if (receiptError) {
+        outcome = 'error';
+        showFormErrors(saleForm, {error: receiptError});
+        toast.error(receiptError);
         cancel();
         return;
       }
@@ -345,18 +672,29 @@
           return;
         }
       }
+      outcome = 'idle';
       submitting = true;
       return async ({ result, update }) => {
         try {
           if (result.type === 'success') {
+            outcome = 'success';
             markFormSaved(formElement);
             toast.success('Venda registada.');
             const sale = result.data as { id?: string; opportunityId?: string };
-            const next = documentWarning && sale.id ? `/vendas/${sale.id}#documentos`
-              : sale.opportunityId && sale.id ? `/vendas/${sale.id}` : `/viaturas/${v.id}`;
+            const next =
+              documentWarning && sale.id
+                ? `/vendas/${sale.id}#documentos`
+                : sale.opportunityId && sale.id
+                  ? `/vendas/${sale.id}`
+                  : `/viaturas/${v.id}`;
             await goto(crmPath(next), { invalidateAll: true });
             return;
           } else if (result.type === 'failure') {
+            outcome = 'error';
+            if (typeof result.data?.currentVehicleNotes === 'string') {
+              vehicleNotes = result.data.currentVehicleNotes;
+              await tick();
+            }
             // Preserve local fields when applying a failure; do not reset the form.
             const data = result.data as import('$lib/forms/formFeedback').FormFailure | undefined;
             showFormErrors(formElement, data);
@@ -370,6 +708,7 @@
               tradeInPlateError = data.error ?? 'Matrícula duplicada.';
             }
           }
+          if (result.type === 'error') outcome = 'error';
           await update({ reset: false, invalidateAll: false });
         } finally {
           submitting = false;
@@ -379,6 +718,7 @@
     class="grid grid-cols-1 lg:grid-cols-12 gap-6"
   >
     <input type="hidden" name="vehicleId" value={v.id} />
+    {#if v.reservation}<input type="hidden" name="reservationId" value={v.reservation.id} />{/if}
     <input type="hidden" name="customerId" value={customerId} />
     <input type="hidden" name="buyerType" value={buyerType} />
     <!-- Trade-in toggle + disposition travel as hidden inputs so the action
@@ -387,46 +727,74 @@
     <input type="hidden" name="hasTradeIn" value={hasTradeIn ? 'true' : 'false'} />
     <input type="hidden" name="tradeIn.disposition" value={tradeInDisposition} />
 
+    {#if vehicleNotes}
+      {#key v.id + ':' + vehicleNotes}
+        <section class="vehicle-review" data-validation-section="Notas da viatura" aria-labelledby="sale-notes-title">
+          <div class="note-copy">
+            <h2 id="sale-notes-title"><TriangleAlert size={18} aria-hidden="true" />Notas da viatura</h2>
+            <p>{vehicleNotes}</p>
+          </div>
+          <label>
+            <input type="checkbox" name="reviewedVehicleNotes" data-error-label="Notas da viatura" value={vehicleNotes} required />
+            <span>Confirmo que li as notas desta viatura.</span>
+          </label>
+        </section>
+      {/key}
+    {/if}
+    <div class="documents-anchor" aria-hidden="true" bind:this={documentsAnchor}></div>
+    <div class="documents-dock" use:followDocuments>
+      <SaleDocuments scope="draft" id={v.id} {pinned} />
+    </div>
     <!-- LEFT: customer + sale fields -->
-    <div class="sale-fields crm-form-layout lg:col-span-8 space-y-6">
-      <Panel>
+    <div class="sale-fields crm-form-layout lg:col-span-8 space-y-4">
+      <Panel class="customer-panel" validationSection="Cliente">
         <PanelHeader icon={UserIcon} title="Cliente">
           {#snippet actions()}
-            <Button variant="primary" size="sm" onclick={openCustomer}>
+            {#if !v.reservation}<Button variant="primary" size="sm" onclick={openCustomer}>
               <BrandPlus class="h-4 w-4" />
               Novo cliente
-            </Button>
+            </Button>{/if}
           {/snippet}
         </PanelHeader>
-        <div class="p-5 space-y-3">
+        <div class="p-5 customer-fields">
+          <div class="buyer-field">
+            <div class="buyer-label">
+              <span class="sale-field-label">Comprador</span>
+              {#if !selectedCustomer && filteredCustomers.length && customerSearchFailed}
+                <span class="customer-list-meta">Resultados locais
+                  <button type="button" onclick={() => searchAttempt++}>Repetir pesquisa</button>
+                </span>
+              {:else if !selectedCustomer && (remoteCustomers !== null ? remoteCustomerTotal : matchingCustomers.length) > filteredCustomers.length}
+                <span class="customer-list-meta">Primeiros {filteredCustomers.length} resultados</span>
+              {/if}
+            </div>
+          <div class="buyer-stage" class:has-selection={!!selectedCustomer} bind:this={buyerStage}>
           {#if selectedCustomer}
-            <div
-              class="flex items-center justify-between gap-4 p-3 border border-[color-mix(in_oklab,var(--color-red)_30%,transparent)] bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)]"
-              style="border-radius: var(--radius-btn);"
-            >
-              <div>
-                <div class="font-display font-semibold text-[16px]">{selectedCustomer.name}</div>
-                <div
-                  class="mt-0.5 text-xs font-semibold text-[var(--color-text-muted)]"
-                >
+            <div class="selected-person" style="border-radius: var(--radius-btn);">
+              <span class="person-mark" aria-hidden="true"
+                >{selectedCustomer.name.trim().slice(0, 1).toUpperCase()}</span
+              >
+              <div class="grow">
+                <div class="selected-person-name font-display font-semibold text-[16px]">{selectedCustomer.name}</div>
+                <div class="mt-0.5 text-xs font-semibold text-[var(--color-text-muted)]">
                   NIF {selectedCustomer.nif} <span class="text-[var(--color-text-faint)]">·</span>
                   {selectedCustomer.phone}
                 </div>
               </div>
-              <button
+              {#if v.reservation}<span class="crm-field-caption">Cliente da reserva</span>{:else}<button
                 type="button"
                 onclick={clearCustomer}
-                class="crm-field-caption hover:text-[var(--color-red)] transition-colors"
+                class="change-customer crm-field-caption"
               >
                 Trocar
-              </button>
+              </button>{/if}
             </div>
           {:else}
-            <div
-              class="relative flex items-center h-11 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] focus-within:border-[var(--color-red)] transition-colors"
-              style="border-radius: var(--radius-btn);"
-            >
-              <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
+            <div class="buyer-picker" transition:fadeBuyerList>
+            <div class="customer-search" class:selection-needed={promptCustomer && !customerId} style="border-radius: var(--radius-btn);">
+              <span class="search-indicator" class:busy={searchingCustomers} aria-hidden="true">
+                <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
+              </span>
               <input
                 type="search"
                 maxlength="120"
@@ -434,100 +802,85 @@
                 data-error-field="customerId"
                 placeholder="Pesquisar por nome, NIF ou telefone…"
                 bind:value={customerSearch}
-                class="min-w-0 flex-1 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
+                class="crm-search-inner min-w-0 flex-1 px-3 text-[13px] placeholder:text-[var(--color-text-faint)]"
               />
+              {#if customerSearch.trim()}
+                <span class="search-feedback" role="status" class:pending={searchingCustomers}>
+                  {#if searchingCustomers}A pesquisar…
+                  {:else if filteredCustomers.length && !customerSearchFailed}
+                    {@const count = remoteCustomers !== null ? remoteCustomerTotal : matchingCustomers.length}
+                    {count} {count === 1 ? 'cliente' : 'clientes'}
+                  {/if}
+                </span>
+              {/if}
             </div>
 
-            <div
-              class="max-h-48 overflow-y-auto border border-[var(--color-border)] bg-[var(--color-bg-1)]"
-              style="border-radius: var(--radius-btn);"
-            >
-              {#if searchingCustomers && filteredCustomers.length === 0}
-                <p class="p-4 text-sm text-[var(--color-text-muted)]" role="status">
-                  A pesquisar clientes…
-                </p>
-              {:else if filteredCustomers.length === 0 && !customerSearchError}
-                <div
-                  class="p-4 text-center crm-field-caption"
-                >
-                  Sem resultados — <button
-                    type="button"
-                    class="text-[var(--color-red)] underline"
-                    onclick={openCustomer}>criar cliente</button
-                  >
+            <div class="customer-results">
+            <div class="customer-list" aria-busy={searchingCustomers}>
+              <div use:fitBuyerList>
+              {#if filteredCustomers.length === 0}
+                <div class="customer-list-state">
+                  {#if searchingCustomers}
+                    <span class="buyer-loading-row" aria-hidden="true"></span>
+                  {:else if customerSearchFailed}
+                    <span role="status">Não foi possível concluir a pesquisa.</span>
+                    <button type="button" class="search-retry" onclick={() => searchAttempt++}>Tentar novamente</button>
+                  {:else}
+                    <span role="status">Nenhum cliente encontrado.</span>
+                    <Button variant="primary" size="sm" hasPopup="dialog" onclick={openCustomer}>
+                      <BrandPlus class="h-4 w-4" /> Criar cliente
+                    </Button>
+                  {/if}
                 </div>
               {:else}
                 {#each filteredCustomers as c (c.id)}
-                  <button
-                    type="button"
-                    onclick={() => pickCustomer(c.id)}
-                    class="w-full text-left flex items-center justify-between px-4 py-2.5 border-b border-[var(--color-border)] last:border-b-0 hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors"
-                  >
+                  <button type="button" onclick={(event) => pickCustomer(c.id, event.currentTarget)} class="customer-option">
+                    <span class="person-mark" aria-hidden="true"
+                      >{c.name.trim().slice(0, 1).toUpperCase()}</span
+                    >
                     <div>
                       <div class="font-display font-semibold text-[14px]">{c.name}</div>
-                      <div
-                        class="mt-0.5 font-mono text-[10.5px] tracking-[0.04em] text-[var(--color-text-faint)]"
-                      >
+                      <div class="mt-0.5 text-xs tabular-nums text-[var(--color-text-muted)]">
                         NIF {c.nif} · {c.phone}
                       </div>
                     </div>
-                    <span
-                      class="crm-field-caption"
-                    >
-                      {c._count.sales} compras
+                    <span class="crm-field-caption">
+                      {c._count.sales}
+                      {c._count.sales === 1 ? 'compra' : 'compras'}
                     </span>
                   </button>
                 {/each}
               {/if}
+              </div>
             </div>
-            {#if searchingCustomers && filteredCustomers.length > 0}<p
-                role="status"
-                class="text-xs text-[var(--color-text-muted)]"
-              >
-                A pesquisar todos os clientes…
-              </p>{/if}
-            {#if customerSearchError}<p role="alert" class="text-xs text-[var(--color-red)]">
-                {customerSearchError}
-              </p>{/if}
-            {#if remoteCustomers !== null && remoteCustomerTotal > filteredCustomers.length}<p
-                class="text-xs text-[var(--color-text-muted)]"
-              >
-                A mostrar {filteredCustomers.length} correspondências. Acrescente mais informação à pesquisa.
-              </p>{/if}
-            {#if matchingCustomers.length > filteredCustomers.length}<p
-                class="text-xs text-[var(--color-text-muted)]"
-              >
-                A mostrar os primeiros {filteredCustomers.length} clientes. Escreva para encontrar o cliente
-                pretendido.
-              </p>{/if}
+            </div>
+            </div>
           {/if}
-          {#key customerId}
-            {#if customerId}
-            <SaleOpportunityPicker
-              vehicleId={v.id}
-              {customerId}
-              origin={data.opportunityContext}
-              preferredCustomerId={data.suggestedCustomerId}
-              disabled={submitting}
-            />
-            {/if}
-          {/key}
+          </div>
+          </div>
+          <div class="origin-field">
+            {#key customerId}
+              <SaleOpportunityPicker
+                vehicleId={v.id}
+                {customerId}
+                origin={data.opportunityContext}
+                preferredCustomerId={data.suggestedCustomerId}
+                bind:manualOrigin
+                disabled={submitting}
+              />
+            {/key}
+          </div>
         </div>
       </Panel>
 
-      <Panel>
+      <Panel class="terms-panel" validationSection="Detalhes da venda">
         <PanelHeader icon={Tag} title="Detalhes da venda" />
         <div class="p-5 space-y-4">
           <!-- Buyer type controls only the vehicle VAT calculation. -->
           <div class="flex flex-col">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Tipo de comprador
-            </span>
+            <span class="sale-field-label mb-1.5"> Tipo de comprador </span>
             <div
-              class="inline-flex h-11 p-1 border border-[var(--color-border)] bg-[var(--color-bg-1)] self-start"
-              style="border-radius: var(--radius-btn);"
+              class="sale-choice"
               role="radiogroup"
               tabindex="-1"
               aria-label="Tipo de comprador"
@@ -545,11 +898,6 @@
                 aria-checked={buyerType === 'PARTICULAR'}
                 tabindex={buyerType === 'PARTICULAR' ? 0 : -1}
                 onclick={() => (buyerType = 'PARTICULAR')}
-                class="px-4 text-xs font-semibold transition-colors {buyerType ===
-                'PARTICULAR'
-                  ? 'bg-[var(--color-red)] text-white'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
-                style="border-radius: calc(var(--radius-btn) - 2px);"
               >
                 Particular
               </button>
@@ -559,66 +907,38 @@
                 aria-checked={buyerType === 'COMERCIANTE'}
                 tabindex={buyerType === 'COMERCIANTE' ? 0 : -1}
                 onclick={() => (buyerType = 'COMERCIANTE')}
-                class="px-4 text-xs font-semibold transition-colors {buyerType ===
-                'COMERCIANTE'
-                  ? 'bg-[var(--color-red)] text-white'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
-                style="border-radius: calc(var(--radius-btn) - 2px);"
               >
                 Comerciante
               </button>
             </div>
-            <span
-              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
-            >
-              {#if buyerType === 'PARTICULAR'}
-                Regime de margem 23/123 — IVA sai do lucro.
-              {:else}
-                Configuração do CRM: IVA da viatura zero. IVA da comissão e das despesas tratado
-                separadamente.
-              {/if}
-            </span>
           </div>
         </div>
         <div class="sale-detail-fields crm-field-grid px-5 pb-5">
           <label class="flex flex-col crm-field-4">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Preço de venda (€)
-            </span>
-            <input
+            <span class="sale-field-label mb-1.5"> Preço de venda </span>
+            <NumericInput
               name="salePrice"
-              type="text"
-              use:numericField={{ min: 0 }}
-              inputmode="decimal"
+              unit="€"
+              min={0}
               required
               bind:value={salePriceInput}
-              placeholder="17950.00"
+              placeholder="17 950,00"
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
               style="border-radius: var(--radius-btn);"
             />
           </label>
           <label class="flex flex-col crm-field-4">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Data da venda
-            </span>
+            <span class="sale-field-label mb-1.5"> Data da venda </span>
             <DateInput
               name="saleDate"
               required
-              value={today}
+              bind:value={saleDate}
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
               style="border-radius: var(--radius-btn);"
             />
           </label>
           <label class="flex flex-col crm-field-4">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Estado da entrega
-            </span>
+            <span class="sale-field-label mb-1.5"> Estado da entrega </span>
             <select
               name="deliveryStatus"
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors"
@@ -631,11 +951,7 @@
             </select>
           </label>
           <label class="flex flex-col crm-field-4">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Data da entrega
-            </span>
+            <span class="sale-field-label mb-1.5"> Data da entrega </span>
             <DateInput
               name="deliveryDate"
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
@@ -644,481 +960,428 @@
           </label>
 
           <label class="flex flex-col crm-field-8">
-            <span
-              class="crm-field-caption mb-1.5 flex items-center gap-2"
-            >
-              Comissão de financiamento bruta (€)
+            <span class="sale-field-label mb-1.5 flex items-center gap-2">
+              Comissão de financiamento bruta
             </span>
-            <input
+            <NumericInput
               name="commissionGross"
               data-compact-amount
-              type="text"
-              use:numericField={{ min: 0, max: 9999999999.99 }}
-              inputmode="decimal"
+              unit="€"
+              min={0} max={9999999999.99}
               bind:value={commissionInput}
-              placeholder="0.00"
+              placeholder="0,00"
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
               style="border-radius: var(--radius-btn);"
             />
-            <span
-              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
-            >
-              Introduza o bruto recebido com IVA a 23% incluído. Apenas a comissão líquida entra no
-              resultado.
+            <span class="mt-1.5 sale-field-help">
+              Valor recebido com IVA de 23%. Só a comissão líquida conta para o resultado.
             </span>
           </label>
         </div>
       </Panel>
 
       <!-- Trade-in is disabled by default and appears only when the customer provides a car as part of payment. The allowance is a separate acquisition and never reduces the sale VAT base. STOCK creates a Vehicle in inventory; SCRAP records the deal without adding stock. -->
-      <Panel>
+      <Panel class="trade-panel" validationSection="Retoma">
         <PanelHeader
           icon={ArrowRightLeft}
           title="Retoma"
           meta={hasTradeIn
             ? tradeInDisposition === 'STOCK'
-              ? 'ENTRA NO STOCK'
-              : 'PARA ABATE'
-            : 'OPCIONAL'}
+              ? 'Entra no stock'
+              : 'Para abate'
+            : 'Opcional'}
         />
         <div class="p-5 space-y-4">
-          <label class="flex items-start gap-3 cursor-pointer select-none">
+          <label class="trade-option">
             <input
               type="checkbox"
               bind:checked={hasTradeIn}
-              class="mt-1 h-4 w-4 accent-[var(--color-red)]"
+              aria-controls={hasTradeIn ? 'trade-in-fields' : undefined}
+              class="trade-check"
             />
             <span class="text-[13px] leading-snug">
-              <span class="font-display font-semibold">Cliente entrega carro como retoma</span>
-              <span
-                class="block mt-1 text-xs text-[var(--color-text-muted)]"
-              >
+              <span class="trade-option-title">Cliente entrega carro como retoma</span>
+              <span class="block mt-1 sale-field-help">
                 A retoma é registada como compra separada — não afeta a margem nem o IVA desta
                 venda.
               </span>
             </span>
           </label>
 
-          {#if hasTradeIn}
-            <!-- Disposition picker — drives whether a Vehicle row is created. -->
-            <div class="flex flex-col">
-              <span
-                class="crm-field-caption mb-1.5"
-              >
-                O que fazer com este carro?
-              </span>
+          <fieldset class="trade-fieldset" disabled={!hasTradeIn} inert={!hasTradeIn}>
+            {#if hasTradeIn}
               <div
-                class="inline-flex h-11 p-1 border border-[var(--color-border)] bg-[var(--color-bg-1)] self-start"
-                style="border-radius: var(--radius-btn);"
-                role="radiogroup"
-                tabindex="-1"
-                aria-label="Destino da retoma"
-                onkeydown={(event) =>
-                  navigateRadio(
-                    event,
-                    tradeInDisposition,
-                    ['STOCK', 'SCRAP'],
-                    (value) => (tradeInDisposition = value),
-                  )}
+                id="trade-in-fields"
+                class="trade-fields"
+                transition:revealTradeFields
+                onintrostart={startTradeScroll}
+                onoutrostart={() => tradeScroll = undefined}
               >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={tradeInDisposition === 'STOCK'}
-                  tabindex={tradeInDisposition === 'STOCK' ? 0 : -1}
-                  onclick={() => (tradeInDisposition = 'STOCK')}
-                  class="px-4 text-xs font-semibold transition-colors {tradeInDisposition ===
-                  'STOCK'
-                    ? 'bg-[var(--color-red)] text-white'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
-                  style="border-radius: calc(var(--radius-btn) - 2px);"
-                >
-                  Pôr à venda no stand
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={tradeInDisposition === 'SCRAP'}
-                  tabindex={tradeInDisposition === 'SCRAP' ? 0 : -1}
-                  onclick={() => (tradeInDisposition = 'SCRAP')}
-                  class="px-4 text-xs font-semibold transition-colors {tradeInDisposition ===
-                  'SCRAP'
-                    ? 'bg-[var(--color-red)] text-white'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}"
-                  style="border-radius: calc(var(--radius-btn) - 2px);"
-                >
-                  Abate / desmanche
-                </button>
-              </div>
-              <span
-                class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
-              >
-                {#if tradeInDisposition === 'STOCK'}
-                  Cria uma ficha em rascunho com custo igual ao valor da retoma e aquisição na data
-                  da venda. Complete depois o preço de venda na ficha. Fotografias e dados do site
-                  público não são necessários.
-                {:else}
-                  Carro vai para abate/desmanche — não entra no inventário.
-                {/if}
-              </span>
-            </div>
-
-            <div class="crm-field-grid">
-              <label class="flex flex-col crm-field-4">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Marca
-                </span>
-                <BrandCombobox name="tradeIn.brand" bind:value={tradeInBrand} />
-              </label>
-              <label class="flex flex-col crm-field-8">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Modelo
-                </span>
-                <input
-                  name="tradeIn.model"
-                  required
-                  maxlength="80"
-                  type="text"
-                  bind:value={tradeInModel}
-                  placeholder="Clio"
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors"
-                  style="border-radius: var(--radius-btn);"
-                />
-              </label>
-              <label class="flex flex-col crm-field-3">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Ano
-                </span>
-                <input
-                  name="tradeIn.year"
-                  required
-                  type="text"
-                  use:numericField={{ min: 1950, max: new Date().getFullYear() + 1 }}
-                  inputmode="numeric"
-                  bind:value={tradeInYear}
-                  placeholder="2015"
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
-                  style="border-radius: var(--radius-btn);"
-                />
-              </label>
-              <label class="flex flex-col crm-field-3">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Combustível
-                </span>
-                <select
-                  name="tradeIn.fuel"
-                  required
-                  bind:value={tradeInFuel}
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors"
-                  style="border-radius: var(--radius-btn);"
-                >
-                  <option value="" disabled>Combustível</option>
-                  <option value="GASOLINE">Gasolina</option>
-                  <option value="DIESEL">Gasóleo</option>
-                  <option value="HYBRID">Híbrido</option>
-                  <option value="PLUGIN_HYBRID">Híbrido Plug-in</option>
-                  <option value="ELECTRIC">Elétrico</option>
-                  <option value="LPG">GPL</option>
-                </select>
-              </label>
-              <label class="flex flex-col crm-field-3">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Quilometragem
-                </span>
-                <input
-                  name="tradeIn.mileage"
-                  required
-                  type="text"
-                  use:numericField={{ max: 2000000, min: 0 }}
-                  inputmode="numeric"
-                  bind:value={tradeInMileage}
-                  placeholder="120000"
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
-                  style="border-radius: var(--radius-btn);"
-                />
-              </label>
-              <label class="flex flex-col crm-field-3">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Matrícula
-                </span>
-                <input
-                  name="tradeIn.licensePlate"
-                  required={tradeInDisposition === 'STOCK'}
-                  maxlength="10"
-                  onblur={() => {
-                    const parsed = licensePlatePtSchema.safeParse(tradeInPlate);
-                    if (parsed.success) tradeInPlate = parsed.data;
-                  }}
-                  type="text"
-                  bind:value={tradeInPlate}
-                  oninput={() => (tradeInPlateError = null)}
-                  placeholder="12-AB-34"
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border text-[14px] uppercase outline-none transition-colors {tradeInPlateError
-                    ? 'border-[var(--color-red)] focus:border-[var(--color-red)]'
-                    : 'border-[var(--color-border)] focus:border-[var(--color-red)]'}"
-                  style="border-radius: var(--radius-btn);"
-                />
-                {#if tradeInPlateError}
-                  <span
-                    class="mt-1.5 text-xs text-[var(--color-red)]"
+                <!-- Disposition picker — drives whether a Vehicle row is created. -->
+                <div class="trade-destination" bind:this={destinationPicker}>
+                  <span class="sale-field-label mb-1.5"> Destino da retoma </span>
+                  <div
+                    class="sale-choice trade-choice"
+                    role="radiogroup"
+                    tabindex="-1"
+                    aria-label="Destino da retoma"
+                    onkeydown={(event) =>
+                      navigateRadio(
+                        event,
+                        tradeInDisposition,
+                        ['STOCK', 'SCRAP'],
+                        chooseDestination,
+                      )}
                   >
-                    {tradeInPlateError}
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={tradeInDisposition === 'STOCK'}
+                      tabindex={tradeInDisposition === 'STOCK' ? 0 : -1}
+                      onclick={() => chooseDestination('STOCK')}
+                    >
+                      Pôr à venda no stand
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={tradeInDisposition === 'SCRAP'}
+                      tabindex={tradeInDisposition === 'SCRAP' ? 0 : -1}
+                      onclick={() => chooseDestination('SCRAP')}
+                    >
+                      Abate / desmanche
+                    </button>
+                  </div>
+                  <span class="mt-1.5 sale-field-help">
+                    {#if tradeInDisposition === 'STOCK'}
+                      A viatura entra no stock em rascunho. Podes definir o preço de venda e
+                      adicionar fotografias na ficha.
+                    {:else}
+                      A retoma fica registada para abate, fora do stock.
+                    {/if}
                   </span>
-                {/if}
-              </label>
-              <label class="flex flex-col crm-field-8">
-                <span
-                  class="crm-field-caption mb-1.5 flex items-center gap-2"
-                >
-                  VIN
-                </span>
-                <input
-                  name="tradeIn.vin"
-                  minlength="17"
-                  type="text"
-                  bind:value={tradeInVin}
-                  onblur={() => (tradeInVin = tradeInVin.trim().toUpperCase())}
-                  oninput={() => (tradeInVinError = null)}
-                  placeholder="VF1XXXXXXXXXXXXXX"
-                  maxlength="17"
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border text-[14px] uppercase font-mono outline-none transition-colors {tradeInVinError
-                    ? 'border-[var(--color-red)] focus:border-[var(--color-red)]'
-                    : 'border-[var(--color-border)] focus:border-[var(--color-red)]'}"
-                  style="border-radius: var(--radius-btn);"
-                />
-                {#if tradeInVinError}
-                  <span
-                    class="mt-1.5 text-xs text-[var(--color-red)]"
-                  >
-                    {tradeInVinError}
-                  </span>
-                {/if}
-              </label>
-              <label class="flex flex-col crm-field-4">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Valor atribuído à retoma (€)
-                </span>
-                <input
-                  name="tradeIn.allowanceValue"
-                  required
-                  type="text"
-                  use:numericField={{ min: 0 }}
-                  inputmode="decimal"
-                  bind:value={tradeInAllowance}
-                  placeholder="4000.00"
-                  class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
-                  style="border-radius: var(--radius-btn);"
-                />
-                <span
-                  class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
-                >
-                  {#if tradeInDisposition === 'STOCK'}
-                    Vira o preço de compra da viatura que entra no stock.
-                  {:else}
-                    Custo da aquisição da retoma (só para registo — não afeta esta venda).
-                  {/if}
-                </span>
-              </label>
-              <label class="flex flex-col crm-field-full">
-                <span
-                  class="crm-field-caption mb-1.5"
-                >
-                  Estado, manutenção e observações
-                </span>
-                <textarea
-                  name="tradeIn.notes"
-                  maxlength="2000"
-                  bind:value={tradeInNotes}
-                  rows="2"
-                  placeholder="Estado, danos visíveis, documentação em falta…"
-                  class="px-3 py-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors resize-y"
-                  style="border-radius: var(--radius-btn);"
-                ></textarea>
-              </label>
-            </div>
-            {#if tradeInDisposition === 'STOCK'}
-              <fieldset class="space-y-3">
-                <legend class="font-display font-semibold">Documentos pendentes da retoma</legend>
-                <p class="text-[12px] text-[var(--color-text-muted)]">
-                  Assinale apenas o que falta regularizar nesta viatura.
-                </p>
-                <div class="grid grid-cols-2 gap-3">
-                  {#each [{ key: 'financing', label: 'Financiamento' }, { key: 'imt', label: 'IMT' }, { key: 'registration', label: 'Registo' }, { key: 'docs', label: 'Documentação' }] as flag (flag.key)}
-                    <label class="flex items-center gap-2 text-[13px]">
-                      <input
-                        type="checkbox"
-                        name={'tradeIn.pendingDocFlags.' + flag.key}
-                        value="true"
-                        bind:checked={tradeInDocs[flag.key as keyof typeof tradeInDocs]}
-                      />
-                      {flag.label}
-                    </label>
-                  {/each}
                 </div>
-              </fieldset>
+
+                <div class="crm-field-grid trade-identification">
+                  <h3 class="trade-subheading crm-field-full">Identificação da viatura</h3>
+                  <label class="flex flex-col crm-field-4">
+                    <span class="sale-field-label mb-1.5"> Marca </span>
+                    <BrandCombobox name="tradeIn.brand" bind:value={tradeInBrand} />
+                  </label>
+                  <label class="flex flex-col crm-field-8">
+                    <span class="sale-field-label mb-1.5"> Modelo </span>
+                    <input
+                      name="tradeIn.model"
+                      required
+                      maxlength="80"
+                      type="text"
+                      bind:value={tradeInModel}
+                      placeholder="Clio"
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors"
+                      style="border-radius: var(--radius-btn);"
+                    />
+                  </label>
+                  <label class="flex flex-col crm-field-3">
+                    <span class="sale-field-label mb-1.5"> Ano </span>
+                    <NumericInput
+                      name="tradeIn.year"
+                      required
+                      group={false}
+                      min={1950} max={new Date().getFullYear() + 1}
+                      bind:value={tradeInYear}
+                      placeholder="2015"
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
+                      style="border-radius: var(--radius-btn);"
+                    />
+                  </label>
+                  <label class="flex flex-col crm-field-3">
+                    <span class="sale-field-label mb-1.5"> Combustível </span>
+                    <select
+                      name="tradeIn.fuel"
+                      required
+                      bind:value={tradeInFuel}
+                      class:awaiting-selection={!tradeInFuel}
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors"
+                      style="border-radius: var(--radius-btn);"
+                    >
+                      <option value="" disabled>Selecionar combustível</option>
+                      <option value="GASOLINE">Gasolina</option>
+                      <option value="DIESEL">Gasóleo</option>
+                      <option value="HYBRID">Híbrido</option>
+                      <option value="PLUGIN_HYBRID">Híbrido Plug-in</option>
+                      <option value="ELECTRIC">Elétrico</option>
+                      <option value="LPG">GPL</option>
+                    </select>
+                  </label>
+                  <label class="flex flex-col crm-field-3">
+                    <span class="sale-field-label mb-1.5"> Quilometragem </span>
+                    <NumericInput
+                      name="tradeIn.mileage"
+                      required
+                      unit="km"
+                      max={2000000} min={0}
+                      bind:value={tradeInMileage}
+                      placeholder="120 000"
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
+                      style="border-radius: var(--radius-btn);"
+                    />
+                  </label>
+                  <label class="flex flex-col crm-field-3">
+                    <span class="sale-field-label mb-1.5"> Matrícula </span>
+                    <input
+                      name="tradeIn.licensePlate"
+                      required={tradeInDisposition === 'STOCK'}
+                      maxlength="10"
+                      onblur={() => {
+                        const parsed = licensePlatePtSchema.safeParse(tradeInPlate);
+                        if (parsed.success) tradeInPlate = parsed.data;
+                      }}
+                      type="text"
+                      bind:value={tradeInPlate}
+                      oninput={() => (tradeInPlateError = null)}
+                      placeholder="12-AB-34"
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border text-[14px] uppercase outline-none transition-colors {tradeInPlateError
+                        ? 'border-[var(--color-red)] focus:border-[var(--color-red)]'
+                        : 'border-[var(--color-border)] focus:border-[var(--color-red)]'}"
+                      style="border-radius: var(--radius-btn);"
+                    />
+                    {#if tradeInPlateError}
+                      <span class="mt-1.5 text-xs text-[var(--color-red)]">
+                        {tradeInPlateError}
+                      </span>
+                    {/if}
+                  </label>
+                  <label class="flex flex-col crm-field-8">
+                    <span class="sale-field-label mb-1.5 flex items-center gap-2"> VIN </span>
+                    <input
+                      name="tradeIn.vin"
+                      minlength="17"
+                      type="text"
+                      bind:value={tradeInVin}
+                      onblur={() => (tradeInVin = tradeInVin.trim().toUpperCase())}
+                      oninput={() => (tradeInVinError = null)}
+                      placeholder="VF1XXXXXXXXXXXXXX"
+                      maxlength="17"
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border text-[14px] uppercase font-mono outline-none transition-colors {tradeInVinError
+                        ? 'border-[var(--color-red)] focus:border-[var(--color-red)]'
+                        : 'border-[var(--color-border)] focus:border-[var(--color-red)]'}"
+                      style="border-radius: var(--radius-btn);"
+                    />
+                    {#if tradeInVinError}
+                      <span class="mt-1.5 text-xs text-[var(--color-red)]">
+                        {tradeInVinError}
+                      </span>
+                    {/if}
+                  </label>
+                </div>
+                <div class="crm-field-grid trade-valuation">
+                  <h3 class="trade-subheading crm-field-full">Avaliação da retoma</h3>
+                  <label class="flex flex-col crm-field-4">
+                    <span class="sale-field-label mb-1.5"> Valor atribuído à retoma </span>
+                    <NumericInput
+                      name="tradeIn.allowanceValue"
+                      required
+                      unit="€"
+                      min={0}
+                      bind:value={tradeInAllowance}
+                      placeholder="4 000,00"
+                      class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
+                      style="border-radius: var(--radius-btn);"
+                    />
+                    <span class="mt-1.5 sale-field-help">
+                      {#if tradeInDisposition === 'STOCK'}
+                        Será o preço de compra da viatura no stock.
+                      {:else}
+                        Custo da aquisição da retoma (só para registo — não afeta esta venda).
+                      {/if}
+                    </span>
+                  </label>
+                  <label class="flex flex-col crm-field-8">
+                    <span class="sale-field-label mb-1.5"> Estado, manutenção e observações </span>
+                    <textarea
+                      name="tradeIn.notes"
+                      maxlength="2000"
+                      bind:value={tradeInNotes}
+                      rows="2"
+                      placeholder="Estado, danos visíveis, documentação em falta…"
+                      class="px-3 py-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors resize-y"
+                      style="border-radius: var(--radius-btn);"
+                    ></textarea>
+                  </label>
+                </div>
+                <fieldset class="trade-documents" disabled={tradeInDisposition !== 'STOCK'} inert={tradeInDisposition !== 'STOCK'}>
+                  {#if tradeInDisposition === 'STOCK'}
+                    <div class="trade-documents-content" transition:revealFields onintrostart={showStockDocuments}>
+                      <div>
+                      <PendingDocuments title="Documentos pendentes da retoma" prefix="tradeIn.pendingDocFlags" bind:flags={tradeInDocs} />
+                      </div>
+                    </div>
+                  {/if}
+                </fieldset>
+              </div>
             {/if}
-          {/if}
+          </fieldset>
         </div>
+      </Panel>
+
+      <Panel id="recebimentos" class="receipts-panel" validationSection="Recebimentos">
+        <PanelHeader icon={Wallet} title="Recebimentos" />
+        <SaleOpeningReceipts
+          bind:this={receipts}
+          bind:editing={editingReceipt}
+          bind:payments bind:finance={financeExpected}
+          {saleDate} {deposit} {balance} {balanceKnown} {balanceError}
+          {balanceLabel} {balanceText} {hasTradeIn} {canAddReceipt}
+        />
       </Panel>
     </div>
 
     <!-- RIGHT: live profit preview and final action remain together. -->
-    <div class="sale-summary lg:col-span-4">
+    <aside class="sale-summary lg:col-span-4" aria-labelledby="sale-summary-title">
       <Panel>
-        <PanelHeader icon={Calendar} title="Resumo da venda" />
-        <div class="p-5 space-y-4">
-          <p class="text-[11px] text-[var(--color-text-muted)]">
-            {buyerType === 'COMERCIANTE'
-              ? 'Comerciante · IVA da viatura zero'
-              : 'Regime de margem · IVA 23/123'}
-          </p>
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <div
-                class="crm-field-caption mb-1.5"
-              >
-                Compra
-              </div>
-              <div class="num-value text-[18px]">
-                {formatEUR(v.purchasePrice)}
-              </div>
-            </div>
-            <div>
-              <div
-                class="crm-field-caption mb-1.5"
-              >
-                Custo das despesas
-              </div>
-              <div class="num-value text-[18px]">
-                {formatEUR(Number(v.expensesTotal) - Number(v.expensesVat ?? 0))}
-              </div>
-            </div>
-            <div>
-              <div
-                class="crm-field-caption mb-1.5"
-              >
-                Margem
-              </div>
-              <div class="num-value text-[18px]">
-                {formatEUR(figures.margin)}
-              </div>
-            </div>
-            {#if buyerType === 'PARTICULAR'}
-              <div>
-                <div
-                  class="crm-field-caption mb-1.5"
-                >
-                  IVA da viatura (23/123)
-                </div>
-                <div
-                  class="num-value text-[18px] text-[var(--color-warning)]"
-                >
-                  {formatEUR(figures.vat)}
-                </div>
-              </div>
-            {:else}
-              <div>
-                <div
-                  class="crm-field-caption mb-1.5"
-                >
-                  IVA da viatura
-                </div>
-                <div
-                  class="num-value text-[18px] text-[var(--color-text-faint)]"
-                  title="Configuração do CRM: IVA da viatura zero."
-                >
-                  {formatEUR(0)}
-                </div>
-              </div>
+      <article class="sale-sheet">
+        <header class="sheet-header">
+          <div class="sheet-masthead">
+            <h2 id="sale-summary-title">Resumo da venda</h2>
+            {#if saleDate}
+              <time datetime={saleDate}>{saleDate.split('-').reverse().join('/')}</time>
             {/if}
           </div>
-
-          <!--
-            Optional commission line. Only renders when the user has entered
-            a positive value — keeps the preview clean for cash sales.
-          -->
-          {#if Number(figures.commission) > 0}
-            <div
-              class="flex items-center justify-between border-t border-[var(--color-border)] pt-4 -mt-1"
-            >
-              <div
-                class="crm-field-caption"
-              >
-                + Comissão líquida
+          <div class="summary-buyer">
+            {#snippet identity(buyer: typeof selectedCustomer)}
+            <div class="buyer-heading">
+              <h3 class="buyer-name" class:buyer-placeholder={!buyer}>{buyer?.name || 'Cliente por selecionar'}</h3>
+              <span class="buyer-kind" class:merchant={buyerType === 'COMERCIANTE'}>
+                {#if buyerType === 'COMERCIANTE'}
+                  <BriefcaseBusiness size={14} strokeWidth={1.7} aria-hidden="true" />
+                  Comerciante
+                {:else}
+                  <span class="personal-mark" aria-hidden="true">
+                    <UserIcon size={15} strokeWidth={1.8} />
+                  </span>
+                  Particular
+                {/if}
+              </span>
+            </div>
+            {#if buyer?.nif}<p class="buyer-identification">NIF {buyer.nif}</p>{/if}
+            {/snippet}
+            <div class="buyer-space" use:fitSummaryBuyer>
+              <div class="buyer-display">
+                {#key displayedBuyer?.id}
+                  {@render identity(displayedBuyer)}
+                {/key}
               </div>
-              <div
-                class="num-value text-[18px] text-[var(--color-success)]"
-              >
-                {formatEUR(figures.commission)}
-              </div>
+              {#if displayedBuyer !== selectedCustomer}
+                <div class="buyer-measure" aria-hidden="true" inert>{@render identity(selectedCustomer)}</div>
+              {/if}
             </div>
-          {/if}
-
-          <div class="border-t border-[var(--color-border)] pt-4">
-            <div
-              class="crm-field-caption mb-1.5"
-            >
-              Resultado estimado{buyerType === 'PARTICULAR'
-                ? ' (após IVA'
-                : ' (margem inteira'}{Number(figures.commission) > 0 ? ' + comissão' : ''})
-            </div>
-            <div
-              class="num-value text-[26px] md:text-[36px]"
-              class:text-loss={Number(figures.profit) < 0}
-              class:text-profit={Number(figures.profit) >= 0}
-            >
-              {formatEUR(figures.profit)}
-            </div>
-            <details class="mt-3 text-[13px]">
-              <summary class="crm-text-disclosure">Ver cálculo</summary>
-              <dl class="mt-3 grid grid-cols-2 gap-2">
-                <dt>Margem após despesas</dt>
-                <dd>{formatEUR(figures.margin)}</dd>
-                <dt>IVA da viatura</dt>
-                <dd>− {formatEUR(figures.vat)}</dd>
-                <dt>Comissão líquida</dt>
-                <dd>+ {formatEUR(figures.commission)}</dd>
+            {#if hasTradeIn}
+              <dl class="summary-trade">
+                <dt>Retoma</dt>
+                <dd><span>{[tradeInBrand, tradeInModel].filter(Boolean).join(' ') || 'Viatura por identificar'}</span>
+                  <strong>{tradeInAllowance ? formatEUR(normalizeDecimal(tradeInAllowance)) : 'Por indicar'}</strong></dd>
               </dl>
-              <dl class="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3">
+            {/if}
+          </div>
+        </header>
+        <div class="sheet-accounts">
+          <div class="settlement">
+            <dl class="settlement-lines">
+              <dt>{#if canSplit}<button type="button" class="split-toggle" aria-expanded={!splitHidden} onclick={() => splitHidden = !splitHidden}>{balanceLabel}<ChevronDown size={14}/></button>{:else}{balanceLabel}{/if}</dt>
+              <dd class="settlement-total"><SaleSummaryAmount value={balanceText}/></dd>
+              <dt>{editingReceipt ? 'Com este registo' : 'Já recebido'}</dt><dd><SaleSummaryAmount value={formatEUR(balance.paid / 100)}/></dd>
+            </dl>
+            {#if canSplit && !splitHidden}
+              <dl class="settlement-split" transition:revealFields>
+                <dt>Cliente</dt><dd><SaleSummaryAmount value={formatEUR((balance.customerRemaining ?? 0) / 100)}/></dd>
+                <dt>Financeira</dt><dd><SaleSummaryAmount value={formatEUR((balance.lenderRemaining ?? 0) / 100)}/></dd>
+              </dl>
+            {/if}
+            {#if balanceError}<p class="settlement-error">{balanceError}</p>{/if}
+            {#if !editingReceipt}
+            <button class="receipt-link" type="button" aria-controls="recebimentos" onclick={() => receipts.openPayment()}>
+              <Wallet size={15} aria-hidden="true" />
+              {canAddReceipt ? 'Registar pagamento' : 'Ver recebimentos'}
+            </button>
+            {/if}
+          </div>
+          <dl class="deal-overview">
+            <dt>Preço de venda</dt>
+            <dd class="num-value"><SaleSummaryAmount value={displayedPrice} /></dd>
+            <dt>Preço de compra</dt>
+            <dd>{formatEUR(v.purchasePrice)}</dd>
+          </dl>
+          <dl class="summary-costs" class:reserve-margin={!showMargin && (buyerType === 'PARTICULAR' || Number(figures.commission) > 0)}>
+            <dt>Despesas sem IVA</dt><dd>{formatEUR(Number(v.expensesTotal) - Number(v.expensesVat ?? 0))}</dd>
+            {#if showMargin}
+              <div class="margin-line"><dt>Margem após despesas</dt><dd>{formatEUR(figures.margin)}</dd></div>
+            {/if}
+            {#if Number(figures.commission) > 0}
+              <dt>Comissão líquida</dt><dd>+ {formatEUR(figures.commission)}</dd>
+            {/if}
+            <dt>
+              IVA da viatura
+              {#if buyerType === 'PARTICULAR'}
+                <small class="vat-regime">Regime da margem · 23%</small>
+              {/if}
+            </dt>
+            <dd>
+              {#if buyerType === 'PARTICULAR' && !hasPrice}
+                Por apurar
+              {:else if Number(figures.vat) > 0}
+                {formatEUR(figures.vat)}
+              {:else}
+                Sem cobrança
+              {/if}
+            </dd>
+          </dl>
+        </div>
+        <footer class="sale-result" class:balanced={hasPrice && estimatedProfit === 0} class:profit={hasPrice && estimatedProfit > 0} class:loss={hasPrice && estimatedProfit < 0}>
+            <div class="result-total">
+              <span class="result-label" role="status" aria-atomic="true"><span class="state-mark" aria-hidden="true"></span><span class="caption">{resultLabel}</span></span>
+              <strong class="num-value" class:text-loss={hasPrice && estimatedProfit < 0} class:text-profit={hasPrice && estimatedProfit > 0}>
+                <SaleSummaryAmount value={displayedResult} />
+              </strong>
+            </div>
+            {#key hasPrice}
+            <details class="result-details" class:unavailable={!hasPrice} inert={!hasPrice}>
+              <summary class="crm-text-disclosure">Ver detalhe do IVA</summary>
+              <dl class="vat-breakdown">
                 <dt>IVA da comissão — a entregar</dt>
                 <dd>{formatEUR(figures.commissionVat)}</dd>
                 <dt>IVA das despesas — a deduzir</dt>
                 <dd>{formatEUR(v.expensesVat ?? 0)}</dd>
                 <dt>Saldo estimado de IVA</dt>
-                <dd>{formatEUR(Number(figures.vat) + figures.commissionVat - Number(v.expensesVat ?? 0))}</dd>
+                <dd>
+                  {formatEUR(
+                    Number(figures.vat) + figures.commissionVat - Number(v.expensesVat ?? 0),
+                  )}
+                </dd>
               </dl>
-            </details>
-          </div>
-        </div>
-        <div
-          class="sale-summary-actions flex flex-wrap items-center justify-end gap-3 border-t border-[var(--color-border)] p-5"
-        >
-          <Button variant="ghost" href={crmPath(`/viaturas/${v.id}`)}>Cancelar</Button>
+            </details>{/key}
+        </footer>
+        <div class="sale-summary-actions">
+          <a class="cancel-sale" href={crmPath(`/viaturas/${v.id}`)}>Cancelar</a>
+          {#if editingReceipt}
+            <Button variant="primary" onclick={() => receipts.openPayment()}>Rever recebimento</Button>
+          {:else if !customerId || !hasPrice}
+            <Button variant="primary" onclick={focusMissingSaleField}>
+              {customerId ? 'Indicar preço de venda' : 'Selecionar cliente'}
+            </Button>
+          {:else}
           <Button
             variant="primary"
             type="submit"
             loading={submitting}
-            disabled={submitting || !customerId || !salePriceInput}
+            disabled={submitting}
           >
             Registar venda
           </Button>
+          {/if}
         </div>
+      </article>
       </Panel>
-    </div>
+    </aside>
   </form>
 </section>
 
@@ -1154,14 +1417,722 @@
 </dialog>
 
 <style>
+  .vehicle-review {
+    grid-column: 1 / -1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding: 12px 20px;
+    background: color-mix(in srgb, var(--color-warning) 8%, var(--color-bg-2));
+    border: 1px solid var(--color-border);
+    border-inline-start: 3px solid var(--color-warning);
+    border-radius: var(--radius-card);
+  }
+  .note-copy { flex: 1 1 240px; min-width: 0; }
+  .vehicle-review ~ .documents-anchor,
+  .vehicle-review ~ .documents-dock { --documents-row: 2; }
+  form > :global([data-form-error-summary]) { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
+  form:has(> :global([data-form-error-summary])) .documents-anchor,
+  form:has(> :global([data-form-error-summary])) .documents-dock { --documents-row: 2; }
+  form:has(> :global([data-form-error-summary])) .vehicle-review ~ :is(.documents-anchor, .documents-dock) { --documents-row: 3; }
+  @media (max-width: 640px) {
+    .vehicle-review { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .vehicle-review .note-copy { flex: none; width: 100%; }
+    .vehicle-review label { align-self: stretch; margin-inline-start: 0; }
+  }
+  .vehicle-review label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 3px 9px;
+  }
+  .vehicle-review label :global(.crm-field-error) { grid-column: 2; margin: 0; }
+  .vehicle-review h2 { display: flex; align-items: center; gap: 8px; font: 650 17px/1.3 var(--font-display); }
+  .vehicle-review h2 :global(svg) { color: var(--color-warning); }
+  .vehicle-review p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .vehicle-review label { margin-inline-start: auto; font-size: 14px; cursor: pointer; min-height: 44px; }
+  .vehicle-review input { accent-color: var(--color-red); scroll-margin-top: var(--documents-inset, 94px); }
+  .sale-fields {
+    --crm-field-label-font: 500 13px/1.5 var(--font-sans);
+    --crm-field-label-color: color-mix(in srgb, var(--color-text) 25%, var(--color-text-muted));
+  }
+  .sale-field-label {
+    font: var(--crm-field-label-font);
+    color: var(--crm-field-label-color);
+  }
+  select.awaiting-selection {
+    --crm-field-value-color: var(--color-text-muted);
+  }
+  select.awaiting-selection option:not(:disabled) {
+    color: var(--color-text);
+  }
+  .sale-field-help {
+    font: 400 13px/1.5 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .sale-sheet {
+    --sheet-inset: clamp(18px, 2vw, 28px);
+    color: var(--color-text);
+    container-type: inline-size;
+  }
+  .sheet-header {
+    padding: 20px var(--sheet-inset) 24px;
+    background: var(--color-bg-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .sheet-masthead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+  .sheet-masthead h2 { font: 600 16px/1.3 var(--font-sans); color: var(--color-text); }
+  .sheet-masthead time { color: var(--color-text-muted); font: 400 12px/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
+  .summary-buyer { padding-block-start: 24px; }
+  .buyer-space { position: relative; min-height: min-content; }
+  .buyer-measure { position: absolute; inset: 0 0 auto; visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .buyer-display :is(.buyer-name, .buyer-identification) { transition: translate 180ms var(--ease-brand); }
+    @starting-style {
+      .buyer-display :is(.buyer-name, .buyer-identification) { translate: -3px 0; }
+    }
+  }
+  .sheet-accounts { padding: 24px var(--sheet-inset); }
+  .sale-summary-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px var(--sheet-inset);
+    border-top: 1px solid var(--color-border);
+  }
+  .cancel-sale { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--color-text-muted); }
+  .cancel-sale:is(:hover, :focus-visible) { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
+  .buyer-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 5px 10px;
+  }
+  .buyer-name {
+    margin: 0;
+    font: 600 clamp(20px, 2vw, 24px)/1.18 var(--font-display);
+    overflow-wrap: anywhere;
+  }
+  .buyer-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 27px;
+    border-radius: 6px;
+    --stone: #a29382;
+    --ink: color-mix(in srgb, var(--stone) 26%, var(--color-text));
+    border: 1px solid color-mix(in srgb, var(--ink) 32%, var(--color-bg-1));
+    background: color-mix(in srgb, var(--stone) 18%, var(--color-bg-1));
+    color: var(--ink);
+    padding: 3px 10px 3px 8px;
+    font: 600 12px/1.4 var(--font-sans);
+    white-space: nowrap;
+  }
+  .buyer-kind:not(.merchant) {
+    gap: 8px;
+    padding: 0 10px 0 0;
+  }
+  .personal-mark {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    width: 26px;
+    border-radius: 5px 0 0 5px;
+    background: color-mix(in srgb, var(--stone) 36%, var(--color-bg-1));
+    color: var(--color-text);
+  }
+  .buyer-kind.merchant {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(113deg, #1d2025 5%, #373c43 37%, #25282d 57%, #17191d 100%) padding-box,
+      linear-gradient(145deg, #a4a8ae, #555a61 34%, #393d43 60%, #81868d) border-box;
+    color: #f0f1f3;
+    box-shadow: inset 0 1px 0 #ffffff17, 0 1px 2px #0003;
+    font-weight: 650;
+  }
+  .buyer-kind.merchant :global(svg) {
+    color: #cdd1d6;
+    filter: drop-shadow(0 1px 0 #101114);
+  }
+  .buyer-placeholder { font-size: 17px; color: var(--color-text-muted); }
+  .buyer-identification {
+    margin: 4px 0 0;
+    color: var(--color-text-muted);
+    font: 400 13px/1.45 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .settlement {padding-bottom: 16px; margin-bottom:16px; border-bottom: 1px solid var(--color-border);}
+  .settlement-lines,.settlement-split {display:grid;grid-template-columns: minmax(0,1fr) auto; align-items:baseline;gap:4px 12px;font-size:13px;color:var(--color-text-muted);}
+  .settlement dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;}
+  .settlement-lines dt:first-child {font-size:15px;font-weight:600;color:var(--color-text);}
+  .split-toggle {display:inline-flex;align-items:center;gap:6px;color:inherit;font:inherit;cursor:pointer;}
+  .split-toggle[aria-expanded="true"] :global(svg) {transform:rotate(180deg);}
+  @media (prefers-reduced-motion:no-preference) {.split-toggle :global(svg) {transition:transform 200ms ease;}}
+  .settlement-total {font:650 clamp(25px,8cqi,34px)/1.15 var(--font-display);color:var(--color-text);}
+  .settlement-split {margin-top:9px;padding-inline-start:12px;border-inline-start:2px solid var(--color-border);}
+  .settlement-error {font-size:13px;margin-top:8px;color:var(--color-text);}
+  .sale-workflow :global(.receipts-panel) { --section-tone: var(--color-success); }
+  .receipt-link {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    margin-top: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-2);
+    color: var(--color-text);
+    cursor: pointer;
+    font-weight: 550;
+  }
+  .receipt-link:is(:hover, :focus-visible) { border-color: var(--color-text-muted); }
+  .deal-overview, .summary-costs, .vat-breakdown {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 12px 16px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .summary-costs { row-gap: 0; margin-block-start: 20px; padding-block-start: 20px; border-block-start: 1px solid var(--color-border); }
+  .vat-breakdown { margin-top: 16px; font-size: 13px; }
+  .summary-costs > :is(dt, dd):nth-child(n+3), .margin-line { margin-top: 12px; }
+  .summary-costs.reserve-margin { padding-bottom: calc(1.5em + 12px); }
+  .margin-line { line-height: 1.5; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+  .summary-costs dt { color: var(--color-text-muted); }
+  .vat-regime { display: block; margin-top: 3px; font-size: 12px; }
+  .summary-costs dd { font-weight: 450; }
+  .summary-trade { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 13px; }
+  .summary-trade dt { color: var(--color-text-muted); }
+  .summary-trade dd { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 10px; }
+  .deal-overview dt {
+    color: var(--color-text-muted);
+  }
+  .deal-overview dt:first-child { font-weight: 600; color: var(--color-text); }
+  .deal-overview dd { margin: 0; font-weight: 550; }
+  .sale-summary .deal-overview .num-value {
+    font: 650 clamp(18px, 5.5cqi, 22px)/1.2 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .sale-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(16px, 1.8vw, 26px) 16px;
+    padding-block: 4px;
+  }
+  .vehicle-identity {
+    display: flex;
+    align-items: baseline;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .sale-heading :global(h1) { grid-column: 1 / -1; }
+  .vehicle-name {
+    font: 650 clamp(22px, 2.1vw, 30px)/1.15 var(--font-display);
+    letter-spacing: -0.015em;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+  .vehicle-name span { color: var(--color-red); }
+  .vehicle-year,
+  .vehicle-vin {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
   .sale-workflow {
-    max-width: 1320px;
+    --section-tone: var(--color-text-muted);
+  }
+  .customer-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .buyer-field, .customer-results { display: grid; min-width: 0; gap: 6px; }
+  .buyer-picker { display: grid; min-width: 0; gap: 8px; }
+  .buyer-stage { position: relative; overflow: clip; overflow-clip-margin: 3px; overflow-anchor: none; }
+  .buyer-stage.has-selection .buyer-picker { position: absolute; inset: 0 0 auto; pointer-events: none; }
+  .buyer-stage.has-selection .customer-option:global([data-departing]) { visibility: hidden; }
+  .buyer-stage .selected-person { position: relative; z-index: 1; }
+  .origin-field { min-width: 0; padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--color-border); }
+  .customer-search,
+  .selected-person {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-2);
+  }
+  .customer-search {
+    min-height: 46px;
+  }
+  .customer-search input {
+    width: 100%;
+    font-size: 14px;
+    padding-inline: 4px;
+  }
+  .customer-search:focus-within {
+    border-color: var(--section-tone);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--section-tone) 20%, transparent);
+  }
+  .customer-search.selection-needed {
+    --section-tone: var(--color-red);
+    border-color: var(--section-tone);
+  }
+  .customer-list {
+    --list-padding: 4px;
+    height: min(232px, calc(var(--rows-height) + 2 * var(--list-padding)));
+    max-height: 232px;
+    border-radius: var(--radius-btn);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: var(--list-padding);
+    background: var(--color-bg-2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .customer-list { transition: height 200ms var(--ease-brand); }
+  }
+  .buyer-label, .customer-list-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .buyer-label { justify-content: space-between; min-height: 21px; }
+  .customer-list-meta { font-size: 12px; color: var(--color-text-muted); flex-wrap: wrap; justify-content: end; }
+  .customer-list-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 12px;
+    min-height: 58px;
+    color: var(--color-text-muted);
+    font-size: 13px;
+  }
+  .search-retry, .customer-list-meta button {
+    color: var(--color-text); cursor: pointer; font-weight: 550;
+    text-decoration: underline; text-underline-offset: 3px;
+    text-decoration-color: var(--color-border-strong);
+  }
+  .search-indicator { display: grid; place-items: center; position: relative; flex: none; }
+  .search-feedback { flex: none; min-width: 9ch; font-size: 12px; text-align: end; color: var(--color-text-muted); }
+  .buyer-loading-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding-inline: 10px;
+  }
+  .buyer-loading-row::before, .buyer-loading-row::after { content: ''; background: var(--color-border); }
+  .buyer-loading-row::before { width: 34px; height: 34px; border-radius: 50%; }
+  .buyer-loading-row::after { width: min(126px, 45%); height: 9px; border-radius: 3px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .search-feedback.pending, .buyer-loading-row { animation: search-visible 120ms 120ms backwards; }
+  }
+  .search-indicator.busy::after {
+    content: ''; position: absolute; inset: 0;
+    border: 1.5px solid var(--color-border-strong); border-top-color: var(--color-text);
+    border-radius: 50%; opacity: 0;
+    animation: search-visible 120ms 300ms forwards, search-turn 850ms linear infinite;
+  }
+  .search-indicator.busy :global(svg) { animation: search-visible 120ms 300ms reverse forwards; }
+  @keyframes search-visible { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes search-turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) {
+    .search-indicator.busy::after { animation: search-visible 0s 300ms forwards; }
+    .search-indicator.busy :global(svg) { animation-duration: 0s; }
+  }
+  .customer-option {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 58px;
+    padding: 8px 10px;
+    text-align: left;
+    border-radius: var(--radius-btn);
+    transition: background 0.15s;
+  }
+  .customer-option:hover,
+  .customer-option:focus-visible {
+    background: color-mix(in srgb, var(--section-tone) 10%, var(--color-bg-1));
+  }
+  .customer-option > div,
+  .selected-person > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .selected-person {
+    gap: 12px;
+    padding: 14px;
+  }
+  .change-customer {
+    flex: none;
+    min-height: 32px;
+    padding-inline: 10px;
+    border-radius: var(--radius-btn);
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .change-customer:hover {
+      background: var(--color-interaction-hover);
+      color: var(--color-text);
+    }
+  }
+  .change-customer:focus-visible {
+    outline: 2px solid var(--color-text-muted);
+    outline-offset: 2px;
+    color: var(--color-text);
+  }
+  .change-customer:active {
+    background: var(--color-interaction-active);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .change-customer {
+      transition: background-color 160ms ease-out, color 160ms ease-out;
+    }
+  }
+  .trade-destination {
+    scroll-margin-top: var(--documents-inset, 94px);
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+  }
+  .trade-choice {
+    max-width: 100%;
+  }
+  .trade-choice button {
+    flex: 1 1 auto;
+  }
+  .trade-subheading {
+    margin: 0;
+    font: 650 15px/1.35 var(--font-display);
+    color: var(--color-text);
+  }
+  .trade-identification {
+    padding-top: 16px;
+    border-top: 1px solid var(--color-border);
+  }
+  .trade-valuation {
+    padding: 16px;
+    background: var(--color-bg-2);
+    border-radius: var(--radius-card);
+  }
+  @media (max-width: 540px) {
+    .trade-choice {
+      width: 100%;
+    }
+    .trade-choice button {
+      padding-inline: 8px;
+    }
+  }
+  .sale-choice {
+    display: inline-flex;
+    width: fit-content;
+    padding: 3px;
+    background: var(--color-bg-2);
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+  }
+  .sale-choice button {
+    min-height: 38px;
+    padding: 6px 16px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    transition:
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+  .sale-choice button[aria-checked='true'] {
+    background: var(--color-red);
+    color: #fff;
+  }
+  .sale-choice button:not([aria-checked='true']):hover {
+    color: var(--color-text);
+  }
+  .sale-choice button:focus-visible {
+    outline: 2px solid var(--color-text-muted);
+    outline-offset: 1px;
+  }
+  .documents-anchor,
+  .documents-dock {
+    grid-area: var(--documents-row, 1) / 1 / span 1 / -1;
+    min-width: 0;
+  }
+  .documents-anchor {
+    pointer-events: none;
+  }
+  @property --sale-doc-dock {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+  .documents-dock {
+    width: 100%;
+    --compact-width: min(calc(100% - 36px), 1160px);
+    max-width: calc(100% - (100% - var(--compact-width)) * var(--sale-doc-dock, 0));
     margin-inline: auto;
+    position: sticky;
+    top: var(--crm-sticky-offset, 12px);
+    align-self: start;
+    z-index: 12;
+  }
+  @media (min-width: 768px) {
+    :global([data-theme='light']) .documents-dock {
+      --surround-tint: rgb(35 40 44 / 22%);
+    }
+    .documents-dock::before {
+      content: '';
+      position: absolute;
+      --side: 34px;
+      --above: 26px;
+      --below: 48px;
+      inset: calc(-1 * var(--above)) calc(-1 * var(--side)) calc(-1 * var(--below));
+      z-index: -1;
+      pointer-events: none;
+      border-radius: calc(var(--side) + var(--radius-card)) /
+        calc(var(--above) + var(--radius-card)) calc(var(--above) + var(--radius-card))
+        calc(var(--below) + var(--radius-card)) calc(var(--below) + var(--radius-card));
+      background: var(--surround-tint, rgb(9 11 13 / 40%));
+      /* Keep the scroll tint outside the bar and fade it towards the page. */
+      box-sizing: border-box;
+      padding: var(--above) var(--side) var(--below);
+      mask-image:
+        linear-gradient(to right, transparent, #0002 8px, #000c 23px, black var(--side),
+          black calc(100% - var(--side)), #000c calc(100% - 23px), #0002 calc(100% - 8px), transparent),
+        linear-gradient(to bottom, transparent, #0008 14px, black var(--above),
+          black calc(100% - var(--below)), #000c calc(100% - 32px), #0003 calc(100% - 14px), transparent),
+        linear-gradient(black, black);
+      mask-clip: border-box, border-box, content-box;
+      mask-composite: intersect, subtract;
+      opacity: var(--sale-doc-dock, 0);
+    }
+  }
+  @media (max-width: 767px) {
+    .documents-dock {
+      position: static;
+      max-width: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .documents-dock {
+      transition: --sale-doc-dock 360ms cubic-bezier(0.22, 0.7, 0.2, 1);
+    }
+  }
+  .sale-workflow > form {
+    row-gap: 16px;
+  }
+  .sale-workflow :global(.panel-header) {
+    padding: 12px clamp(14px, 2vw, 20px);
+  }
+  .trade-option,
+  .selected-person,
+  .sale-workflow :global(.panel-header) {
+    background: linear-gradient(
+      110deg,
+      color-mix(in srgb, var(--section-tone, var(--color-text-muted)) 6%, var(--color-bg-2)),
+      var(--color-bg-1) 72%
+    );
+  }
+  .sale-workflow :global(.panel-icon) {
+    border: 0;
+    background: color-mix(
+      in oklab,
+      var(--section-tone, var(--color-text-muted)) 15%,
+      var(--color-bg-1)
+    );
+    width: 32px;
+    flex-basis: 32px;
+    height: 32px;
+    color: color-mix(in srgb, var(--section-tone, var(--color-text-muted)) 75%, var(--color-text));
+  }
+  .sale-workflow :global(.panel-heading-title) {
+    font-size: 17px;
+    letter-spacing: -0.025em;
+  }
+  .sale-workflow :global(.panel-meta) {
+    font-size: 11px;
+    letter-spacing: 0.035em;
+  }
+  .sale-fields :global(.panel-surface > .p-5) {
+    padding: clamp(14px, 2vw, 20px);
+  }
+  .sale-result {
+    padding: 16px var(--sheet-inset);
+    border-block-start: 1px solid var(--color-border);
+    font-variant-numeric: tabular-nums;
+  }
+  .sale-summary dl dd {
+    text-align: right;
+  }
+  .customer-option {
+    gap: 12px;
+  }
+  .customer-option > :last-child {
+    margin-inline-start: auto;
+    white-space: nowrap;
+  }
+  .person-mark {
+    display: grid;
+    place-items: center;
+    flex: 0 0 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--color-bg-2);
+    color: var(--color-text-muted);
+    font: 650 15px var(--font-display);
+  }
+  .trade-option {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-btn);
+    cursor: pointer;
+    scroll-margin-top: var(--documents-inset, 94px);
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease;
+  }
+  .trade-option-title {
+    font-weight: 650;
+  }
+  .trade-option .trade-check {
+    order: 1;
+    margin-inline-start: auto;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: var(--color-red);
+  }
+  .trade-option:has(input:checked) {
+    border-color: color-mix(in srgb, var(--section-tone) 55%, var(--color-border));
+  }
+  .trade-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .trade-fields {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+    padding-top: 4px;
+  }
+  .trade-documents {
+    border: 0;
+    min-width: 0;
+    margin: -18px 0 0;
+    padding: 0;
+    overflow-anchor: none;
+  }
+  .trade-documents-content {
+    padding-top: 18px;
+  }
+  .sale-workflow { --trade-clearance: clamp(56px, 8vh, 96px); }
+  :global(.sale-workflow .trade-panel) {
+    scroll-margin-bottom: var(--trade-clearance);
+  }
+  @media (min-width: 1024px) {
+    .sale-workflow.trade-open { padding-block-end: var(--trade-clearance); }
+  }
+  @media (max-width: 767px) {
+    .sale-workflow {
+      --trade-clearance: calc(64px + clamp(24px, 5vh, 48px) + env(safe-area-inset-bottom, 0px));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .trade-option {
+      transition: none;
+    }
+  }
+  .sale-summary .sale-result {
+    --result-tone: var(--color-text-muted);
+    color: var(--result-tone);
+    padding: 20px var(--sheet-inset);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, currentColor 11%, var(--color-bg-1)),
+      color-mix(in srgb, currentColor 4%, var(--color-bg-1))
+    );
+  }
+  .sale-summary .sale-result.profit { --result-tone: var(--color-success); }
+  .sale-summary .sale-result.loss { --result-tone: var(--color-red); }
+  .result-total {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(45%, max-content);
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+  .result-total, .result-details { color: var(--color-text); }
+  .result-label {
+    display: grid;
+    position: relative;
+    color: color-mix(in srgb, var(--color-text) 89%, var(--result-tone));
+    font: 600 14px/1.3 var(--font-sans);
+  }
+  .result-label .caption, .result-label::after { grid-area: 1 / 1; }
+  .result-label::after {
+    content: 'Prejuízo estimado do stand';
+    visibility: hidden;
+  }
+  .state-mark {
+    position: absolute;
+    inset-inline-end: calc(100% + 5px);
+    top: .36em;
+    width: 8px;
+    height: 8px;
+    display: grid;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    color: var(--result-tone);
+  }
+  .state-mark::after {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+    scale: 0;
+  }
+  .sale-result:is(.profit, .loss) .state-mark::after { scale: 1; }
+  .sale-result.balanced .state-mark::after { scale: 1 .35; }
+  @media (prefers-reduced-motion: no-preference) {
+    .sale-summary .sale-result { transition: color 300ms ease-out; }
+    .result-label, .result-total strong, .state-mark { transition: color 210ms ease-out; }
+    .state-mark::after { transition: scale 210ms var(--ease-brand); }
+  }
+  .result-total strong { margin-inline-start: auto; font-size: clamp(22px, 2vw, 28px); line-height: 1.2; }
+  .result-details { margin-top: 14px; font-size: 13px; }
+  .result-details.unavailable { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .result-details::details-content {
+      transition-duration: 200ms;
+    }
+    .result-details[open]::details-content {
+      transition-duration: 240ms;
+    }
+  }
+  .sale-detail-fields {
+    padding-top: 16px;
+    background: color-mix(in oklab, var(--color-bg-2) 50%, transparent);
   }
   .sale-fields {
     min-width: 0;
   }
-  .sale-fields :global([data-compact-amount]) {
+  .sale-fields :global(.crm-number-control:has([data-compact-amount])) {
     max-width: 240px;
   }
   .sale-summary {
@@ -1171,7 +2142,7 @@
   @media (min-width: 1024px) {
     .sale-summary {
       position: sticky;
-      top: 88px;
+      top: var(--documents-inset, 88px);
     }
   }
   .customer-dialog {
@@ -1191,7 +2162,7 @@
     backdrop-filter: blur(2px);
   }
   .text-loss {
-    color: var(--color-red);
+    color: color-mix(in srgb, var(--color-red) 86%, var(--color-text));
   }
   .text-profit {
     color: var(--color-success);

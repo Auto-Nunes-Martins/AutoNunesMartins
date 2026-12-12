@@ -183,7 +183,7 @@
     color: var(--color-text-muted); transition: background-color 140ms ease, color 140ms ease;
   }
   .version:hover, .post-actions :is(a, button):hover { background: var(--color-bg-2); color: var(--color-text); }
-  :is(.version, .post-actions a, .post-actions button):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+  :is(.version, .post-actions a, .post-actions button):focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: 2px; }
   .post-list { display: grid; gap: 12px; }
   .post-card { min-width: 0; background: var(--color-bg-0); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
   .post-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 12px 14px; }

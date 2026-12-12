@@ -32,12 +32,15 @@ test('diretório, permissões e edição de perfis em computador e telemóvel', 
   await write(
     'App.svelte',
     `<script>
+    import AddMember from '$addMember';
     import Team from '$team';
+    import Policies from '$policies';
+    const policies={items:[{role:'MANAGER',label:'Gerente',access:{dashboard:'personal',editCatalog:true,socialPublishing:true,createVehicle:true},revision:null}]};
     const rows=[['1','Leonor Costa','ADMIN',5,4,12],['2','Tomás Almeida','MANAGER',7,2,18],['3','Clara Matos','MANAGER',3,1,9],['4','Eduardo Pires','MANAGER',0,0,0]];
     let data=$state({currentUser:{id:'1',role:'ADMIN'},items:rows.map(([id,name,role,sales,vehicles,completions])=>({id,name,role,sales,vehicles,completions,email:name.split(' ')[0].normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()+'@exemplo.test',imageUrl:null,createdAt:'2026-02-20',deactivatedAt:id==='4'?'2026-03-15':null}))});
     let form=$state(null);
-    window.saved=(id,role)=>{data.items.find(x=>x.id===id).role=role;form={id,message:'Perfil atualizado.'};};
-  </script><Team {data} {form}/>`,
+    window.saved=(id,role)=>{if(!id){form={message:'Permissões guardadas.'};return;}data.items.find(x=>x.id===id).role=role;form={id,message:'Perfil atualizado.'};};
+  </script>{#if location.pathname === '/equipa/adicionar'}<AddMember data={{page:1,pending:{items:[],total:0}}} {form}/>{:else if location.pathname === '/equipa/permissoes'}<Policies data={policies} {form}/>{:else}<Team {data} {form}/>{/if}`,
   );
   const config = {
     configFile: false,
@@ -46,6 +49,8 @@ test('diretório, permissões e edição de perfis em computador e telemóvel', 
     plugins: [tailwind(), svelte({ configFile: false })],
     resolve: {
       alias: [
+        { find: '$addMember', replacement: path.join(root, 'src/routes/(app)/equipa/adicionar/+page.svelte') },
+        { find: '$policies', replacement: path.join(root, 'src/routes/(app)/equipa/permissoes/+page.svelte') },
         { find: '$team', replacement: path.join(root, 'src/routes/(app)/equipa/+page.svelte') },
         { find: '$lib/auth/enhance', replacement: path.join(fixture, 'form.js') },
         { find: '$app/paths', replacement: path.join(fixture, 'paths.js') },
@@ -109,6 +114,21 @@ test('diretório, permissões e edição de perfis em computador e telemóvel', 
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,
     );
+    await page.getByRole('link', {name:'Configurar permissões'}).click();
+    const create = page.getByRole('switch', {name:/Adicionar viaturas/});
+    assert.equal(await create.isChecked(),true);
+    await create.uncheck();
+    await page.getByRole('combobox').selectOption('off');
+    await page.getByRole('button', {name:'Guardar permissões'}).click();
+    await page.getByText('Permissões guardadas.').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), true);
+    await page.goto(vite.resolvedUrls.local[0]);
+    await page.getByRole('link',{name:'Adicionar pessoa'}).click();
+    await page.getByRole('button',{name:'Gerar ligação'}).waitFor();
+    await page.getByRole('button',{name:'Criar conta',exact:true}).click();
+    await page.getByLabel('Nome completo').fill('Pessoa de teste');
+    await page.getByLabel('Email da pessoa').fill('demo@example.test');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
     if (process.env.ANM_TEAM_DEMO === '1') {
       await write(

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import '$lib/styles/expenseCards.css';
   import { crmPath } from '$lib/paths';
@@ -155,7 +155,7 @@
         </span>
         <DateInput
           value={filters.dateFrom ?? ''}
-          onchange={(e) => setParam('dateFrom', e.currentTarget.value || undefined)}
+          oncommit={date => setParam('dateFrom', date || undefined)}
           class="list-filter-control"
         />
       </label>
@@ -167,7 +167,7 @@
         </span>
         <DateInput
           value={filters.dateTo ?? ''}
-          onchange={(e) => setParam('dateTo', e.currentTarget.value || undefined)}
+          oncommit={date => setParam('dateTo', date || undefined)}
           class="list-filter-control"
         />
       </label>
@@ -242,15 +242,14 @@
           <span
             class="crm-field-caption mb-1"
           >
-            Valor (€)
+            Valor
           </span>
-          <input
+          <NumericInput
             name="amount"
-            type="text"
-            use:numericField={{ min: 0 }}
-            inputmode="decimal"
+            unit="€"
+            min={0}
             required
-            placeholder="650.00"
+            placeholder="650,00"
             class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)]"
             style="border-radius: var(--radius-btn);"
           />
@@ -391,13 +390,12 @@
                           <span
                             class="crm-field-caption mb-1"
                           >
-                            Valor (€)
+                            Valor
                           </span>
-                          <input
+                          <NumericInput
                             name="amount"
-                            type="text"
-                            use:numericField={{ min: 0 }}
-                            inputmode="decimal"
+                            unit="€"
+                            min={0}
                             required
                             value={e.amount}
                             class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)]"

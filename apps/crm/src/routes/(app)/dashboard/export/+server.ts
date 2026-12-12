@@ -1,13 +1,14 @@
 import { dashboardCsvTable } from '$lib/server/dashboardReport';
 import { error, type RequestHandler } from '@sveltejs/kit';
 import { dashboardApi } from '$lib/server/dashboard';
+import { rethrowAuthError } from '$lib/server/api';
 import { buildCsv } from '$lib/server/exports';
 
 export const GET: RequestHandler = async (event) => {
   const sp = event.url.searchParams;
   const format = sp.get('format') === 'pdf' ? 'pdf' : 'csv';
 
-  const data = await dashboardApi.get(event);
+  const data = await dashboardApi.get(event).catch(err => { rethrowAuthError(err); throw err; });
   const today = new Date().toISOString().slice(0, 10);
   const filename = `dashboard_${today}.${format}`;
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import { enhance } from '$lib/auth/enhance';
   import { toast } from 'svelte-sonner';
   import { crmPath } from '$lib/paths';
@@ -113,21 +113,20 @@
                   class="block text-[14px] text-[var(--color-text)] mb-1"
                   for={`set-${setting.key}`}
                 >
-                  {setting.label}
+                  {setting.label.replace(/\s*\(dias\)$/i, '')}
                 </label>
                 <p class="text-[12px] text-[var(--color-text-muted)] max-w-prose">
                   {setting.description}
                 </p>
               </div>
               <div class="flex items-center gap-2">
-                <input
+                <NumericInput
                   id={`set-${setting.key}`}
                   name="value"
-                  type="text"
-                  use:numericField={{ min: 1, max: 365 }}
-                  inputmode="numeric"
+                  unit="dias"
+                  min={1} max={365}
                   required
-                  value={setting.value}
+                  value={String(setting.value)}
                   class="h-10 w-28 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)]"
                   style="border-radius: var(--radius-btn);"
                 />

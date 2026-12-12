@@ -69,6 +69,9 @@ function fixture(tradeIn = false) {
   };
   return {
     id: 'sale',
+    _count: { receipts: 0 },
+    receipts: [],
+    invoice: null,
     originalVehicleId: 'original',
     vehicleId: 'original' as string | null,
     salePrice: '16000',

@@ -21,7 +21,6 @@
   const permissions = [
     ['Clientes, vendas e tarefas', true],
     ['Consulta de stock e financeiro', true],
-    ['Edição do catálogo e publicação', false],
     ['Definições gerais do stand', false],
     ['Equipa, perfis e desempenho', false],
   ] as const;
@@ -71,6 +70,8 @@
           ><strong>{admins}</strong> {admins === 1 ? 'administrador' : 'administradores'}</span
         >
       </div>
+      <a class="compare invite" href={crmPath('/equipa/adicionar')}><UsersRound size={16}/> Adicionar pessoa</a>
+      <a class="compare" href={crmPath('/equipa/permissoes')}><KeyRound size={16}/> Configurar permissões</a>
       <button
         class="compare"
         type="button"
@@ -132,6 +133,7 @@
         />
       </div>
     </div>
+    {#if form && 'removed' in form && form.removed}<p class="result" role="status">{form.message}</p>{/if}
     {#each filtered as person (person.id)}
       {@const open = selected === person.id}
       <article class:open>
@@ -229,6 +231,16 @@
                       >{saving ? 'A guardar…' : 'Guardar'}<ArrowUpRight size={15} /></button
                     >
                   </form>
+                  {#if person.role === 'MANAGER'}
+                    <details class="remove"><summary>Eliminar conta</summary>
+                      <p>Esta pessoa perde o acesso ao CRM. As tarefas em aberto passam para Geral e o histórico fica na equipa.</p>
+                      <form method="POST" action="?/remove" use:enhance>
+                        <input type="hidden" name="id" value={person.id}/>
+                        <label>Confirme o email de {person.name}<input type="email" required name="email" autocomplete="off" placeholder={person.email}/></label>
+                        <button class="save">Eliminar definitivamente</button>
+                      </form>
+                    </details>
+                  {/if}
                   {#if chosen !== person.role}<small class="impact"
                       >{chosen === 'ADMIN'
                         ? 'Ao guardar, esta pessoa poderá gerir a equipa e os acessos.'
@@ -426,6 +438,14 @@
     width: min(100%, 250px);
     color: var(--color-text-muted);
   }
+  .compare.invite{background:var(--color-red);color:white;border-color:transparent}
+  .compare + .compare{margin-inline-start:4px}
+  .result{padding:12px 16px;color:var(--color-text)}
+  .remove{margin-top:18px}.remove summary{cursor:pointer;color:var(--color-text-muted);width:fit-content}.remove label{display:grid;gap:4px}.remove input{max-width:100%;padding:8px}.remove form{flex-wrap:wrap}
+  .search-field::after{content:'';position:absolute;inset:auto 10px 0;height:2px;background:var(--color-red);border-radius:4px;transform:scaleX(0);transition:transform 240ms cubic-bezier(.2,.8,.2,1.1);pointer-events:none}
+  .search-field:focus-within::after{transform:scaleX(1)}
+  .search-field:hover input[type='search']{border-color:var(--color-border-strong)}
+  @media(prefers-reduced-motion:reduce){.search-field::after{transition:none}}
   .search-field :global(svg) {
     position: absolute;
     left: 13px;

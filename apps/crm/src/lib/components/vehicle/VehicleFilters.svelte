@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import FilterChoice from '$lib/components/common/FilterChoice.svelte';
   import FilterChoiceGroup from '$lib/components/common/FilterChoiceGroup.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
@@ -56,8 +56,8 @@
   function setFilter(key: string, value: string | undefined) {
     navigation.set(key, value);
   }
-  function setNumberFilter(key: string, input: HTMLInputElement) {
-    if (input.validity.valid) navigation.set(key, input.value, true);
+  function setNumberFilter(key: string, value: string, input: HTMLInputElement) {
+    if (input.validity.valid) navigation.set(key, value, true);
   }
 
   function toggleChip(key: string, value: string, currentValue: string | undefined) {
@@ -150,13 +150,12 @@
       >
         Ano · Mín.
       </span>
-      <input
-        type="text"
-        use:numericField={{ min: 1950 }}
-        inputmode="numeric"
+      <NumericInput
+        group={false}
+        min={1950}
         placeholder="2000"
         value={filters.yearMin ?? ''}
-        oninput={(e) => setNumberFilter('yearMin', e.currentTarget)}
+        onvalue={(value, input) => setNumberFilter('yearMin', value, input)}
         class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
         style="border-radius: var(--radius-btn);"
       />
@@ -167,13 +166,12 @@
       >
         Ano · Máx.
       </span>
-      <input
-        type="text"
-        use:numericField={{ min: 1950 }}
-        inputmode="numeric"
+      <NumericInput
+        group={false}
+        min={1950}
         placeholder="2026"
         value={filters.yearMax ?? ''}
-        oninput={(e) => setNumberFilter('yearMax', e.currentTarget)}
+        onvalue={(value, input) => setNumberFilter('yearMax', value, input)}
         class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
         style="border-radius: var(--radius-btn);"
       />
@@ -182,15 +180,14 @@
       <span
         class="crm-field-caption"
       >
-        Km · Mín.
+        Quilometragem mín.
       </span>
-      <input
-        type="text"
-        use:numericField={{ min: 0 }}
-        inputmode="numeric"
+      <NumericInput
+        unit="km"
+        min={0}
         placeholder="0"
         value={filters.mileageMin ?? ''}
-        oninput={(e) => setNumberFilter('mileageMin', e.currentTarget)}
+        onvalue={(value, input) => setNumberFilter('mileageMin', value, input)}
         class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
         style="border-radius: var(--radius-btn);"
       />
@@ -199,15 +196,14 @@
       <span
         class="crm-field-caption"
       >
-        Km · Máx.
+        Quilometragem máx.
       </span>
-      <input
-        type="text"
-        use:numericField={{ min: 0 }}
-        inputmode="numeric"
-        placeholder="200000"
+      <NumericInput
+        unit="km"
+        min={0}
+        placeholder="200 000"
         value={filters.mileageMax ?? ''}
-        oninput={(e) => setNumberFilter('mileageMax', e.currentTarget)}
+        onvalue={(value, input) => setNumberFilter('mileageMax', value, input)}
         class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
         style="border-radius: var(--radius-btn);"
       />

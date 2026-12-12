@@ -3,6 +3,7 @@ import { registeredBrandSchema } from './brands.js';
 import { z } from 'zod';
 import { BuyerTypeEnum, DeliveryStatusEnum, FuelEnum, TradeInDispositionEnum } from './enums.js';
 import { moneySchema } from './decimal.js';
+import { openingReceiptsSchema } from './saleReceipts.js';
 import {
   knownMileageSchema,
   licensePlatePtSchema,
@@ -103,6 +104,8 @@ export const saleAttributionSchema = z
 export type SaleAttribution = z.infer<typeof saleAttributionSchema>;
 
 export const saleCreateSchema = z.object({
+  receivables: openingReceiptsSchema.optional(),
+  reservationId: z.string().uuid().optional(),
   vehicleId: z.string().min(1),
   origin: saleOriginSchema.optional(),
   opportunityId: z.string().uuid().optional(),
@@ -212,7 +215,7 @@ export const tradeInSchema = z.object({
 });
 export type TradeIn = z.infer<typeof tradeInSchema>;
 
-export const saleUpdateSchema = saleCreateSchema.partial().extend({
+export const saleUpdateSchema = saleCreateSchema.omit({receivables: true}).partial().extend({
   id: z.string().min(1),
 });
 export type SaleUpdate = z.infer<typeof saleUpdateSchema>;

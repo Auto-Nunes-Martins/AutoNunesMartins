@@ -13,7 +13,7 @@
   import { revealFeedback } from '$lib/forms/revealFeedback';
   import Button from '$lib/components/common/Button.svelte';
 
-  let { draftOwner, steps, footerNote }: { draftOwner: string | null; steps?: Snippet; footerNote?: Snippet } = $props();
+  let { draftOwner, steps, footerNote, submitLabel = "Continuar" }: { submitLabel?: string; draftOwner: string | null; steps?: Snippet; footerNote?: Snippet } = $props();
   const key = untrack(() => `vehicle:${draftOwner}:new`);
   let root: HTMLElement;
   let ready = $state(false);
@@ -230,7 +230,7 @@
       {initial}
       bind:submitting
       disabled={!ready || cancelling}
-      submitLabel="Continuar"
+      {submitLabel}
       onsaved={completed}
       cancelLabel="Cancelar criação"
       oncancel={() => { cancelIntent = 'leave'; confirmCancel = true; }}

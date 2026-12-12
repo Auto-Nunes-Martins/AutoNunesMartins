@@ -1,14 +1,20 @@
 <script lang="ts">
   import { vehicleBrands, searchVehicleBrands, registeredBrand } from '@anm/types';
   import { brandLogo } from '$lib/vehicles/brandLogos';
-  import { ChevronDown } from 'lucide-svelte';
-  import { tick } from 'svelte';
-  import { prefersReducedMotion } from 'svelte/motion';
-  import { fly } from 'svelte/transition';
+  import { ChevronDown, Search } from 'lucide-svelte';
+  import { onDestroy, tick } from 'svelte';
+  import { anchorSelectPanel } from '$lib/forms/selectPanel';
+  import { simpleSelectMotion } from '$lib/forms/simpleSelectMotion';
   let { value = $bindable(''), name = 'brand' }: { value?: string; name?: string } = $props();
   const id = $props.id();
   let query = $state('');
   let open = $state(false);
+  let rendered = $state(false);
+  let navigation = $state<'keyboard' | 'pointer'>('keyboard');
+  let control: HTMLDivElement;
+  let list = $state<HTMLDivElement>();
+  let motion: ReturnType<typeof simpleSelectMotion> | undefined;
+  let release: (() => void) | undefined;
   let active = $state(0);
   let input: HTMLInputElement;
   let root: HTMLDivElement;
@@ -16,56 +22,101 @@
   const selected = $derived(registeredBrand(value));
   const results = $derived(searchVehicleBrands(query));
   $effect(() => {
-    if (!open) query = selected?.name ?? value;
+    if (!rendered) query = selected?.name ?? value;
   });
   $effect(() => {
     input?.setCustomValidity(selected ? '' : 'Selecione uma marca registada na lista.');
   });
-  async function choose(brand: (typeof vehicleBrands)[number], keyboard = false) {
-    value = brand.name;
-    query = brand.name;
+  function revealActive(center = false) {
+    if (!list) return;
+    const row = list.children[active] as HTMLElement | undefined;
+    if (!row) return;
+    if (center) {
+      const precedingRows = Math.floor(list.clientHeight / row.offsetHeight / 2);
+      list.scrollTop = row.offsetTop - 6 - precedingRows * row.offsetHeight;
+    } else if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop - 6;
+    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight + 6;
+  }
+
+  async function show(mode: typeof navigation, search = '') {
+    navigation = mode;
+    query = search;
+    active = search ? 0 : Math.max(0, results.findIndex((brand) => brand.key === selected?.key));
+    const wasOpen = open;
+    open = rendered = true;
+    await tick();
+    if (!open || !list) return;
+    if (!motion) {
+      list.showPopover?.();
+      release = anchorSelectPanel(control, list, vehicleBrands.length, close);
+      motion = simpleSelectMotion(list);
+    }
+    revealActive(!wasOpen && Boolean(selected));
+    if (wasOpen) motion.settle();
+    else motion.run(1);
+  }
+
+  function close() {
+    if (!open) return;
     open = false;
-    active = 0;
+    function finish() {
+      release?.();
+      release = undefined;
+      motion = undefined;
+      list?.hidePopover?.();
+      rendered = false;
+    }
+    if (motion) motion.run(0, finish);
+    else finish();
+  }
+  onDestroy(() => {
+    motion?.stop();
+    release?.();
+  });
+
+  async function choose(brand: (typeof vehicleBrands)[number]) {
+    value = brand.name;
+    close();
     await tick();
     root.querySelector('input[type=hidden]')!.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    if (!keyboard) input.blur();
+    input.focus({ preventScroll: true });
   }
   function keydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      open = false;
-      return;
-    }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'Escape' && open) {
       e.preventDefault();
-      if (!open) {
-        query = '';
-        open = true;
-      } else
-        active =
-          (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) %
-          Math.max(results.length, 1);
-      void tick().then(() =>
-        root.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
-      );
-    }
-    if (e.key === 'Enter' && open) {
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'Tab') {
+      close();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (results[active]) void choose(results[active]!, true);
+      if (!open) void show('keyboard');
+      else {
+        navigation = 'keyboard';
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % Math.max(results.length, 1);
+        void tick().then(() => revealActive());
+      }
+    } else if (e.key === 'Enter' && open) {
+      e.preventDefault();
+      if (results[active]) void choose(results[active]!);
     }
   }
 </script>
+
+<svelte:window onpointerdown={(e) => { if (open && !root.contains(e.target as Node)) close(); }} />
 
 <div
   class="brand-picker"
   bind:this={root}
   onfocusout={(e) => {
-    if (!root.contains(e.relatedTarget as Node)) open = false;
+    if (!root.contains(e.relatedTarget as Node)) close();
   }}
 >
   <input type="hidden" {name} value={selected?.name ?? ''} />
-  <div class="brand-control">
-    {#if selected?.logo && brandLogo(selected.logo) && !broken.includes(selected.logo)}
+  <div class="brand-control" bind:this={control}>
+    {#if open}<span class="search-icon"><Search size={16} aria-hidden="true" /></span>{:else if selected?.logo && brandLogo(selected.logo) && !broken.includes(selected.logo)}
       <img
         src={brandLogo(selected.logo)}
         alt=""
@@ -86,22 +137,14 @@
       aria-activedescendant={open && results[active] ? id + '-' + results[active]!.key : undefined}
       autocomplete="off"
       required
-      value={query}
-      placeholder="Pesquisar marca…"
+      value={open ? query : selected?.name ?? value}
+      placeholder={open ? 'Pesquisar…' : 'Pesquisar marca…'}
       onkeydown={keydown}
       oninput={(e) => {
-        query = e.currentTarget.value;
         value = '';
-        open = true;
-        active = 0;
+        void show('keyboard', e.currentTarget.value);
       }}
-      onclick={() => {
-        if (!open) {
-          query = '';
-          open = true;
-          active = 0;
-        }
-      }}
+      onclick={() => { if (!open) void show('pointer'); }}
     />
     <button
       type="button"
@@ -110,11 +153,10 @@
       aria-expanded={open}
       aria-controls={id + '-list'}
       onclick={() => {
-        open = !open;
-        if (open) {
-          query = '';
-          active = 0;
-          input.focus();
+        if (open) close();
+        else {
+          input.focus({ preventScroll: true });
+          void show('pointer');
         }
       }}
     >
@@ -124,13 +166,17 @@
   {#if value && !selected}<p class="legacy" role="status">
       Marca antiga: {value}. Selecione uma marca da lista para guardar.
     </p>{/if}
-  {#if open}
+  {#if rendered}
     <div
-      class="brand-list"
+      bind:this={list}
+      popover="manual"
+      inert={!open}
+      aria-hidden={!open}
+      class="brand-list crm-simple-options"
+      data-navigation={navigation}
       id={id + '-list'}
       role="listbox"
       aria-label="Marcas registadas"
-      transition:fly={{ y: -4, duration: prefersReducedMotion.current ? 0 : 180 }}
     >
       {#each results as brand, i (brand.key)}
         <button
@@ -138,9 +184,13 @@
           role="option"
           tabindex="-1"
           id={id + '-' + brand.key}
-          aria-selected={active === i}
-          onpointerenter={(event) => {
-            if (event.pointerType === 'mouse') active = i;
+          aria-selected={selected?.key === brand.key}
+          data-active={active === i ? true : undefined}
+          onpointermove={(event) => {
+            if (event.pointerType === 'mouse' && (event.movementX || event.movementY)) {
+              navigation = 'pointer';
+              active = i;
+            }
           }}
           onpointerdown={(e) => e.preventDefault()}
           onclick={() => choose(brand)}
@@ -153,7 +203,7 @@
               />{:else}<span aria-hidden="true">{brand.name.slice(0, 2).toUpperCase()}</span
               >{/if}</span
           >
-          {brand.name}
+          <span class="option-label">{brand.name}</span>
         </button>
       {:else}<p role="status">Nenhuma marca encontrada. Escolha uma marca registada.</p>{/each}
     </div>
@@ -177,8 +227,7 @@
     background: var(--color-control, var(--color-bg-0));
   }
   .brand-control:has([aria-expanded='true']) {
-    border-color: var(--color-red);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
+    border-color: var(--color-text-muted);
   }
   .brand-control:has(:global(.brand-query[aria-invalid='true'])) {
     border-color: var(--color-red);
@@ -187,7 +236,7 @@
     .brand-control { transition: border-color var(--crm-validation-motion), box-shadow 140ms; }
   }
   .brand-control:has(.brand-query[aria-expanded='false']:focus-visible) {
-    outline: 2px solid var(--color-info);
+    outline: 2px solid var(--color-text-muted);
     outline-offset: 3px;
   }
   .brand-query {
@@ -217,7 +266,7 @@
     transition: color 140ms ease;
   }
   .brand-toggle:is(:hover, [aria-expanded='true']) {
-    color: var(--color-red);
+    color: var(--color-text);
   }
   @media (prefers-reduced-motion: no-preference) {
     .brand-toggle :global(svg) {
@@ -243,44 +292,22 @@
   .brand-control > img {
     margin-left: 10px;
   }
-  :global([data-theme='dark']) img {
+  :global(:root:not([data-theme='light'])) img {
     filter: grayscale(1) invert(1);
   }
-  .brand-list {
-    position: absolute;
-    top: calc(var(--brand-height) + 5px);
-    left: 0;
-    width: max(100%, 240px);
-    max-width: calc(100vw - 48px);
-    max-height: 280px;
-    overflow: auto;
-    z-index: 40;
-    background: var(--color-bg-elevated, #fff);
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    box-shadow: 0 12px 32px #0003;
-    padding: 4px;
+  .search-icon {
+    margin-inline-start: 12px;
+    display: grid;
+    place-items: center;
+    color: var(--color-text-muted);
   }
+  .brand-list { z-index: 40; }
   .brand-list button {
     width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 8px 12px;
-    text-align: left;
     border: 0;
-    border-radius: calc(var(--radius-btn) - 2px);
     background: transparent;
-    box-shadow: none;
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-    transition: background-color 140ms ease;
-  }
-  .brand-list button:hover,
-  .brand-list button[aria-selected='true'] {
-    background: color-mix(in oklab, var(--color-red) 12%, transparent);
+    text-align: start;
+    column-gap: 12px;
   }
   .logo {
     width: 32px;

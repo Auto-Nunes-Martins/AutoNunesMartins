@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, realpath } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -46,14 +46,10 @@ before(async () => {
   <button type="button" onclick={() => initial = {...initial, brand: 'Recuperada', model: 'Rascunho', licensePlate: 'EF-56-GH'}}>Recuperar rascunho</button>
   <output id="payload" style="display:none">{payload}</output>`,
   );
-  await write('Icon.svelte', '<svg width="16" height="16"></svg>');
-  await write(
-    'icons.js',
-    "export {default as CalendarDays,default as ChevronLeft,default as ChevronRight, default as CarFront, default as Gauge, default as Fuel, default as Car, default as SprayCan} from './Icon.svelte';",
-  );
+  await write('review.css', "@import '../../src/app.css';\n@source '../../src';");
   await write(
     'client.js',
-    `import ${JSON.stringify(path.join(appRoot,'src/app.css').split(path.sep).join('/'))};import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
+    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -76,12 +72,12 @@ before(async () => {
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
-        { find: 'lucide-svelte', replacement: path.join(directory, 'icons.js') },
         { find: 'svelte-sonner', replacement: path.join(directory, 'toast.js') },
         { find: '$lib', replacement: path.join(appRoot, 'src/lib') },
       ],
     },
-    server: { middlewareMode: true, fs: { allow: [path.resolve(appRoot, '../..')] } },
+    ssr: { noExternal: ['lucide-svelte'] },
+    server: { middlewareMode: true, fs: { allow: [path.resolve(appRoot, '../..'), await realpath(path.resolve(appRoot, '../../node_modules'))] } },
     optimizeDeps: { entries: ['client.js'] },
     logLevel: 'error',
   });
@@ -114,12 +110,7 @@ after(async () => {
   await browser?.close();
   await vite?.close();
   if (server) await new Promise((resolve) => server.close(resolve));
-  if (
-    directory &&
-    path.dirname(directory) === path.join(appRoot, '.svelte-kit') &&
-    path.basename(directory).startsWith('vehicle-form-browser-')
-  )
-    await rm(directory, { recursive: true, force: true });
+  // Retain the isolated fixture for inspection.
 });
 
 for (const width of [390,1366]) test('catalogue selection, keyboard and retained edit at '+width+'px', {timeout:60000}, async()=>{
@@ -136,7 +127,6 @@ for (const width of [390,1366]) test('catalogue selection, keyboard and retained
  await combo.fill('SKODA'); await page.getByRole('option',{name:'Škoda',exact:true}).click();assert.equal(await combo.inputValue(),'Škoda');
  await combo.click();await combo.fill('RENAULT');await page.getByRole('option',{name:'Renault',exact:true}).click();
  await combo.click();await combo.fill('vol');
- await mkdir(path.join(appRoot,'../../docs/brand-catalog'),{recursive:true});await page.screenshot({path:path.join(appRoot,'../../docs/brand-catalog/desktop-'+width+'.png'),fullPage:true});
  await combo.press('Escape');assert.equal(await combo.getAttribute('aria-expanded'),'false');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }finally{await page.close();}

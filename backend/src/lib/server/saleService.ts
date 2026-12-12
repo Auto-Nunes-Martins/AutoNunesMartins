@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
-import { pendingSaleDocuments, saleOriginLabels, type SaleAttribution, type SaleOrigin, type SaleDocumentTaskDates } from '@anm/types';
+import { pendingSaleDocuments, saleOriginLabels, receiptBalance, openingBalanceError, type SaleAttribution, type SaleOrigin, type SaleDocumentTaskDates } from '@anm/types';
 import { insertTask, TaskValidationError } from './taskService.js';
 import { lockTaskBoard } from './taskBoardOrder.js';
 import type { SaleCreate, DeliveryStatus } from '@anm/types';
@@ -11,6 +11,7 @@ import { computeSaleFigures } from '../domain/sale.js';
 import { SaleCancellationError } from './saleCancellationService.js';
 import { lockVehicle, recomputeSaleIfExists, saleMutation } from './saleFinancials.js';
 import { OpportunityError, recordOpportunitySale } from './opportunityService.js';
+import { receiptEntry } from './saleAccounts.js';
 
 export interface ListSalesParams {
   origin?: SaleOrigin;
@@ -115,6 +116,7 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
         ? compact.replace(/(.{2})/g, '$1-').replace(/-$/, '')
         : null;
     where.OR = [
+      { invoice: { numberKey: { contains: q.toUpperCase().replace(/\s+/g, ' ') } } },
       { vehicle: { brand: { contains: q, mode: 'insensitive' } } },
       { vehicle: { model: { contains: q, mode: 'insensitive' } } },
       { vehicle: { vin: { contains: q, mode: 'insensitive' } } },
@@ -333,9 +335,12 @@ async function resolveSaleOrigin(
   return enquiry ? 'WEBSITE' : 'UNKNOWN';
 }
 
+import { saveSaleFiles, type decodeSaleFiles } from "./saleFiles.js";
+
 export async function createSale(
   data: SaleCreate,
   actor: ActorContext,
+  files: ReturnType<typeof decodeSaleFiles> = [],
 ): Promise<{
   id: string;
   figures: { margin: string; vatAmount: string; commission: string; realProfit: string };
@@ -344,12 +349,40 @@ export async function createSale(
     await lockVehicle(tx, data.vehicleId);
     const vehicle = await tx.vehicle.findUnique({
       where: { id: data.vehicleId },
-      include: { sale: { select: { id: true } } },
+      include: { sale: { select: { id: true } }, reservations: { where: { closedAt: null }, take: 1 } },
     });
     if (!vehicle) throw new Error(`Vehicle ${data.vehicleId} not found`);
     if (vehicle.sale) throw new VehicleAlreadySold(vehicle.id);
+    const reservation = vehicle.reservations?.[0];
+    if (reservation?.id !== data.reservationId || (reservation && reservation.customerId !== data.customerId))
+      throw new SaleCancellationError(409, 'A reserva mudou. Atualize a ficha e confirme o comprador.');
+    if (reservation?.deposit.gt(0)) {
+      if (reservation.deposit.gt(new Decimal(data.salePrice).minus(data.tradeIn?.allowanceValue ?? 0)))
+        throw new SaleCancellationError(409, 'O sinal excede o preço de venda após a retoma.');
+      if (reservation.receivedOn && reservation.receivedOn > data.saleDate)
+        throw new SaleCancellationError(409, 'A data da venda é anterior ao sinal da reserva.');
+    }
     if (!SELLABLE_STATUSES.has(vehicle.status)) {
       throw new VehicleNotSellable(vehicle.id, vehicle.status);
+    }
+
+    const opening = data.receivables;
+    if (opening) {
+      if (new Decimal(data.salePrice).lte(0) || new Decimal(data.salePrice).gt('9999999999.99'))
+        throw new SaleCancellationError(400, 'Indique um preço entre 0,01 € e 9 999 999 999,99 €.');
+      if (new Decimal(data.tradeIn?.allowanceValue ?? 0).gt('9999999999.99'))
+        throw new SaleCancellationError(400, 'O valor da retoma excede o máximo permitido.');
+      const today = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Lisbon'}).format(new Date());
+      const saleDay = data.saleDate.toISOString().slice(0, 10);
+      if (opening.payments.some(row => row.receivedOn > today || row.receivedOn > saleDay))
+        throw new SaleCancellationError(400, 'A data do recebimento não pode ser posterior à venda nem a hoje.');
+      if (reservation && opening.payments.some(row => row.id === reservation.id))
+        throw new SaleCancellationError(409, 'O sinal desta reserva já está incluído.');
+      const balance = receiptBalance(data.salePrice, data.tradeIn?.allowanceValue ?? '0', opening.financeExpected, [
+        {amount: reservation?.deposit.toString() ?? '0', payer: 'CUSTOMER'}, ...opening.payments,
+      ]);
+      const error = openingBalanceError(balance);
+      if (error) throw new SaleCancellationError(400, error);
     }
 
     await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${data.customerId} FOR UPDATE`;
@@ -382,6 +415,7 @@ export async function createSale(
         vehicleId: vehicle.id,
         originalVehicleId: vehicle.id,
         customerId: customer.id,
+        ...(opening && {financeExpected: opening.financeExpected, receiptsReviewed: true}),
         salePrice: new Decimal(data.salePrice as string),
         vatAmount: new Decimal(figures.vatAmount.toString()),
         commission: new Decimal(figures.commission.toString()),
@@ -397,6 +431,25 @@ export async function createSale(
       },
     });
 
+    if (reservation) {
+      if (reservation.deposit.gt(0)) {
+        await tx.saleReceipt.create({ data: {
+          id: reservation.id, saleId: sale.id, kind: 'DEPOSIT', payer: 'CUSTOMER',
+          amount: reservation.deposit, method: reservation.method!, receivedOn: reservation.receivedOn!,
+          reference: reservation.reference, recordedBy: reservation.recordedBy, recordedByName: reservation.recordedByName,
+        } });
+      }
+      await tx.vehicleReservation.update({ where: { id: reservation.id }, data: {
+        closedAt: new Date(), closedBy: actor.actorId, saleId: sale.id,
+      } });
+    }
+    for (const payment of opening?.payments ?? []) {
+      await tx.saleReceipt.create({data: {
+        ...payment, saleId: sale.id, receivedOn: new Date(payment.receivedOn),
+        reference: payment.reference || null, recordedBy: actor.actorId, recordedByName: actor.actorName,
+      }});
+    }
+    await saveSaleFiles(tx,sale.id,vehicle.id,files);
     if (data.opportunityId)
       await recordOpportunitySale(tx, data.opportunityId, vehicle.id, sale.id, actor.actorId, customer.id, customer.email);
 
@@ -407,7 +460,7 @@ export async function createSale(
       data: {
         status: nextVehicleStatus,
         // Preserve an unspecified documents-pending status in the editable checklist after the sale.
-        ...(vehicle.status === 'DOCS_PENDING' && !pendingSaleDocuments(vehicle.pendingDocFlags).length
+        ...((vehicle.status === 'DOCS_PENDING' || reservation?.priorStatus === 'DOCS_PENDING') && !pendingSaleDocuments(vehicle.pendingDocFlags).length
           ? { pendingDocFlags: { ...((vehicle.pendingDocFlags as Record<string, boolean> | null) ?? {}), docs: true } }
           : {}),
         soldDate: data.saleDate,
@@ -781,6 +834,8 @@ export async function getSaleById(id: string, actorId?: string) {
     where: { id },
     include: {
       documentTask: { select: { id: true, assigneeId: true } },
+      receipts: { orderBy: [{ receivedOn: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }] },
+      invoice: { select: { status: true, officialNumber: true } },
       opportunity: { select: { id: true, subject: true } },
       vehicle: {
         select: {
@@ -848,6 +903,8 @@ export async function getSaleById(id: string, actorId?: string) {
   const { documentTask, documentTaskId, ...detail } = sale;
   return {
     ...detail,
+    receipts: sale.receipts.map(receiptEntry),
+    financeExpected: sale.financeExpected?.toFixed(2) ?? null,
     documents: pendingSaleDocuments(sale.vehicle.pendingDocFlags),
     documentTaskCreated: Boolean(documentTaskId),
     documentTaskId: documentTask && (!documentTask.assigneeId || documentTask.assigneeId === actorId) ? documentTask.id : null,

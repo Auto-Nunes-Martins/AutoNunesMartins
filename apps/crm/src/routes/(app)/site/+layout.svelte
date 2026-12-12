@@ -32,9 +32,11 @@
     <a href={crmPath('/site/campanhas')} aria-current={campaigns ? 'page' : undefined}
       ><Tag size={17} aria-hidden="true" />Campanhas</a
     >
+    {#if $page.data.currentUser?.role === 'ADMIN'}
     <a href={crmPath('/site/reviews')} aria-current={reviews ? 'page' : undefined}
       ><MessageSquare size={17} aria-hidden="true" />Reviews</a
     >
+    {/if}
   </nav>
   {@render children()}
 </section>

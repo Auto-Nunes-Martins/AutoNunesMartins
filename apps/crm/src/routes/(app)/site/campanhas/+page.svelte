@@ -7,6 +7,7 @@
   import SelectionOrderActions from '$lib/components/site/SelectionOrderActions.svelte';
   import CampaignRemaining from '$lib/components/site/CampaignRemaining.svelte';
   import PromotionRibbon from '../../../../../../../shared/ui/PromotionRibbon.svelte';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import CampaignVehiclePhoto from '$lib/components/vehicle/CampaignVehiclePhoto.svelte';
@@ -97,36 +98,6 @@
     draft.error = '';
     feedback = '';
     validation = '';
-  }
-
-  function numericInput(input: HTMLInputElement, decimals = true) {
-    const clean = (value: string) => {
-      let separator = false;
-      return [...value]
-        .filter((character) => {
-          if (/[0-9]/.test(character)) return true;
-          if (decimals && !separator && /[.,]/.test(character)) {
-            separator = true;
-            return true;
-          }
-          return false;
-        })
-        .join('');
-    };
-    const caret = input.selectionStart;
-    const value = clean(input.value);
-    if (input.value !== value) {
-      const position = caret === null ? null : clean(input.value.slice(0, caret)).length;
-      input.value = value;
-      if (position !== null) input.setSelectionRange(position, position);
-    }
-    return value;
-  }
-
-  function updateDays(draft: Draft, input: HTMLInputElement) {
-    const value = numericInput(input, false);
-    draft.days = value ? Number(value) : undefined;
-    edit(draft);
   }
 
   function updatePrice(draft: Draft, value: string) {
@@ -417,49 +388,18 @@
                         >
                         <label class="promotion-field">
                           <span>Preço de desconto</span>
-                          <span class="input-control">
-                            <input
-                              value={draft.price}
-                              data-inline-edit
-                              aria-label="Preço de desconto (€)"
-                              oninput={(event) =>
-                                updatePrice(draft, numericInput(event.currentTarget))}
-                              inputmode="decimal"
-                              placeholder="0,00"
-                              required
-                            />
-                            <span aria-hidden="true">€</span>
-                          </span>
+                          <NumericInput unit="€" value={draft.price} min={0} required placeholder="0,00"
+                            onvalue={(value) => updatePrice(draft, value)} />
                         </label>
                         <label>
                           <span>Diferença</span>
-                          <span class="input-control">
-                            <input
-                              value={draft.discount}
-                              data-inline-edit
-                              aria-label="Diferença (€)"
-                              oninput={(event) =>
-                                updateDiscount(draft, vehicle, numericInput(event.currentTarget))}
-                              inputmode="decimal"
-                              placeholder="0,00"
-                            />
-                            <span aria-hidden="true">€</span>
-                          </span>
+                          <NumericInput unit="€" value={draft.discount} min={0} placeholder="0,00"
+                            onvalue={(value) => updateDiscount(draft, vehicle, value)} />
                         </label>
                         <label>
                           <span>Duração</span>
-                          <span class="input-control">
-                            <input
-                              type="text"
-                              inputmode="numeric"
-                              data-inline-edit
-                              aria-label="Duração (dias)"
-                              value={draft.days ?? ''}
-                              oninput={(event) => updateDays(draft, event.currentTarget)}
-                              required
-                            />
-                            <span aria-hidden="true">dias</span>
-                          </span>
+                          <NumericInput unit="dias" min={1} max={365} value={draft.days ?? ''} required
+                            onvalue={(value) => { draft.days = value ? Number(value) : undefined; edit(draft); }} />
                         </label>
                       </fieldset>
                       {#if draft.saved && !applied && !draftChanged(draft)}
@@ -688,6 +628,8 @@
     color: var(--color-text-muted);
   }
   .fields {
+    --color-control: var(--color-bg-1);
+    --color-control-border: var(--color-border-strong);
     display: grid;
     align-items: end;
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1fr);
@@ -704,52 +646,11 @@
     gap: 6px;
     font-size: 12px;
   }
-  .input-control {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    gap: 3px;
-    padding-inline: 8px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-1);
+  .promotion-field {
+    --color-control: color-mix(in srgb, var(--color-red) 6%, var(--color-bg-1));
   }
-  .input-control > span {
-    color: var(--color-text-muted);
-    font: inherit;
-    white-space: nowrap;
-  }
-  .input-control:focus-within {
-    outline: 2px solid var(--color-red);
-    outline-offset: 1px;
-  }
-  .input-control > input {
-    flex: 1;
-    width: 0;
-    min-width: 0;
-    min-height: 42px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    outline: none;
-    box-shadow: none;
-    background: transparent;
-    color: var(--color-text);
-    font-size: 16px;
-    font-variant-numeric: tabular-nums;
-  }
-  .promotion-field .input-control {
-    background: color-mix(in srgb, var(--color-red) 6%, var(--color-bg-1));
-  }
-  .promotion-field input {
-    font-size: 19px;
+  .promotion-field :global(input) {
     font-weight: 650;
-  }
-  .input-control > input[type='number'] {
-    appearance: textfield;
-  }
-  .input-control > input[type='number']::-webkit-inner-spin-button {
-    appearance: none;
   }
   .apply-price {
     justify-self: start;

@@ -1,9 +1,11 @@
+import type { RoleAccess } from '@anm/types';
 import { crmPath } from '$lib/paths';
 import { redirect, error } from '@sveltejs/kit';
 import { apiJson, ApiError, apiErrorMessage, rethrowAuthError } from '$lib/server/api';
 import type { LayoutServerLoad } from './$types';
 
 interface MeResponse {
+  access: Omit<RoleAccess, 'dashboard'> & { dashboard: 'full' | RoleAccess['dashboard'] };
   user: { id: string; clerkId: string; email: string; name: string; role: 'ADMIN' | 'MANAGER' };
 }
 
@@ -42,5 +44,5 @@ export const load: LayoutServerLoad = async (event) => {
     optionalStats<VehicleStatsResponse>('/api/vehicles/stats'),
     optionalStats<TaskStatsResponse>('/api/tasks/stats'),
   ]);
-  return { clerkUserId: userId, currentUser: me.user, vehicleStats, taskStats };
+  return { clerkUserId: userId, currentUser: me.user, access: me.access, vehicleStats, taskStats };
 };

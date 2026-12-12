@@ -1,6 +1,7 @@
 <script lang="ts">
   import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
-  import { numericField } from '$lib/forms/numericField';
+  import DateInput from '$lib/components/common/DateInput.svelte';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import { tick, untrack } from 'svelte';
   import { trapDialogTab } from '../../../../../../shared/ui/dialogFocus';
   import { enhance } from '$lib/auth/enhance';
@@ -353,17 +354,15 @@
           <p>Confirme apenas o valor de entrada de <strong>{tradeLabel}</strong>.</p>
           <div class="field-pair">
             <label class="field"
-              ><span>Valor de entrada (€)</span><input
-                type="text"
-                use:numericField={{ min: 0, max: 9999999999.99 }}
-                inputmode="decimal"
+              ><span>Valor de entrada</span><NumericInput
+                unit="€"
+                min={0} max={9999999999.99}
                 required
                 bind:value={purchasePrice}
                 disabled={busy}
               /></label
             ><label class="field"
-              ><span>Data de entrada</span><input
-                type="date"
+              ><span>Data de entrada</span><DateInput
                 required
                 bind:value={acquisitionDate}
                 disabled={busy}
@@ -550,7 +549,7 @@
     min-width: 0;
     font-size: 12px;
   }
-  .field input,
+  .field :global(.date-entry),
   .field textarea {
     box-sizing: border-box;
     width: 100%;

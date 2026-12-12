@@ -122,8 +122,16 @@ test(
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
           }
           await page.goto(origin + '?documents');
-          await expect(page.locator('[name=dueDate]')).toHaveValue('2090-01-01');
+          await expect(page.locator('[name=dueDate]')).toHaveValue(/^01\s*\/\s*01\s*\/\s*2090$/);
           await expect(page.locator('[name=reminderDate]')).toHaveValue('2089-12-31');
+          await page.locator('form[action="?/documentTask"] select').selectOption('custom');
+          const reminder = page.locator('[name=reminderDate]');
+          await reminder.fill('02/01/2090');
+          assert.equal(await reminder.evaluate(el=>el.checkValidity()),false);
+          await page.locator('[name=dueDate]').fill('03/01/2090');
+          assert.equal(await reminder.evaluate(el=>el.checkValidity()),true);
+          await page.locator('[name=dueDate]').fill('01/01/2090');
+          await page.locator('form[action="?/documentTask"] select').selectOption('previous');
           await page.getByRole('button',{name:'Criar tarefa',exact:true}).click();
           assert.deepEqual(await page.evaluate(()=>window.saved),{dueDate:'2090-01-01',reminderDate:'2089-12-31'});
           await page.goto(origin + '?documents-undated');
@@ -141,9 +149,16 @@ test(
           await trigger.click();
           const dialog = page.getByRole('dialog', { name: 'Tarefas rápidas' });
           await expect(dialog).toBeVisible();
+          const customDate = dialog.getByRole('textbox',{name:'Data personalizada'});
+          await customDate.pressSequentially('1501');
+          await dialog.getByRole('button',{name:'Amanhã',exact:true}).click();
+          assert.equal(await customDate.inputValue(),'');
+          await customDate.pressSequentially('15012027');
+          assert.equal((await customDate.inputValue()).replace(/\s/g,''),'15/01/2027');
+          assert.ok(await customDate.evaluate(el=>el.closest('.qt-date-wrap').classList.contains('is-active')));
           if (width < 768) {
             const duration = await dialog.evaluate((el) => getComputedStyle(el).transitionDuration);
-            assert.ok(duration.includes(reducedMotion === 'reduce' ? '0s' : '0.22s'), duration);
+            assert.ok(duration.includes(reducedMotion === 'reduce' ? '0s' : '0.195s'), duration);
           }
           await dialog.getByRole('button', { name: 'Fechar', exact: true }).click();
           await expect(dialog).toHaveCount(0);

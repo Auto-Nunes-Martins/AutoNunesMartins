@@ -123,10 +123,10 @@
     transition: margin-left var(--sidebar-duration) var(--ease-brand);
   }
   /* Overflow clipping keeps the document as the sticky save bar's scroll container. */
-  .main-area:global(:has(.vehicle-edit-page)), :global(body:has(.vehicle-edit-page)) { overflow-x: clip; }
-  .main-content:global(:has(.vehicle-edit-page)) { --crm-sticky-offset: 12px; }
+  .main-area:global(:has(.vehicle-edit-page, .sale-workflow)), :global(body:has(.vehicle-edit-page, .sale-workflow)) { overflow-x: clip; }
+  .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 12px; }
   @media (max-width: 767px) {
-    .main-content:global(:has(.vehicle-edit-page)) { --crm-sticky-offset: 69px; }
+    .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 69px; }
   }
   .main-content.comfortable-width {
     /* Same 1720px content cap as the public site, plus the existing side padding. */

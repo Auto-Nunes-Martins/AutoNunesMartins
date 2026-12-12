@@ -1029,7 +1029,7 @@
         bind:facebookEnabled
         bind:facebookSelection
         {facebookReceipt}
-        {publicationHistory}
+        publicationHistory={publicationHistory ?? undefined}
         restoredEditDraft={restoredPublication}
         {retainedPhotos}
         onhistory={(value) => liveHistory = {id: baseline.id, value}}
@@ -1072,7 +1072,7 @@
         {/snippet}
       </WebPublicationPanel>
     </div>
-  {#if saleClosed}<FacebookPublication id={baseline.id} details={baseline} photos={[]} online={false} onhistory={(value) => liveHistory = {id: baseline.id, value}} historyOnly />{/if}
+  {#if saleClosed && data.access?.socialPublishing}<FacebookPublication id={baseline.id} details={baseline} photos={[]} online={false} onhistory={(value) => liveHistory = {id: baseline.id, value}} historyOnly />{/if}
   {#if message && !saveProblem}<p class="edit-message" role="status">
       {message}
     </p>{/if}
@@ -1298,8 +1298,8 @@
   }
   @supports (backdrop-filter: blur(12px)) {
     .edit-save {
-      background: color-mix(in srgb, var(--save-surface) 90%, transparent);
-      backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--save-surface) var(--crm-dock-fill), transparent);
+      backdrop-filter: blur(var(--crm-dock-blur));
     }
   }
   .edit-save .edit-state { display: flex; align-items: center; gap: 10px; min-width: 0; }

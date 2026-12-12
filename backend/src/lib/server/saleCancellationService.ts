@@ -28,6 +28,8 @@ const history = {
   select: { id: true, saleDate: true, createdAt: true, cancelledAt: true },
 } as const;
 const cancellationInclude = {
+  _count: { select: { receipts: true } },
+  invoice: { select: { status: true } },
   vehicle: { include: { sale: true, salesHistory: history, expenses: { orderBy: { id: 'asc' } } } },
   customer: true,
   tradeIn: {
@@ -130,6 +132,8 @@ async function inspect(db: Db, sale: ResolutionSale) {
     return !(meta?.saleId === sale.id && ['RETURN', 'KEEP'].includes(meta.action ?? ''));
   });
   const deletionBlockers: string[] = [];
+  if (sale._count.receipts || (sale.invoice && sale.invoice.status !== 'PENDING'))
+    deletionBlockers.push('Esta venda tem histórico de recebimentos ou faturação. Anule a venda para preservar o histórico.');
   if (sale.deliveryStatus === 'DELIVERED')
     deletionBlockers.push(
       'A venda tem uma entrega registada. Anule o negócio para preservar a entrega no histórico.',

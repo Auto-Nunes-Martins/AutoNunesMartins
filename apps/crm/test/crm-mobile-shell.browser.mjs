@@ -22,6 +22,10 @@ const campaignCars = [
   ['c000000000000000000000018', 'Volkswagen', 'Golf', '21900.00'],
 ];
 const draftId = 'c000000000000000000000002';
+const openingSaleId = 'c000000000000000000000094';
+const openingBuyer = {id:'buyer-receipts',name:'Cliente de exemplo',nif:'123456789',phone:'',_count:{sales:0}};
+let reviewSaleLayout = false;
+let openingSalePayload;
 const galleryId = 'c000000000000000000000097';
 const singlePhotoId = 'c000000000000000000000098';
 const fullStripId = 'c000000000000000000000099';
@@ -38,6 +42,7 @@ const photosFor = (id) =>
     height: 72,
   }));
 const fixtureToken = 'local-crm-fixture-token';
+let stockAgingDays = 30;
 const vehicle = {
   id: vehicleId,
   brand: 'BMW',
@@ -95,6 +100,7 @@ before(async () => {
       return reply({ error: 'Fixture auth required' }, 401);
     if (url.pathname === '/api/me')
       return reply({
+        access: {createVehicle:true,editCatalog:true,socialPublishing:true,dashboard:'full'},
         user: {
           id: 'fixture',
           clerkId: 'fixture',
@@ -104,6 +110,13 @@ before(async () => {
         },
       });
     if (url.pathname === '/api/vehicles/stats') return reply({ total: 25, active: 25 });
+    if (url.pathname === '/api/settings') return reply({items:[{
+      key:'stockAgingDays', label:'Limite de stock antigo (dias)', description:'Prazo de teste', value:stockAgingDays,
+    }]});
+    if (url.pathname === '/api/settings/stockAgingDays' && req.method === 'PUT') {
+      stockAgingDays = (await readBody(req)).value;
+      return reply({ok:true,value:stockAgingDays});
+    }
     if (url.pathname === '/api/tasks/stats') return reply({ mineActive: 0 });
     const photoIndex = campaignCars.findIndex(
       ([id]) => url.pathname === '/api/homepage-highlights/photos/' + id,
@@ -208,6 +221,15 @@ before(async () => {
       return reply({ photos: photosFor(url.pathname.split('/')[3]) });
     }
     if (url.pathname === '/api/vehicles/' + vehicleId) return reply(mobileEditVehicle ?? vehicle);
+    if (url.pathname === '/api/vehicles/' + openingSaleId) return reply({
+      ...vehicle,id:openingSaleId,model:'Série 3',description:'',salePrice:'20000',purchasePrice:'15000',status:'RESERVED',
+      reservation:{id:'93b1aabc-1122-4398-a242-37f78e03d67f',deposit:'1000.00',customer:openingBuyer},
+    });
+    if (reviewSaleLayout && url.pathname === '/api/customers') return reply({items:[openingBuyer],total:1});
+    if (reviewSaleLayout && url.pathname === '/api/sales' && req.method === 'POST') {
+      openingSalePayload = await readBody(req);
+      return reply({id:'s-receipts'},201);
+    }
     if (url.pathname === '/api/vehicles/' + vehicleId + '/facebook') {
       if (delayVehicleHeader) {
         await new Promise((resolve) => setTimeout(resolve, 470));
@@ -316,7 +338,7 @@ before(async () => {
       export { default as ClerkProvider, default as ClerkLoading, default as SignOutButton, default as SignIn } from './Pass.svelte';
       export const useClerkContext = () => ({
         isLoaded: true,
-        user: { id: 'fixture', firstName: 'Operador' },
+        user: { id: 'fixture', firstName: 'Operador', emailAddresses: [], externalAccounts: [], getSessions: async () => [] },
         session: { id: 'fixture-session', getToken: async () => {
           if (window.crmFixtureDelayedToken) await new Promise((resolve) => setTimeout(resolve, 400));
           return '${fixtureToken}';
@@ -541,33 +563,35 @@ for (const width of [1366, 390]) {
         await expect(cardPhoto).toBeVisible();
         await expect(cardPhoto).toHaveCSS('object-position', position);
         await assertPhotoFrame(cardPhoto);
-        const price = card.getByLabel('Preço de desconto (€)', { exact: true });
+        const price = card.getByRole('textbox', { name: 'Preço de desconto', exact: true });
         const ribbon = card.locator('.promotion-ribbon');
         await expect(ribbon).toHaveText('SALE');
-        const discount = card.getByLabel('Diferença (€)', { exact: true });
-        await expect(price).toHaveCSS('border-top-width', '0px');
+        const discount = card.getByRole('textbox', { name: 'Diferença', exact: true });
+        await expect(price).toHaveAccessibleDescription('euros');
         await price.fill('ab21900,50xyz');
-        await expect(price).toHaveValue('21900,50');
+        await expect(price).toHaveValue('');
+        await price.fill('21900,50');
+        await expect(price).toHaveValue('21\u00a0900,50');
         await price.press('End');
         await price.pressSequentially('abc');
-        await expect(price).toHaveValue('21900,50');
+        await expect(price).toHaveValue('21\u00a0900,50');
         await price.fill('21900.50');
-        await expect(price).toHaveValue('21900.50');
-        await discount.fill('x2500,5y');
-        await expect(discount).toHaveValue('2500,5');
-        await expect(price).toHaveValue('21399,50');
+        await expect(price).toHaveValue('21\u00a0900,50');
+        await discount.fill('2500,5');
+        await expect(discount).toHaveValue('2\u00a0500,5');
+        await expect(price).toHaveValue('21\u00a0399,50');
         await discount.fill('2500.5');
-        await expect(price).toHaveValue('21399,50');
-        await card.getByLabel('Duração (dias)').fill('a9e');
-        await expect(card.getByLabel('Duração (dias)')).toHaveValue('9');
+        await expect(price).toHaveValue('21\u00a0399,50');
+        await card.getByRole('textbox', { name: 'Duração', exact: true }).fill('9');
+        await expect(card.getByRole('textbox', { name: 'Duração', exact: true })).toHaveValue('9');
         await price.fill('24000,00');
         await save.click();
         await expect(card.getByRole('alert')).toContainText('inferior');
         await price.fill('21900,00');
-        await expect(discount).toHaveValue('2000,00');
+        await expect(discount).toHaveValue('2\u00a0000,00');
         await discount.fill('2390');
-        await expect(price).toHaveValue('21510,00');
-        await card.getByLabel('Duração (dias)').fill('9');
+        await expect(price).toHaveValue('21\u00a0510,00');
+        await card.getByRole('textbox', { name: 'Duração', exact: true }).fill('9');
         const submission = page.waitForResponse(
           (response) =>
             response.request().method() === 'POST' && response.url().endsWith('/site/campanhas'),
@@ -596,7 +620,7 @@ for (const width of [1366, 390]) {
         await expect(ribbon).toBeVisible();
         await expect(ribbon).toHaveText(/−.*2\s?390/);
         await expect(card.getByText(/\(Lisboa\)|sem comparação/)).toHaveCount(0);
-        await expect(card.getByLabel('Duração (dias)')).toHaveValue('9');
+        await expect(card.getByRole('textbox', { name: 'Duração', exact: true })).toHaveValue('9');
         const removeButton = card.getByRole('button', { name: 'Remover BMW Série 3 Touring' });
         if (process.env.CAMPAIGN_PREVIEW === '1') {
           await card.screenshot({
@@ -678,7 +702,7 @@ for (const width of [1366, 390]) {
         );
         assert.equal(campaignFixture.items[0].price, '21510.00');
         await page.reload();
-        await expect(price).toHaveValue('21510,00');
+        await expect(price).toHaveValue('21\u00a0510,00');
         await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText(
           '1',
           { timeout: 30000 },
@@ -693,7 +717,7 @@ for (const width of [1366, 390]) {
             await campaigns
               .getByRole('article')
               .last()
-              .getByLabel('Preço de desconto (€)')
+              .getByRole('textbox', { name: 'Preço de desconto', exact: true })
               .fill('19900,00');
             if (width > 860 && process.env.CAMPAIGN_PREVIEW === '1') {
               const screenshot = path.join(
@@ -738,11 +762,11 @@ for (const width of [1366, 390]) {
         campaignReplaceBlocked = true;
         await catalog.getByRole('button', { name: 'Adicionar MINI Countryman Cooper D' }).click();
         await price.fill('20000,00');
-        await card.getByLabel('Duração (dias)').fill('12');
+        await card.getByRole('textbox', { name: 'Duração', exact: true }).fill('12');
         await save.click();
         await expect(campaigns.getByRole('status')).toContainText('Campanhas guardadas.');
-        await expect(price).toHaveValue('20000,00');
-        await expect(card.getByLabel('Duração (dias)')).toHaveValue('12');
+        await expect(price).toHaveValue('20\u00a0000,00');
+        await expect(card.getByRole('textbox', { name: 'Duração', exact: true })).toHaveValue('12');
         assert.equal(campaignFixture.items.length, 1);
         assert.equal(campaignFixture.items[0].applied, true);
         assert.equal(campaignFixture.items[0].referencePrice, null);
@@ -772,7 +796,7 @@ for (const width of [1366, 390]) {
         await campaigns
           .getByRole('article')
           .last()
-          .getByLabel('Preço de desconto (€)')
+          .getByRole('textbox', { name: 'Preço de desconto', exact: true })
           .fill('20000,00');
         await save.click();
         await expect(campaigns.getByRole('status')).toContainText('Campanhas guardadas.');
@@ -974,7 +998,7 @@ async function checkHistoryReturn(page, previousScroll) {
   await expect(page.getByRole('button', { name: 'Fechar menu', exact: true })).toHaveCount(0);
   await page.evaluate(() => history.back());
   await expect(page).toHaveURL(/\/viaturas$/);
-  await expect(page.getByText('25 no inventário')).toBeVisible();
+  await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible();
   await expect
     .poll(() => page.evaluate((y) => Math.abs(scrollY - y), previousScroll))
     .toBeLessThanOrEqual(2);
@@ -1725,6 +1749,165 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
   }
 });
 
+async function captureDocumentsHeader(page, directory, theme, restoreScroll) {
+  const dock=page.locator('.documents-dock');
+  const header=dock.locator('.archive-head');
+  const source=page.getByRole('radio',{name:'Particular',exact:true});
+  const [button,head]=await Promise.all([source.boundingBox(),header.boundingBox()]);
+  const y=restoreScroll+button.y+button.height/2-head.y-head.height/2;
+  const scroll=async top=>{
+    await page.evaluate(top=>scrollTo({top,behavior:'instant'}),top);
+    await page.waitForTimeout(420);
+  };
+  await scroll(y);
+  const box=await dock.boundingBox();
+  const clip={x:Math.floor(box.x-40),y:0,width:Math.ceil(box.width+80),height:Math.ceil(box.y+box.height+80)};
+  const take=name=>page.screenshot({clip,path:path.join(directory,`${name}-${theme}.png`)});
+  await take('cabecalho');
+  await scroll(y+70);
+  await take('deslocado');
+  await scroll(y);
+  const control=await page.addStyleTag({content:'.documents-dock::before{opacity:0!important}.documents-dock .archive-head{--fill:100%!important;backdrop-filter:none!important}'});
+  await take('opaco');
+  await control.evaluate(el=>el.remove());
+  await scroll(restoreScroll);
+}
+
+test('real CRM sale shows compact documents, receipts and the balance during natural scrolling', {timeout:150000}, async () => {
+  reviewSaleLayout = true;
+  const measurements=[];
+  try {
+    for (const [width,height] of [[1366,800],[1920,1080],[390,844]]) {
+      const context=await openSession(width,width===390?'reduce':'no-preference');
+      try {
+        const page=await context.newPage();
+        await page.setViewportSize({width,height});
+        await page.goto(origin+'/viaturas/'+openingSaleId+'/vender',{waitUntil:'commit',timeout:90000});
+        await page.waitForFunction(()=>document.querySelector('.documents-dock')?.style.getPropertyValue('--sale-doc-dock'),{},{timeout:60000});
+        const receipts=page.locator('.receipts-panel');
+        const scrollBy=delta=>width===390
+          ? page.evaluate(y=>window.scrollBy({top:y,behavior:'instant'}),delta)
+          : page.mouse.wheel(0,delta);
+        await expect(receipts.getByText('Sinal da reserva')).toBeVisible();
+        await expect(page.locator('.trade-fields')).toHaveCount(0);
+        const measure=()=>page.evaluate(()=>{
+          const box=selector=>{const b=document.querySelector(selector).getBoundingClientRect();return {x:b.x,y:b.y,bottom:b.bottom,width:b.width,height:b.height}};
+          const dock=document.querySelector('.documents-dock');
+          const surface=getComputedStyle(dock.querySelector('.documents'));
+          const head=getComputedStyle(dock.querySelector('.archive-head'));
+          const actions=getComputedStyle(dock.querySelector('.actions'));
+          const archive=dock.querySelector('.archive');
+          const lowerTop=(archive||dock.querySelector('.actions')).getBoundingClientRect().top;
+          return {scroll:scrollY,max:document.documentElement.scrollHeight-innerHeight,threshold:parseFloat(getComputedStyle(dock).top)||0,
+            progress:Number(getComputedStyle(dock).getPropertyValue('--sale-doc-dock')),dock:box('.documents-dock'),summary:box('.sale-summary'),
+            receipts:box('.receipts-panel'),balance:box('.settlement-total'),anchor:box('.documents-anchor'),
+            background:[surface.backgroundColor,surface.backgroundImage],filter:surface.backdropFilter||surface.webkitBackdropFilter,
+            headFilter:head.backdropFilter||head.webkitBackdropFilter,headerFill:head.backgroundImage,
+            gapBelowHeader:lowerTop-dock.querySelector('.archive-head').getBoundingClientRect().bottom,
+            actionFill:actions.backgroundImage,surround:getComputedStyle(dock,'::before').opacity,shadow:surface.boxShadow};
+        });
+        for (const attachments of [0,2]) {
+          const theme=attachments ? 'light' : 'dark';
+          await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+          await page.evaluate(()=>scrollTo(0,0));
+          if (attachments) await page.getByLabel('Anexar documentos da venda').setInputFiles(['Exemplo A.pdf','Exemplo B.pdf'].map(name=>({name,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')})));
+          await page.waitForTimeout(500);
+          const top=await measure();
+          let sweep;
+          if (width>=1024) {
+            sweep=await page.evaluate(async () => {
+              const dock=document.querySelector('.documents-dock');
+              const max=document.documentElement.scrollHeight-innerHeight;
+              let begin=null,full=null,maxError=0;
+              for (let y=0;y<=max+10;y+=10) {
+                window.scrollTo({top:y,behavior:'instant'});
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+                const target=Number(dock.style.getPropertyValue('--sale-doc-dock'));
+                const distance=parseFloat(getComputedStyle(dock).top)-document.querySelector('.documents-anchor').getBoundingClientRect().top;
+                maxError=Math.max(maxError,Math.abs(target-Math.min(1,Math.max(0,distance/180))));
+                if (target>0 && begin===null) begin=scrollY;
+                if (target>=.999) {full=scrollY;break;}
+              }
+              return {begin,full,maxError};
+            });
+            assert.ok(sweep.maxError<.06,JSON.stringify(sweep));
+            await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+            await expect.poll(async()=>(await measure()).progress).toBe(0);
+          }
+          await page.mouse.move(width*.55,height*.65);
+          await scrollBy(Math.max(0,Math.min(top.max,top.receipts.bottom-height+70)));
+          await page.waitForTimeout(600);
+          const arrival=await measure();
+          if (width===1366 && process.env.SALE_DOCUMENTS_COMPARE_DIR) {
+            await captureDocumentsHeader(page,process.env.SALE_DOCUMENTS_COMPARE_DIR,theme,arrival.scroll);
+          }
+          if (width>=1024 && process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`chegada-${width}-${attachments}.png`)});
+          }
+          await scrollBy(top.max+height);
+          await page.waitForTimeout(650);
+          const bottom=await measure();
+          measurements.push({width,height,attachments,top,sweep,arrival,bottom});
+          if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await writeFile(path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'scroll.json'),JSON.stringify(measurements,null,2));
+            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`pagina-${width}-${attachments}.png`)});
+          }
+          if (width>=1024) {
+            for (const sample of [arrival,bottom]) {
+              const original=Math.min(1,Math.max(0,(sample.threshold-sample.anchor.y)/180));
+              assert.ok(Math.abs(sample.progress-original)<.04);
+              assert.equal(sample.shadow,top.shadow);
+              assert.equal(sample.filter,'none');
+              if (sample.progress>0) {
+                assert.equal(sample.headFilter,'blur(12px)');
+                assert.notEqual(sample.headerFill,'none');
+                assert.match(sample.actionFill,/linear-gradient/);
+                assert.ok(Math.abs(sample.gapBelowHeader)<1);
+                assert.ok(Number(sample.surround)>0);
+              }
+            }
+            assert.ok(arrival.dock.bottom<=arrival.balance.y && arrival.balance.y<height);
+            assert.ok(bottom.receipts.y>=bottom.dock.bottom && bottom.receipts.bottom<=height);
+            assert.ok(bottom.receipts.x<bottom.summary.x);
+          } else assert.equal(bottom.progress,0);
+          await page.evaluate(()=>scrollTo(0,0));
+          await expect.poll(async()=>(await measure()).progress).toBe(0);
+          await expect.poll(async()=>(await measure()).background).toEqual(top.background);
+        }
+        if (width===1366) {
+          await page.getByRole('button',{name:'Adicionar financiamento'}).click();
+          await page.getByLabel('Total a cargo da financeira').fill('12000');
+          await page.getByRole('button',{name:'Adicionar recebimento'}).click();
+          await page.getByRole('textbox',{name:/^Montante/}).fill('312,34');
+          await page.locator('select[name$=".method"]').selectOption('CARD');
+          if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await page.locator('.receipt-editor').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'editor-crm.png')});
+          }
+          await page.getByRole('button',{name:'Adicionar à venda',exact:true}).click();
+          await page.getByRole('button',{name:'Registar venda',exact:true}).click();
+          await expect.poll(()=>openingSalePayload?.receivables?.payments[0]?.amount).toBe('312.34');
+          assert.equal(openingSalePayload.receivables.financeExpected,'12000');
+          assert.equal(openingSalePayload.documents.length,2);
+          const editPage=await context.newPage();
+          await editPage.goto(origin+'/viaturas/'+vehicleId+'/editar');
+          const reference=editPage.locator('#vehicle-edit-actions');
+          await expect(reference.getByText('Sem alterações por guardar',{exact:true})).toBeVisible();
+          await expect.poll(()=>reference.evaluate(el=>el.style.getPropertyValue('--vehicle-edit-dock'))).not.toBe('');
+          await reference.evaluate(el=>scrollTo({top:scrollY+el.getBoundingClientRect().top+260,behavior:'instant'}));
+          await expect.poll(()=>reference.evaluate(el=>el.style.getPropertyValue('--vehicle-edit-dock'))).toBe('1');
+          const surface=reference.locator('.edit-save');
+          await expect(surface).toHaveCSS('backdrop-filter','blur(12px)');
+          await expect(surface).toHaveCSS('--crm-dock-fill','90%');
+          if (process.env.SALE_DOCUMENTS_COMPARE_DIR) {
+            await editPage.waitForTimeout(420);
+            await surface.screenshot({path:path.join(process.env.SALE_DOCUMENTS_COMPARE_DIR,'referencia-edicao.png')});
+          }
+        }
+      } finally {await context.close();}
+    }
+  } finally {reviewSaleLayout = false;}
+});
+
 test('real CRM desktop sticky edit actions follow document scroll', { timeout: 90000 }, async () => {
   const context = await openSession(1366);
   try {
@@ -1831,10 +2014,10 @@ async function checkMobileEditStatus(page) {
       });
     })
     .toEqual({ fits: true, reachable: true });
-  await expect(mileage).toHaveValue('84250');
+  await expect(mileage).toHaveValue('84\u00a0250');
   await mileage.press('ControlOrMeta+a');
   await mileage.pressSequentially('91000');
-  await expect(mileage).toHaveValue('91000');
+  await expect(mileage).toHaveValue('91\u00a0000');
   await expect(status).toHaveText('Alterações por guardar');
   await scrollDown();
   await expect(toolbar).toHaveAttribute('data-tone', 'dirty');
@@ -1854,7 +2037,7 @@ async function checkMobileEditStatus(page) {
   }
   await expect(status).toHaveText('Rever alterações');
   await expect(toolbar).toHaveAttribute('data-tone', 'error');
-  await expect(mileage).toHaveValue('91000');
+  await expect(mileage).toHaveValue('91\u00a0000');
   shouldFail = false;
   await save.tap();
   await warning.tap();
@@ -1876,7 +2059,7 @@ for (const [width, reduced] of [
     try {
       const page = await context.newPage();
       await page.goto(origin + '/viaturas', { waitUntil: 'commit', timeout: 60000 });
-      await expect(page.getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
+      await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
       await searchFlow(page);
       const header = page.locator('.topbar');
       const hamburger = header.getByRole('button', { name: 'Abrir menu' });
@@ -1965,7 +2148,6 @@ for (const [width, reduced] of [
         ['Vender viatura', '/viaturas/' + vehicleId + '/vender'],
         ['Ver destaque', '/site/destaques?viatura=' + vehicleId],
         ['Editar', '/viaturas/' + vehicleId + '/editar'],
-        ['Ver ficha pública', 'https://website.fixture/viaturas/' + vehicle.publicSlug],
       ]) {
         const link = page
           .locator('.vehicle-actions')
@@ -1976,6 +2158,8 @@ for (const [width, reduced] of [
         const box = await link.boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44);
       }
+      const publicLink = page.locator('.published-channels').getByRole('link',{name:/Ver ficha pública no Website/});
+      await expect(publicLink).toHaveAttribute('href','https://website.fixture/viaturas/'+vehicle.publicSlug);
       await expect(page.getByRole('heading', { name: 'Fotografias', exact: true })).toBeVisible();
       await searchFlow(page);
       await checkHistoryReturn(page, previousScroll);
@@ -2090,7 +2274,7 @@ test(
         await editLink.evaluate((link) => link.click());
         await expect(page).toHaveURL(origin + edit);
         const mileage = page.locator('input[name="mileage"]');
-        await expect(mileage).toHaveValue('84250');
+        await expect(mileage).toHaveValue('84\u00a0250');
         await scroll(1050);
         // Capture the position a user leaves after the sticky bar has settled.
         await page.waitForFunction(() => {
@@ -2132,7 +2316,7 @@ test(
         results.push({ savedDetailY, savedEditY, first: samples[0].y, last: samples.at(-1).y });
         await page.evaluate(() => history.forward());
         await expect(page).toHaveURL(origin + edit);
-        await expect(mileage).toHaveValue('84250');
+        await expect(mileage).toHaveValue('84\u00a0250');
         await expect
           .poll(async () => Math.abs((await position()) - savedEditY))
           .toBeLessThanOrEqual(2);
@@ -2142,7 +2326,7 @@ test(
           await expect(page.getByRole('heading', { name: 'Sair desta página?' })).toBeVisible();
           await page.getByRole('button', { name: 'Ficar na página' }).click();
           await expect(page).toHaveURL(origin + edit);
-          await expect(mileage).toHaveValue('91234');
+          await expect(mileage).toHaveValue('91\u00a0234');
         }
       }
       console.log('Edit history samples', JSON.stringify(results));
@@ -2298,6 +2482,23 @@ test('one browser Back leaves new vehicle creation and preserves Forward and the
   }
 });
 
+test('real CRM stock alert validates and saves the day count', {timeout:90000}, async () => {
+  const context = await openSession(390);
+  try {
+    const page = await context.newPage();
+    await page.goto(origin+'/definicoes',{waitUntil:'domcontentloaded',timeout:60000});
+    await page.waitForFunction(() => localStorage.getItem('app-theme') !== null);
+    const field = page.getByLabel('Limite de stock antigo',{exact:true});
+    await expect(field).toHaveValue('30');
+    await expect(field).toHaveAccessibleDescription('dias');
+    await field.fill('366');
+    assert.equal(await field.evaluate(el => el.checkValidity()),false);
+    await field.fill('45');
+    await field.press('Enter');
+    await expect.poll(() => stockAgingDays).toBe(45);
+  } finally {await context.close();}
+});
+
 test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async () => {
   const context = await openSession(1366);
   try {
@@ -2318,7 +2519,7 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
     await mileage.press('ArrowDown');
     await mileage.hover();
     await page.mouse.wheel(0, 100);
-    await expect(mileage).toHaveValue('120500');
+    await expect(mileage).toHaveValue('120\u00a0500');
     const engine = page.locator('input[name="engineCc"]');
     const doors = page.locator('input[name="doors"]');
     await expect(page.locator('label').filter({ has: engine })).toContainText('cm³');
@@ -2330,6 +2531,18 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
     const brand = page.getByRole('combobox', { name: 'Marca', exact: true });
     await brand.fill('BMW');
     await page.getByRole('option', { name: 'BMW', exact: true }).click();
+    if (process.env.SALE_SELECT_PREVIEW_DIR) {
+      await page.mouse.move(1,1);
+      await brand.press('ArrowDown');
+      await brand.press('ArrowDown');
+      await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.clipPath === '');
+      const field = await page.locator('.brand-control').boundingBox();
+      const panel = await page.locator('.brand-list').boundingBox();
+      const clip = {x:Math.max(0,Math.floor(field.x-14)),y:Math.max(0,Math.floor(field.y-36)),width:Math.ceil(field.width+28),
+        height:Math.ceil(panel.y+panel.height-field.y+52)};
+      await page.screenshot({clip,path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,'marcas-nova-viatura.png')});
+      await brand.press('Escape');
+    }
     await page.locator('input[name="model"]').fill('Touring de teste');
     await page.locator('input[name="year"]').fill('2022');
     await page.locator('select[name="fuel"]').selectOption('DIESEL');
@@ -2364,7 +2577,7 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
     await expect(
       page.locator('.topbar').getByRole('button', { name: 'Alertas', exact: true }),
     ).toContainText('1', { timeout: 30000 });
-    await expect(mileage).toHaveValue('84250');
+    await expect(mileage).toHaveValue('84\u00a0250');
     await expect(mileage).toHaveAttribute('type', 'text');
     await mileage.fill('90000');
     if (!useWebKit) {
@@ -2373,7 +2586,7 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
       await expect(page.getByRole('heading', { name: 'Sair desta página?' })).toBeVisible();
       await page.getByRole('button', { name: 'Ficar na página' }).click();
       await expect(page).toHaveURL(/\/editar$/);
-      await expect(mileage).toHaveValue('90000');
+      await expect(mileage).toHaveValue('90\u00a0000');
     }
     await expect(
       page

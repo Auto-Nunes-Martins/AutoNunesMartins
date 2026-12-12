@@ -8,6 +8,7 @@ import type { AuthedRequest } from '../middleware/clerk.js';
 const mocks = vi.hoisted(() => ({ tasks: vi.fn(), vehicles: vi.fn(), customers: vi.fn() }));
 vi.mock('../db.js', () => ({
   prisma: {
+    saleInvoice: { findMany: vi.fn().mockResolvedValue([]) },
     task: { findMany: mocks.tasks },
     vehicle: { findMany: mocks.vehicles },
     customer: { findMany: mocks.customers },

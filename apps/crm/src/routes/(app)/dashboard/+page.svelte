@@ -73,15 +73,15 @@
       <!-- Export menu with no default format: the user selects CSV or PDF.
            /dashboard/export produces an executive snapshot of KPIs and aggregates
            for the last twelve months, top sellers and active alerts. -->
-      <ExportMenu baseHref={crmPath('/dashboard/export')} size="md" />
-      {#if data.currentUser?.role === 'ADMIN'}<Button href={crmPath('/viaturas/nova')}>
+      {#if data.access?.dashboard === 'full'}<ExportMenu baseHref={crmPath('/dashboard/export')} size="md" />{/if}
+      {#if data.access?.createVehicle}<Button href={crmPath('/viaturas/nova')}>
         <BrandPlus class="h-4 w-4" />
         Adicionar viatura
       </Button>{/if}
     </div>
   </header>
 
-  <FeaturedVehicleHero canManage={data.currentUser?.role === 'ADMIN'} highlights={data.highlights}>
+  <FeaturedVehicleHero canManage={!!data.access?.editCatalog} highlights={data.highlights}>
     {#snippet metrics()}
         {#if data.dashboard.kind === 'ok'}
           <span
@@ -97,6 +97,15 @@
   </FeaturedVehicleHero>
     {#if data.dashboard.kind === 'error'}
       <InlineNotice title={data.dashboard.message} />
+    {:else if data.dashboard.kind === 'personal'}
+      <section class="overview" aria-labelledby="personal-title">
+        <h2 id="personal-title">O meu mês</h2>
+        <div class="grid gap-4 md:grid-cols-2">
+          <KPICard icon={BrandCar} label="Vendas registadas por mim" value={String(data.dashboard.payload.salesCount)} />
+          <TodayTasks items={data.dashboard.payload.todayTasks} currentUserId={data.currentUser.id} />
+        </div>
+      </section>
+      <RecentActivityFeed dashboard items={data.dashboard.payload.recentActivity} />
     {:else}
       {@const d = data.dashboard.payload}
 

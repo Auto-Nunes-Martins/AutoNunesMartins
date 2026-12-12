@@ -95,6 +95,7 @@
   let priority = $state<Priority>('MEDIUM');
   let dueChoice = $state<DueChoice>('none');
   let customDate = $state('');
+  let dateReset = $state(0);
   let assigneeChoice = $state<string>('');
 
   // List filter (desktop only)
@@ -601,6 +602,7 @@
               onclick={() => {
                 dueChoice = d.value;
                 customDate = '';
+                dateReset++;
               }}>{d.label}</FilterChoice
             >
           {/each}
@@ -608,14 +610,14 @@
             class="qt-date-wrap {dueChoice === 'custom' ? 'is-active' : ''}"
             title="Data personalizada"
           >
-            <DateInput
-              bind:value={customDate}
-              oninput={() => {
-                dueChoice = customDate ? 'custom' : 'none';
-              }}
-              class="qt-date-input"
-              aria-label="Data personalizada"
-            />
+            {#key dateReset}
+              <DateInput
+                bind:value={customDate}
+                oninput={event => { dueChoice = event.currentTarget.value ? 'custom' : 'none'; }}
+                class="qt-date-input"
+                aria-label="Data personalizada"
+              />
+            {/key}
           </div>
         </div>
       </div>

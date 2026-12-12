@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { chromium } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const id = 'c000000000000000000000001';
@@ -22,7 +22,12 @@ function fixture(query = '') {
   const empty = query.includes('empty'),
     blocked = query.includes('blocked');
   return {
+    hasFullCustomerList: !query.includes('normal'),
     customers: [
+      ...(query.includes('normal') ? Array.from({ length: 5 }, (_, i) => ({
+        id: 'alternative-' + i, name: ['André', 'Diogo'][i] ?? 'Outro comprador ' + (i + 1),
+        nif: '', phone: '', _count: { sales: 0 },
+      })) : []),
       {
         id: 'customer-1',
         name: 'Cliente teste',
@@ -44,7 +49,7 @@ function fixture(query = '') {
       salePrice: '19000',
       status: blocked ? 'DOCS_PENDING' : 'AVAILABLE',
       acquisitionDate: '2026-01-01',
-      description: 'Notas internas',
+      description: blocked ? '  ' : 'Notas internas',
       pendingDocFlags: {
         financing: false,
         imt: false,
@@ -83,7 +88,1306 @@ function fixture(query = '') {
   };
 }
 const fixtureStates = new Map();
+test('receipt editor keeps accept and cancel together and restores its preview and focus', async () => {
+  for (const width of [1280,360]) {
+    const mobile=width===360;
+    const page=await browser.newPage({viewport:{width,height:960},hasTouch:mobile,isMobile:mobile,reducedMotion:mobile?'reduce':'no-preference'});
+    try {
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      const add=page.getByRole('button',{name:'Adicionar recebimento',exact:true});
+      const editor=page.locator('.receipt-editor:not(:disabled)');
+      const cancel=editor.getByRole('button',{name:'Cancelar',exact:true});
+      const accept=editor.getByRole('button',{name:'Adicionar à venda',exact:true});
+      const finance=page.locator('.opening .actions button[aria-expanded]');
+      for (const theme of ['dark','light']) {
+        await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+        await alignField(add,260);
+        const stop=width===1280 && theme==='dark' && process.env.SALE_SELECT_RECORD_DIR && await recordControl(page,{x:0,y:0,width,height:960},'cancelamento.json');
+        if (stop) await page.waitForTimeout(500);
+        if (mobile) await add.tap(); else {await add.focus();await add.press('Enter');}
+        const input=editor.getByRole('textbox',{name:/^Montante/});
+        await input.pressSequentially('350,50',{delay:stop?130:15});
+        await cancel.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        const [a,b,fields]=await Promise.all([accept.boundingBox(),cancel.boundingBox(),editor.locator('.fields').boundingBox()]);
+        assert.ok(Math.abs(a.y-b.y)<1 && b.x-a.x-a.width>=4 && b.x-a.x-a.width<=12,JSON.stringify({a,b}));
+        assert.ok(Math.abs(b.x+b.width-fields.x-fields.width)<1,'Cancel aligns with the right edge of the inputs');
+        if (!mobile) {
+          for (const button of [cancel,finance]) {
+            await alignField(button,370);
+            await page.waitForTimeout(380);
+            const box=await button.boundingBox();
+            await page.mouse.move(1,1);
+            await page.waitForTimeout(180);
+            const surface=()=>button.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).borderTopColor,getComputedStyle(el.querySelector('svg')).color===getComputedStyle(el).color]);
+            const resting=await surface();
+            await page.mouse.move(box.x+14,box.y+box.height/2);
+            await page.waitForTimeout(180);
+            const overIcon=await surface();
+            await page.mouse.move(box.x+box.width-10,box.y+box.height/2);
+            assert.deepEqual(await surface(),overIcon);
+            assert.notEqual(overIcon[0],resting[0]);
+            assert.equal(overIcon[2],true);
+          }
+          await accept.focus();await accept.press('Tab');
+          assert.ok(await cancel.evaluate(el=>el.matches(':focus-visible')));
+        }
+        if (process.env.SALE_RECEIPTS_PREVIEW_DIR) await editor.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`editor-${width}-${theme}.png`)});
+        if (stop) await page.waitForTimeout(600);
+        if (mobile) await cancel.tap(); else await cancel.click();
+        assert.ok(await add.evaluate(el=>document.activeElement===el));
+        const ids=await add.evaluate(el=>new FormData(el.form).getAll('paymentId'));
+        assert.deepEqual(ids,[]);
+        if (stop) {await page.waitForTimeout(850);await stop();}
+        if (mobile) await finance.tap(); else await finance.click();
+        await page.getByLabel('Total a cargo da financeira').fill('1000');
+        await page.getByRole('button',{name:'Retirar financiamento'}).click();
+        assert.equal(await finance.evaluate(el=>new FormData(el.form).get('financeExpected')),null);
+      }
+    } finally {await page.close();}
+  }
+});
+test('opening receipts show the outstanding balance and submit only additional payments', async () => {
+  const data = fixture();
+  data.suggestedCustomerId = data.customers[0].id;
+  data.vehicle.description = '';
+  data.vehicle.salePrice = '20000';
+  data.vehicle.reservation = {id:'93b1aabc-1122-4398-a242-37f78e03d67f',deposit:'1000.00',customer:data.customers[0]};
+  fixtureStates.set('receipts',data);
+  for (const width of [1280,360]) {
+    const page = await browser.newPage({viewport:{width,height:980}, reducedMotion:width===360?'reduce':'no-preference',extraHTTPHeaders:{'x-review-case':'receipts'}});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(()=>window.reviewReady);
+      const field = name => page.locator('[name="'+name+'"]');
+      const settlement = page.locator('.settlement');
+      const balance = () => settlement.locator('.settlement-total').textContent().then(s=>s.replace(/\s/g,''));
+      assert.equal(await balance(),'19000,00€');
+      await page.getByRole('checkbox',{name:/Cliente entrega carro/}).check();
+      await page.getByRole('radio',{name:'Abate / desmanche'}).click();
+      await page.getByRole('combobox',{name:'Marca',exact:true}).fill('Ford');
+      await page.getByRole('option',{name:'Ford',exact:true}).click();
+      await field('tradeIn.model').fill('Fiesta');
+      await field('tradeIn.year').fill('2015');
+      await field('tradeIn.fuel').selectOption('DIESEL');
+      await field('tradeIn.mileage').fill('85000');
+      await field('tradeIn.allowanceValue').fill('4000');
+      assert.equal(await balance(),'15000,00€');
+      assert.equal(await settlement.locator('.settlement-split').count(),0);
+      const capture = async state => {
+        if (!process.env.SALE_RECEIPTS_PREVIEW_DIR) return;
+        await page.locator('.sale-sheet').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(750);
+        await page.locator('.sale-sheet').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`saldo-${state}-${width}.png`)});
+      };
+      await capture('recolhido');
+      await page.getByRole('button',{name:'Adicionar financiamento'}).click();
+      await field('financeExpected').fill('12000');
+      assert.equal(await balance(),'15000,00€');
+      assert.deepEqual(await settlement.locator('.settlement-split dd').allTextContents().then(xs=>xs.map(s=>s.replace(/\s/g,''))),['3000,00€','12000,00€']);
+      await capture('expandido');
+      await page.getByRole('button',{name:'Adicionar recebimento'}).click();
+      const receipt = page.locator('.receipt-editor:not(:disabled)');
+      await receipt.getByRole('textbox',{name:/^Montante/}).fill('3000,01');
+      assert.equal(await balance(),'Revervalores');
+      await receipt.getByRole('textbox',{name:/^Montante/}).fill('2999,99');
+      await receipt.locator('select[name$=".method"]').selectOption('CARD');
+      assert.equal(await balance(),'12000,01€');
+      await receipt.getByRole('button',{name:'Adicionar à venda'}).click();
+      const addPayment = page.getByRole('button',{name:'Adicionar recebimento',exact:true});
+      await addPayment.click();
+      await receipt.getByRole('button',{name:'Cancelar',exact:true}).click();
+      assert.equal(await balance(),'12000,01€');
+      await addPayment.click();
+      await receipt.getByRole('textbox',{name:/^Montante/}).fill('0,01');
+      assert.equal(await balance(),'12000,00€');
+      await receipt.getByRole('textbox',{name:/^Montante/}).press('Escape');
+      assert.equal(await balance(),'12000,01€');
+      assert.ok(await addPayment.evaluate(el=>document.activeElement===el));
+      await field('salePrice').fill('');
+      assert.equal(await balance(),'Porapurar');
+      await field('salePrice').fill('20000');
+      let payload;
+      await page.route('**/?/submit',async route=>{
+        payload=await new Response(route.request().postDataBuffer(),{headers:{'content-type':route.request().headers()['content-type']}}).formData();
+        await route.fulfill({json:{type:'success',data:{id:'sale-test'}}});
+      });
+      const sent=page.waitForResponse(r=>r.url().endsWith('?/submit'));
+      await page.getByRole('button',{name:'Registar venda',exact:true}).click();
+      await sent;
+      assert.equal(payload.get('financeExpected'),'12000');
+      assert.equal(payload.get('reservationId'),data.vehicle.reservation.id);
+      assert.equal(payload.getAll('paymentId').length,1);
+      assert.equal(payload.get('payments.'+payload.get('paymentId')+'.amount'),'2999.99');
+      assert.equal(payload.get('reviewReceipts'),'true');
+    } finally {await page.close();}
+  }
+});
+test('opening payment shortcuts respect each payer, edits, cancellation and full settlement', async () => {
+  const data = fixture();
+  data.suggestedCustomerId = data.customers[0].id;
+  data.vehicle.description = '';
+  data.vehicle.salePrice = '20000';
+  data.vehicle.reservation = { id: '93b1aabc-1122-4398-a242-37f78e03d67f', deposit: '999.99', customer: data.customers[0] };
+  fixtureStates.set('split-receipts', data);
+  for (const width of [1280, 360]) {
+    const page = await browser.newPage({ viewport: {width, height: 900},
+      reducedMotion: width === 360 ? 'reduce' : 'no-preference', extraHTTPHeaders: {'x-review-case':'split-receipts'} });
+    page.setDefaultTimeout(12000);
+    try {
+      await page.goto(origin, {timeout: 90000});
+      await page.waitForFunction(() => window.reviewReady, null, {timeout: 60000});
+      const panel = page.locator('.receipts-panel');
+      const button = name => page.getByRole('button', {name, exact: typeof name === 'string'});
+      const editor = panel.locator('.receipt-editor:not(:disabled)');
+      const amount = editor.locator('input[name$=".amount"]');
+      const due = () => panel.locator('.due strong').innerText().then(s => s.replace(/\s/g,''));
+      const capture = async stage => {
+        const layout = await panel.evaluate(el => ({
+          left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right,
+          overflow: el.scrollWidth - el.clientWidth,
+        }));
+        if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+          await page.waitForTimeout(450);
+          await panel.screenshot({path: path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR, stage + '-' + width + '.png')});
+        }
+        assert.ok(layout.left >= 0 && layout.right <= width && layout.overflow <= 1, JSON.stringify(layout));
+      };
+      await capture('initial');
+      await button('Adicionar financiamento').click();
+      await panel.locator('[name="financeExpected"]').fill('12000');
+      await button('Registar pagamento').click();
+      assert.ok(await amount.evaluate(el => el === document.activeElement));
+      await button(/^Usar saldo do cliente/).click();
+      assert.equal((await amount.inputValue()).replace(/\s/g,''),'7000,01');
+      assert.equal(await due(), '12000,00€');
+      await editor.locator('select[name$=".method"]').selectOption('CARD');
+      assert.equal(await button('Registar venda').count(), 0);
+      await capture('customer');
+      await button('Adicionar à venda').click();
+      const edit = button(/^Editar recebimento de/);
+      const firstId = await edit.getAttribute('data-edit');
+      await edit.click();
+      await amount.fill('50');
+      await amount.press('Escape');
+      assert.equal(await due(), '12000,00€');
+      await edit.click();
+      await editor.locator('select[name$=".method"]').selectOption('CASH');
+      await button('Guardar alterações').click();
+      assert.equal(await edit.getAttribute('data-edit'), firstId);
+      assert.match(await panel.locator('.posted').innerText(),/Numerário/);
+      await button('Adicionar recebimento').click();
+      assert.equal(await editor.locator('select[name$=".payer"]').inputValue(), 'LENDER');
+      await button(/^Usar saldo da financeira/).click();
+      await editor.locator('select[name$=".method"]').selectOption('TRANSFER');
+      await button('Adicionar à venda').click();
+      await capture('settled');
+      assert.equal(await due(), '0,00€');
+      assert.equal(await button('Adicionar recebimento').count(), 0);
+      assert.equal(await button('Registar venda').count(), 1);
+      const fields = await panel.evaluate(el => {
+        const form = new FormData(el.closest('form'));
+        return form.getAll('paymentId').map(id => ['amount','payer','method'].map(key => form.get('payments.'+id+'.'+key)));
+      });
+      assert.deepEqual(fields, [['7000.01','CUSTOMER','CASH'],['12000.00','LENDER','TRANSFER']]);
+      await button(/^Remover recebimento de/).last().click();
+      assert.equal(await due(), '12000,00€');
+    } finally { await page.close(); }
+  }
+});
+test('sold vehicle shows saved attachments and accepts additional files', async () => {
+  const data = fixture();
+  data.vehicle.status = 'SOLD';
+  data.vehicle.sale = {id: 'sale-1', customer: data.customers[0], saleDate: '2026-10-20', salePrice: '19000', deliveryStatus: 'PENDING'};
+  fixtureStates.set('sold', data);
+  const page = await browser.newPage({extraHTTPHeaders: {'x-review-case': 'sold'}});
+  const files = [{id:'first', name:'original.pdf', warranty:false}];
+  try {
+    await page.route('**/documentos/sale/sale-1', async route => {
+      if (route.request().method() === 'POST') {
+        assert.match(route.request().postDataBuffer().toString(), /adicional.pdf/);
+        files.push({id:'second',name:'adicional.pdf',warranty:false});
+        await route.fulfill({status:201});
+      } else await route.fulfill({json:files});
+    });
+    await page.route('**/documentos/download/*', route => route.fulfill({contentType:'application/pdf',body:'%PDF-1.7 fixture'}));
+    await page.goto(origin + '/?detail');
+    await page.getByRole('button',{name:'original.pdf'}).waitFor();
+    assert.equal(await page.getByRole('group',{name:'Imprimir documentos'}).count(),0);
+    await page.getByLabel('Anexar documentos da venda').setInputFiles({name:'adicional.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')});
+    await page.getByRole('button',{name:'adicional.pdf'}).click();
+    await page.getByRole('dialog',{name:'Pré-visualização do documento'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'original.pdf'}).count(),1);
+  } finally { await page.close(); }
+});
 let directory, vite, server, browser, origin;
+test('buyer summary moves the accounts and bottom edge with the name', async () => {
+  const data = fixture();
+  const longName = 'Autoelectromecânica de São João de Albuquerque e Filhos, Sociedade Unipessoal Lda.';
+  data.customers.push({ ...data.customers[0], id: 'long', name: longName, nif: '509000000' });
+  fixtureStates.set('buyer-motion', data);
+  for (const width of [1440, 360]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, extraHTTPHeaders: { 'x-review-case': 'buyer-motion' } });
+    try {
+      await page.route('**/vender/oportunidades?*', route => route.fulfill({ json: { items: [] } }));
+      await page.goto(origin);
+      await page.waitForFunction(() => window.reviewReady);
+      await page.evaluate(() => document.fonts.ready);
+      const sample = async (control, interrupt = false) => control.evaluate(async (button, interrupt) => {
+        const sheet = document.querySelector('.sale-sheet');
+        const buyer = sheet.querySelector('.summary-buyer');
+        const measure = () => {
+          const top = sheet.getBoundingClientRect().top;
+          const printed = [...buyer.querySelectorAll('.buyer-name, .buyer-identification')]
+            .filter(el => getComputedStyle(el).visibility === 'visible');
+          const lines = printed.flatMap(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return [...range.getClientRects()].filter(rect => rect.width > 0).map(rect => {
+              const boundaries = [sheet.querySelector('.sheet-header').getBoundingClientRect()];
+              for (let parent = el; parent && parent !== sheet; parent = parent.parentElement) {
+                if (/clip|hidden|auto|scroll/.test(getComputedStyle(parent).overflowY))
+                  boundaries.push(parent.getBoundingClientRect());
+              }
+              return boundaries.every(box => rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1);
+            });
+          });
+          return {
+            time: performance.now(),
+            accounts: sheet.querySelector('.sheet-accounts').getBoundingClientRect().top - top,
+            bottom: sheet.getBoundingClientRect().bottom - top,
+            nameHeight: sheet.querySelector('.buyer-name').offsetHeight,
+            width: buyer.scrollWidth - buyer.clientWidth,
+            legible: lines.length > 0 && lines.every(Boolean),
+          };
+        };
+        const frames = [measure()];
+        button.click();
+        const start = performance.now();
+        let switched = false;
+        do {
+          await new Promise(requestAnimationFrame);
+          frames.push(measure());
+          if (interrupt && !switched && performance.now() - start > 100) {
+            document.querySelector('.change-customer').click();
+            await Promise.resolve();
+            document.querySelector('.customer-option').click();
+            switched = true;
+          }
+        } while (performance.now() - start < 620);
+        return frames;
+      }, interrupt);
+      const chooseLong = page.getByRole('button', { name: new RegExp(longName) });
+      const change = page.getByRole('button', { name: 'Trocar', exact: true });
+      const checkTravel = (frames, sign) => {
+        for (const field of ['accounts', 'bottom']) {
+          const positions = frames.map(frame => frame[field] * sign);
+          const total = positions.at(-1) - positions[0];
+          assert.ok(total > 30, field + ' moves for a multi-line name at ' + width + 'px: ' + positions.join(','));
+          assert.ok(new Set(positions).size >= 5, field + ' has intermediate positions at ' + width + 'px: ' + positions.join(','));
+          for (let i = 1; i < positions.length; i++) {
+            const step = positions[i] - positions[i - 1];
+            assert.ok(step >= -1, field + ' moves in the expected direction at ' + width + 'px: ' + positions.join(','));
+          }
+        }
+        assert.ok(frames.every(frame => frame.nameHeight > 10 && frame.width <= 1));
+      };
+      const expansion = await sample(chooseLong);
+      checkTravel(expansion, 1);
+      assert.equal(await page.locator('.buyer-name').innerText(), longName);
+      assert.equal(await page.locator('[name=salePrice]').evaluate(el => el === document.activeElement), true);
+      const contraction = await sample(change);
+      checkTravel(contraction, -1);
+      assert.equal(await page.locator('.buyer-name').innerText(), 'Cliente por selecionar');
+      assert.equal(await page.getByRole('searchbox').evaluate(el => el === document.activeElement), true);
+      const interrupted = await sample(chooseLong, true);
+      assert.ok(interrupted.every(frame => frame.nameHeight > 10));
+      const shortRemoval = await sample(change);
+      const shortSelection = await sample(page.getByRole('button', {name: /Cliente teste/}));
+      for (const frames of [expansion, contraction, interrupted, shortRemoval, shortSelection])
+        assert.ok(frames.every(frame => frame.legible), 'every visible line of the name and NIF fits in every sampled frame');
+      for (const frames of [expansion, contraction, interrupted]) {
+        for (const field of ['accounts', 'bottom']) {
+          const travel = expansion.at(-1)[field] - expansion[0][field];
+          for (let i = 1; i < frames.length; i++) {
+            const step = Math.abs(frames[i][field] - frames[i - 1][field]);
+            const elapsed = frames[i].time - frames[i - 1].time;
+            assert.ok(step <= 2 + travel * (elapsed + 5) / 100, field + ' jumped ' + step + 'px');
+          }
+        }
+      }
+      assert.equal(await page.locator('.buyer-name').innerText(), 'Cliente teste');
+      assert.equal(await page.locator('.buyer-identification').innerText(), 'NIF 123456789');
+      if (process.env.SALE_MOTION_PREVIEW_DIR && width === 1440) {
+        await sample(change);
+        const header = page.locator('.sheet-header');
+        await header.scrollIntoViewIfNeeded();
+        const clip = await header.boundingBox();
+        const cdp = await page.context().newCDPSession(page);
+        const frames = [];
+        cdp.on('Page.screencastFrame', frame => {
+          frames.push({ time: frame.metadata.timestamp, png: frame.data });
+          void cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId});
+        });
+        await cdp.send('Page.startScreencast', {format:'png', everyNthFrame:1});
+        await sample(page.getByRole('button', {name:/Cliente teste/}));
+        await sample(change);
+        await sample(chooseLong);
+        await sample(change);
+        await sample(chooseLong, true);
+        await cdp.send('Page.stopScreencast');
+        await cdp.detach();
+        await writeFile(path.join(directory, 'buyer-preview.json'), JSON.stringify({clip, frames}));
+        console.info('Gravação do resumo:', path.join(directory, 'buyer-preview.json'));
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await change.evaluate(el => el.click());
+      await chooseLong.evaluate(el => el.click());
+      assert.equal(await page.locator('.summary-buyer').evaluate(el =>
+        el.getAnimations({subtree: true}).some(a => a.effect.getTiming().duration > 0)), false);
+    } finally { await page.close(); }
+  }
+});
+
+const alignField = (field, y) => field.evaluate((el, y) => {
+  window.scrollBy({top: el.getBoundingClientRect().top - y, behavior: 'instant'});
+  el.focus({preventScroll: true});
+}, y);
+
+test('sale calendar opens from the facing edge', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.evaluate(() => document.fonts.ready);
+    const input = page.locator('[name=saleDate]');
+    await input.fill('2026-12-11');
+    const calendar = page.getByRole('dialog', { name: 'Escolher data' });
+    for (const above of [false, true]) {
+      await alignField(input, above ? 755 : 150);
+      await input.press('Alt+ArrowDown');
+      await calendar.waitFor();
+      const placement = await calendar.evaluate(el => ({
+        above: el.classList.contains('above'),
+        origin: getComputedStyle(el).transformOrigin,
+        height: el.offsetHeight,
+      }));
+      assert.equal(placement.above, above);
+      assert.ok(Math.abs(parseFloat(placement.origin.split(' ')[1]) - (above ? placement.height : 0)) <= 1);
+      if (process.env.SALE_MOTION_PREVIEW_DIR && !above) {
+        await calendar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        await calendar.locator('.date-heading').screenshot({path: path.join(process.env.SALE_MOTION_PREVIEW_DIR, 'calendario-mes-ano.png')});
+      }
+      const month = calendar.getByRole('combobox', {name: 'Mês', exact: true});
+      const year = calendar.getByRole('combobox', {name: 'Ano', exact: true});
+      for (const field of [month, year]) {
+        assert.ok(await field.evaluate(el => {
+          const style = getComputedStyle(el);
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = style.font;
+          const longest = Math.max(...[...el.options].map(opt => ctx.measureText(opt.text).width));
+          const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            - parseFloat(style.columnGap) - parseFloat(getComputedStyle(el, '::picker-icon').width);
+          return parseFloat(style.paddingLeft) >= 10 && room >= longest;
+        }), 'all option labels fit between the inset and chevron');
+      }
+      await calendar.getByRole('button', {name: 'Mês seguinte'}).click();
+      assert.equal(await month.inputValue(), '0');
+      assert.equal(await year.inputValue(), '2027');
+      await calendar.getByRole('button', {name: 'Mês anterior'}).click();
+      await month.selectOption({label: 'Setembro'});
+      await year.selectOption({label: '2025'});
+      await calendar.getByRole('button', {name: '15 de Setembro de 2025'}).press('Enter');
+      assert.equal((await input.inputValue()).replace(/\s/g,''), '15/09/2025');
+    assert.equal(await input.evaluate(el=>new FormData(el.form).get(el.name)), '2025-09-15');
+      assert.equal(await input.evaluate(el => el === document.activeElement), true);
+      const closingCalendar = page.locator('.crm-date-popover').filter({ has: page.getByLabel('Ano', {exact:true}) }).first();
+      // A discrete exit in the top layer is observable only with the overlay property.
+      if (await page.evaluate(() => CSS.supports('overlay:auto'))) {
+        assert.ok(await closingCalendar.evaluate(el => el.getAnimations().some(a => a.transitionProperty === 'transform')));
+      } else {
+        assert.equal(await closingCalendar.evaluate(el => el.matches(':popover-open')),false);
+      }
+      await closingCalendar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      await input.fill('2026-12-11');
+    }
+
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await alignField(input, 180);
+    await input.press('Alt+ArrowDown');
+    assert.equal(await calendar.evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+    await calendar.getByRole('combobox', {name:'Mês',exact:true}).press('Space');
+    assert.equal(await calendar.locator('select:open').evaluate(el => getComputedStyle(el,'::picker(select)').transitionDuration), '0s');
+    await page.keyboard.press('Escape');
+    assert.ok(await calendar.isVisible());
+    await page.keyboard.press('Escape');
+    assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  } finally { await page.close(); }
+});
+
+test('calendar turns the grid, fits its weeks and confirms the day during dismissal', async () => {
+  const page = await browser.newPage({viewport:{width:520,height:820}});
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const input = page.locator('[name=saleDate]');
+    await input.fill('2027-02-11');
+    await alignField(input, 130);
+    await input.press('Alt+ArrowDown');
+    const panel = page.getByRole('dialog',{name:'Escolher data'});
+    const grid = panel.locator('.date-days');
+    const month = panel.getByLabel('Mês', {exact:true}), year = panel.getByLabel('Ano', {exact:true});
+    const next = panel.getByRole('button',{name:'Mês seguinte'}), prev = panel.getByRole('button',{name:'Mês anterior'});
+    const settle = () => panel.evaluate(async el => {
+      await Promise.allSettled(el.getAnimations({subtree:true}).map(a => a.finished));
+    });
+    const direction = () => grid.evaluate(el => el.getAnimations().flatMap(a => a.effect.getKeyframes())
+      .find(f => f.transform?.startsWith('translateX'))?.transform);
+    await settle();
+    const record = process.env.SALE_CALENDAR_PREVIEW && await page.context().newCDPSession(page);
+    const frames = [];
+    const bounds = await panel.boundingBox(), anchor = await input.boundingBox();
+    const left = Math.min(bounds.x,anchor.x), right = Math.max(bounds.x+bounds.width,anchor.x+anchor.width);
+    const clip = {x:Math.floor(left-8), y:Math.floor(anchor.y-27), width:Math.ceil(right-left+16), height:443};
+    if (record) {
+      record.on('Page.screencastFrame', frame => {
+        frames.push({time:frame.metadata.timestamp,png:frame.data});
+        void record.send('Page.screencastFrameAck', {sessionId:frame.sessionId});
+      });
+      await record.send('Page.startScreencast', {format:'png',everyNthFrame:1});
+      await page.waitForTimeout(300);
+    }
+    const fourWeeks = await grid.evaluate(el => el.clientHeight);
+    await next.click();
+    assert.match(await direction(), /translateX\(12px\)/);
+    const heights = await grid.evaluate(async el => {
+      const start = performance.now(), values = [];
+      do { values.push(el.clientHeight); await new Promise(requestAnimationFrame); }
+      while (performance.now() - start < 260);
+      return values;
+    });
+    assert.ok(new Set(heights).size >= 3 && heights.at(-1) === fourWeeks + 36);
+    await prev.click();
+    assert.match(await direction(), /translateX\(-12px\)/);
+    await settle();
+    assert.equal(await grid.evaluate(el => el.clientHeight), fourWeeks);
+    if (record) {
+      await month.press('Space');
+      await page.waitForTimeout(350);
+      await month.getByRole('option', {name:'Agosto',exact:true}).click();
+    } else await month.selectOption({label:'Agosto'});
+    assert.match(await direction(), /translateX\(12px\)/);
+    await settle();
+    assert.equal(await grid.evaluate(el => el.clientHeight), fourWeeks + 72);
+    if (record) {
+      await year.press('Space');
+      await page.waitForTimeout(350);
+      await year.getByRole('option', {name:'2026',exact:true}).click();
+    } else await year.selectOption({label:'2026'});
+    assert.match(await direction(), /translateX\(-12px\)/);
+    await settle();
+    await year.selectOption({label:'2027'});
+    await month.selectOption({label:'Dezembro'});
+    await next.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    assert.equal(await month.inputValue(), '1');
+    assert.equal(await year.inputValue(), '2028');
+    await settle();
+    await panel.getByRole('button',{name:'28 de Fevereiro de 2028'}).press('ArrowRight');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '29 de Fevereiro de 2028');
+    await page.keyboard.press('Enter');
+    assert.equal((await input.inputValue()).replace(/\s/g,''), '29/02/2028');
+    assert.equal(await input.evaluate(el=>new FormData(el.form).get(el.name)), '2028-02-29');
+    assert.equal(await input.evaluate(el => el === document.activeElement), true);
+    assert.ok(await input.evaluate(el => {
+      const calendar = document.getElementById(el.parentElement.querySelector('.date-trigger').getAttribute('aria-controls'));
+      return !calendar.matches(':popover-open') && calendar.querySelector('[data-day="29"]').getAnimations()
+        .some(a => a.effect.getKeyframes().some(f => parseFloat(f.scale) > 1));
+    }));
+    if (record) {
+      await input.evaluate(el => Promise.allSettled(el.parentElement.getAnimations({subtree:true}).map(a => a.finished)));
+      await record.send('Page.stopScreencast');
+      await record.detach();
+      await writeFile(path.join(directory, 'calendar-preview.json'), JSON.stringify({clip,frames}));
+      console.info('Gravação do calendário:', path.join(directory, 'calendar-preview.json'));
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await input.press('Alt+ArrowDown');
+    await next.click();
+    assert.equal(await direction(), undefined);
+    await panel.getByRole('button',{name:'1 de Março de 2028',exact:true}).click();
+    assert.equal((await input.inputValue()).replace(/\s/g,''), '01/03/2028');
+    assert.equal(await input.evaluate(el=>new FormData(el.form).get(el.name)), '2028-03-01');
+  } finally { await page.close(); }
+});
+
+async function recordControl(page, clip, file) {
+  const session = await page.context().newCDPSession(page);
+  const frames = [];
+  session.on('Page.screencastFrame', frame => {
+    frames.push({time:frame.metadata.timestamp, png:frame.data});
+    void session.send('Page.screencastFrameAck', {sessionId:frame.sessionId});
+  });
+  await session.send('Page.startScreencast', {format:'png',everyNthFrame:1});
+  return async () => {
+    await session.send('Page.stopScreencast');
+    await session.detach();
+    await writeFile(path.join(process.env.SALE_SELECT_RECORD_DIR, file), JSON.stringify({clip,frames}));
+  };
+}
+
+test('Portuguese numeric editing preserves the caret, cents and form payload', async () => {
+  const page = await browser.newPage({viewport:{width:520,height:820}});
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const field = page.getByRole('textbox',{name:/^Preço de venda/});
+    const payload = () => field.evaluate(el => new FormData(el.form).get(el.name));
+    assert.equal(await field.inputValue(), '19\u00a0000');
+    assert.equal(await payload(), '19000');
+    assert.equal(await field.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).textContent), 'euros');
+    await alignField(field,160);
+    const box = await field.boundingBox();
+    const clip = {x:Math.floor(box.x-12),y:Math.floor(box.y-35),width:Math.ceil(box.width+24),height:102};
+    const stop = process.env.SALE_SELECT_RECORD_DIR && await recordControl(page, clip, 'number-preview.json');
+    if (stop) await page.waitForTimeout(420);
+    await field.fill('');
+    assert.equal(await payload(), '');
+    await field.pressSequentially('12345,70', {delay:stop ? 180 : 15});
+    assert.equal(await field.inputValue(), '12\u00a0345,70');
+    assert.equal(await payload(), '12345.70');
+    await field.evaluate(el => el.setSelectionRange(3,3));
+    await field.press('Backspace');
+    assert.equal(await field.inputValue(), '1\u00a0345,70');
+    await field.press('9');
+    assert.equal(await field.inputValue(), '19\u00a0345,70');
+    await field.evaluate(el => el.setSelectionRange(3,6));
+    if (stop) await page.waitForTimeout(480);
+    await field.pressSequentially('875', {delay:stop ? 200 : 10});
+    assert.equal(await payload(), '19875.70');
+    await field.press('a');
+    assert.equal(await payload(), '19875.70');
+    await field.press('Control+a');
+    async function paste(value) {
+      if (process.env.PLAYWRIGHT_BROWSER_NAME !== 'webkit') {
+        await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+        await page.evaluate(text => navigator.clipboard.writeText(text),value);
+        await field.press('Control+v');
+      } else {
+        await field.evaluate((el,text) => {const data = new DataTransfer(); data.setData('text/plain',text);
+          el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));}, value);
+      }
+    }
+    await paste('EURABC');
+    assert.equal(await payload(), '19875.70');
+    await paste('24.950,08 €');
+    assert.equal(await field.inputValue(),'24\u00a0950,08');
+    assert.equal(await payload(),'24950.08');
+    await field.press('Tab');
+    if (stop) {await page.waitForTimeout(480); await stop();}
+  } finally {await page.close();}
+});
+
+test('financial summary settles on the actual price and result during continuous editing', async () => {
+  for (const width of [1280,360]) {
+    const page = await browser.newPage({viewport:{width,height:820}});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(() => window.reviewReady);
+      const price = page.getByRole('textbox',{name:/^Preço de venda/});
+      const overview = page.locator('.deal-overview .num-value');
+      const result = page.locator('.sale-result');
+      const total = result.locator('strong');
+      await page.evaluate(() => document.fonts.ready);
+      const positions = () => page.locator('.sale-sheet').evaluate(sheet => {
+        const rect = sheet.getBoundingClientRect();
+        return ['.deal-overview .num-value', '.sale-result', '.result-total strong', '.result-label', '.sale-summary-actions'].map(selector => {
+          const el = sheet.querySelector(selector);
+          return el.getBoundingClientRect().top - rect.top;
+        });
+      });
+      const starting = await positions();
+      for (const value of ['', '9900', '10147,60', '14320,50']) {
+        await price.fill(value);
+        const current = await positions();
+        assert.ok(current.every((y,i) => Math.abs(y-starting[i]) <= 1),JSON.stringify({width,value,starting,current}));
+      }
+      await page.getByRole('radio',{name:'Comerciante'}).click();
+      await price.fill('19000');
+      await alignField(price,180);
+      const clip = {x:0,y:0,width,height:820};
+      const recording = width===1280 && process.env.SALE_SELECT_RECORD_DIR;
+      if (recording) {
+        await page.waitForTimeout(600);
+        await page.screenshot();
+        const input = await price.boundingBox();
+        const account = await page.locator('.sheet-accounts').boundingBox();
+        const sheet = await page.locator('.sale-sheet').boundingBox();
+        const footer = await result.boundingBox();
+        await writeFile(path.join(recording,'finance-regions.json'),JSON.stringify({input,account,sheet,footer}));
+      }
+      const stop = recording && await recordControl(page,clip,'finance-summary.json');
+      if (stop) await page.waitForTimeout(650);
+      await price.press('Control+a'); await price.press('Backspace');
+      if (stop) await page.waitForTimeout(950);
+      assert.equal(await overview.innerText(),'Por indicar');
+      assert.equal(await result.locator('.result-label').innerText(),'Resultado por apurar');
+      await price.pressSequentially('9900',{delay:stop?230:15});
+      assert.equal(await result.locator('.result-label').innerText(),'Prejuízo estimado do stand');
+      assert.match(await total.innerText(),/220,00/);
+      if (stop) await page.waitForTimeout(850);
+      await price.press('Control+a'); await price.pressSequentially('10120',{delay:25});
+      assert.equal(await result.locator('.result-label').innerText(),'Sem lucro nem prejuízo');
+      assert.match(await total.innerText(),/^0,00/);
+      if (stop) await page.waitForTimeout(850);
+      await price.press('Control+a');
+      if (process.env.PLAYWRIGHT_BROWSER_NAME !== 'webkit') {
+        await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+        await page.evaluate(() => navigator.clipboard.writeText('14.320,50 €'));
+        await price.press('Control+v');
+      } else await price.fill('14320,50');
+      assert.equal((await overview.innerText()).replace(/\s/g,''),'14320,50€');
+      assert.equal((await total.innerText()).replace(/\s/g,''),'4200,50€');
+      assert.equal(await result.locator('.result-label').innerText(),'Lucro estimado do stand');
+      assert.ok(await price.evaluate(el => el===document.activeElement));
+      await page.waitForFunction(() => !document.querySelector('.sale-sheet .track[data-moving]'));
+      if (stop) await page.waitForTimeout(300);
+      // Capture the actual boxes and ink while the last cent moves, including
+      // the unchanged digits and punctuation on either side.
+      const readPlaces = (el) => [...el.children].map(place => {
+        const track = place.querySelector('.track[data-moving]');
+        const box = place.getBoundingClientRect();
+        return {text:place.textContent, x:box.x, y:box.y, width:box.width,
+          moving:!!track, previous:track?.firstElementChild.dataset.previous};
+      });
+      const beforeCent = await overview.evaluate(readPlaces);
+      const leftmost = await overview.locator('.digit').first().elementHandle();
+      await price.press('End'); await price.press('Backspace');
+      // Sample the painted face on animation frames, independently of the test driver's timing.
+      await page.evaluate(() => {
+        window.centFrames = new Promise(resolve => {
+          document.addEventListener('input', () => {
+            const samples = [], start = performance.now();
+            function sample() {
+              const rows = ['.deal-overview .num-value', '.result-total strong'].map(selector =>
+                [...document.querySelectorAll(selector+' .track[data-moving]')].map(track => ({
+                  glyph:track.textContent,
+                  previous:track.firstElementChild.dataset.previous,
+                  scale:new DOMMatrixReadOnly(getComputedStyle(track).transform).m22,
+                  offset:new DOMMatrixReadOnly(getComputedStyle(track).transform).m42,
+                  visible:getComputedStyle(track.lastElementChild).opacity,
+                })));
+              samples.push(rows);
+              if (performance.now()-start < 780) requestAnimationFrame(sample);
+              else resolve(samples);
+            }
+            requestAnimationFrame(sample);
+          },{once:true});
+        });
+      });
+      await price.press('7');
+      const [priceFrame,resultFrame] = await Promise.all([overview.evaluate(readPlaces),total.evaluate(readPlaces)]);
+      for (const places of [priceFrame,resultFrame]) assert.deepEqual(places.filter(place=>place.moving).map(place=>place.text),['7']);
+      assert.deepEqual(priceFrame.map(({x,y,width})=>[x,y,width]),beforeCent.map(({x,y,width})=>[x,y,width]));
+      assert.equal((await overview.innerText()).replace(/\s/g,''),'14320,57€');
+      assert.equal((await total.innerText()).replace(/\s/g,''),'4200,57€');
+      assert.ok(await leftmost.evaluate(el => el.isConnected && getComputedStyle(el).opacity==='1'));
+      const expectedText = await page.evaluate(() => new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(14320.57));
+      assert.equal(await overview.innerText(),expectedText);
+      const centFrames = await page.evaluate(() => window.centFrames);
+      for (const index of [0,1]) {
+        const moving = centFrames.map(frame=>frame[index]);
+        assert.ok(moving.every(faces=>faces.length<=1));
+        const faces = moving.flat();
+        assert.ok(faces.length > 0);
+        assert.ok(faces.every(face=>face.glyph==='7' && face.scale===1));
+        assert.ok(faces.every(face=>face.previous === undefined ? face.visible==='1' : face.previous==='0' && face.visible==='0'));
+        assert.ok(faces.some(face=>face.previous==='0' && face.offset < -1));
+        assert.ok(faces.some(face=>face.previous === undefined && face.offset > 2));
+        assert.ok(faces.some(face=>face.previous === undefined && face.offset < 1));
+        assert.deepEqual(moving.at(-1),[]);
+      }
+      if (stop) await page.waitForTimeout(380);
+      // Reverse twice before a colour transition settles.
+      await price.fill('9899'); await price.fill('10120'); await price.fill('10120,01');
+      assert.equal(await result.locator('.result-label').innerText(),'Lucro estimado do stand');
+      assert.match(await total.innerText(),/0,01/);
+      for (const amount of [overview,total]) {
+        const places = await amount.evaluate(readPlaces);
+        assert.ok(places.every(place=>place.previous === undefined));
+      }
+      if (stop) { await page.waitForTimeout(850); await stop(); }
+      await price.press('End');
+      for (let i=0;i<4;i++) await price.press('Backspace');
+      assert.equal((await overview.innerText()).replace(/\s/g,''),'1012,00€');
+      await price.pressSequentially('5,36',{delay:15});
+      assert.equal((await overview.innerText()).replace(/\s/g,''),'10125,36€');
+      assert.equal((await total.innerText()).replace(/\s/g,''),'5,36€');
+      assert.ok(await price.evaluate(el=>el===document.activeElement));
+      await price.fill('0');
+      assert.equal(await overview.innerText(),'Por indicar');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await price.fill('12345');
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await overview.evaluate(el => el.getAnimations({subtree:true}).length),0);
+      assert.deepEqual(await total.evaluate(el => [...el.querySelectorAll('.track')].flatMap(n => n.getAnimations())),[]);
+      assert.ok(await total.locator('span').evaluateAll(nodes => nodes.every(node=>getComputedStyle(node).opacity==='1')));
+      assert.equal(await result.evaluate(el => el.scrollWidth <= el.clientWidth),true);
+      if (width === 360 && process.env.SALE_SELECT_PREVIEW_DIR) {
+        await result.screenshot({path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,'resultado-360.png')});
+      }
+    } finally { await page.close(); }
+  }
+});
+
+test('sale form typography aligns dates and their guides with price and plain text', async () => {
+  for (const width of [1280, 390]) {
+    const mobile = width === 390;
+    const page = await browser.newPage({viewport: {width, height: 850}, hasTouch: mobile, isMobile: mobile});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(() => window.reviewReady);
+      await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+      const delivery = page.locator('[name="deliveryDate"]');
+      const price = page.locator('[name="salePrice"]');
+      const model = page.locator('[name="tradeIn.model"]');
+      const guide = delivery.locator('..').locator('.hint').last();
+      const typography = locator => locator.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, style.letterSpacing];
+      });
+      const standard = await typography(model);
+      assert.deepEqual(standard.slice(1), ['400', mobile ? '16px' : '14px', mobile ? '24px' : '21px', 'normal']);
+      for (const field of [price, page.locator('[name="saleDate"]'), delivery, guide]) {
+        assert.deepEqual(await typography(field), standard);
+        assert.equal(await field.evaluate(el => getComputedStyle(el).fontVariantNumeric), 'tabular-nums');
+      }
+      await delivery.pressSequentially('2902');
+      assert.deepEqual(await typography(guide), standard);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test('date separators have equal visible clearance in empty, partial and filled dates', async () => {
+  for (const width of [1280,360]) {
+    const page = await browser.newPage({viewport:{width,height:820},hasTouch:width===360,isMobile:width===360});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(()=>window.reviewReady);
+      const field=page.getByRole('textbox',{name:/Data da entrega/});
+      await field.scrollIntoViewIfNeeded();
+      await page.evaluate(()=>document.fonts.ready);
+      const guide = field.locator('..').locator('.entry-guide');
+      for (const [digits,state] of [['','vazia'],['2','dia'],['90','mes'],['220','ano'],['28','completa']]) {
+        await field.pressSequentially(digits);
+        const gaps = await guide.evaluate(el => {
+          const ctx=document.createElement('canvas').getContext('2d');
+          const ink=[...el.children].map(node=>{
+            const text=node.textContent, style=getComputedStyle(node);
+            ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+            const start=node.getBoundingClientRect().left+ctx.measureText(text.match(/^\s*/u)[0]).width;
+            const glyphs=ctx.measureText(text.trim());
+            return {left:start-glyphs.actualBoundingBoxLeft,right:start+glyphs.actualBoundingBoxRight};
+          });
+          return ink.slice(1).map((part,i)=>Math.round((part.left-ink[i].right)*10)/10);
+        });
+        assert.ok(Math.max(...gaps)-Math.min(...gaps)<=3 && Math.min(...gaps)>=3,
+          JSON.stringify({width,state,gaps}));
+        if (process.env.SALE_SELECT_PREVIEW_DIR) {
+          await field.locator('..').screenshot({path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,`folga-${width}-${state}.png`)});
+          console.info('Folgas visíveis em píxeis CSS',width,state,gaps);
+        }
+      }
+      assert.equal((await field.inputValue()).replace(/\s/g,''),'29/02/2028');
+    } finally {await page.close();}
+  }
+});
+
+test('manual delivery date keeps a caret, editable segments and the ISO form value', async () => {
+  const page = await browser.newPage({viewport:{width:390,height:820},hasTouch:true,isMobile:true});
+  page.on('pageerror', e => console.error(e.message));
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const field = page.getByRole('textbox',{name:/Data da entrega/});
+    const control = field.locator('..');
+    const payload = () => field.evaluate(el => new FormData(el.form).get(el.name));
+    await field.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.activeElement?.blur());
+    const box = await field.boundingBox();
+    const clip = {x:Math.floor(box.x-7),y:Math.floor(box.y-29),width:Math.ceil(box.width+14),height:85};
+    async function capture(file) {
+      if (process.env.SALE_SELECT_PREVIEW_DIR) await page.screenshot({path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,file),clip});
+    }
+    const segmentPositions = () => control.locator('.hint, .divider').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+    const clean = async input => (await input.inputValue()).replace(/\s/g,'');
+    await capture('data-vazia.png');
+    const stop = process.env.SALE_SELECT_RECORD_DIR && await recordControl(page, clip, 'delivery-date.json');
+    await field.click({position:{x:18,y:19}});
+    assert.deepEqual(await field.evaluate(el => [el.selectionStart,el.selectionEnd]),[0,0]);
+    if (stop) await page.waitForTimeout(500);
+    await field.pressSequentially('29',{delay:stop?220:20});
+    assert.ok(/\s\/\s/u.test(await field.inputValue()));
+    if (stop) await page.waitForTimeout(280);
+    await field.pressSequentially('02',{delay:stop?220:20});
+    assert.equal(await clean(field),'29/02/');
+    const enteredPositions = await segmentPositions();
+    assert.equal(await field.evaluate(el => el.validity.valid),false);
+    assert.equal(await payload(),'');
+    if (process.env.SALE_SELECT_PREVIEW_DIR) {
+      await page.waitForTimeout(180);
+      await page.screenshot({path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,'data-escrita.png'),clip});
+    }
+    await field.pressSequentially('2028',{delay:stop?200:15});
+    assert.equal(await clean(field),'29/02/2028');
+    assert.equal(await payload(),'2028-02-29');
+    assert.deepEqual(await segmentPositions(),enteredPositions);
+    // Compare the actual native text advances with the empty guide's two following slots.
+    const delta = await field.evaluate(el => {
+      const probe = document.createElement('span');
+      const style = getComputedStyle(el);
+      Object.assign(probe.style,{fontFamily:style.fontFamily,fontSize:style.fontSize,fontWeight:style.fontWeight,
+        letterSpacing:style.letterSpacing,fontVariantNumeric:style.fontVariantNumeric,
+        whiteSpace:'pre',position:'absolute',width:'max-content',padding:'0',border:'0'});
+      el.parentElement.append(probe);
+      const slots = [...el.parentElement.querySelectorAll('.hint')].map(n => n.getBoundingClientRect().left);
+      const errors = [...el.value.matchAll(/\/\s+/gu)].map((m,i) => {
+        probe.textContent = el.value.slice(0,m.index+m[0].length);
+        return Math.abs(probe.getBoundingClientRect().width - (slots[i+1]-slots[0]));
+      });
+      probe.remove();
+      return errors;
+    });
+    assert.ok(delta.length === 2 && delta.every(px => px < 1.5),JSON.stringify(delta));
+    await capture('data-preenchida.png');
+    await field.press('Home');
+    await field.press('Shift+ArrowRight');
+    await field.press('Shift+ArrowRight');
+    if (stop) await page.waitForTimeout(450);
+    await field.pressSequentially('23',{delay:stop?180:15});
+    assert.equal(await clean(field),'23/02/2028');
+    assert.equal(await payload(),'2028-02-23');
+    if (stop) { await page.waitForTimeout(500); await stop(); }
+    await field.evaluate(el => {const year = el.value.indexOf('2028'); el.setSelectionRange(year,year);});
+    await field.press('Backspace');
+    assert.equal(await clean(field),'23/0/2028');
+    await field.press('3');
+    assert.equal(await payload(),'2028-03-23');
+    await field.fill('29/02/2027');
+    assert.equal(await field.evaluate(el => el.validity.valid),false);
+    await field.press('Alt+ArrowDown');
+    await page.getByRole('dialog',{name:'Escolher data'}).getByRole('button',{name:'Limpar'}).click();
+    assert.equal(await clean(field),'');
+    await field.pressSequentially('15012027');
+    assert.equal(await payload(),'2027-01-15');
+    await field.press('Control+a'); await field.press('Backspace');
+    assert.equal(await payload(),'');
+    assert.equal(await field.evaluate(el => el.validity.valid),true);
+    if (process.env.PLAYWRIGHT_BROWSER_NAME !== 'webkit') {
+      await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+      await page.evaluate(()=>navigator.clipboard.writeText('2028-12-19'));
+      await field.press('Control+v');
+    } else await field.fill('2028-12-19');
+    assert.equal(await clean(field),'19/12/2028');
+    await field.press('Alt+ArrowDown');
+    const panel = page.getByRole('dialog',{name:'Escolher data'});
+    await panel.getByRole('button',{name:'20 de Dezembro de 2028',exact:true}).click();
+    assert.equal(await clean(field),'20/12/2028');
+    assert.equal(await payload(),'2028-12-20');
+    assert.equal(await field.evaluate(el => el === document.activeElement),true);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await control.locator('.segment').count(),0);
+    assert.equal(await control.locator('.hint').first().evaluate(el => getComputedStyle(el).transitionDuration),'0s');
+    await page.goto(origin+'/?campos=venda');
+    const saved = page.getByRole('textbox',{name:/Data de entrega/});
+    assert.equal(await clean(saved),'20/12/2028');
+    await saved.fill('21/12/2028');
+    await page.route('**/?/delivery', async route => {
+      const fd = await new Response(route.request().postDataBuffer(),{headers:{'content-type':route.request().headers()['content-type']}}).formData();
+      assert.equal(fd.get('deliveryDate'),'2028-12-21');
+      await route.fulfill({json:{type:'success',status:200,data:{}}});
+    });
+    const sent = page.waitForResponse(r => r.url().endsWith('?/delivery'));
+    await page.locator('form[action="?/delivery"] [type=submit]').click();
+    await sent;
+  } finally { await page.close(); }
+});
+
+test('registration plate keeps its band and original grouping in the sale and compact vehicle header', async () => {
+  const page = await browser.newPage({viewport:{width:390,height:820},deviceScaleFactor:2});
+  const directory = process.env.SALE_SELECT_PREVIEW_DIR;
+  async function checkPlate(heading, value, portuguese = true) {
+    const plate = heading.locator('.vehicle-plate');
+    const registration = plate.locator('.registration');
+    const band = plate.locator('.plate-band');
+    assert.equal(await registration.textContent(), value);
+    assert.equal(await band.getAttribute('aria-hidden'), 'true');
+    assert.equal((await band.textContent()).trim(), portuguese ? 'P' : '');
+    assert.equal(await band.locator('svg path').count(), portuguese ? 12 : 0);
+    const [frame, strip, text] = await Promise.all([plate.boundingBox(), band.boundingBox(), registration.boundingBox()]);
+    assert.ok(frame.width / frame.height >= 4);
+    assert.ok(strip.width / frame.width >= .09 && strip.width / frame.width <= .13);
+    assert.ok(Math.abs(strip.x + strip.width - text.x) <= 1);
+    assert.ok(strip.height >= frame.height * .8);
+  }
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    for (const [width,theme] of [[390,'dark'],[520,'light']]) {
+      await page.setViewportSize({width,height:820});
+      await page.evaluate(t => document.documentElement.dataset.theme=t,theme);
+      const heading = page.locator('.sale-heading');
+      await checkPlate(heading, 'AA-00-AA');
+      if (directory) await heading.screenshot({path:path.join(directory,'matricula-'+theme+'.png')});
+    }
+    await page.goto(origin+'/?detail=1');
+    await page.waitForFunction(() => window.reviewReady);
+    const heading = page.locator('.vehicle-tags');
+    await page.setViewportSize({width:390,height:820});
+    for (const theme of ['dark','light']) {
+      await page.evaluate(t => document.documentElement.dataset.theme=t,theme);
+      await checkPlate(heading, 'AA-00-AA');
+      if (directory) await heading.screenshot({path:path.join(directory,theme==='dark'?'matricula-compacta.png':'matricula-compacta-light.png')});
+    }
+    const historical = fixture('detail');
+    historical.vehicle.licensePlate = 'AB-12-34';
+    fixtureStates.set('historical-plate', historical);
+    await page.setExtraHTTPHeaders({'x-review-case':'historical-plate'});
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await checkPlate(page.locator('.sale-heading'), 'AB-12-34');
+    await page.goto(origin+'/?detail=1');
+    await page.waitForFunction(() => window.reviewReady);
+    await checkPlate(heading, 'AB-12-34');
+    const imported = fixture('detail');
+    imported.vehicle.licensePlate = 'AB 123-CD';
+    fixtureStates.set('imported-plate', imported);
+    await page.setExtraHTTPHeaders({'x-review-case':'imported-plate'});
+    await page.reload();
+    await page.waitForFunction(() => window.reviewReady);
+    await checkPlate(heading, 'AB 123-CD', false);
+    if (directory) await heading.screenshot({path:path.join(directory,'matricula-neutra.png')});
+  } finally {await page.close();}
+});
+
+test('trade-in brand search keeps the registered selection distinct from keyboard focus', async () => {
+  const page = await browser.newPage({viewport:{width:520,height:820}});
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+    const brand = page.getByRole('combobox', {name:'Marca',exact:true});
+    const model = page.locator('[name="tradeIn.model"]');
+    await model.fill('Modelo de teste');
+    await alignField(brand,142);
+    await brand.fill('citroen');
+    await page.getByRole('option',{name:'Citroën',exact:true}).waitFor();
+    await brand.press('Enter');
+    const saved = page.locator('[name="tradeIn.brand"]');
+    assert.equal(await saved.inputValue(),'Citroën');
+    await brand.fill('BMW');
+    await page.getByRole('option',{name:'BMW',exact:true}).click();
+    assert.equal(await saved.inputValue(),'BMW');
+    assert.equal(await model.inputValue(),'Modelo de teste');
+    await page.mouse.move(1,1);
+    await brand.press('ArrowDown');
+    await brand.press('ArrowDown');
+    const panel = page.getByRole('listbox',{name:'Marcas registadas'});
+    await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.clipPath === '');
+    assert.equal(await panel.locator('[aria-selected=true]').innerText(),'BMW');
+    assert.notEqual(await panel.locator('[data-active]').innerText(),'BMW');
+    assert.equal(await panel.locator('[data-active]').getAttribute('id'), await brand.getAttribute('aria-activedescendant'));
+    assert.equal(await brand.evaluate(el => el === document.activeElement),true);
+    const field = await page.locator('.brand-control').boundingBox();
+    const box = await panel.boundingBox();
+    assert.ok(Math.abs(box.x-field.x)<1 && Math.abs(box.width-field.width)<1 && Math.abs(box.y-field.y-field.height-6)<1);
+    if (process.env.SALE_SELECT_PREVIEW_DIR) {
+      await panel.locator('img').evaluateAll(imgs => Promise.allSettled(imgs.map(img => img.decode())));
+      const clip = {x:Math.max(0,Math.floor(field.x-12)),y:Math.max(0,Math.floor(field.y-30)),
+        width:Math.ceil(field.width+24),height:Math.ceil(box.y+box.height-field.y+46)};
+      await page.screenshot({clip,path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,'marcas-retoma.png')});
+    }
+    await brand.press('Escape');
+    assert.equal(await saved.inputValue(),'BMW');
+    await brand.fill('xyz-ficticia');
+    await page.getByText('Nenhuma marca encontrada.',{exact:false}).waitFor();
+    assert.equal(await saved.inputValue(),'');
+    assert.equal(await brand.evaluate(el => el.checkValidity()),false);
+    await brand.press('Tab');
+    assert.equal(await brand.getAttribute('aria-expanded'),'false');
+  } finally { await page.close(); }
+});
+
+test('expenses, stock filters, publication and sale corrections use canonical quantities', async () => {
+  const page = await browser.newPage({viewport:{width:1200,height:900}});
+  page.on('pageerror', error => console.error(error.message));
+  const posts = [];
+  await page.route(/\?\/(addExpense|updateExpense|publish|commission|reviewCancellation)$/, async route => {
+    const body = await new Response(route.request().postDataBuffer(), {
+      headers:{'content-type':route.request().headers()['content-type']},
+    }).formData();
+    posts.push(Object.fromEntries(body));
+    await route.fulfill({json:{type:'success',status:200,data:{}}});
+  });
+  try {
+    await page.goto(origin+'/?campos=financeiro');
+    const from = page.getByRole('textbox',{name:/Despesa desde/});
+    await from.pressSequentially('3102');
+    await from.press('Tab');
+    assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
+    await from.fill('18/12/2026');
+    await from.press('Tab');
+    await page.waitForFunction(()=>new URL(window.reviewNavigation?.href || location.href).searchParams.get('dateFrom')==='2026-12-18');
+    await page.getByRole('button',{name:'Nova despesa'}).click();
+    for (const [action, amount] of [['addExpense','1250.90'],['updateExpense','1780.60']]) {
+      if (action === 'updateExpense') {
+        await page.getByRole('button',{name:'Mais opções de Renda de teste'}).click();
+        await page.getByRole('menuitem',{name:'Editar despesa'}).click();
+      }
+      const form = page.locator('form[action="?/'+action+'"]');
+      const field = form.locator('[name=amount]');
+      if (action === 'updateExpense') assert.equal(await field.inputValue(), '1\u00a0500,05');
+      await form.locator('[name=description]').fill('Renda de teste');
+      const date = form.locator('[name=date]');
+      if (action === 'updateExpense') assert.equal((await date.inputValue()).replace(/\s/g,''),'01/12/2026');
+      await date.fill('');
+      await date.pressSequentially('19122026');
+      await field.fill(amount.replace('.',','));
+      await form.locator('[type=submit]').click();
+      await form.waitFor({state:'hidden'});
+      assert.equal(posts.at(-1).amount, amount);
+      assert.equal(posts.at(-1).date,'2026-12-19');
+    }
+    await page.goto(origin+'/?campos=filtros');
+    const distance = page.getByRole('textbox',{name:'Quilometragem mín.'});
+    await distance.fill('125000');
+    assert.equal(await distance.inputValue(),'125\u00a0000');
+    await page.waitForFunction(() => window.reviewNavigation?.href.includes('mileageMin=125000'));
+    const year = page.getByRole('textbox',{name:'Ano · Máx.'});
+    await year.fill('2026');
+    assert.equal(await year.inputValue(),'2026');
+    await page.waitForFunction(() => window.reviewNavigation?.href.includes('yearMax=2026'));
+    await page.goto(origin+'/?campos=publicar');
+    await page.locator('[name=salePrice]').fill('15950,87');
+    await page.locator('[name=description]').fill('Viatura fictícia para teste');
+    assert.ok(await page.getByText('Lucro projetado').isVisible());
+    await page.locator('form [type=submit]').click();
+    await page.waitForFunction(() => !document.querySelector('form [type=submit]').disabled);
+    assert.equal(posts.at(-1).salePrice, '15950.87');
+    await page.goto(origin+'/?campos=venda');
+    await page.getByRole('button',{name:'Registar recebimento'}).click();
+    const received = page.locator('[name=receivedOn]');
+    await received.fill('31/12/2099');
+    assert.equal(await received.evaluate(el=>el.checkValidity()),false);
+    await received.fill('10/01/2020');
+    assert.equal(await received.evaluate(el=>el.checkValidity() && new FormData(el.form).get(el.name)), '2020-01-10');
+    await received.locator('xpath=ancestor::form').getByRole('button',{name:'Cancelar'}).click();
+    const commission = page.locator('input[name=commission]');
+    assert.equal(await commission.inputValue(),'1\u00a0230,00');
+    await commission.fill('10000000000');
+    assert.equal(await commission.evaluate(el => el.checkValidity()),false);
+    await commission.fill('1320,70');
+    const sentCommission = page.waitForResponse(r => r.url().endsWith('?/commission'));
+    await page.locator('form[action="?/commission"] [type=submit]').click();
+    await sentCommission;
+    assert.equal(posts.at(-1).commission,'1320.70');
+    await page.getByRole('button',{name:'Anular ou corrigir'}).click();
+    await page.getByRole('button',{name:/Quero desfazer o negócio/}).click();
+    await page.getByRole('button',{name:/Fica no stand/}).click();
+    const purchase = page.getByRole('textbox',{name:'Valor de entrada'});
+    assert.equal(await purchase.inputValue(),'3\u00a0500,05');
+    await purchase.fill('4295,80');
+    await page.getByRole('textbox',{name:'Data de entrada'}).fill('18/12/2026');
+    const review = page.waitForResponse(r => r.url().endsWith('?/reviewCancellation'));
+    await page.getByRole('button',{name:'Rever alteração'}).click();
+    await review;
+    assert.equal(posts.at(-1).independentPurchasePrice,'4295.80');
+    assert.equal(posts.at(-1).independentAcquisitionDate,'2026-12-18');
+  } finally { await page.close(); }
+});
+
+test('simple select rows in the sale form', async () => {
+  const page = await browser.newPage({viewport:{width:520,height:820}});
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+    const source = page.getByRole('combobox', {name: 'Origem do negócio'});
+    const fuel = page.locator('[name="tradeIn.fuel"]');
+    for (const [field, value, file] of [[source, 'WEBSITE', 'origem'], [fuel, 'DIESEL', 'combustivel']]) {
+      await field.selectOption(value);
+      await alignField(field, 140);
+      await page.mouse.move(0, 0);
+      await field.press('Space');
+      const menu = page.locator('.crm-simple-options:popover-open');
+      await menu.waitFor();
+      await page.keyboard.press('ArrowDown');
+      await page.waitForFunction(() => document.querySelector('.crm-simple-options:popover-open')?.style.clipPath === '');
+      await menu.evaluate(async el => {
+        await document.fonts.ready;
+        await Promise.all(el.getAnimations({subtree:true}).map(a => a.finished));
+      });
+      assert.equal(await menu.locator('[aria-selected="true"]').innerText(), await field.evaluate(el => el.selectedOptions[0].label));
+      const selected = menu.getByRole('option', {selected:true}), focused = menu.locator('[data-active]');
+      assert.equal(await selected.count(), 1);
+      const fieldStyle = await field.evaluate(el => {
+        const probe = document.createElement('span');
+        el.parentElement.append(probe);
+        probe.style.color = 'var(--color-border)';
+        const style = getComputedStyle(el);
+        const colors = [style.borderTopColor, getComputedStyle(probe).color];
+        probe.remove();
+        return {colors, shadow:style.boxShadow, radius:style.borderBottomLeftRadius};
+      });
+      for (const theme of ['dark','light']) {
+        await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+        const colors = await field.evaluate(async el => {
+          await new Promise(requestAnimationFrame);
+          await Promise.allSettled(el.getAnimations().map(a => a.finished));
+          const probe = document.createElement('span');
+          el.parentElement.append(probe);
+          probe.style.color = 'var(--color-control, var(--color-bg-0))';
+          const surface = getComputedStyle(probe).color;
+          probe.style.color = 'var(--color-red)';
+          const accent = getComputedStyle(probe).color;
+          probe.remove();
+          const list = document.getElementById(el.getAttribute('aria-controls'));
+          return {
+            surface, field:getComputedStyle(el).backgroundColor, accent,
+            marker:getComputedStyle(list.querySelector('[aria-selected="true"]'), '::before').backgroundColor,
+            selected:getComputedStyle(list.querySelector('[aria-selected="true"]')).backgroundColor,
+            focus:getComputedStyle(list.querySelector('[data-active]')).outlineStyle,
+          };
+        });
+        assert.equal(colors.field, colors.surface, file + ' preserves its input surface in ' + theme);
+        assert.equal(colors.marker, colors.accent);
+        assert.equal(colors.selected, 'rgba(0, 0, 0, 0)');
+        assert.equal(colors.focus, 'solid');
+        if (process.env.SALE_SELECT_PREVIEW_DIR) {
+          const anchor = await field.boundingBox(), box = await menu.boundingBox();
+          const clip = {x:Math.floor(anchor.x-12), y:Math.floor(anchor.y-33), width:Math.ceil(anchor.width+24), height:Math.ceil(box.y+box.height-anchor.y+48)};
+          const suffix = theme === 'light' ? '-claro' : '';
+          await page.screenshot({path:path.join(process.env.SALE_SELECT_PREVIEW_DIR, file+suffix+'.png'),clip});
+        }
+      }
+      await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+      assert.equal(fieldStyle.colors[0], fieldStyle.colors[1], file + ' border');
+      assert.ok(parseFloat(fieldStyle.radius) > 0, file + ' retains its rounded corner');
+      assert.equal(fieldStyle.shadow, 'none', file + ' shadow');
+      assert.notEqual(await selected.innerText(), await focused.innerText());
+      const next = await focused.innerText();
+      await focused.locator('.option-label').hover();
+      assert.equal(await menu.getAttribute('data-navigation'), 'pointer');
+      assert.equal(await focused.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+      assert.equal(await selected.evaluate(el => getComputedStyle(el, '::before').width), '4px');
+      assert.equal(await field.inputValue(), value);
+      const menuId = await menu.getAttribute('id');
+      await focused.locator('.option-label').click();
+      assert.equal(await field.evaluate(el => el.selectedOptions[0].label), next);
+      const exit = await page.evaluate(async id => {
+        const el = document.getElementById(id);
+        while (el?.isConnected && !el.style.clipPath) await new Promise(requestAnimationFrame);
+        const matrix = new DOMMatrix(getComputedStyle(el).transform);
+        return {inert:el.inert, scale:[matrix.a, matrix.d], closing:el.style.clipPath.startsWith('inset(')};
+      }, menuId);
+      assert.deepEqual(exit, {inert:true, scale:[1, 1], closing:true});
+      await page.waitForFunction(id => !document.getElementById(id), menuId);
+    }
+    if (process.env.SALE_SELECT_RECORD_DIR) {
+      await source.selectOption('WEBSITE');
+      await alignField(source, 140);
+      await page.mouse.move(0, 0);
+      const anchor = await source.boundingBox();
+      const clip = {x:Math.floor(anchor.x-12), y:Math.floor(anchor.y-33), width:Math.ceil(anchor.width+24), height:420};
+      const stop = await recordControl(page, clip, 'select-preview.json');
+      await page.waitForTimeout(500);
+      await source.click();
+      await page.waitForTimeout(460);
+      await source.press('ArrowDown');
+      await page.waitForTimeout(520);
+      await source.press('ArrowDown');
+      await page.waitForTimeout(480);
+      await source.press('Enter');
+      await page.waitForTimeout(520);
+      await source.click();
+      await page.waitForTimeout(520);
+      await source.press('Escape');
+      await page.waitForTimeout(260);
+      await stop();
+    }
+  } finally { await page.close(); }
+});
+
+test('simple selects always open below and expose the last option', async () => {
+  const page = await browser.newPage({viewport:{width:390,height:450},hasTouch:true});
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+    const source = page.getByRole('combobox', {name: 'Origem do negócio'});
+    const fuel = page.locator('[name="tradeIn.fuel"]');
+    for (const field of [source, fuel]) {
+      await alignField(field, 404);
+      assert.ok(await field.evaluate(el => innerHeight - el.getBoundingClientRect().bottom < 12));
+      if (field === source) await field.tap();
+      else await field.press('Space');
+      const menu = page.getByRole('listbox');
+      await menu.waitFor();
+      const frames = await menu.evaluate(async el => {
+        const values = new Set();
+        while (el.style.clipPath) {
+          values.add(el.style.clipPath);
+          await new Promise(requestAnimationFrame);
+        }
+        return values.size;
+      });
+      assert.ok(frames >= 2, 'the surface unfolds progressively');
+      const box = await menu.boundingBox(), anchor = await field.boundingBox();
+      assert.ok(Math.abs(box.y - anchor.y - anchor.height - 6) <= 1 && box.y + box.height <= 450);
+      assert.ok(await menu.evaluate(el => el.scrollHeight > el.clientHeight));
+      const last = menu.getByRole('option').last();
+      const lastValue = await field.evaluate(el => el.options[el.options.length - 1].value);
+      if (field === source) {
+        await menu.hover();
+        await page.mouse.wheel(0, 1000);
+        await page.waitForFunction(() => document.querySelector('.crm-simple-options:popover-open').scrollTop > 0);
+      } else {
+        await page.keyboard.press('End');
+      }
+      const lastBox = await last.boundingBox();
+      assert.ok(lastBox.y >= box.y && lastBox.y + lastBox.height <= box.y + box.height);
+      if (field === source) await last.tap();
+      else await page.keyboard.press('Enter');
+      assert.equal(await field.inputValue(), lastValue);
+      assert.equal(await field.evaluate(el => el === document.activeElement), true);
+      assert.equal(await menu.count(), 0);
+      await page.waitForFunction(() => !document.querySelector('.crm-simple-options[inert]'));
+    }
+    await fuel.press('Space');
+    await page.waitForTimeout(70);
+    await fuel.press('Escape');
+    await page.waitForTimeout(25);
+    const shrinking = await page.locator('.crm-simple-options[inert]').evaluate(el => el.style.clipPath);
+    await fuel.press('Space');
+    assert.ok(shrinking && await menuIsOpening());
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    async function menuIsOpening() {
+      return page.getByRole('listbox').evaluate(el => el.style.clipPath.startsWith('inset('));
+    }
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await fuel.press('Space');
+    const menu = page.locator('.crm-simple-options:popover-open');
+    assert.equal(await menu.evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.count(), 0);
+    assert.equal(await fuel.inputValue(), 'LPG');
+  } finally { await page.close(); }
+});
 before(async () => {
   await mkdir(path.join(appRoot, '.svelte-kit'), { recursive: true });
   directory = await mkdtemp(path.join(appRoot, '.svelte-kit/sale-document-warning-'));
@@ -96,24 +1400,51 @@ before(async () => {
   );
   await write(
     'client.js',
-    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app'),props:{data:window.reviewData,detail:window.reviewDetail,mode:window.reviewMode}});window.reviewReady=true;`,
+    `import './review.css';import {installSimpleSelects} from '$lib/forms/simpleSelect';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app'),props:{data:window.reviewData,detail:window.reviewDetail,mode:window.reviewMode}});installSimpleSelects();window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
     `import {render} from 'svelte/server';import App from './App.svelte';export const html=(data,detail,mode)=>render(App,{props:{data,detail,mode}}).body;`,
   );
+  await write('stores.js',"import {readable} from 'svelte/store';export const navigating=readable(null);export const page=readable({data:{currentUser:{role:'ADMIN'},access:{editCatalog:true,createVehicle:true,socialPublishing:true}},url:new URL('http://localhost/')});");
+  await write('numeric-workflows.js', `
+    import './review.css';
+    import { mount } from 'svelte';
+    import Finance from '../../src/routes/(app)/financeiro/+page.svelte';
+    import Publish from '../../src/routes/(app)/viaturas/[id]/publicar/+page.svelte';
+    import Filters from '$lib/components/vehicle/VehicleFilters.svelte';
+    import Sale from '../../src/routes/(app)/vendas/[id]/+page.svelte';
+    const expense = {id:'expense-fixture',description:'Renda de teste',category:'RENT',amount:'1500.05',date:'2026-12-01'};
+    const tradeIn = {brand:'Renault',model:'Clio',year:2016,mileage:123456,fuel:'DIESEL',allowanceValue:'3500.05',disposition:'STOCK'};
+    const sale = {id:'sale-test',saleDate:'2026-12-01',vehicle:window.reviewData.vehicle,customer:window.reviewData.customers[0],
+      commissionGross:'1230.00',commission:'1000',commissionVat:'230',salePrice:'15950.87',tradeIn,deliveryDate:'2028-12-20',deliveryStatus:'PENDING'};
+    const workflows = {
+      financeiro: [Finance, {data:{expensesFilters:{},expenses:{items:[expense],total:1,totalSum:expense.amount,page:1,totalPages:1,pageSize:25}}}],
+      filtros: [Filters, {filters:{}}],
+      publicar: [Publish, {data:window.reviewData}],
+      venda: [Sale, {data:{sale,timeline:{items:[],total:0},resolutionContext:{deletionBlockers:[],tradeInDeletionBlockers:[],followingVehicles:[],
+        tradeIn:{purchasePrice:'3500.05',acquisitionDate:'2026-12-01'}}}}],
+    };
+    const [component,props] = workflows[new URLSearchParams(location.search).get('campos')];
+    mount(component,{target:document.querySelector('main'),props});`);
   await write('paths.js', "export const base='';");
+  await write('environment.js', "export const browser = typeof window !== 'undefined';");
   await write(
     'navigation.js',
     "import {hasUnsavedForms} from '$lib/forms/formFeedback';export const afterNavigate=(callback)=>{if(typeof window!=='undefined')queueMicrotask(()=>callback({from:window.reviewFrom?{url:new URL(window.reviewFrom,location.origin)}:null,to:{url:new URL(location.href)}}));};export const goto=async(href,options)=>{window.reviewNavigation={href,options,dirty:hasUnsavedForms()};if(window.reviewSimulateNavigation){history.pushState({},'',href);window.dispatchEvent(new Event('fixture-navigate'));}};export const invalidateAll=async()=>{if(typeof window!=='undefined')window.dispatchEvent(new Event('fixture-invalidate'));};",
   );
   await write('public.js', "export const PUBLIC_WEBSITE_URL='http://website.fixture';");
-  await write('session.js', 'export const sessionFetch=(...args)=>fetch(...args);');
+  await write('session.js', 'export const sessionFetch=(...args)=>fetch(...args);export const refreshCrmSession=async()=>{};');
   await write(
     'enhance.js',
     `export function enhance(form,callback){const submit=async event=>{event.preventDefault();let cancelled=false;const handler=await callback({formElement:form,formData:new FormData(form),cancel(){cancelled=true;}});if(cancelled)return;const response=await fetch(form.action,{method:'POST',body:new FormData(form)});const result=await response.json();await handler?.({result,update:async()=>{window.dispatchEvent(new Event('fixture-invalidate'));}});};form.addEventListener('submit',submit);return {destroy(){form.removeEventListener('submit',submit);}};}`,
   );
   server = httpServer(async (req, res) => {
+    if (req.url.startsWith('/?campos=')) {
+      res.writeHead(200, {'content-type':'text/html; charset=utf-8'});
+      res.end(await vite.transformIndexHtml('/', '<main></main><script>window.reviewData='+JSON.stringify(fixture())+'</script><script type="module" src="/numeric-workflows.js"></script>'));
+      return;
+    }
     if (req.url.startsWith('/viaturas/')) {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end('<h1>Ficha de teste</h1>');
@@ -163,6 +1494,8 @@ before(async () => {
         { find: '$lib/auth/session', replacement: path.join(directory, 'session.js') },
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
+        { find: '$app/environment', replacement: path.join(directory, 'environment.js') },
+        { find: '$app/stores', replacement: path.join(directory,'stores.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
         { find: '$env/static/public', replacement: path.join(directory, 'public.js') },
         { find: '$lib', replacement: path.join(appRoot, 'src/lib') },
@@ -181,7 +1514,7 @@ before(async () => {
     optimizeDeps: { entries: ['client.js'], include: ['heic-to/next'] },
     logLevel: 'error',
   });
-  browser = await chromium.launch({
+  browser = process.env.PLAYWRIGHT_BROWSER_NAME === 'webkit' ? await webkit.launch() : await chromium.launch({
     headless: true,
     channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || 'chrome',
   });
@@ -189,7 +1522,10 @@ before(async () => {
 after(async () => {
   await browser?.close();
   await vite?.close();
-  if (server) await new Promise((r) => server.close(r));
+  if (server) {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
 });
 
 for (const scenario of ['normal', 'pending', 'blocked'])
@@ -200,6 +1536,11 @@ for (const scenario of ['normal', 'pending', 'blocked'])
     await page.route('**/vender/oportunidades?*', (route) => route.fulfill({ json: { items: [] } }));
     await page.route('**/?/submit', async (route) => {
       posts++;
+      assert.match(route.request().postDataBuffer().toString(), /name="salePrice"\r?\n\r?\n19000\r?\n/);
+      if (scenario==='normal') {
+        assert.match(route.request().postDataBuffer().toString(),/garantia-demo\.pdf/);
+        assert.match(route.request().postDataBuffer().toString(),/name="deliveryDate"\r?\n\r?\n2027-03-14\r?\n/);
+      }
       assert.match(route.request().postData() ?? '', /WALK_IN/);
       await route.fulfill({
         json: { type: 'failure', status: 422, data: { error: 'Falha de teste: dados mantidos.' } },
@@ -208,18 +1549,406 @@ for (const scenario of ['normal', 'pending', 'blocked'])
     try {
       await page.goto(`${origin}/?${scenario}`);
       await page.waitForFunction(() => window.reviewReady);
-      await page.getByRole('button', { name: /Cliente teste/ }).click();
+      if (scenario === 'normal') {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        for (const width of [390, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate(() => document.fonts.ready);
+          const notes = await page.locator('.vehicle-review').boundingBox();
+          const documents = await page.locator('.documents-dock').boundingBox();
+          const heading = await page.locator('.sale-heading').boundingBox();
+          assert.ok(heading.y + heading.height <= notes.y && notes.y + notes.height <= documents.y);
+          if (process.env.SALE_PREVIEW_DIR) {
+            await page.screenshot({path: path.join(process.env.SALE_PREVIEW_DIR, 'notas-venda-' + width + '.png'),
+              clip: {x: 0, y: 0, width, height: Math.ceil(documents.y + documents.height + 8)}});
+          }
+        }
+        const offsets = await page.locator('.archive-head').evaluate(row => {
+          const center = el => {
+            const rect = el.getBoundingClientRect();
+            return rect.top + rect.height / 2;
+          };
+          const intro = row.querySelector('.archive-intro');
+          return [center(intro) - center(row.querySelector('.attach')), center(intro) - center(row)];
+        });
+        assert.ok(offsets.every(delta => Math.abs(delta) < 1), 'Attachment text is vertically centered');
+        await page.setViewportSize({ width: 390, height: 900 });
+      }
+      if (scenario === 'blocked') {
+        let requests = 0;
+        await page.route('**/clientes/pesquisar?*', route => {
+          requests++;
+          return route.fulfill({ status: 503, body: '' });
+        });
+        const search = page.getByRole('searchbox');
+        await search.fill('zzzzsemcorrespondencia'.repeat(5));
+        await page.getByText('Nenhum cliente encontrado.').waitFor();
+        await page.waitForTimeout(350);
+        assert.equal(requests, 0);
+        const createBuyer = page.locator('.customer-list').getByRole('button', { name: 'Criar cliente' });
+        assert.ok(await createBuyer.isVisible());
+        assert.equal(await createBuyer.evaluate(el => getComputedStyle(el).textDecorationLine), 'none');
+        await createBuyer.click();
+        await page.locator('.customer-dialog[open]').waitFor();
+        await page.keyboard.press('Escape');
+        await search.fill('');
+      }
+      const price = page.locator('[name=salePrice]');
+      if (scenario === 'normal') {
+        const search = page.getByRole('searchbox');
+        await search.click();
+        await search.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        assert.ok(await search.evaluate(el => {
+          const inner = getComputedStyle(el);
+          const outer = getComputedStyle(el.parentElement);
+          return el === document.activeElement && inner.boxShadow === 'none' &&
+            inner.outlineStyle === 'none' && inner.borderTopWidth === '0px' &&
+            outer.boxShadow !== 'none';
+        }), 'keyboard focus is visible on the whole buyer search field only');
+      }
+      await page.getByRole('button', { name: 'Selecionar cliente', exact: true }).click();
+      assert.equal(await page.getByRole('searchbox').evaluate(el => el === document.activeElement), true);
+      assert.equal(await page.locator('.customer-search').evaluate(el => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--color-red)';
+        el.append(probe);
+        const matches = getComputedStyle(el).borderTopColor === getComputedStyle(probe).color;
+        probe.remove();
+        return matches;
+      }), true);
+      if (scenario === 'normal') {
+        const search = page.getByRole('searchbox');
+        const rows = page.locator('.customer-option');
+        let failSearch = true;
+        const list = page.locator('.customer-list');
+        const initialHeight = await list.evaluate(el => el.offsetHeight);
+        await page.route('**/clientes/pesquisar?*', route => failSearch
+          ? route.fulfill({status: 503, body: ''})
+          : route.fulfill({ json: {
+          items: ['Diogo', 'Duarte'].map(name => ({
+            id: 'remote-' + name, name, nif: '', phone: '', _count: { sales: 0 },
+          })),
+          total: 2,
+        }}));
+        await search.fill('zzzzzzzzzzz');
+        assert.equal(await page.getByText('Nenhum cliente encontrado.').count(), 0);
+        await page.locator('.customer-search').getByRole('status', {name: ''}).filter({hasText: 'A pesquisar…'}).waitFor();
+        await page.getByRole('button', { name: 'Tentar novamente' }).waitFor();
+        assert.ok(await list.evaluate(el => el.offsetHeight) < initialHeight);
+        await search.fill('d');
+        assert.deepEqual(await rows.locator('.font-display').allTextContents(), ['Diogo']);
+        await page.getByText('Resultados locais').waitFor();
+        assert.equal(await page.getByText('Não foi possível concluir a pesquisa.').count(), 0);
+        await page.waitForFunction(() => {
+          const el = document.querySelector('.customer-list');
+          return el.offsetHeight === el.querySelector('.customer-option').offsetHeight + 8;
+        });
+        failSearch = false;
+        await page.getByRole('button', { name: 'Repetir pesquisa' }).click();
+        await page.getByRole('button', { name: /Duarte/ }).waitFor();
+        assert.deepEqual(await rows.locator('.font-display').allTextContents(), ['Diogo', 'Duarte']);
+        await page.waitForFunction(() => {
+          const el = document.querySelector('.customer-list');
+          return el.offsetHeight === el.firstElementChild.offsetHeight + 8;
+        });
+        await search.fill('');
+        await page.getByRole('radio', { name: 'Comerciante' }).click();
+        await page.locator('[data-edit-tone="saved"]').waitFor();
+        await page.getByRole('radio', { name: 'Particular' }).click();
+        const vehicleVat = page.locator('.summary-costs dt').filter({ hasText: 'IVA da viatura' });
+        const vatValue = vehicleVat.locator('+ dd');
+        assert.match(await vehicleVat.innerText(), /Regime da margem · 23%/);
+        assert.match(await vatValue.innerText(), /1\s?682,93/);
+        await price.fill('');
+        assert.equal(await vatValue.innerText(), 'Por apurar');
+        await price.fill('9900');
+        assert.equal(await vatValue.innerText(), 'Sem cobrança');
+        await price.fill('19000');
+        await page.locator('[data-edit-tone="saved"]').waitFor();
+        const tradeIn = page.getByRole('checkbox', { name: /Cliente entrega carro/ });
+        const tradeStatus = page.locator('.trade-panel .panel-meta');
+        assert.equal(await tradeStatus.innerText(), 'Opcional');
+        const opening = await tradeIn.evaluate(async checkbox => {
+          window.scrollBy({ top: checkbox.getBoundingClientRect().top - innerHeight + 110, behavior: 'instant' });
+          const before = scrollY;
+          const samples = [];
+          checkbox.click();
+          await new Promise(resolve => {
+            requestAnimationFrame(function sample() {
+              const fields = document.getElementById('trade-in-fields');
+              samples.push({ height: fields.offsetHeight, y: scrollY });
+              if (!fields.getAnimations().length && samples.length > 2) resolve();
+              else requestAnimationFrame(sample);
+            });
+          });
+          return { before, samples };
+        });
+        const expanded = opening.samples.at(-1);
+        const clearance = await page.locator('.trade-panel').evaluate(panel => ({
+          actual: innerHeight - panel.getBoundingClientRect().bottom,
+          target: parseFloat(getComputedStyle(panel).scrollMarginBottom),
+        }));
+        assert.ok(clearance.actual >= clearance.target - 3, JSON.stringify(clearance));
+        assert.ok(opening.samples.some(({ height, y }) =>
+          height < expanded.height * 0.85 && y > opening.before + 4
+        ), 'scroll starts while the trade-in fields are still opening');
+        assert.ok(expanded.y > opening.before + 20);
+        await page.waitForTimeout(100);
+        assert.ok(Math.abs(await page.evaluate(() => scrollY) - expanded.y) <= 2, 'no second scroll after expansion');
+        assert.equal(await tradeStatus.innerText(), 'Entra no stock');
+        const labels = await page.locator('.sale-field-label, .sale-opportunity label > span:first-child').evaluateAll(elements =>
+          elements.map(el => {
+            const style = getComputedStyle(el);
+            return [style.fontSize, style.fontWeight, style.color].join('/');
+          })
+        );
+        assert.equal(new Set(labels).size, 1, 'Native and custom fields use the same label style');
+        const fuel = page.locator('[name="tradeIn.fuel"]');
+        assert.equal(await fuel.locator('option:checked').innerText(), 'Selecionar combustível');
+        const placeholderColor = await fuel.evaluate(el => getComputedStyle(el).color);
+        await fuel.selectOption('DIESEL');
+        assert.notEqual(await fuel.evaluate(el => getComputedStyle(el).color), placeholderColor);
+        const pending = page.locator('[name="tradeIn.pendingDocFlags.registration"]');
+        await pending.check();
+        await page.getByRole('radio', { name: 'Abate / desmanche' }).click();
+        assert.equal(await tradeStatus.innerText(), 'Para abate');
+        await pending.waitFor({ state: 'detached' });
+        await page.getByRole('radio', { name: 'Pôr à venda no stand' }).click();
+        await pending.waitFor({ state: 'visible' });
+        assert.ok(await pending.isChecked());
+        await page.waitForFunction(() => {
+          const box = document.querySelector('.trade-documents-content').getBoundingClientRect();
+          const card = document.querySelector('.trade-panel').getBoundingClientRect();
+          return box.height > 100 && card.bottom <= innerHeight - 78 && box.top >= 0;
+        });
+        const restingScroll = await page.evaluate(() => new Promise(resolve => {
+          let previous = scrollY, stable = 0;
+          function frame() {
+            stable = previous === scrollY ? stable + 1 : 0;
+            previous = scrollY;
+            if (stable >= 6) resolve(scrollY);
+            else requestAnimationFrame(frame);
+          }
+          requestAnimationFrame(frame);
+        }));
+        assert.ok(restingScroll > 0);
+        assert.ok(await pending.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+        await tradeIn.uncheck();
+      }
       const source = page.getByRole('combobox', { name: 'Origem do negócio' });
+      assert.ok(await source.isVisible());
+      assert.ok(await page.locator('.customer-list').isVisible());
+      if (scenario === 'normal') {
+        for (const width of [1440, 390]) {
+          await page.setViewportSize({ width, height: 900 });
+          const field = await source.boundingBox();
+          const list = await page.locator('.customer-list').boundingBox();
+          assert.ok(field.y >= list.y + list.height);
+          assert.ok(Math.abs(list.width - field.width) < 2);
+          if (process.env.SALE_PREVIEW_DIR) {
+            await page.locator('.customer-panel').screenshot({
+              path: path.join(process.env.SALE_PREVIEW_DIR, 'origem-' + width + '.png'),
+            });
+          }
+        }
+      }
       assert.equal(await source.locator('option').first().textContent(), 'Por identificar');
       await source.selectOption('WALK_IN');
-      const submit = page.getByRole('button', { name: 'Registar venda', exact: true });
       if (scenario === 'normal') {
-        const calculation = page.getByText('Ver cálculo', { exact: true });
+        const row = page.getByRole('button', { name: /Cliente teste/ });
+        await row.scrollIntoViewIfNeeded();
+        const travel = await row.evaluate(el =>
+          el.getBoundingClientRect().top - el.closest('.buyer-stage').getBoundingClientRect().top
+        );
+        assert.ok(travel > 80, 'exercise a buyer below the search field in a scrolled list');
+        await row.evaluate(el => el.click());
+        const motion = await page.locator('.selected-person').evaluate(el => {
+          const transform = el.getAnimations().flatMap(a => a.effect.getKeyframes()).find(f => f.transform);
+          return { start: transform?.transform, opacity: getComputedStyle(el).opacity };
+        });
+        assert.match(motion.start, /translate/);
+        assert.equal(motion.opacity, '1');
+      } else {
+        await page.getByRole('button', { name: /Cliente teste/ }).click();
+      }
+      if (scenario === 'normal') {
+        const changeBuyer = page.getByRole('button', { name: 'Trocar', exact: true });
+        const card = page.locator('.selected-person');
+        const surface = el => getComputedStyle(el).backgroundImage;
+        const fade = await card.evaluate(surface);
+        assert.match(fade, /linear-gradient/);
+        assert.equal(fade, await page.locator('.customer-panel .panel-header').evaluate(surface));
+        assert.equal(fade, await page.locator('.trade-option').evaluate(surface));
+        const background = el => getComputedStyle(el).backgroundColor;
+        const cardBackground = await card.evaluate(background);
+        const buttonBackground = await changeBuyer.evaluate(background);
+        await changeBuyer.hover();
+        assert.equal(await changeBuyer.evaluate(el => getComputedStyle(el).textDecorationLine), 'none');
+        await page.waitForFunction(initial =>
+          getComputedStyle(document.querySelector('.change-customer')).backgroundColor !== initial,
+          buttonBackground
+        );
+        assert.equal(await card.evaluate(background), cardBackground);
+        await changeBuyer.click();
+        assert.ok(await page.getByRole('searchbox').evaluate(el => el === document.activeElement));
+        const opensDown = await page.locator('.buyer-stage').evaluate(el => {
+          const frames = el.getAnimations().flatMap(a => a.effect.getKeyframes());
+          return parseFloat(frames.at(-1)?.height) > parseFloat(frames[0]?.height);
+        });
+        assert.ok(opensDown, 'the picker reveals the results by growing downwards');
+        await page.getByRole('button', { name: /Cliente teste/ }).click();
+        await changeBuyer.evaluate(el => el.click());
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.getByRole('button', { name: /Cliente teste/ }).click();
+        assert.equal(await card.evaluate(el => el.getAnimations().length), 0);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+      }
+      assert.equal(await source.inputValue(), 'WALK_IN');
+      await page.getByRole('heading', {name:'Cliente teste',exact:true}).waitFor();
+      assert.equal(await page.locator('.buyer-kind').innerText(), 'Particular');
+      const tagColor = () => page.locator('.buyer-kind').evaluate(el => getComputedStyle(el).color);
+      const particularColor = await tagColor();
+      assert.equal(await page.locator('.buyer-identification').innerText(), 'NIF 123456789');
+      const submit = page.getByRole('button', { name: 'Registar venda', exact: true });
+      const readNotes = page.getByRole('checkbox', { name: 'Confirmo que li as notas desta viatura.' });
+      if (scenario === 'pending') {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+      }
+      if (scenario === 'blocked') assert.equal(await readNotes.count(), 0);
+      else {
+        await submit.click();
+        assert.equal(await readNotes.evaluate(el => el.validity.valueMissing), true);
+        const label = readNotes.locator('..');
+        const caption = await label.locator('span').first().boundingBox();
+        const hint = await label.locator('.crm-field-error').boundingBox();
+        assert.ok(hint.y >= caption.y + caption.height - 1 && Math.abs(hint.x - caption.x) < 1);
+        const summary = page.locator('[data-form-error-summary]');
+        if (scenario === 'pending') {
+          await summary.getByRole('link',{name:/Retoma/}).click();
+          await page.waitForFunction(() => document.activeElement?.dataset.errorField === 'tradeIn.brand');
+        } else assert.equal(await summary.count(), 0);
+        assert.equal(posts, 0);
+        await readNotes.check();
+        if (scenario === 'pending') {
+          await submit.click();
+          await page.waitForFunction(() => document.activeElement?.dataset.errorField === 'tradeIn.brand');
+          assert.equal(await summary.count(), 0);
+          const count = page.locator('.trade-panel [data-section-error-count]');
+          const before = parseInt(await count.innerText());
+          await page.locator('[name="tradeIn.model"]').fill('Modelo de teste');
+          assert.equal(parseInt(await count.innerText()), before - 1);
+          await page.getByRole('checkbox', {name: /Cliente entrega carro/}).uncheck();
+        }
+      }
+      if (scenario === 'normal') {
+        await page.getByRole('radio', { name: 'Comerciante' }).click();
+        assert.equal(await page.locator('.buyer-kind').innerText(), 'Comerciante');
+        assert.notEqual(await tagColor(), particularColor);
+        assert.match(await page.locator('.summary-costs').innerText(), /Sem cobrança/);
+        const result = page.locator('.sale-result');
+        const summaryPanel = page.locator('.sale-summary .panel-surface');
+        const radius = el => getComputedStyle(el).borderTopLeftRadius;
+        assert.equal(await summaryPanel.evaluate(radius), await page.locator('.customer-panel').evaluate(radius));
+        assert.ok(await summaryPanel.getByRole('button', { name: 'Registar venda', exact: true }).isVisible());
+        const margin = page.locator('.summary-costs dt', {hasText: 'Margem após despesas'});
+        await margin.waitFor({state:'detached'});
+        assert.equal(await result.locator('.result-label').innerText(), 'Lucro estimado do stand');
+        assert.deepEqual(await page.locator('.deal-overview dt').allTextContents(), ['Preço de venda', 'Preço de compra']);
+        const tint = () => result.evaluate(async el => { getComputedStyle(el).color; await Promise.allSettled(el.getAnimations().map(a => a.finished)); return getComputedStyle(el).color; });
+        const positive = await tint();
+        await price.fill('');
+        assert.equal(await result.locator('.result-label').innerText(), 'Resultado por apurar');
+        assert.equal((await result.locator('.num-value').innerText()).trim(), '—');
+        await price.fill('10120');
+        assert.equal(await result.locator('.result-label').innerText(), 'Sem lucro nem prejuízo');
+        assert.match(await result.locator('.num-value').innerText(), /0,00/);
+        const neutral = await tint();
+        await price.fill('9900');
+        assert.equal(await result.locator('.result-label').innerText(), 'Prejuízo estimado do stand');
+        const negative = await tint();
+        assert.equal(new Set([positive, neutral, negative]).size, 3);
+        await price.fill('19000');
+        if (process.env.SALE_PREVIEW_DIR) {
+          await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+          for (const width of [1440,390]) {
+            await page.setViewportSize({width,height:900});
+            const heading = await page.locator('.buyer-heading').boundingBox();
+            const tag = await page.locator('.buyer-kind').boundingBox();
+            assert.ok(Math.abs(heading.x + heading.width - tag.x - tag.width) < 1);
+            const sheet = page.locator('.sale-sheet');
+            for (const selector of ['.deal-overview dt', '.summary-costs dt', '.result-label', '.cancel-sale']) {
+              const rect = await sheet.locator(selector).first().boundingBox();
+              assert.ok(Math.abs(rect.x - heading.x) < 1, selector + ' aligns with the buyer name');
+            }
+            for (const selector of ['.deal-overview dd', '.summary-costs dd', '.result-total strong']) {
+              const rect = await sheet.locator(selector).first().boundingBox();
+              assert.ok(Math.abs(rect.x + rect.width - tag.x - tag.width) < 1, selector + ' aligns with the buyer tag');
+            }
+            await page.locator('.sale-summary').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR, 'resumo-' + width + '.png')});
+            await page.locator('.documents').scrollIntoViewIfNeeded();
+            await page.locator('.documents').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR, 'documentos-' + width + '.png')});
+          }
+        }
+        await page.getByRole('radio', { name: 'Particular' }).click();
+        const saleDate = page.locator('[name=saleDate]');
+        const originalDate = await saleDate.inputValue();
+        await saleDate.fill('2026-03-15');
+        assert.equal(await page.locator('.sheet-header time').innerText(), '15/03/2026');
+        await saleDate.fill(originalDate);
+        if (process.env.SALE_PREVIEW_DIR) {
+          await page.locator('.sale-summary').screenshot({
+            path: path.join(process.env.SALE_PREVIEW_DIR, 'resumo-particular.png'),
+          });
+          await page.locator('.summary-buyer').screenshot({
+            path: path.join(process.env.SALE_PREVIEW_DIR, 'cabecalho-particular.png'),
+          });
+          await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+          await page.locator('.sale-sheet').screenshot({
+            path: path.join(process.env.SALE_PREVIEW_DIR, 'ficha-clara.png'),
+          });
+          await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+        }
+        const badge = page.locator('.documents .count');
+        assert.ok(await margin.isVisible());
+        assert.equal(await badge.count(), 0);
+        await page.getByRole('button',{name:'Imprimir garantia do stand'}).click();
+        await page.getByRole('dialog').waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByLabel('Anexar documentos da venda',{exact:true}).setInputFiles({name:'garantia-demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')});
+        assert.equal((await badge.textContent()).trim(), '1 anexo');
+        const fileRow = await page.locator('.documents .file').boundingBox();
+        const printArea = await page.getByRole('group', {name:'Imprimir documentos'}).boundingBox();
+        assert.ok(fileRow.y + fileRow.height <= printArea.y + 1);
+        if (process.env.SALE_PREVIEW_DIR) {
+          await page.locator('.documents').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR, 'documentos-com-anexo.png')});
+        }
+        await page.getByRole('button', { name: 'Remover garantia-demo.pdf' }).click();
+        assert.equal(await badge.count(), 0);
+        await page.getByLabel('Anexar documentos da venda',{exact:true}).setInputFiles({name:'garantia-demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')});
+        assert.match(await page.getByRole('link',{name:'Imprimir requerimento de registo automóvel'}).getAttribute('href'),/registo-automovel\.pdf/);
+        await page.getByRole('button', { name: 'garantia-demo.pdf', exact: true }).click();
+        await page.getByRole('dialog', { name: 'Pré-visualização do documento' }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.ok(await page.getByText('Preço de compra', { exact: true }).last().isVisible());
+        const calculation = page.getByText('Ver detalhe do IVA', { exact: true });
         await calculation.hover();
         assert.equal(await calculation.evaluate((element) => getComputedStyle(element).boxShadow), 'none');
         await calculation.click();
         assert.equal(await calculation.evaluate((element) => element.parentElement.open), true);
+        assert.equal(await page.getByText(/regime (da|de) margem/i).count(), 1);
+        const duration = () => calculation.evaluate(el =>
+          parseFloat(getComputedStyle(el.parentElement, '::details-content').transitionDuration)
+        );
+        assert.equal(await duration(), 0.24);
+        await calculation.press('Enter');
+        assert.equal(await calculation.evaluate(el => el.parentElement.open), false);
+        assert.equal(await duration(), 0.2);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        assert.equal(await duration(), 0);
       }
+      if (scenario === 'normal') await page.locator('[name=deliveryDate]').fill('14/03/2027');
       await submit.click();
       if (scenario !== 'normal') {
         const dialog = page.getByRole('dialog', { name: 'Vender com documentos em falta?' });
@@ -228,7 +1957,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         await dialog.getByRole('button', { name: 'Voltar', exact: true }).click();
         await page.waitForFunction(() => !document.querySelector('dialog[open]'));
         assert.equal(posts, 0);
-        assert.equal(await page.locator('[name=salePrice]').inputValue(), '19000');
+        assert.equal(await page.locator('[name=salePrice]').inputValue(), '19\u00a0000');
         await submit.click();
         await dialog.waitFor();
         await page.keyboard.press('Escape');
@@ -246,7 +1975,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
       assert.equal(posts, 1, 'one POST after continuation, without repeat confirmation');
       assert.equal(await source.inputValue(), 'WALK_IN');
       await page.getByRole('dialog', { name: 'Vender com documentos em falta?' }).waitFor({ state: 'hidden' });
-      assert.equal(await page.locator('[name=salePrice]').inputValue(), '19000');
+      assert.equal(await page.locator('[name=salePrice]').inputValue(), '19\u00a0000');
     } finally {
       await context.close();
     }

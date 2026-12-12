@@ -17,6 +17,7 @@
     disabled = false,
     saleId,
     currentOrigin,
+    manualOrigin = $bindable(''),
     alreadyLinked = false,
   }: {
     vehicleId: string;
@@ -26,16 +27,15 @@
     disabled?: boolean;
     saleId?: string;
     currentOrigin?: SaleOrigin;
+    manualOrigin?: SaleOrigin | '';
     alreadyLinked?: boolean;
   } = $props();
 
   const initial = untrack(() => (customerId && customerId === preferredCustomerId ? origin : null));
   let options = $state<OpportunitySaleMatch[]>(initial ? [initial] : []);
   let selected = $state(initial?.id ?? '');
-  let chosenOrigin = $state<SaleOrigin | ''>(
-    untrack(() =>
-      currentOrigin && (alreadyLinked || currentOrigin !== 'UNKNOWN') ? currentOrigin : '',
-    ),
+  const chosenOrigin = $derived(
+    manualOrigin || (currentOrigin && (alreadyLinked || currentOrigin !== 'UNKNOWN') ? currentOrigin : ''),
   );
   const selectedMatch = $derived(options.find((option) => option.id === selected));
   const displayOrigin = $derived(
@@ -83,36 +83,11 @@
 <input type="hidden" name="opportunityId" value={selected} />
 <input type="hidden" name="origin" value={chosenOrigin} />
 <div class="sale-opportunity">
-  {#if !alreadyLinked && (options.length || loading || failed || origin)}
-    {#if options.length}
-      <label>
-        <span class="crm-field-caption">Oportunidade associada</span>
-        <select bind:value={selected} {disabled} data-error-field="opportunityId">
-          <option value="">Sem oportunidade associada</option>
-          {#each options as option (option.id)}
-            <option value={option.id}>
-              {option.subject} · {option.stage.name} · {dates.format(new Date(option.lastActivity))}
-            </option>
-          {/each}
-        </select>
-      </label>
-    {/if}
-    {#if loading && !options.length}
-      <p role="status">A procurar oportunidades deste cliente…</p>
-    {:else if failed}
-      <p role="status">Não foi possível consultar as oportunidades.</p>
-    {:else if origin && !options.some(({ id }) => id === origin.id)}
-      <p data-error-field={options.length ? undefined : 'opportunityId'} tabindex="-1">
-        A oportunidade de origem só pode ser ligada quando o email do pedido identifica um único
-        cliente para esta viatura.
-      </p>
-    {/if}
-  {/if}
   <label>
-    <span class="crm-field-caption">Origem do negócio</span>
+    <span>Origem do negócio</span>
     <select
       value={displayOrigin}
-      onchange={(e) => (chosenOrigin = saleOriginSchema.parse(e.currentTarget.value))}
+      onchange={(e) => (manualOrigin = saleOriginSchema.parse(e.currentTarget.value))}
       {disabled}
     >
       {#each saleOriginSchema.options as value (value)}
@@ -127,18 +102,42 @@
       {#if !displayOrigin}<option value="" disabled>Usar origem da conversa</option>{/if}
     </select>
   </label>
+  {#if customerId && !alreadyLinked}
+    {#if options.length}
+      <label>
+        <span>Oportunidade associada</span>
+        <select bind:value={selected} {disabled} data-error-field="opportunityId">
+          <option value="">Sem oportunidade associada</option>
+          {#each options as option (option.id)}
+            <option value={option.id}>
+              {option.subject} · {option.stage.name} · {dates.format(new Date(option.lastActivity))}
+            </option>
+          {/each}
+        </select>
+      </label>
+    {/if}
+    {#if failed}
+      <p role="status">Não foi possível consultar as oportunidades.</p>
+    {:else if !loading && origin && !options.some(({ id }) => id === origin.id)}
+      <p data-error-field={options.length ? undefined : 'opportunityId'} tabindex="-1">
+        A oportunidade de origem só pode ser ligada quando o email do pedido identifica um único
+        cliente para esta viatura.
+      </p>
+    {/if}
+  {/if}
 </div>
 
 <style>
   .sale-opportunity {
     display: grid;
     gap: 12px;
-    padding-block-start: 12px;
-    border-block-start: 1px solid var(--color-border);
+    min-width: 0;
   }
   label {
     display: grid;
     gap: 6px;
+    min-width: 0;
+    font: 550 14px/1.4 var(--font-sans);
   }
   select {
     width: 100%;
@@ -147,7 +146,7 @@
     padding-inline: 10px;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-btn);
-    background: var(--color-bg);
+    background-color: var(--color-bg-2);
     color: var(--color-text);
   }
   select:hover {

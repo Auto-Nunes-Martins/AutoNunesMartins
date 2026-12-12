@@ -18,9 +18,7 @@ export const load: PageServerLoad = async (event) => {
           return [];
         }),
     ]);
-    const facebookHistory = event.parent().then(({ currentUser }) =>
-      currentUser?.role === 'ADMIN' ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`) : null
-    ).catch(() => null);
+    const facebookHistory = (await event.parent()).access.socialPublishing ? apiJson<FacebookHistory>(event, `/api/vehicles/${vehicle.id}/facebook`).catch(() => null) : null;
     return { vehicle, signedPhotos, facebookHistory };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {

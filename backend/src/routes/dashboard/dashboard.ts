@@ -7,6 +7,9 @@ import {
   type DashboardPayload,
 } from '../../lib/server/dashboardService.js';
 import { requireUser, type AuthedRequest } from '../../middleware/clerk.js';
+import { requireAdmin } from '../../middleware/admin.js';
+import { requireCapability } from '../../middleware/roleAccess.js';
+import { loadPersonalDashboard } from '../../lib/server/dashboardService.js';
 
 const router = Router();
 
@@ -16,9 +19,15 @@ const router = Router();
 // a generous TTL — 90s keeps tab-switching genuinely instant.
 const DASHBOARD_TTL_MS = 90_000;
 
+router.get('/personal', requireUser, requireCapability('dashboard'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json(await loadPersonalDashboard(req.user!.id));
+}));
+
 router.get(
   '/',
   requireUser,
+  requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });

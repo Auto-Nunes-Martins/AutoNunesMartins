@@ -1,3 +1,6 @@
+import { readPolicy } from '../../middleware/roleAccess.js';
+import { campaignKey } from '../data/campaignPricing.js';
+import { highlightsKey } from './homepageHighlights.js';
 import { loadVatSummary } from './vatSummary.js';
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
@@ -508,8 +511,9 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
   }));
 }
 
-async function loadRecentActivity(): Promise<RecentActivityRow[]> {
+async function loadRecentActivity(where?: Prisma.ActivityLogWhereInput): Promise<RecentActivityRow[]> {
   const rows = await prisma.activityLog.findMany({
+    where,
     orderBy: { createdAt: 'desc' },
     take: 10,
     include: { actor: { select: { id: true, name: true } } },
@@ -525,6 +529,33 @@ async function loadRecentActivity(): Promise<RecentActivityRow[]> {
     createdAt: r.createdAt.toISOString(),
     actor: r.actor ? { id: r.actor.id, name: r.actor.name } : null,
   }));
+}
+
+export async function managerActivityScope(actorId: string): Promise<Prisma.ActivityLogWhereInput> {
+  const [tasks, { access }] = await Promise.all([
+    prisma.task.findMany({ where: { OR: [{ assigneeId: actorId }, { assigneeId: null }] }, select: { id: true } }),
+    readPolicy('MANAGER'),
+  ]);
+  return { OR: [
+    { entityType: { in: ['sale', 'customer', 'contact'] } },
+    { entityType: 'vehicle', ...(access.editCatalog ? {} : {entityId:{notIn:[campaignKey,highlightsKey,'-']}}) },
+    { entityType: 'expense', NOT: { entityId: 'stockAgingDays' } },
+    { entityType: 'task', entityId: { in: tasks.map(t => t.id) } },
+  ] };
+}
+
+export async function loadPersonalDashboard(actorId: string, now = new Date()) {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const [sales, todayTasks, recentActivity] = await Promise.all([
+    prisma.$queryRaw<{ count: number }[]>`SELECT COUNT(*)::int AS count FROM "Sale" s
+      WHERE s."cancelledAt" IS NULL AND s."saleDate" >= ${start} AND s."saleDate" < ${end}
+      AND EXISTS (SELECT 1 FROM "ActivityLog" a WHERE a."entityId" = s.id
+        AND a."entityType" = 'sale' AND a.type = 'SALE_CREATED' AND a."actorId" = ${actorId})`,
+    loadTodayTasks(actorId),
+    managerActivityScope(actorId).then(loadRecentActivity),
+  ]);
+  return { salesCount: sales[0]?.count ?? 0, todayTasks, recentActivity };
 }
 
 async function loadAlerts(actorId: string, now: Date): Promise<SmartAlerts> {

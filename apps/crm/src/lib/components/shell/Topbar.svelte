@@ -310,7 +310,7 @@
 
         <NotificationBell bind:isOpen={notificationsOpen} />
 
-        {#if showAddVehicle && $page.data?.currentUser?.role === 'ADMIN'}
+        {#if showAddVehicle && $page.data?.access?.createVehicle}
           <Button href={crmPath('/viaturas/nova')} class="tb-add-label">
             <BrandPlus class="h-4 w-4" />
             Adicionar viatura

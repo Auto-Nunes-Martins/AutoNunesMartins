@@ -78,7 +78,7 @@
     padding-inline: 8px;
   }
   .filter-choice:focus-visible {
-    outline: 2px solid var(--color-info);
+    outline: 2px solid var(--color-text-muted);
     outline-offset: 2px;
   }
   .filter-choice:disabled {

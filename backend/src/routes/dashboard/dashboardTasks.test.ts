@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ findMany: vi.fn() }));
 vi.mock('../../db.js', () => ({ prisma: { task: { findMany: mocks.findMany } } }));
 vi.mock('../../middleware/clerk.js', () => ({
   requireUser: (req: any, _res: any, next: () => void) => {
-    req.user = { id: req.headers['x-test-user'] || 'me' };
+    req.user = { role: 'ADMIN', id: req.headers['x-test-user'] || 'me' };
     next();
   },
 }));

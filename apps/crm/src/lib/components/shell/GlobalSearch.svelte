@@ -31,6 +31,7 @@
     vehicles: SearchHit[];
     customers: SearchHit[];
     tasks: SearchHit[];
+    invoices: SearchHit[];
     total: number;
   };
   const resultIcons: Partial<Record<string, IconComponent>> = {
@@ -55,12 +56,13 @@
     controller: AbortController | undefined,
     generation = 0;
   const needle = $derived(query.trim());
-  const allowedShortcut = (hit: SearchHit) => hit.href !== '/viaturas/nova' || $page.data?.currentUser?.role === 'ADMIN';
+  const allowedShortcut = (hit: SearchHit) => (hit.href !== '/viaturas/nova' || $page.data?.access?.createVehicle) && (hit.href !== '/dashboard' || $page.data?.access?.dashboard !== 'off');
   const groups = $derived(
     needle
       ? results
         ? [
             { label: 'Viaturas', hits: results.vehicles },
+            { label: 'Faturas de venda', hits: results.invoices },
             { label: 'Clientes', hits: results.customers },
             { label: 'Tarefas', hits: results.tasks },
           ].filter((group) => group.hits.length)
@@ -137,6 +139,7 @@
         vehicles: data.vehicles.filter(safeSearchHit),
         customers: data.customers.filter(safeSearchHit),
         tasks: data.tasks.filter(safeSearchHit),
+        invoices: (data.invoices ?? []).filter(safeSearchHit),
       };
       cache.delete(value);
       cache.set(value, results);
@@ -285,7 +288,7 @@
       aria-activedescendant={open && activeIndex >= 0 && flat[activeIndex]
         ? `${uid}-option-${activeIndex}`
         : undefined}
-      placeholder="Pesquisar viaturas, clientes, tarefas…"
+      placeholder="Pesquisar viaturas, clientes, faturas…"
       class="flex-1 min-w-0 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
       autocomplete="off"
       autocorrect="off"

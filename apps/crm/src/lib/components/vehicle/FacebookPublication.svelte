@@ -50,6 +50,8 @@
     previewPhotos,
     online,
     website,
+    allowSocial = true,
+    socialOnly = false,
     websiteToggle = false,
     websiteSaved = false,
     channelSummaries = false,
@@ -73,6 +75,8 @@
     previewPhotos?: SignedVariantPhoto[];
     online: boolean;
     website?: Snippet;
+    allowSocial?: boolean;
+    socialOnly?: boolean;
     websiteToggle?: boolean;
     websiteSaved?: boolean;
     channelSummaries?: boolean;
@@ -208,6 +212,7 @@
         : null;
   });
   async function load() {
+    if (!allowSocial) return;
     const current = ++generation;
     loading = true;
     try {
@@ -336,9 +341,9 @@
 <section id="publicacao-facebook" class="destinations" aria-labelledby={controlsId + '-title'}>
   <header class="heading" class:has-summary={!historyOnly} class:compact-summary={channelSummaries}>
     <h3 id={controlsId + '-title'}><Send size={18} aria-hidden="true" /><span class="heading-divider" aria-hidden="true"></span>
-      {historyOnly ? 'Facebook' : 'Destinos de publicação'}
+      {historyOnly || socialOnly ? 'Facebook' : 'Destinos de publicação'}
     </h3>
-    {#if !historyOnly}
+    {#if !historyOnly && allowSocial && !socialOnly}
       <div class="destination-summary-slot">
         {#await history ?? publicationHistory}
           {@render destinationSummary(false)}
@@ -352,7 +357,7 @@
   </header>
   {#if !historyOnly}
     <div class="channels">
-      <div class="website-channel" class:has-toggle={websiteToggle}>
+      {#if !socialOnly}<div class="website-channel" class:has-toggle={websiteToggle}>
         <button
           type="button"
           class="channel channel-opener"
@@ -403,7 +408,8 @@
           </div>
         </div>
       </div>
-      <div class="facebook-channel" class:cards-preview={cardsPreview}>
+      {/if}
+      {#if allowSocial}<div class="facebook-channel" class:cards-preview={cardsPreview}>
         <button
           type="button"
           id={controlsId + '-facebook-opener'}
@@ -566,6 +572,7 @@
             {#if enabled && problem && !lookupFailed}
               <div class="confirm"><p class="help" role="status">{problem}</p></div>
             {/if}
+            {#if socialOnly && enabled}<button class="retry-lookup" type="button" disabled={!selection || working} onclick={() => selection && command({ action: 'enqueue', selection })}>{working ? 'A enviar…' : 'Enviar para o Facebook'}</button>{/if}
             {@render publicationHistoryPanel()}
             {#if previewPhotos}
               <button type="button" class="compare-cards" disabled={enabled || working || disabled}
@@ -575,7 +582,8 @@
           </div>
         </div>
       </div>
-      {#if formatPreview}
+      {/if}
+      {#if formatPreview && allowSocial}
         {#each previews as channel}
           <div class="sample-row">
             <button
@@ -1535,7 +1543,7 @@
   }
   :is(button, input, a):focus-visible,
   .switch input:focus-visible + .track {
-    outline: 2px solid var(--color-info);
+    outline: 2px solid var(--color-text-muted);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: no-preference) {

@@ -1,3 +1,4 @@
+import { requireCapability } from '../../middleware/roleAccess.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router } from 'express';
 import { prisma } from '../../db.js';
@@ -9,13 +10,13 @@ import { logger } from '../../logger.js';
 const router = Router();
 router.patch(
   '/:id/web-publication',
-  requireUser,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const id = vehicleIdSchema.safeParse(req.params.id);
     const input = webPublicationSchema.safeParse(req.body);
     const user = (req as AuthedRequest).user;
-    if (!user || user.role !== 'ADMIN') {
+    if (!user) {
       res.status(403).json({ error: 'Forbidden' });
       return;
     }

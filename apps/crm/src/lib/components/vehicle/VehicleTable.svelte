@@ -26,15 +26,15 @@
 
   function destination(vehicle: VehicleListItem) {
     return crmPath(
-      vehicle.status === 'DRAFT' && isAdmin
-        ? `/viaturas/nova?viatura=${vehicle.id}`
+      vehicle.status === 'DRAFT' && $page.data?.access?.editCatalog
+        ? ($page.data?.access?.createVehicle ? `/viaturas/nova?viatura=${vehicle.id}` : `/viaturas/${vehicle.id}/editar`)
         : `/viaturas/${vehicle.id}`,
     );
   }
 
   function actionsFor(vehicle: VehicleListItem) {
     const actions: ComponentProps<typeof RowActions>['actions'] =
-      vehicle.status === 'DRAFT' && isAdmin
+      vehicle.status === 'DRAFT' && $page.data?.access?.editCatalog
         ? [{ label: 'Completar ficha', href: destination(vehicle), icon: Tag }]
         : [
             { label: 'Ver ficha', href: destination(vehicle), icon: FileText },
@@ -67,7 +67,7 @@
 {#snippet rowActions(v: VehicleListItem, compact = false)}
   <RowActions
     label={`${v.brand} ${v.model}${v.licensePlate ? ` · ${v.licensePlate}` : ''}`}
-    editHref={!isAdmin ? undefined : v.status === 'DRAFT' ? destination(v) : crmPath(`/viaturas/${v.id}/editar`)}
+    editHref={!$page.data?.access?.editCatalog ? undefined : v.status === 'DRAFT' ? destination(v) : crmPath(`/viaturas/${v.id}/editar`)}
     actions={actionsFor(v)}
     {compact}
   />

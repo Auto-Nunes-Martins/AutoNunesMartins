@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { numericField } from '$lib/forms/numericField';
+  import SaleDocuments from "$lib/components/vehicle/SaleDocuments.svelte";
+  import SaleReceipts from '$lib/components/sale/SaleReceipts.svelte';
+  import SaleInvoice from '$lib/components/sale/SaleInvoice.svelte';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import { crmPath } from '$lib/paths';
@@ -155,6 +158,7 @@
     context={data.resolutionContext}
     form={form && 'cancellation' in form ? form : null}
   />
+  {#key s.id}<SaleReceipts sale={s}/>{/key}
   <Panel>
     <PanelHeader icon={Receipt} title="Resultado estimado do negócio" wrapTitle />
     <div class="p-5 space-y-4">
@@ -442,15 +446,14 @@
         <div class="flex flex-wrap items-end gap-3">
           <label class="flex flex-1 min-w-0 flex-col gap-1.5">
             <span class="text-[13px] text-[var(--color-text-muted)]"
-              >Comissão bruta com IVA (€)</span
+              >Comissão bruta com IVA</span
             >
-            <input
+            <NumericInput
               name="commission"
-              type="text"
-              use:numericField={{ min: 0, max: 9999999999.99 }}
-              inputmode="decimal"
+              unit="€"
+              min={0} max={9999999999.99}
               value={form && 'commissionInput' in form
-                ? form.commissionInput
+                ? String(form.commissionInput ?? '')
                 : (s.commissionGross ?? '')}
               aria-describedby="commission-help"
               aria-invalid={form?.commissionError ? 'true' : undefined}
@@ -542,6 +545,8 @@
       </form>
     </Panel>
   {/if}
+  {#key s.id}<SaleInvoice sale={s}/>{/key}
+  <SaleDocuments scope="sale" id={s.id}/>
   <!-- Deal timeline: stream events for the sale and linked vehicle without blocking the rest of the page. Show a skeleton while ActivityLog loads, then group entries by day using the activity page layout with icon, accent line, text, author and relative time. Header metadata shows the event count in scope. -->
   <Panel id="historico-do-negocio" class="scroll-mt-20">
     {#await data.timeline}

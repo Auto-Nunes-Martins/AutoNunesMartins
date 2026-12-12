@@ -17,7 +17,7 @@ export const clerkMiddleware = asyncHandler(
   }),
 );
 
-const clerkClient = createClerkClient({
+export const clerkClient = createClerkClient({
   secretKey: env.CLERK_SECRET_KEY,
   publishableKey: env.CLERK_PUBLISHABLE_KEY,
 });

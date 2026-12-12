@@ -11,7 +11,8 @@ import {
 } from '@anm/types';
 import { salesApi } from '$lib/server/sales';
 import { activityApi, type ActivityListParams, type ActivityListResult } from '$lib/server/activity';
-import { ApiError, rethrowAuthError, apiFailure } from '$lib/server/api';
+import { ApiError, rethrowAuthError, apiFailure, apiJson } from '$lib/server/api';
+import type { RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -68,7 +69,45 @@ const deliverySchema = z.object({
   deliveryDate: z.string().optional(),
 });
 
+async function saveAccountChange(event: RequestEvent, path: string, init: RequestInit) {
+  try {
+    await apiJson(event, '/api/sales/' + encodeURIComponent(event.params.id!) + '/' + path, { method: 'POST', ...init });
+    return { accountSaved: true };
+  } catch (err) {
+    if (err instanceof ApiError) return fail(err.status, {
+      accountError: (err.body as { error?: string })?.error ?? 'Não foi possível guardar. Tente novamente.',
+    });
+    throw err;
+  }
+}
+
 export const actions: Actions = {
+  receipt: async event => {
+    const data = Object.fromEntries(await event.request.formData());
+    return saveAccountChange(event, 'receipts', { body: JSON.stringify(data) });
+  },
+  finance: async event => {
+    const data = await event.request.formData();
+    return saveAccountChange(event, 'finance-expected', { body: JSON.stringify({
+      amount: data.get('amount') || null, previous: data.get('previous') || null,
+    }) });
+  },
+  voidReceipt: async event => {
+    const data = await event.request.formData();
+    return saveAccountChange(event, 'receipts/' + encodeURIComponent(String(data.get('id'))) + '/void', {
+      body: JSON.stringify({ reason: data.get('reason') }),
+    });
+  },
+  invoice: async event => {
+    const data = await event.request.formData();
+    const pdf = data.get('pdf');
+    if (!pdf || typeof pdf === 'string' || !pdf.size || pdf.size > 4 * 1024 * 1024)
+      return fail(400, { accountError: 'Escolha o PDF da fatura, até 4 MB.' });
+    return saveAccountChange(event, 'invoice', {
+      headers: { 'Content-Type': 'application/pdf', 'x-invoice-number': encodeURIComponent(String(data.get('number') ?? '')) },
+      body: await pdf.arrayBuffer(),
+    });
+  },
   attribution: async (event) => {
     const fields = await event.request.formData();
     const input = saleAttributionSchema.safeParse({

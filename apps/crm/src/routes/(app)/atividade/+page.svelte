@@ -267,8 +267,8 @@
           </label>
           <DateInput
             id="actv-from"
-            bind:value={from}
-            onchange={applyFilters}
+            value={from}
+            oncommit={date => { from = date; applyFilters(); }}
             class="w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
             style="border-radius: var(--radius-btn);"
           />
@@ -282,8 +282,8 @@
           </label>
           <DateInput
             id="actv-to"
-            bind:value={to}
-            onchange={applyFilters}
+            value={to}
+            oncommit={date => { to = date; applyFilters(); }}
             class="w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
             style="border-radius: var(--radius-btn);"
           />

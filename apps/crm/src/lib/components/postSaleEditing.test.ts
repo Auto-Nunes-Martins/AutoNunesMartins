@@ -89,7 +89,7 @@ describe('post-sale vehicle editing UI', () => {
         pendingDocFlags: { financing: true, imt: false, registration: false, docs: true },
         sale: { id: 'sale', salePrice: '15000' },
       };
-      const html = render(EditPage, { props: { data: { vehicle, signedPhotos: [] } } }).body;
+      const html = render(EditPage, { props: { data: { vehicle, signedPhotos: [], access: { socialPublishing: true } } } }).body;
       expect(html).toContain('Preço registado da venda');
       expect(html).toContain('name="salePrice"');
       expect(html).toMatch(/name="salePrice"[^>]*value="15000"/);

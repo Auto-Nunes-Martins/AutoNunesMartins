@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ loadDashboard: vi.fn(), loadTodayTasks: vi.fn(
 vi.mock('../../lib/server/dashboardService.js', () => mocks);
 vi.mock('../../middleware/clerk.js', () => ({
   requireUser: (req: any, _res: any, next: () => void) => {
-    req.user = { id: req.headers['x-test-user'] || 'me' };
+    req.user = { role: 'ADMIN', id: req.headers['x-test-user'] || 'me' };
     next();
   },
 }));

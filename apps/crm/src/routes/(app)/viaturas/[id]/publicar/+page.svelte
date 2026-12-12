@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import { crmPath } from '$lib/paths';
   import { untrack } from 'svelte';
   import { enhance } from '$lib/auth/enhance';
@@ -129,16 +129,15 @@
             <span
               class="crm-field-caption mb-1.5"
             >
-              Preço de venda (€) *
+              Preço de venda *
             </span>
-            <input
+            <NumericInput
               name="salePrice"
-              type="text"
-              use:numericField={{ min: 0 }}
-              inputmode="decimal"
+              unit="€"
+              min={0}
               required
               bind:value={salePriceInput}
-              placeholder="6500.00"
+              placeholder="6 500,00"
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
               style="border-radius: var(--radius-btn);"
             />

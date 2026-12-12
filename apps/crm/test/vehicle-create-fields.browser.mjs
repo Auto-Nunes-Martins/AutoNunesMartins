@@ -1,12 +1,13 @@
 // Isolated UI only: no application server, credentials, database, Storage or form submission.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, realpath } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import tailwindcss from '@tailwindcss/vite';
 import { chromium } from '@playwright/test';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -16,13 +17,14 @@ before(async () => {
   directory = await mkdtemp(path.join(root, '.svelte-kit/create-fields-'));
   const write = (name, text) => writeFile(path.join(directory, name), text);
   await write('package.json', '{"type":"module"}');
+  await write('review.css', "@import '../../src/app.css';\n@source '../../src';");
   await write(
     'App.svelte',
     `<script>import Form from '$review/NewVehicleDraftForm.svelte';import '$lib/styles/formLayout.css';</script><main><Form draftOwner="fixture"/></main><style>:global(:root){--color-bg-0:#fff;--color-bg-elevated:#fff;--color-bg-2:#eee;--color-text:#171719;--color-text-muted:#555;--color-border:#bbb;--color-red:#bf1725;--radius-btn:6px;}main{max-width:1100px;margin:auto;padding:24px;}</style>`,
   );
   await write(
     'client.js',
-    `import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});`,
+    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});`,
   );
   await write(
     'ssr.js',
@@ -38,7 +40,7 @@ before(async () => {
   vite = await createServer({
     configFile: false,
     root: directory,
-    plugins: [svelte({ configFile: false })],
+    plugins: [tailwindcss(), svelte({ configFile: false })],
     resolve: {
       alias: [
         { find: '$review', replacement: path.join(root, 'src/lib/components/vehicle') },
@@ -50,7 +52,7 @@ before(async () => {
       ],
     },
     ssr: { noExternal: ['lucide-svelte'] },
-    server: { middlewareMode: true, fs: { allow: [path.resolve(root, '../..')] } },
+    server: { middlewareMode: true, fs: { allow: [path.resolve(root, '../..'), await realpath(path.resolve(root, '../../node_modules'))] } },
     optimizeDeps: { entries: ['client.js'] },
     logLevel: 'error',
   });
@@ -62,7 +64,7 @@ before(async () => {
           '/',
           `<html><head></head><body><div id="app">${ssr.html()}</div><script type="module" src="/client.js"></script></body></html>`,
         );
-        res.writeHead(200, { 'content-type': 'text/html' });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         res.end(html);
       } catch (e) {
         res.writeHead(500);
@@ -92,8 +94,10 @@ for (const width of [390, 1366])
     async () => {
       const context = await browser.newContext({ viewport: { width, height: 1000 } }),
         page = await context.newPage();
+      page.on('pageerror', error => console.error(error.message));
       try {
-        await page.goto(origin);
+        const response = await page.goto(origin);
+        assert.ok(response.ok(), await page.locator('body').innerText());
         await page.getByRole('group', { name: 'Características e equipamento' }).waitFor();
         await page.locator('[name="publicTransmission"]').selectOption('MANUAL');
         const values = {
@@ -101,14 +105,15 @@ for (const width of [390, 1366])
           category: 'Familiar',
           color: 'Azul',
           powerHp: '110',
-          engineCc: '999',
+          engineCc: '1598',
           doors: '5',
           seats: '7',
           equipment: 'Ar condicionado\nSensores de estacionamento',
         };
         for (const [name, value] of Object.entries(values))
           await page.locator(`[name="${name}"]`).fill(value);
-        await page.getByText('Rascunho guardado neste dispositivo', { exact: true }).waitFor();
+        assert.equal(await page.locator('[name=engineCc]').inputValue(), '1\u00a0598');
+        await page.getByText('Dados guardados neste dispositivo', { exact: true }).waitFor();
         const capture = () =>
           page.evaluate(() =>
             Object.fromEntries(new FormData(document.querySelector('form[data-edit-vehicle]'))),
@@ -118,7 +123,7 @@ for (const width of [390, 1366])
         assert.equal(first.publicTransmission, 'MANUAL');
         assert.equal(first.specificationsPresent, 'true');
         await page.reload();
-        await page.getByText('Rascunho recuperado neste dispositivo', { exact: true }).waitFor();
+        await page.getByText('Dados recuperados neste dispositivo', { exact: true }).waitFor();
         const restored = await capture();
         for (const [name, value] of Object.entries(values)) assert.equal(restored[name], value);
         assert.equal(restored.publicTransmission, 'MANUAL');

@@ -80,6 +80,8 @@ model VehicleBrand {
 
 // ─── Vehicles ────────────────────────────────────────────────────────────
 model Vehicle {
+  reservations VehicleReservation[]
+  saleDocuments SaleDocument[]
   facebookPosts   FacebookPublication[]
   opportunities   Opportunity[]
   tasks           Task[]
@@ -223,6 +225,7 @@ model VehicleExpense {
 
 // ─── Customers ───────────────────────────────────────────────────────────
 model Customer {
+  reservations VehicleReservation[]
   id              String    @id @default(cuid())
   name            String
   phone           String
@@ -252,7 +255,28 @@ enum SaleOrigin {
   UNKNOWN
 }
 
+model SaleDocument {
+  id String @id
+  saleId String?
+  vehicleId String
+  name String
+  mime String
+  bytes Bytes
+  warranty Boolean @default(false)
+  createdAt DateTime @default(now())
+  sale Sale? @relation(fields:[saleId],references:[id],onDelete:SetNull)
+  vehicle Vehicle @relation(fields:[vehicleId],references:[id],onDelete:Cascade)
+  @@index([saleId])
+  @@index([vehicleId])
+}
+
 model Sale {
+  reservation VehicleReservation?
+  receipts SaleReceipt[]
+  invoice SaleInvoice?
+  financeExpected Decimal? @db.Decimal(12, 2)
+  receiptsReviewed Boolean @default(false)
+  documents SaleDocument[]
   origin               SaleOrigin     @default(UNKNOWN)
   opportunity          Opportunity?
   documentTaskId       String? @unique
@@ -296,6 +320,58 @@ model Sale {
   @@index([origin, cancelledAt, saleDate])
   @@index([vatDate])
   @@index([commissionDate])
+}
+
+model VehicleReservation {
+  id String @id
+  vehicleId String
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  customerId String
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  priorStatus VehicleStatus
+  deposit Decimal @db.Decimal(12,2)
+  receivedOn DateTime? @db.Date
+  method String?
+  reference String?
+  recordedBy String
+  recordedByName String
+  createdAt DateTime @default(now())
+  closedAt DateTime?
+  closedBy String?
+  closureReason String?
+  saleId String? @unique
+  sale Sale? @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  @@index([customerId])
+}
+
+model SaleReceipt {
+  id String @id
+  saleId String
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(12, 2)
+  receivedOn DateTime @db.Date
+  method String
+  payer String
+  kind String
+  reference String?
+  recordedBy String
+  recordedByName String
+  createdAt DateTime @default(now())
+  voidedAt DateTime?
+  voidedBy String?
+  voidReason String?
+  @@index([saleId, receivedOn])
+}
+
+model SaleInvoice {
+  saleId String @id
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  status String @default("PENDING")
+  officialNumber String?
+  numberKey String? @unique
+  pdf Bytes?
+  linkedAt DateTime?
+  linkedBy String?
 }
 
 // ─── Trade-ins ───────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@
   import SessionRecovery from '$lib/components/shell/SessionRecovery.svelte';
   import { Toaster } from 'svelte-sonner';
   import { toastSwipe } from '$lib/components/common/toastSwipe';
+  import { installSimpleSelects } from '$lib/forms/simpleSelect';
 
   interface Props {
     children?: import('svelte').Snippet;
@@ -17,6 +18,7 @@
 
   onMount(() => {
     theme.hydrate();
+    return installSimpleSelects();
   });
 </script>
 

@@ -6,7 +6,8 @@ vi.mock('$lib/server/vehicles', () => ({
 }));
 import { vehiclesApi } from '$lib/server/vehicles';
 import { actions } from './+page.server';
-import { ApiError } from '$lib/server/api';
+vi.mock('$lib/server/api', async (original) => ({ ...(await original<typeof import('$lib/server/api')>()), apiJson: vi.fn().mockResolvedValue({ access: { editCatalog: true } }) }));
+import { apiJson, ApiError } from '$lib/server/api';
 
 function validEvent() {
   const data = new FormData();
@@ -20,6 +21,12 @@ function validEvent() {
 }
 describe('new vehicle draft creation', () => {
   beforeEach(() => vi.clearAllMocks());
+  it('creates stock directly when the manager can add but cannot edit the catalogue', async () => {
+    vi.mocked(apiJson).mockResolvedValueOnce({ access: { editCatalog: false } });
+    vi.mocked(vehiclesApi.create).mockResolvedValue({ id: 'created', status: 'AVAILABLE' });
+    await expect(actions.submit!(validEvent() as never)).rejects.toMatchObject({ status: 303, location: '/viaturas/created' });
+    expect(vehiclesApi.create).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({status:'AVAILABLE'}),expect.any(String));
+  });
   it('opens the existing detail when a replayed request now belongs to a sold vehicle', async () => {
     vi.mocked(vehiclesApi.create).mockResolvedValue({ id: 'existing', status: 'SOLD' });
     await expect(actions.submit!(validEvent() as never)).rejects.toMatchObject({ status: 303, location: '/viaturas/existing' });

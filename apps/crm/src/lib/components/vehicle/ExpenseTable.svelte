@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import '$lib/styles/expenseCards.css';
   import { enhance } from '$lib/auth/enhance';
@@ -84,17 +84,16 @@
     </select>
   </label>
   <label>
-    <span class="crm-field-caption">Total da fatura (€)</span>
-    <input
+    <span class="crm-field-caption">Total da fatura</span>
+    <NumericInput
       name="amount"
       required
-      type="text"
-      use:numericField={{ min: 0 }}
-      inputmode="decimal"
+      unit="€"
+      min={0}
       value={total}
-      oninput={(event) => {
-        if (expense) editedAmount = event.currentTarget.value;
-        else newAmount = event.currentTarget.value;
+      onvalue={(value) => {
+        if (expense) editedAmount = value;
+        else newAmount = value;
       }}
       placeholder="120,00"
       class="expense-control tabular-nums"

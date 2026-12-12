@@ -32,6 +32,7 @@
   import PublicPhotoPicker from './PublicPhotoPicker.svelte';
   import PublicationFormatPreview from './PublicationFormatPreview.svelte';
   import { revealPublication } from './revealPublication';
+  import { page } from '$app/stores';
   import FacebookPublication from './FacebookPublication.svelte';
   import { isVehiclePhotoPath } from '../../../../../../shared/vehiclePhotoPrincipal.mjs';
   import { formatInt } from '$lib/utils/format';
@@ -622,7 +623,7 @@
         description={descriptionText(description)} />
     {/snippet}
     {#if unified && !hidePublication}
-      <FacebookPublication
+      <FacebookPublication allowSocial={$page.data?.access?.socialPublishing ?? true}
         id={vehicle.id}
         online={!creation && websiteVisibility(vehicle).visible}
         website={websiteEditor}

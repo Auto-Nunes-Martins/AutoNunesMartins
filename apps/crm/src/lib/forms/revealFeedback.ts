@@ -16,7 +16,8 @@ function feedbackInset(target: HTMLElement) {
   let inset = 0;
   const header = document.querySelector<HTMLElement>('.topbar');
   if (header && getComputedStyle(header).position === 'fixed') inset = header.offsetHeight;
-  const toolbar = document.querySelector<HTMLElement>('.edit-save');
+  const toolbar = target.closest('.sale-workflow')?.querySelector<HTMLElement>('.documents-dock')
+    ?? document.querySelector<HTMLElement>('.edit-save');
   if (toolbar && !toolbar.contains(target)) {
     const box = toolbar.getBoundingClientRect();
     if (box.top >= -1 && box.top <= inset + 24) inset = Math.max(inset, box.bottom);

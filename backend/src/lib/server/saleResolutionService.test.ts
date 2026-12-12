@@ -130,6 +130,8 @@ function viewSale(id: string) {
   const trade = Object.values(state.trades).find((t) => t.saleId === id);
   return {
     ...structuredClone(sale),
+    _count: { receipts: 0 },
+    invoice: null,
     vehicle: viewVehicle(sale.originalVehicleId),
     tradeIn: trade
       ? {

@@ -2,7 +2,7 @@ import { crmPath } from '$lib/paths';
 import { fail, error, redirect, isRedirect } from '@sveltejs/kit';
 import { vehicleCreateSchema } from '@anm/types';
 import { vehiclesApi } from '$lib/server/vehicles';
-import { ApiError, rethrowAuthError } from '$lib/server/api';
+import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
 import { webPublicationAction } from '$lib/server/webPublication';
 import { parseFormToVehicleCreate } from '$lib/server/vehicleCreation';
 import type { Actions, PageServerLoad } from './$types';
@@ -14,6 +14,7 @@ export const load: PageServerLoad = async (event) => {
   if (!id)
     return { vehicle: null, signedPhotos: [], intendedStatus: 'AVAILABLE' as const, draftOwner };
   if (!/^c[a-z0-9]{24}$/.test(id)) error(400, 'Viatura inválida.');
+  if (!(await event.parent()).access.editCatalog) redirect(303, crmPath(`/viaturas/${id}`));
   const [vehicle, signedPhotos] = await Promise.all([
     vehiclesApi.get(event, id),
     vehiclesApi
@@ -49,7 +50,9 @@ export const actions: Actions = {
     }
 
     try {
-      const { id, status } = await vehiclesApi.create(event, { ...parsed.data, status: 'DRAFT' }, requestKey.data);
+      const { access } = await apiJson<{ access: { editCatalog: boolean } }>(event, '/api/me');
+      const { id, status } = await vehiclesApi.create(event, access.editCatalog ? { ...parsed.data, status: 'DRAFT' } : parsed.data, requestKey.data);
+      if (!access.editCatalog) redirect(303, crmPath(`/viaturas/${id}`));
       // An old, safely replayed request may now belong to a completed/sold vehicle.
       if (status && status !== 'DRAFT') redirect(303, crmPath(`/viaturas/${id}`));
       redirect(303, crmPath(`/viaturas/nova?viatura=${id}&estado=${parsed.data.status}`));

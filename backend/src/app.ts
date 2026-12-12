@@ -1,3 +1,5 @@
+import { readPolicy } from './middleware/roleAccess.js';
+import { asyncHandler } from './middleware/asyncHandler.js';
 import { createContactBudgetStore } from './lib/server/contactBudget.js';
 import reviewsRouter, { publicReviewsRouter } from './routes/website/reviews.js';
 import { contactBudgetDatabase } from './lib/server/contactBudgetDatabase.js';
@@ -102,16 +104,17 @@ app.use(
 );
 const jsonBody = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
-  if (req.method === 'POST' && /^\/api\/vehicles\/[^/]+\/photos\/?$/.test(req.path)) next();
+  if (req.method === 'POST' && (/^\/api\/vehicles\/[^/]+\/photos\/?$/.test(req.path) || /^\/api\/sales(?:\/files\/sale\/[^/]+)?\/?$/.test(req.path))) next();
   else jsonBody(req, res, next);
 });
 // Public read-only projection bypasses authenticated CRM auto-provisioning.
 app.use('/api/public/vehicles', publicVehiclesRouter);
 app.use('/api/public/reviews', publicReviewsRouter);
 app.use(clerkMiddleware);
-app.get('/api/me', requireUser, (req: AuthedRequest, res: Response) => {
-  res.json({ user: req.user });
-});
+app.get('/api/me', requireUser, asyncHandler(async (req: AuthedRequest, res: Response) => {
+  const user = req.user!;
+  res.json({ user, access: user.role === 'ADMIN' ? { createVehicle: true, editCatalog: true, socialPublishing: true, dashboard: 'full' } : (await readPolicy(user.role)).access });
+}));
 
 // Stats router is mounted first so its /stats route resolves before
 // vehiclesRouter would treat "stats" as an :id path param.

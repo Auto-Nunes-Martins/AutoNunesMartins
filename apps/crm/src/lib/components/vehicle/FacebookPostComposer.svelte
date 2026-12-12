@@ -593,7 +593,7 @@
     flex-wrap: wrap;
   }
   :is(button, summary, textarea, select):focus-visible {
-    outline: 2px solid var(--color-info);
+    outline: 2px solid var(--color-text-muted);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: no-preference) {

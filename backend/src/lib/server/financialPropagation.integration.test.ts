@@ -33,6 +33,8 @@ import {
   deleteOperationalExpense,
 } from './operationalExpenseService.js';
 import type { SaleCancellationDecision } from '@anm/types';
+import { receiptBalance, saleCreateSchema } from '@anm/types';
+import { recordReceipt } from './saleAccounts.js';
 let db: PGlite;
 const actor = { actorId: 'admin', actorName: 'Admin' };
 const now = new Date('2026-01-25T12:00:00Z');
@@ -91,6 +93,55 @@ const saleA = async () =>
     },
     actor,
   );
+
+it('opens and recovers the sale balance atomically with the reservation, trade-in and partial payments', async () => {
+  const reservationId = '93b1aabc-1122-4398-a242-37f78e03d67f';
+  await db.query(`INSERT INTO "VehicleReservation" ("id","vehicleId","customerId","priorStatus","deposit","receivedOn","method","recordedBy","recordedByName")
+    VALUES ($1,'A','customerA','AVAILABLE',1000,'2025-12-10','CARD','admin','Admin')`, [reservationId]);
+  const data = saleCreateSchema.parse({
+    vehicleId:'A', customerId:'customerA', reservationId, salePrice:'20000', saleDate:'2025-12-15',
+    tradeIn:{brand:'Ford',model:'Retoma',year:2013,fuel:'DIESEL',mileage:80000,allowanceValue:'4000',disposition:'SCRAP'},
+    receivables:{payments:[],financeExpected:'12000'},
+  });
+  const payment = {id:'cf0eca09-4084-4d05-b5f1-bc49fdd464e2', amount:'3000.01', payer:'CUSTOMER' as const,
+    method:'CARD' as const,kind:'PAYMENT' as const, receivedOn:'2025-12-15',reference:'Teste'};
+  await expect(createSale({...data,receivables:{...data.receivables!,payments:[payment]}},actor)).rejects.toThrow('excede');
+  await expect(createSale({...data,receivables:{...data.receivables!,payments:[{...payment,receivedOn:'2025-12-16'}]}},actor)).rejects.toThrow('data');
+  expect((await db.query('SELECT id FROM "Sale"')).rows).toHaveLength(0);
+  expect((await db.query('SELECT "closedAt" FROM "VehicleReservation"')).rows[0]).toMatchObject({closedAt:null});
+  const {id} = await createSale(data,actor);
+  await expect(createSale(data,actor)).rejects.toThrow();
+  const saved = (await getSaleById(id))!;
+  expect(saved).toMatchObject({receiptsReviewed:true,financeExpected:'12000.00',receipts:[{id:reservationId,kind:'DEPOSIT',amount:'1000.00'}]});
+  expect(receiptBalance(saved.salePrice,saved.tradeIn!.allowanceValue,saved.financeExpected,saved.receipts))
+    .toMatchObject({paid:100000,remaining:1500000,customerRemaining:300000,lenderRemaining:1200000});
+  await expect(updateVehicle('A',{salePrice:'16000'},actor)).rejects.toMatchObject({status:409,field:'salePrice'});
+  const partial = {...payment,amount:'29.99'};
+  const next = saleCreateSchema.parse({...data,vehicleId:'X',reservationId:undefined,tradeIn:undefined,
+    receivables:{financeExpected:'2000.01',payments:[partial]}});
+  const second = await createSale(next,actor);
+  await recordReceipt(second.id,partial,{id:'admin',name:'Admin'});
+  const other = (await getSaleById(second.id))!;
+  expect(other.receipts).toHaveLength(1);
+  expect(other.receipts[0]).toMatchObject({amount:'29.99',recordedByName:'Admin',reference:'Teste'});
+  expect(receiptBalance(other.salePrice,'0',other.financeExpected,other.receipts).remaining).toBe(1997001);
+  await recordReceipt(second.id,{...partial,id:'108dfbc3-c2ab-4e9e-9fd8-2139be035847',payer:'LENDER',amount:'2000.01'},{id:'admin',name:'Admin'});
+  await recordReceipt(second.id,{...partial,id:'298df56d-b4f5-46e7-9c7d-fd00294d6077',amount:'17970.00'},{id:'admin',name:'Admin'});
+  const settled = (await getSaleById(second.id))!;
+  expect(receiptBalance(settled.salePrice,'0',settled.financeExpected,settled.receipts))
+    .toMatchObject({paid:2000000,remaining:0,customerRemaining:0,lenderRemaining:0});
+});
+
+it('distinguishes an empty opening account from sales created without receipt information', async () => {
+  const baseline = saleCreateSchema.parse({vehicleId:'A',customerId:'customerA',salePrice:'3210.09',saleDate:'2025-12-15'});
+  const old = await createSale(baseline,actor);
+  const fresh = await createSale({...baseline,vehicleId:'X',receivables:{payments:[],financeExpected:null}},actor);
+  expect(await getSaleById(old.id)).toMatchObject({receiptsReviewed:false,receipts:[],financeExpected:null});
+  const saved = (await getSaleById(fresh.id))!;
+  expect(saved).toMatchObject({receiptsReviewed:true,receipts:[],financeExpected:null});
+  expect(receiptBalance(saved.salePrice,'0',saved.financeExpected,saved.receipts))
+    .toMatchObject({remaining:321009,paid:0,lenderRemaining:null});
+});
 
 describe('real financial services → isolated PostgreSQL → dashboard, lists, customers and public stock', () => {
   it('uses the sale price for the website and campaign catalogue and protects an active discount', async () => {

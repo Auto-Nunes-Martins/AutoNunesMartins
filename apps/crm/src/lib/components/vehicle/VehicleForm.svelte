@@ -1,7 +1,8 @@
 <script lang="ts">
+  import PendingDocuments from "./PendingDocuments.svelte";
   import { CarFront, ClipboardList, Wallet } from 'lucide-svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import BrandCombobox from './BrandCombobox.svelte';
   import VehicleSpecGlyph from '../../../../../../shared/ui/VehicleSpecGlyph.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
@@ -346,33 +347,31 @@
         <div class="vehicle-field-content">
           <div class="crm-compact-fields">
             <label class="flex flex-col" style="--field-width: 170px">
-              <span class={fieldLabelClass()}>Preço de compra (€)</span>
-              <input
+              <span class={fieldLabelClass()}>Preço de compra</span>
+              <NumericInput
                 name="purchasePrice"
-                type="text"
-                use:numericField={{ min: 0 }}
+                unit="€"
+                min={0}
                 onkeydown={submitNumberOnEnter}
-                inputmode="decimal"
                 required
                 bind:value={draft.purchasePrice}
-                placeholder="14000.00"
+                placeholder="14 000,00"
                 class="{inputClass()} tabular-nums"
                 style="border-radius: var(--radius-btn);"
               />
             </label>
             <label class="flex flex-col" style="--field-width: 240px">
               <span class={fieldLabelClass()}
-                >{saleRecorded ? 'Preço registado da venda (€)' : 'Preço de venda (PVP) (€)'}</span
+                >{saleRecorded ? 'Preço registado da venda' : 'Preço de venda'}</span
               >
-              <input
+              <NumericInput
                 name="salePrice"
                 required={saleRecorded}
-                type="text"
-                use:numericField={{ min: 0 }}
+                unit="€"
+                min={0}
                 onkeydown={submitNumberOnEnter}
-                inputmode="decimal"
                 bind:value={draft.salePrice}
-                placeholder={saleRecorded ? '17950.00' : 'Sob consulta'}
+                placeholder={saleRecorded ? '17 950,00' : 'Sob consulta'}
                 class="{inputClass()} tabular-nums"
                 style="border-radius: var(--radius-btn);"
               />
@@ -457,12 +456,11 @@
               <span class="{fieldLabelClass()} identification-label"
                 ><VehicleSpecGlyph label="Ano" />Ano</span
               >
-              <input
+              <NumericInput
                 name="year"
-                type="text"
-                use:numericField={{ min: 1950, max: new Date().getFullYear() + 1 }}
+                group={false}
+                min={1950} max={new Date().getFullYear() + 1}
                 onkeydown={submitNumberOnEnter}
-                inputmode="numeric"
                 required
                 bind:value={draft.year}
                 placeholder={String(new Date().getFullYear())}
@@ -491,12 +489,11 @@
               <span class="{fieldLabelClass()} identification-label"
                 ><VehicleSpecGlyph label="Quilometragem" />Quilometragem</span
               >
-              <input
+              <NumericInput
                 name="mileage"
-                type="text"
-                use:numericField={{ min: 0, max: 2000000 }}
+                unit="km"
+                min={0} max={2000000}
                 onkeydown={submitNumberOnEnter}
-                inputmode="numeric"
                 bind:value={draft.mileage}
                 class="{inputClass()} tabular-nums"
                 style="border-radius: var(--radius-btn);"
@@ -537,27 +534,7 @@
       <section class="vehicle-field-panel">
         <PanelHeader icon={ClipboardList} title="Documentação e notas" level={2} />
         <div class="vehicle-field-content">
-          <fieldset id="documentos" class="document-checklist">
-            <legend>Documentos pendentes</legend>
-            <p>Assinale apenas o que falta regularizar nesta viatura.</p>
-            <div class="document-options">
-              {#each [{ key: 'financing', label: 'Financiamento' }, { key: 'imt', label: 'IMT' }, { key: 'registration', label: 'Registo' }, { key: 'docs', label: 'Documentação' }] as flag (flag.key)}
-                <label class="document-option">
-                  <input
-                    type="checkbox"
-                    name={'pendingDocFlags.' + flag.key}
-                    value="true"
-                    bind:checked={draft.pendingDocFlags[flag.key as keyof typeof draft.pendingDocFlags]}
-                  />
-                  <span class="document-copy"
-                    ><strong>{flag.label}</strong><span class="document-clear">Sem pendência</span><span
-                      class="document-pending">Por regularizar</span
-                    ></span
-                  >
-                </label>
-              {/each}
-            </div>
-          </fieldset>
+          <PendingDocuments id="documentos" bind:flags={draft.pendingDocFlags} />
 
           <label class="notes-field flex flex-col">
             <span class={fieldLabelClass()}>Notas</span>
@@ -666,84 +643,8 @@
     white-space: nowrap;
     gap: 6px;
   }
-  .document-checklist {
-    scroll-margin-top: var(--vehicle-editor-scroll-inset, 96px);
-    border: 0;
-    padding: 0;
-    margin: 0;
-    min-width: 0;
-  }
   .notes-field {
     border-top: 1px solid var(--color-border);
     padding-top: 16px;
-  }
-  .document-checklist legend {
-    font-size: 15px;
-    font-weight: 600;
-    padding-right: 12px;
-  }
-  .document-checklist > p {
-    font-size: 12px;
-    color: var(--color-text-muted);
-    margin: 0 0 12px;
-  }
-  .document-options {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-    gap: 10px;
-  }
-  .document-option {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-0);
-    cursor: pointer;
-    transition:
-      border-color 140ms,
-      background-color 140ms;
-  }
-  .document-option:hover {
-    border-color: var(--color-border-strong);
-    background: var(--color-bg-2);
-  }
-  .document-option:has(input:checked) {
-    border-color: color-mix(in oklab, var(--color-red) 45%, var(--color-border));
-  }
-  .document-option:has(input:focus-visible) {
-    outline: 2px solid var(--color-red);
-    outline-offset: 3px;
-  }
-  .document-option input {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    accent-color: var(--color-red);
-  }
-  .document-copy {
-    display: grid;
-    gap: 4px;
-  }
-  .document-copy strong {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--color-text);
-  }
-  .document-copy > span {
-    font-size: 11px;
-    line-height: 1.4;
-    color: var(--color-text-muted);
-  }
-  .document-pending {
-    display: none;
-  }
-  .document-option:has(input:checked) .document-clear {
-    display: none;
-  }
-  .document-option:has(input:checked) .document-pending {
-    display: block;
-    color: var(--color-red);
   }
 </style>

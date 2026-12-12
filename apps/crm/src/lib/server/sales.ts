@@ -90,6 +90,10 @@ function toQuery(params: Record<string, unknown>): string {
 }
 
 export interface SaleDetailResponse {
+  receiptsReviewed?: boolean;
+  receipts: import('@anm/types').SaleReceiptEntry[];
+  financeExpected: string | null;
+  invoice: { status: string; officialNumber: string | null } | null;
   origin: SaleOrigin;
   opportunity: { id: string; subject: string } | null;
   documents: string[];
@@ -311,7 +315,7 @@ export const salesApi = {
       throw new Error('A lista mudou durante a exportação. Repita a exportação.');
     return { ...first, items };
   },
-  create(event: Ev, body: SaleCreate): Promise<CreateSaleResponse> {
+  create(event: Ev, body: SaleCreate & {documents?:{name:string;data:string;warranty:boolean}[]}): Promise<CreateSaleResponse> {
     return apiJson(event, '/api/sales', {
       method: 'POST',
       body: JSON.stringify(body),

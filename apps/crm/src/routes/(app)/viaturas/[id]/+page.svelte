@@ -1,10 +1,12 @@
 <script lang="ts">
+  import SaleDocuments from '$lib/components/vehicle/SaleDocuments.svelte';
+  import ReservationPanel from '$lib/components/vehicle/ReservationPanel.svelte';
+  import VehiclePlate from '$lib/components/vehicle/VehiclePlate.svelte';
   import BrandLogo from '$lib/components/vehicle/BrandLogo.svelte';
   import { crmPath } from '$lib/paths';
   import { vehiclePrincipalPath } from '$lib/vehicles/vehiclePrincipal';
   import { PUBLIC_WEBSITE_URL } from '$env/static/public';
-  import { publicVehicleUrl } from '$lib/utils/publicVehicleUrl';
-  import PublicVehicleLink from '$lib/components/vehicle/PublicVehicleLink.svelte';
+  import { publishedVehicleUrl } from '$lib/utils/publicVehicleUrl';
   import {
     ArrowRightLeft,
     Calendar,
@@ -19,6 +21,7 @@
     Star,
     Tag,
   } from 'lucide-svelte';
+  import FacebookPublication from '$lib/components/vehicle/FacebookPublication.svelte';
   import VehiclePublicationSummary from '$lib/components/vehicle/VehiclePublicationSummary.svelte';
   import { websiteVisibility } from '$lib/vehicles/websiteVisibility';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
@@ -39,6 +42,7 @@
   }
 
   let { data }: Props = $props();
+  let reserving = $state(false);
   // Reactive: when SvelteKit re-runs the load function after a form action,
   // `data` is reassigned and these derived values pick up the new vehicle.
   const v = $derived(data.vehicle);
@@ -94,19 +98,7 @@
       <div class="vehicle-tags mb-2 flex flex-wrap items-center gap-2">
         <StatusBadge status={v.status} />
         {#if v.licensePlate}
-          <!-- Stylized Portuguese license plate with the authentic blue prefix. -->
-          <span
-            class="inline-flex items-center font-mono text-[10px] uppercase tracking-[0.18em] border border-[var(--color-border-strong)] overflow-hidden"
-            style="border-radius: 3px;"
-            title="Matrícula portuguesa"
-          >
-            <span class="bg-[#154e91] text-white font-bold text-[9px] tracking-[0.12em] px-1.5 py-1"
-              >PT</span
-            >
-            <span class="px-2 py-1 tracking-[0.18em] text-[var(--color-text)]">
-              {v.licensePlate}
-            </span>
-          </span>
+          <VehiclePlate plate={v.licensePlate} />
         {/if}
         {#if v.vin}<span
             class="vehicle-vin font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
@@ -114,7 +106,8 @@
             VIN {v.vin}
           </span>{/if}
       </div>
-      <VehiclePublicationSummary vehicle={v} history={data.currentUser?.role === 'ADMIN' ? data.facebookHistory : undefined} />
+      <VehiclePublicationSummary vehicle={v} history={data.facebookHistory ?? undefined}
+        publicHref={publishedVehicleUrl(PUBLIC_WEBSITE_URL, v)} />
     </div>
     <div class="min-w-0">
       <div class="vehicle-title">
@@ -130,17 +123,14 @@
           </p>
         </div>
       </div>
-      {#if data.currentUser?.role !== 'ADMIN' && websiteVisibility(v).state === 'blocked'}
+      {#if !data.access?.editCatalog && websiteVisibility(v).state === 'blocked'}
         <p class="vehicle-public-status mt-2 text-[13px] text-[var(--color-text-muted)]">
           {websiteVisibility(v).detail}
         </p>
       {/if}
     </div>
     <div class="vehicle-actions flex flex-wrap items-center gap-2">
-      {#if websiteVisibility(v).visible && v.publicSlug}
-        <PublicVehicleLink href={publicVehicleUrl(PUBLIC_WEBSITE_URL, v.publicSlug)} />
-      {/if}
-      {#if data.currentUser?.role === 'ADMIN'}
+      {#if data.access?.editCatalog}
       <Button
         variant="outline"
         class={highlightStatus === 'live' ? 'featured-vehicle-action' : ''}
@@ -162,6 +152,9 @@
       {/if}
 
       {#if !v.sale && ['AVAILABLE', 'RESERVED', 'DOCS_PENDING'].includes(v.status)}
+        <Button variant="outline" hasPopup="dialog" onclick={() => reserving = true}>
+          <CalendarPlus class="h-4 w-4" />{v.reservation ? 'Ver reserva' : 'Reservar'}
+        </Button>
         <Button
           variant="primary"
           class="sell-vehicle-action"
@@ -175,10 +168,19 @@
   </div>
 
 
+  {#if !v.sale && ['AVAILABLE', 'RESERVED', 'DOCS_PENDING'].includes(v.status)}
+    {#key v.id}<ReservationPanel bind:open={reserving} reservation={v.reservation} vehicleLabel={`${v.brand} ${v.model}${v.licensePlate ? ' · ' + v.licensePlate : ''}`} />{/key}
+  {/if}
+  {#if data.access?.socialPublishing && !data.access.editCatalog && websiteVisibility(v).visible}
+    {#await data.signedPhotos then photos}
+      <FacebookPublication socialOnly id={v.id} details={v} photos={photos} online={true} publicationHistory={data.facebookHistory ?? undefined} />
+    {:catch}<p role="status">Não foi possível carregar as fotografias para publicação.</p>{/await}
+  {/if}
+
   <!-- The DRAFT banner always appears first for an inventory vehicle that is not ready for sale because its price is missing. The CTA opens the publication flow, which requires a price and description. -->
-  {#if v.status === 'DRAFT' && data.currentUser?.role === 'ADMIN'}
+  {#if v.status === 'DRAFT' && data.access?.editCatalog}
     <a
-      href={crmPath(`/viaturas/nova?viatura=${v.id}`)}
+      href={crmPath(data.access.createVehicle ? `/viaturas/nova?viatura=${v.id}` : `/viaturas/${v.id}/editar`)}
       class="vehicle-context-link flex items-center gap-3 p-4 pl-5 border bg-[color-mix(in_oklab,var(--color-warning)_8%,transparent)] hover:bg-[color-mix(in_oklab,var(--color-warning)_14%,transparent)] transition-colors group"
       style="border-radius: var(--radius-btn); border-color: color-mix(in oklab, var(--color-warning) 45%, transparent);"
     >
@@ -316,7 +318,7 @@
           <div class="document-summary">
             <FileText size={17} aria-hidden="true" />
             <p>{docsKnown ? 'Sem pendências documentais' : 'Não foi possível confirmar as pendências documentais.'}</p>
-            {#if data.currentUser?.role === 'ADMIN'}<a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>{/if}
+            {#if data.access?.editCatalog}<a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>{/if}
           </div>
         {:else}
           <Panel>
@@ -331,7 +333,7 @@
                     <FileText size={14} aria-hidden="true" />{document.label}
                   </li>{/each}
               </ul>
-              {#if data.currentUser?.role === 'ADMIN'}<Button
+              {#if data.access?.editCatalog}<Button
                 variant="outline"
                 size="sm"
                 href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</Button
@@ -399,6 +401,7 @@
         </div>
       </div>
     </Panel>
+    <SaleDocuments scope="sale" id={saleId} />
   {/if}
   {#if data.currentUser?.role === 'ADMIN'}<VehicleDeletePanel id={v.id} brand={v.brand} model={v.model} blocked={!!v.sale} />{/if}
   {#if created || edited}

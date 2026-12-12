@@ -52,6 +52,7 @@ export interface VehicleExpenseDto {
 }
 
 export interface VehicleDetailResponse {
+  reservation?: { id: string; deposit: string; customer: { id: string; name: string; nif: string } } | null;
   galleryFraming?: Record<string, import('@anm/types').GalleryPhotoFraming>;
   webPublished: boolean;
   publicSlug: string | null;

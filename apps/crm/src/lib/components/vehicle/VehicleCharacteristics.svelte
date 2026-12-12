@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SlidersHorizontal } from 'lucide-svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
-  import { numericField } from '$lib/forms/numericField';
+  import NumericInput from '$lib/components/common/NumericInput.svelte';
   import VehicleSpecGlyph from '../../../../../../shared/ui/VehicleSpecGlyph.svelte';
   let {
     form,
@@ -77,54 +77,22 @@
     >
   </div>
   <div class="number-fields">
-    <label
-      ><span class="spec-field-label"
-        ><VehicleSpecGlyph label="Potência" /><span
-          >Potência <span class="spec-unit">(cv)</span></span
-        ></span
-      ><input
-        name="powerHp"
-        {form}
-        type="text"
-        use:numericField={{ min: 1, max: 3000 }}
-        inputmode="numeric"
-        bind:value={specs.powerHp}
-      /></label
-    >
-    <label
-      ><span class="spec-field-label"
-        ><VehicleSpecGlyph label="Cilindrada" /><span
-          >Cilindrada <span class="spec-unit">(cm³)</span></span
-        ></span
-      ><input
-        name="engineCc"
-        {form}
-        type="text"
-        use:numericField={{ min: 1, max: 20000 }}
-        inputmode="numeric"
-        bind:value={specs.engineCc}
-      /></label
-    >
-    <label
-      ><span class="spec-field-label"><VehicleSpecGlyph label="Portas" />Portas</span><input
-        name="doors"
-        {form}
-        type="text"
-        use:numericField={{ min: 1, max: 8 }}
-        inputmode="numeric"
-        bind:value={specs.doors}
-      /></label
-    >
-    <label
-      ><span class="spec-field-label"><VehicleSpecGlyph label="Lugares" />Lugares</span><input
-        name="seats"
-        {form}
-        type="text"
-        use:numericField={{ min: 1, max: 20 }}
-        inputmode="numeric"
-        bind:value={specs.seats}
-      /></label
-    >
+    <label>
+      <span class="spec-field-label"><VehicleSpecGlyph label="Potência" />Potência</span>
+      <NumericInput name="powerHp" {form} unit="cv" min={1} max={3000} bind:value={specs.powerHp} />
+    </label>
+    <label>
+      <span class="spec-field-label"><VehicleSpecGlyph label="Cilindrada" />Cilindrada</span>
+      <NumericInput name="engineCc" {form} unit="cm³" min={1} max={20000} bind:value={specs.engineCc} />
+    </label>
+    <label>
+      <span class="spec-field-label"><VehicleSpecGlyph label="Portas" />Portas</span>
+      <NumericInput name="doors" {form} group={false} min={1} max={8} bind:value={specs.doors} />
+    </label>
+    <label>
+      <span class="spec-field-label"><VehicleSpecGlyph label="Lugares" />Lugares</span>
+      <NumericInput name="seats" {form} group={false} min={1} max={20} bind:value={specs.seats} />
+    </label>
   </div>
   <label
     >Equipamento confirmado (um item por linha)<textarea
@@ -148,10 +116,6 @@
     gap: 8px;
     min-height: 20px;
   }
-  .spec-unit {
-    text-transform: none;
-    white-space: nowrap;
-  }
   .vehicle-characteristics {
     width: 100%;
     min-width: 0;
@@ -172,11 +136,7 @@
     margin-bottom: 0;
     align-content: normal;
   }
-  .number-fields input {
-    min-width: 0;
-    width: 100%;
-  }
-  .number-fields :is([name='doors'], [name='seats']) {
+  .number-fields :global(.crm-number-control:has([name='doors'], [name='seats'])) {
     max-width: 90px;
   }
   .fields :is([name='category'], [name='color']) {

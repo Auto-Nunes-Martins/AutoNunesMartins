@@ -39,7 +39,7 @@ select:not([multiple]):not([size]):hover:not(:disabled) {
   select:not([multiple]):not([size])::picker(select) {
     position-area: block-end span-inline-end;
     position-try-fallbacks: none;
-    margin-block: 6px 0;
+    margin-block: 6px;
     padding: 5px;
     border: 1px solid var(--color-border-strong);
     border-radius: 4px;
@@ -49,6 +49,10 @@ select:not([multiple]):not([size]):hover:not(:disabled) {
     max-height: min(300px, 100%);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .crm-date-popover select:not([multiple]):not([size])::picker(select) {
+    position-try-fallbacks: flip-block;
+    position-try-order: most-height;
   }
   select:not([multiple]):not([size]) option {
     display: flex;
@@ -87,24 +91,25 @@ select:not([multiple]):not([size]):hover:not(:disabled) {
     @supports (transition-behavior: allow-discrete) {
       select:not([multiple]):not([size])::picker(select) {
         opacity: 0;
-        translate: 0 -4px;
+        max-height: 0;
         pointer-events: none;
         transition:
-          opacity 140ms ease-out,
-          translate 140ms var(--ease-brand),
-          display 140ms allow-discrete,
-          overlay 140ms allow-discrete;
+          opacity 160ms ease-in,
+          max-height 160ms ease-in,
+          display 160ms allow-discrete,
+          overlay 160ms allow-discrete;
       }
       select:not([multiple]):not([size]):open::picker(select) {
         opacity: 1;
-        translate: none;
+        max-height: min(300px, 100%);
         pointer-events: auto;
-        transition-duration: 180ms;
+        transition-duration: 240ms;
+        transition-timing-function: var(--ease-brand);
       }
       @starting-style {
         select:not([multiple]):not([size]):open::picker(select) {
           opacity: 0;
-          translate: 0 -4px;
+          max-height: 0;
         }
       }
     }
@@ -119,4 +124,73 @@ select:not([multiple]):not([size]):hover:not(:disabled) {
   select:not([multiple]):not([size])::picker-icon {
     transition: none;
   }
+  select:not([multiple]):not([size])::picker(select) {
+    transition: none !important;
+  }
+}
+
+.crm-simple-options {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  box-shadow: var(--shadow-floating, 0 9px 18px -8px #0008);
+}
+.crm-simple-options [role='option'] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 5px;
+  color: color-mix(in srgb, var(--color-text) 76%, var(--color-text-muted));
+  font: 400 14px/1.4 var(--font-sans);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.crm-simple-options .option-label { flex: 1; min-width: 0; }
+.crm-simple-options [aria-selected='true'] {
+  color: var(--color-text);
+  font-weight: 650;
+}
+.crm-simple-options [aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 4px;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--color-red);
+}
+.crm-simple-options[data-navigation='keyboard'] [data-active] {
+  outline: 1px solid var(--color-text-muted);
+  outline-offset: -1px;
+}
+.crm-simple-options[data-navigation='pointer'] [role='option']:hover:not([aria-disabled='true'], [aria-selected='true']) {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text) 5%, var(--color-bg-elevated));
+}
+.crm-simple-options [aria-disabled='true'] { color: var(--color-text-faint); cursor: default; }
+select[aria-expanded='true']::picker-icon { rotate: 180deg; color: var(--color-text-muted); }
+@media (forced-colors: active) {
+  .crm-simple-options [aria-selected='true']::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .crm-simple-options[data-navigation='keyboard'] [data-active] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crm-simple-options { transition: none !important; }
 }

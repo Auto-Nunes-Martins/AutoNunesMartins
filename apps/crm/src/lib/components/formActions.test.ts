@@ -7,6 +7,7 @@ import * as svelte from 'svelte';
 // @ts-expect-error Svelte's server compiler imports this internal runtime.
 import * as server from 'svelte/internal/server';
 import { isValidNIF } from '../../../../../shared/types/src/nif';
+import * as numbers from '../forms/numericField';
 
 // Render the real components without needing a running SvelteKit app. Enhance
 // and navigation are browser-only and are not invoked during server rendering.
@@ -31,10 +32,10 @@ function component(source: string, imports: Record<string, unknown> = {}) {
     .replace(/^import \{\s*([^}]+?)\s*\} from 'lucide-svelte';/m, 'const { $1 } = imports;')
     .replace(/^import (\w+) from ['"][^'"]+['"];/gm, 'const $1 = imports.$1;')
     .replace(/^import\s+\{[^}]+\}\s+from '\$lib\/forms\/formFeedback';/m, '')
-    .replace(/^import \{ numericField \} from '\$lib\/forms\/numericField';/m, '')
+    .replace(/^import \{ ([^}]+) \} from '\$lib\/forms\/numericField';/m, 'const { $1 } = imports.numbers;')
     .replace(/^import \{ crmPath \} from '\$lib\/paths';/m, 'const crmPath = (path) => path;')
     .replace('export default function', 'return function');
-  return new Function('imports', code)({ server, svelte, isValidNIF, ...imports });
+  return new Function('imports', code)({ server, svelte, isValidNIF, numbers, ...imports });
 }
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -48,6 +49,8 @@ const DateInput = component(source('./common/DateInput.svelte'), {
   ChevronRight: DateIcon,
 });
 const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
+  PendingDocuments: component(source('./vehicle/PendingDocuments.svelte')),
+  NumericInput: component(source('./common/NumericInput.svelte')),
   PanelHeader,
   BrandCombobox: component(
     '<script>let {value="",name="brand"}=$props();</script><input type="hidden" {name} {value}/>',

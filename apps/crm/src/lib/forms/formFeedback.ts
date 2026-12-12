@@ -22,7 +22,7 @@ function snapshot(form: HTMLFormElement) {
         ? key === 'publicDescription'
           ? descriptionHtml(value)
           : value
-        : [value.name, value.size, value.lastModified],
+        : [value.name, value.size, value.name ? value.lastModified : 0],
     ]),
   );
   if (state) state.lastSnapshot = value;
@@ -91,6 +91,8 @@ function feedbackFields(form: HTMLFormElement): HTMLElement[] {
 }
 
 export function clearFormErrors(form: HTMLFormElement) {
+  delete form.dataset.groupedErrors;
+  form.querySelectorAll('[data-section-error-count]').forEach(node => node.remove());
   feedbackFields(form)
     .filter((field) => field.hasAttribute('data-form-error'))
     .forEach(clearFieldError);
@@ -249,6 +251,53 @@ function summaryTitle(summary: HTMLElement) {
     heading.textContent = 'Não foi possível guardar.';
 }
 
+function renderSectionErrors(form: HTMLFormElement, navigate = false) {
+  const groups = [];
+  for (const section of form.querySelectorAll<HTMLElement>('[data-validation-section]')) {
+    const fields = [...section.querySelectorAll<HTMLElement>('[data-form-error]')].filter(field => !field.closest('[inert],fieldset:disabled'));
+    let count = section.querySelector<HTMLElement>('[data-section-error-count]');
+    if (!fields.length) { count?.remove(); continue; }
+    if (!count) {
+      count = document.createElement('span');
+      count.dataset.sectionErrorCount = '';
+      section.querySelector('h2,h3')?.after(count);
+    }
+    count.textContent = fields.length === 1 ? '1 campo por rever' : fields.length + ' campos por rever';
+    groups.push({section, fields});
+  }
+  form.querySelector('[data-form-error-summary]')?.remove();
+  if (groups.length < 2) {
+    if (!groups.length) delete form.dataset.groupedErrors;
+    else if (navigate) focusField(groups[0]!.fields[0]!);
+    return;
+  }
+  const summary = document.createElement('div');
+  summary.className = 'crm-form-error-summary crm-validation-summary';
+  summary.dataset.formErrorSummary = '';
+  summary.tabIndex = -1;
+  summary.setAttribute('role', 'region');
+  const heading = document.createElement('strong');
+  heading.textContent = validationSummaryTitle(groups.reduce((sum, group) => sum + group.fields.length, 0));
+  summary.setAttribute('aria-label', heading.textContent);
+  summary.append(heading);
+  const list = document.createElement('ul');
+  list.className = 'crm-validation-items';
+  for (const {section, fields} of groups) {
+    const first = fields[0]!;
+    first.id ||= 'crm-invalid-control-' + ++nextErrorId;
+    const link = document.createElement('a');
+    link.href = '#' + first.id;
+    link.textContent = section.dataset.validationSection + ' · ' + fields.length;
+    link.onclick = event => { event.preventDefault(); focusField(first); };
+    const item = document.createElement('li');
+    item.append(link);
+    list.append(item);
+  }
+  summary.append(list);
+  form.prepend(summary);
+  if (navigate) void revealFeedback(summary);
+}
+
 export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {}) {
   clearFormErrors(form);
   const issues = failure.issues?.length
@@ -276,6 +325,12 @@ export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {})
     const entry = entries.get(key) ?? { field, label, messages: new Set<string>() };
     entry.messages.add(reason);
     entries.set(key, entry);
+  }
+  if (entries.size && [...entries.values()].every(entry => entry.field?.closest('[data-validation-section]'))) {
+    for (const {field, messages} of entries.values()) addFieldError(field!, [...messages].join(' '));
+    form.dataset.groupedErrors = '';
+    renderSectionErrors(form, true);
+    return;
   }
   const summary = document.createElement('div');
   summary.dataset.formErrorSummary = '';
@@ -379,6 +434,14 @@ export function formFeedback(form: HTMLFormElement, options: Options = {}) {
   const changed = (event: Event) => {
     if (event.target instanceof HTMLElement) {
       const field = event.target;
+      if (form.hasAttribute('data-grouped-errors')) {
+        queueMicrotask(() => {
+          if (field.hasAttribute('data-form-error') && (!isNativeField(field) || field.validity.valid)) clearFieldError(field);
+          renderSectionErrors(form);
+          notify(form);
+        });
+        return;
+      }
       clearFieldError(field);
       const summary = form.querySelector<HTMLElement>('[data-form-error-summary]');
       summary?.querySelectorAll<HTMLElement>('[data-form-error-for]').forEach((item) => {

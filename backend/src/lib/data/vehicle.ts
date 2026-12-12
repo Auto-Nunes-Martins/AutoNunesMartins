@@ -123,6 +123,13 @@ export async function getVehicleById(tx: TxClient, id: string) {
     where: { id },
     include: {
       expenses: { orderBy: { date: 'desc' } },
+      reservations: {
+        where: { closedAt: null },
+        take: 1,
+        select: {
+          id: true, deposit: true, customer: { select: { id: true, name: true, nif: true } },
+        },
+      },
       sale: {
         include: {
           customer: { select: { id: true, name: true, nif: true } },
@@ -147,7 +154,9 @@ export async function getVehicleById(tx: TxClient, id: string) {
       },
     },
   });
-  return vehicle ? { ...vehicle, publicPhotoPaths: [...vehicle.photos] } : null;
+  if (!vehicle) return null;
+  const { reservations, ...detail } = vehicle;
+  return { ...detail, reservation: reservations?.[0] ?? null, publicPhotoPaths: [...vehicle.photos] };
 }
 
 export async function sumVehicleExpenses(tx: TxClient, vehicleId: string): Promise<string> {

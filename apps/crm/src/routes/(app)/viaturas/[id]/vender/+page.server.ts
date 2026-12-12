@@ -28,7 +28,8 @@ export const load: PageServerLoad = async (event) => {
       sortBy: 'name',
       sortDir: 'asc',
     });
-    const suggestedCustomerId = opportunity?.suggestedCustomerId ?? '';
+    const suggestedCustomerId = vehicle.reservation?.customer.id ?? opportunity?.suggestedCustomerId ?? '';
+    const hasFullCustomerList = customers.items.length >= customers.total;
     if (suggestedCustomerId && !customers.items.some((item) => item.id === suggestedCustomerId)) {
       try {
         const { sales, ...contact } = await customersApi.get(event, suggestedCustomerId);
@@ -38,7 +39,7 @@ export const load: PageServerLoad = async (event) => {
       }
     }
     return {
-      vehicle, customers: customers.items,
+      vehicle, customers: customers.items, hasFullCustomerList,
       opportunityContext: opportunity ? {
         id: opportunity.id, subject: opportunity.subject, stage: opportunity.stage,
         lastActivity: opportunity.lastActivity,
@@ -86,6 +87,16 @@ function parseForm(fd: FormData) {
     : undefined;
   return {
     vehicleId: get('vehicleId'),
+    ...(fd.has('reviewReceipts') && {receivables: {
+      financeExpected: get('financeExpected') || null,
+      payments: fd.getAll('paymentId').map(value => {
+        const id = String(value);
+        const field = (name: string) => get(`payments.${id}.${name}`);
+        return {id, amount: field('amount'), payer: field('payer'), method: field('method'),
+          receivedOn: field('receivedOn'), kind: field('kind'), reference: field('reference')};
+      }),
+    }}),
+    reservationId: get('reservationId') || undefined,
     opportunityId: get('opportunityId') || undefined,
     origin: get('origin') || undefined,
     customerId: get('customerId'),
@@ -160,7 +171,17 @@ export const actions: Actions = {
       });
     }
     try {
-      const { id } = await salesApi.create(event, parsed.data);
+      const selected=['documents','warranty'].flatMap(key=>fd.getAll(key).flatMap(f=>typeof f==='string'||!f.name?[]:[{f,warranty:key==='warranty'}]));
+      const currentVehicle = await vehiclesApi.get(event, event.params.id);
+      const currentVehicleNotes = currentVehicle.description?.trim().replace(/\r\n?/g, '\n') ?? '';
+      const reviewedNotes = fd.get('reviewedVehicleNotes');
+      if (currentVehicleNotes && (typeof reviewedNotes !== 'string' || reviewedNotes.replace(/\r\n?/g, '\n') !== currentVehicleNotes)) {
+        return fail(409, { error: 'Leia as notas atuais da viatura e confirme a leitura.', field: 'reviewedVehicleNotes', currentVehicleNotes });
+      }
+      if(selected.length>5 || selected.some(({f})=>!f.size||f.size>4194304) || selected.reduce((n,{f})=>n+f.size,0)>8388608)
+        return fail(400,{error:'Máximo de cinco documentos, 4 MB por ficheiro e 8 MB no total.'});
+      const documents=await Promise.all(selected.map(async({f,warranty})=>({name:f.name,data:Buffer.from(await f.arrayBuffer()).toString('base64'),warranty})));
+      const { id } = await salesApi.create(event, documents.length?{...parsed.data,documents}:parsed.data);
       return { id, ...(parsed.data.opportunityId && { opportunityId: parsed.data.opportunityId }) };
     } catch (err) {
       if (err instanceof ApiError) {

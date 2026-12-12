@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
-import { apiFetch } from '$lib/server/api';
+import { apiFetch, apiJson } from '$lib/server/api';
 import { vehicleCreateSchema } from '@anm/types';
 import { parseFormToVehicleCreate } from '$lib/server/vehicleCreation';
 
@@ -9,8 +9,9 @@ export const POST: RequestHandler = async (event) => {
   if (!key.success) return json({ error: 'Pedido inválido.' }, { status: 400 });
   try {
     const data = vehicleCreateSchema.safeParse(parseFormToVehicleCreate(await event.request.formData()));
+    const { access } = await apiJson<{ access: { editCatalog: boolean } }>(event, '/api/me');
     const response = await apiFetch(event, `/api/vehicles/creation-requests/${key.data}/verify`, {
-      method: 'POST', body: JSON.stringify(data.success ? { ...data.data, status: 'DRAFT' } : null),
+      method: 'POST', body: JSON.stringify(data.success ? (access.editCatalog ? { ...data.data, status: 'DRAFT' } : data.data) : null),
     });
     return new Response(response.body, { status: response.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } });
   } catch {

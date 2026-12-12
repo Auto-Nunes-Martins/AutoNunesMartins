@@ -1,5 +1,5 @@
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { Router, type Response } from 'express';
+import { json, Router, type Response } from 'express';
 import { z } from 'zod';
 import {
   saleDocumentTaskSchema,
@@ -39,7 +39,41 @@ import {
   getSaleResolutionContext,
 } from '../lib/server/saleCancellationService.js';
 
+import { prisma } from '../db.js';
+import saleAccounts from './saleAccounts.js';
+import { decodeSaleFiles, saveSaleFiles } from '../lib/server/saleFiles.js';
 const router = Router();
+router.use(saleAccounts);
+router.post('/files/sale/:id', requireUser, json({limit:'12mb'}), asyncHandler(async (req, res) => {
+  let files;
+  try {
+    files = decodeSaleFiles(req.body?.documents);
+    if (!files.length) throw Error();
+  } catch {
+    res.status(400).json({error: 'Escolha até cinco ficheiros PDF, JPG ou PNG, até 4 MB por ficheiro e 8 MB por envio.'});
+    return;
+  }
+  const saleId = param(req, 'id');
+  const added = await prisma.$transaction(async tx => {
+    const sale = await tx.sale.findUnique({where: {id: saleId}, select: {originalVehicleId: true}});
+    if (!sale) return false;
+    await saveSaleFiles(tx, saleId, sale.originalVehicleId, files);
+    return true;
+  });
+  if (!added) { res.sendStatus(404); return; }
+  res.sendStatus(201);
+}));
+router.get('/files/:scope/:id',requireUser,asyncHandler(async(req,res)=>{
+  const id=String(req.params.id);
+  if(req.params.scope==='download'){
+    const [file]=await prisma.$queryRaw<{name:string;mime:string;bytes:Uint8Array}[]>`SELECT name,mime,bytes FROM "SaleDocument" WHERE id=${id}`;
+    if(!file){res.sendStatus(404);return;}
+    res.set({'Content-Type':file.mime,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox",'Cache-Control':'private, no-store','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)}).send(Buffer.from(file.bytes));return;
+  }
+  if(!['sale','vehicle'].includes(String(req.params.scope))){res.sendStatus(404);return;}
+  const rows=req.params.scope==='sale'?await prisma.$queryRaw`SELECT id,name,warranty FROM "SaleDocument" WHERE "saleId"=${id} ORDER BY "createdAt",id`:await prisma.$queryRaw`SELECT id,name,warranty FROM "SaleDocument" WHERE "vehicleId"=${id} ORDER BY "createdAt",id`;
+  res.set('Cache-Control','private, no-store').json(rows);
+}));
 
 router.get(
   '/:id/cancellation/context',
@@ -103,8 +137,10 @@ router.get(
 
 router.post(
   '/',
-  requireUser,
+  requireUser, json({limit:'12mb'}),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
+    let files;
+    try{files=decodeSaleFiles(req.body?.documents ?? []);}catch{res.status(400).json({error:'Anexe até cinco PDF, JPG ou PNG, até 4 MB por ficheiro e 8 MB no total.'});return;}
     const parsed = saleCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid body', issues: parsed.error.issues });
@@ -118,7 +154,7 @@ router.post(
       const result = await createSale(parsed.data, {
         actorId: req.user.id,
         actorName: req.user.name,
-      });
+      },files);
       res.status(201).json(result);
     } catch (err) {
       if (err instanceof OpportunityError) {

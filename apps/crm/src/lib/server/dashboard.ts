@@ -157,6 +157,9 @@ export interface DashboardHighlight {
 type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;
 
 export const dashboardApi = {
+  personal(event: Ev) {
+    return apiJson<{ salesCount: number; todayTasks: TodayTaskRow[]; recentActivity: RecentActivityRow[] }>(event, '/api/dashboard/personal');
+  },
   highlights(event: Ev): Promise<{
     configured: boolean;
     configuredVehicleIds?: string[];

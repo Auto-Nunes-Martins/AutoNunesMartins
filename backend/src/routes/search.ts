@@ -26,6 +26,7 @@ interface SearchPayload {
   vehicles: SearchHit[];
   customers: SearchHit[];
   tasks: SearchHit[];
+  invoices: SearchHit[];
   total: number;
 }
 
@@ -55,14 +56,20 @@ router.get(
     const { q, limit } = parsed.data;
     const needle = q.trim();
     if (needle.length === 0) {
-      res.json({ q, vehicles: [], customers: [], tasks: [], total: 0 } satisfies SearchPayload);
+      res.json({ q, vehicles: [], customers: [], tasks: [], invoices: [], total: 0 } satisfies SearchPayload);
       return;
     }
 
     const actorId = req.user.id;
     const cacheKey = `search:${JSON.stringify([actorId, needle.toLowerCase(), limit])}`;
     const payload = await cache.wrap<SearchPayload>(cacheKey, SEARCH_TTL_MS, async () => {
-      const [vehicles, customers, tasks] = await Promise.all([
+      const [invoices, vehicles, customers, tasks] = await Promise.all([
+        prisma.saleInvoice.findMany({
+          where: { numberKey: { contains: needle.toUpperCase().replace(/\s+/g, ' ') } },
+          select: { officialNumber: true, saleId: true, sale: { select: { vehicle: {
+            select: { brand: true, model: true, licensePlate: true },
+          } } } }, orderBy: { linkedAt: 'desc' }, take: limit,
+        }),
         prisma.vehicle.findMany({
           where: {
             OR: [
@@ -157,7 +164,10 @@ router.get(
         vehicles: vHits,
         customers: cHits,
         tasks: tHits,
-        total: vHits.length + cHits.length + tHits.length,
+        invoices: invoices.map(row => ({ id: row.saleId, primary: row.officialNumber!,
+          secondary: [row.sale.vehicle.brand, row.sale.vehicle.model, row.sale.vehicle.licensePlate].filter(Boolean).join(' '),
+          href: '/vendas/' + row.saleId })),
+        total: vHits.length + cHits.length + tHits.length + invoices.length,
       };
     });
 

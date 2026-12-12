@@ -1,8 +1,25 @@
 # Public website publication reviews
 
+## CRM and website interaction design
+
+The owner prefers smooth transitions that make state changes easy to follow. When a selected item becomes a summary, keep its identity visible as it moves into place. When reopening a list or expanding a section, reveal content in its reading direction and let the surrounding layout adjust smoothly. Tailor motion to the action, keep keyboard focus predictable, and respect reduced-motion preferences.
+
 ## Public image delivery experiment
 
 For requests about the single-photo experiment or restoring responsive images (including “Desfaz a experiência de foto única”), first read `docs/photo-delivery-experiment.md`. It identifies the isolated image commit, durable remote tags and targeted rollback procedure. Preserve later changes, the WebP84 compression recipe, Storage masters and unrelated CRM fixes. This is operational context, not an additional approval policy.
+
+## Open questions for the CRM sale workflow
+
+The owner wants to revisit vehicle VAT in a later planning discussion:
+
+- Vehicle VAT. Review real purchase and sale invoices with the dealership's accountant to determine the applicable VAT regime and how the CRM should record it independently of buyer type.
+
+The owner approved recording deposits and payments on each sale, including amounts due from the finance provider and the remaining balance after the trade-in. Bank statement reconciliation stays outside this workflow.
+
+The owner approved two invoice features for implementation at the end of the discussion:
+
+- Associate an already-issued invoice's official number and PDF with the sale. Searching by the number should find the sale and the vehicle.
+- Prepare the sale registration flow for external invoice issuance. Persist a stable issuance request per sale, reuse it across retries and concurrent submissions, and recognise an invoice already linked manually. An uncertain provider response must be reconciled before another issuance attempt. While the provider is unconfigured, expose an accurate local status and allow manual association. Enable actual issuance only once the provider API and its duplicate-prevention guarantees are known.
 
 ## Publication readiness
 

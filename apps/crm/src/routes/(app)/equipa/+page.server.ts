@@ -27,6 +27,17 @@ export const load: PageServerLoad = async (event) => {
 };
 
 export const actions: Actions = {
+  remove: async event => {
+    const data = await event.request.formData();
+    const id = String(data.get('id') ?? '');
+    try {
+      await apiJson(event, '/api/team/accounts/members/'+encodeURIComponent(id)+'/remove',{method:'POST',body:JSON.stringify({email:data.get('email')})});
+      return {removed:true,id,message:'Conta eliminada. O histórico está em Desativados.'};
+    } catch(err) {
+      if (!(err instanceof ApiError)) throw err;
+      return fail(err.status,{id,message:(err.body as {error?:string})?.error ?? 'Não foi possível confirmar a eliminação.'});
+    }
+  },
   role: async (event) => {
     const form = await event.request.formData();
     const id = form.get('id');

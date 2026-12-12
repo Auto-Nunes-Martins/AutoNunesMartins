@@ -180,7 +180,7 @@
     {
       heading: 'Operação',
       items: [
-        { href: crmPath('/dashboard'), label: 'Dashboard', icon: BrandDash },
+        ...($page.data?.access?.dashboard === 'off' ? [] : [{ href: crmPath('/dashboard'), label: 'Dashboard', icon: BrandDash }]),
         {
           href: crmPath('/viaturas'),
           label: 'Viaturas',
@@ -215,7 +215,8 @@
     {
       heading: 'Recursos',
       items: [
-        ...(isAdmin ? [{ href: crmPath('/site/destaques'), label: 'Site público', icon: Globe }, { href: crmPath('/equipa'), label: 'Equipa e acessos', icon: UsersRound }] : []),
+        ...($page.data?.access?.editCatalog ? [{ href: crmPath('/site/destaques'), label: 'Site público', icon: Globe }] : []),
+        ...(isAdmin ? [{ href: crmPath('/equipa'), label: 'Equipa e acessos', icon: UsersRound }] : []),
         { href: crmPath('/guia'), label: 'Guia de Fluxo', icon: BrandDoc },
         { href: crmPath('/definicoes'), label: 'Definições', icon: Settings },
       ],

@@ -50,6 +50,7 @@ describe.skipIf(!url)('team permissions on isolated PostgreSQL', () => {
       .id;
     const app = express();
     app.use(express.json());
+    app.use('/dashboard', (await import('./dashboard/dashboard.js')).default);
     app.use('/team', (await import('./team.js')).default);
     app.use('/settings', (await import('./settings.js')).default);
     app.use('/vehicles', (await import('./inventory/vehicles.js')).default);
@@ -90,8 +91,108 @@ describe.skipIf(!url)('team permissions on isolated PostgreSQL', () => {
       (await response.json()).items.find((member: { id: string }) => member.id === manager),
     ).toMatchObject({ sales: 1, vehicles: 0, completions: 0 });
   });
+  it('shows only this month’s active sales recorded by the manager and activity from visible areas', async () => {
+    const headers = { 'x-fixture-user': manager };
+    const brand = await db.vehicleBrand.findFirstOrThrow();
+    const customer = await db.customer.create({
+      data: { name: 'Demo', phone: '', nif: randomUUID() },
+    });
+    for (const [actorId, saleDate, cancelledAt] of [
+      [manager, new Date(), null],
+      [peer, new Date(), null],
+      [manager, new Date(), new Date()],
+      [manager, new Date('2020-01-10'), null],
+    ] as const) {
+      const vehicle = await db.vehicle.create({
+        data: {
+          brand: brand.name,
+          model: 'Demo',
+          year: 2024,
+          fuel: 'DIESEL',
+          purchasePrice: 100,
+          acquisitionDate: new Date(),
+        },
+      });
+      const sale = await db.sale.create({
+        data: {
+          vehicleId: cancelledAt ? null : vehicle.id,
+          cancellationReason: cancelledAt ? 'Teste' : null,
+          cancelledBy: cancelledAt ? actorId : null,
+          originalVehicleId: vehicle.id,
+          customerId: customer.id,
+          salePrice: 150,
+          vatAmount: 0,
+          realProfit: 50,
+          saleDate,
+          cancelledAt,
+        },
+      });
+      await db.activityLog.create({
+        data: {
+          actorId,
+          entityType: 'sale',
+          type: 'SALE_CREATED',
+          entityId: sale.id,
+          message: 'Venda de teste',
+        },
+      });
+    }
+    await db.activityLog.create({
+      data: {
+        actorId: peer,
+        entityType: 'expense',
+        entityId: 'stockAgingDays',
+        type: 'EXPENSE_UPDATED',
+        message: 'Definição reservada',
+      },
+    });
+    expect((await fetch(origin + '/dashboard', { headers })).status).toBe(403);
+    const response = await fetch(origin + '/dashboard/personal', { headers });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.salesCount).toBe(1);
+    expect(result).not.toHaveProperty('salesChart');
+    expect(result.recentActivity.some((a: { actor: { id: string } }) => a.actor?.id === peer)).toBe(
+      true,
+    );
+    expect(
+      result.recentActivity.some((a: { entityId: string }) => a.entityId === 'stockAgingDays'),
+    ).toBe(false);
+  });
   it('enforces catalogue and publication restrictions on direct requests', async () => {
+    const headers = { 'x-fixture-user': admin, 'content-type': 'application/json' };
+    const endpoint = origin + '/team/policies';
+    const {
+      items: [policy],
+    } = await (await fetch(endpoint, { headers })).json();
+    expect(policy.access).toEqual({
+      createVehicle: true,
+      editCatalog: true,
+      socialPublishing: true,
+      dashboard: 'personal',
+    });
+    const body = JSON.stringify({
+      revision: policy.revision,
+      access: {
+        createVehicle: false,
+        editCatalog: false,
+        socialPublishing: false,
+        dashboard: 'off',
+      },
+    });
+    expect(
+      (
+        await fetch(endpoint + '/MANAGER', {
+          method: 'PUT',
+          headers: { ...headers, 'x-fixture-user': manager },
+          body,
+        })
+      ).status,
+    ).toBe(403);
+    expect((await fetch(endpoint + '/MANAGER', { method: 'PUT', headers, body })).status).toBe(204);
+    expect((await fetch(endpoint + '/MANAGER', { method: 'PUT', headers, body })).status).toBe(409);
     for (const [method, path] of [
+      ['GET', '/dashboard/personal'],
       ['POST', '/vehicles'],
       ['PATCH', '/vehicles/v'],
       ['DELETE', '/vehicles/v'],

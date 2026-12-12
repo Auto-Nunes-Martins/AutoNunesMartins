@@ -332,7 +332,7 @@
   .activity-row span { overflow-wrap: anywhere; }
   .activity-row time { font-size: .68rem; font-variant-numeric: tabular-nums; }
   .activity-row:is(a):hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
-  .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
+  .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: -2px; }
   .alerts-header {
     display: grid;
     grid-template-columns: 38px minmax(0, 1fr) 44px;

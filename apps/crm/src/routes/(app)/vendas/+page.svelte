@@ -117,7 +117,7 @@
 
   <ListFilterBar
     label="Pesquisar vendas"
-    placeholder="Pesquisar por viatura, VIN, matrícula, cliente ou NIF…"
+    placeholder="Pesquisar por viatura, cliente, NIF ou número de fatura…"
     value={data.filters.q ?? ''}
     onSearch={(value) => setParam('q', value || undefined)}
     onCommit={navigation.flush}
@@ -160,7 +160,7 @@
         </span>
         <DateInput
           value={data.filters.dateFrom ?? ''}
-          onchange={(e) => setParam('dateFrom', e.currentTarget.value || undefined)}
+          oncommit={date => setParam('dateFrom', date || undefined)}
           class="list-filter-control"
         />
       </label>
@@ -173,7 +173,7 @@
         </span>
         <DateInput
           value={data.filters.dateTo ?? ''}
-          onchange={(e) => setParam('dateTo', e.currentTarget.value || undefined)}
+          oncommit={date => setParam('dateTo', date || undefined)}
           class="list-filter-control"
         />
       </label>

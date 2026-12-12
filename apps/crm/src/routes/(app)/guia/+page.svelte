@@ -317,7 +317,7 @@
     color: var(--color-red-soft);
   }
   .guide-context a:focus-visible {
-    outline: 2px solid var(--color-info);
+    outline: 2px solid var(--color-text-muted);
     outline-offset: 3px;
   }
   @container (min-width: 650px) {

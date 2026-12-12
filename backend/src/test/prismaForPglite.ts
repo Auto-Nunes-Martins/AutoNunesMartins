@@ -5,6 +5,7 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
   const decimalFields: Record<string, string[]> = {
     Vehicle: ['purchasePrice', 'salePrice'],
     Sale: [
+      'financeExpected',
       'salePrice',
       'vatAmount',
       'commission',
@@ -13,6 +14,8 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
       'commissionVat',
     ],
     TradeIn: ['allowanceValue'],
+    SaleReceipt: ['amount'],
+    VehicleReservation: ['deposit'],
     VehicleExpense: ['amount', 'vatAmount'],
     OperationalExpense: ['amount'],
   };
@@ -31,7 +34,8 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
       ? Object.fromEntries(
           Object.entries(row).map(([k, v]) => [
             k,
-            decimalFields[table]?.includes(k) && v !== null ? new Decimal(v as string) : v,
+            decimalFields[table]?.includes(k) && v !== null ? new Decimal(v as string) :
+              k === 'receivedOn' && typeof v === 'string' ? new Date(v) : v,
           ]),
         )
       : null;
@@ -119,6 +123,10 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
     for (const [key, nested] of Object.entries(fields)) {
       if (!nested) continue;
       if (table === 'Vehicle') {
+        if (key === 'reservations') {
+          const query = nested as {where?: object; take?: number};
+          result.reservations = await read('VehicleReservation', {...query, where:{vehicleId:row.id,...query.where}});
+        }
         if (key === 'sale')
           result.sale = await api.sale.findUnique({
             where: { vehicleId: row.id },
@@ -141,6 +149,14 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
           });
       }
       if (table === 'Sale') {
+        if (key === '_count')
+          result._count = { receipts: (await read('SaleReceipt', { where: { saleId: row.id } })).length };
+        if (key === 'receipts') {
+          const query = nested as {where?: object};
+          result.receipts = await read('SaleReceipt', {...query, where:{saleId:row.id,...query.where}});
+        }
+        if (key === 'invoice')
+          result.invoice = (await read('SaleInvoice', { where: { saleId: row.id } }))[0] ?? null;
         if (key === 'vehicle')
           result.vehicle = await api.vehicle.findUnique({
             where: { id: row.originalVehicleId },
@@ -183,6 +199,8 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
   for (const table of [
     'Vehicle',
     'Sale',
+    'VehicleReservation',
+    'SaleReceipt',
     'TradeIn',
     'Customer',
     'VehicleExpense',
@@ -197,6 +215,11 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
     delegate.findUnique = async (args: any) =>
       view(table, (await read(table, { ...args, take: 1 }))[0], args);
     delegate.findFirst = delegate.findUnique;
+    delegate.findUniqueOrThrow = async (args: any) => {
+      const row = await delegate.findUnique(args);
+      if (!row) throw Error(table + ' not found');
+      return row;
+    };
     delegate.count = async (args: any = {}) => (await read(table, args)).length;
     delegate.create = async ({ data }: any) => {
       const input = { id: 'generated-' + ++ids.next, ...data };

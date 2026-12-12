@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { VehicleCreate, VehicleUpdate } from '@anm/types';
+import { receiptBalance, openingBalanceError } from '@anm/types';
 import { prisma } from '../../db.js';
 import { emitActivity } from '../data/activity.js';
 import { getVehicleById } from '../data/vehicle.js';
@@ -122,7 +123,7 @@ export async function updateVehicleInTransaction(
 ): Promise<void> {
   validatePrices(data);
   await lockVehicle(tx, id);
-  const existing = await tx.vehicle.findUnique({ where: { id }, include: { sale: true } });
+  const existing = await tx.vehicle.findUnique({ where: { id }, include: { sale: true, reservations: { where: { closedAt: null }, select: { id: true }, take: 1 } } });
   if (!existing) throw new VehicleNotFound(id);
 
   if (
@@ -136,6 +137,8 @@ export async function updateVehicleInTransaction(
   }
 
   const statusChanged = data.status !== undefined && data.status !== existing.status;
+  if (statusChanged && existing.reservations?.length)
+    throw new VehicleStateConflict('Conclua ou cancele a reserva na ficha da viatura.', 409, 'status');
   if (statusChanged && existing.status === 'RETURNED') {
     throw new VehicleStateConflict(
       'A retoma devolvida está fora do stock. Regularize uma nova aquisição separadamente antes de a disponibilizar.',
@@ -168,6 +171,17 @@ export async function updateVehicleInTransaction(
       !new Decimal(data.purchasePrice).eq(existing.purchasePrice.toString()));
   if (data.salePrice === null && existing.sale) {
     throw new VehicleStateConflict('Indique o preço da venda registada.', 409, 'salePrice');
+  }
+  if (salePriceChanged && data.salePrice && existing.sale) {
+    const account = await tx.sale.findUniqueOrThrow({where:{id:existing.sale.id},select:{
+      tradeIn:{select:{allowanceValue:true}}, receipts:{where:{voidedAt:null},select:{amount:true,payer:true}},
+    }});
+    const balance = receiptBalance(data.salePrice, account.tradeIn?.allowanceValue.toString() ?? '0',
+      existing.sale.financeExpected?.toString() ?? null, account.receipts.map(row => ({
+        amount:row.amount.toString(), payer:row.payer === 'LENDER' ? 'LENDER' : 'CUSTOMER',
+      })));
+    const error = openingBalanceError(balance);
+    if (error) throw new VehicleStateConflict(error,409,'salePrice');
   }
   if (pricesChanged && SOLD_STATUSES.has(existing.status) && !existing.sale) {
     throw new VehicleStateConflict(
@@ -321,7 +335,7 @@ export async function deleteVehicle(
     await lockVehicle(tx, id);
     const existing = await tx.vehicle.findUnique({
       where: { id },
-      include: { sale: true },
+      include: { sale: true, _count: { select: { reservations: true } } },
     });
     if (!existing) throw new VehicleNotFound(id);
     if (options.draftOnly && (existing.status !== 'DRAFT' || existing.webPublished)) {
@@ -334,6 +348,7 @@ export async function deleteVehicle(
     if (existing.sale) {
       throw new VehicleHasSale(id);
     }
+    if (existing._count?.reservations) throw new VehicleStateConflict('Esta viatura tem um histórico de reservas.');
 
     const photos = vehicleCleanupPhotos(id, [...existing.photos, ...existing.publicPhotoPaths]);
     await tx.vehicle.delete({ where: { id } });

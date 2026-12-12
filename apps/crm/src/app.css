@@ -69,6 +69,11 @@
   --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+:root {
+  --crm-dock-fill: 90%;
+  --crm-dock-blur: 12px;
+}
+
 /* ───────── Light theme override ───────── */
 [data-theme='light'] {
   color-scheme: light;
@@ -261,7 +266,7 @@ body {
 }
 
 :is(a, button, select, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-info);
+  outline: 2px solid var(--color-text-muted);
   outline-offset: 3px;
 }
 
@@ -304,7 +309,7 @@ select.crm-filter-select {
 }
 select.crm-filter-select:focus-visible {
   /* The form reset's many :not() guards otherwise override this keyboard ring. */
-  outline: 2px solid var(--color-info) !important;
+  outline: 2px solid var(--color-text-muted) !important;
   outline-offset: 3px;
 }
 @media (hover: hover) {
@@ -602,30 +607,30 @@ html:has(.vehicle-edit-page[data-edit-tone='saving'], .vehicle-edit-page[data-ed
 }
 
 /* The strip and ambient accents share the editor's state while the editor is mounted. */
-body:has(.vehicle-edit-page[data-edit-tone]) {
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) {
   --edit-accent: var(--color-text-faint);
   --edit-color-transition: 180ms ease;
 }
-body:has(.vehicle-edit-page[data-edit-tone='dirty']) { --edit-accent: var(--color-warning); }
-body:has(.vehicle-edit-page[data-edit-tone='saving']) { --edit-accent: var(--color-info); }
-body:has(.vehicle-edit-page[data-edit-tone='success']) {
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='dirty']) { --edit-accent: var(--color-warning); }
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='saving']) { --edit-accent: var(--color-info); }
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='success']) {
   --edit-accent: var(--color-success);
   --edit-color-transition: 440ms cubic-bezier(.22, .62, .28, 1);
 }
-body:has(.vehicle-edit-page[data-edit-tone='error']) { --edit-accent: var(--color-danger); }
-body:has(.vehicle-edit-page[data-edit-tone]) .app-wedge {
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='error']) { --edit-accent: var(--color-danger); }
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .app-wedge {
   background: var(--edit-accent);
   opacity: .78;
 }
-body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambient::before {
   background: var(--edit-accent);
   mask-image:
     radial-gradient(800px 500px at 20% 0%, #0002, transparent 60%),
     radial-gradient(700px 400px at 90% 100%, #0002, transparent 70%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:has(.vehicle-edit-page[data-edit-tone]) .app-wedge,
-  body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
+  body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .app-wedge,
+  body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambient::before {
     transition: background-color var(--edit-color-transition);
   }
 }
@@ -806,6 +811,10 @@ body:has(.vehicle-edit-page[data-edit-tone]) .header-ambient::before {
   color: var(--color-red);
   text-transform: none;
   letter-spacing: normal;
+}
+[data-section-error-count] {
+  color: var(--color-danger);
+  font: 550 12px/1.4 var(--font-sans);
 }
 .crm-form-error-summary {
   padding: 12px 14px;

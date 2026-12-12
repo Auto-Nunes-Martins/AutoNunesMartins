@@ -65,7 +65,7 @@
     .seen:hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 8%, transparent); }
     .remove:hover { color: var(--color-danger, var(--color-red)); background: color-mix(in srgb, var(--color-red) 10%, transparent); }
   }
-  :is(a,button):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+  :is(a,button):focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: 2px; }
   button:disabled { opacity: .55; }
   @container (max-width: 15rem) {
     .actions { display: grid; grid-template-columns: auto 1fr; }

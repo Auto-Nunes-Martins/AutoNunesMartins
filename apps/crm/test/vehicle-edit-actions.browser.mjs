@@ -836,6 +836,7 @@ for (const width of [390, 1366, 1920])
     async () => {
       const key = 'publication-detail-' + width,
         saved = fixture('detail');
+      saved.access = {editCatalog:true,socialPublishing:true};
       const [cover] = await reviewPhotos();
       saved.vehicle.brand = 'Dacia';
       saved.vehicle.model = 'Jogger';
@@ -850,7 +851,7 @@ for (const width of [390, 1366, 1920])
       saved.facebookHistory = { page: { id: '123', name: 'Página de teste' }, posts };
       fixtureStates.set(key, saved);
       const context = await browser.newContext({
-        viewport: { width, height: 900 },
+        viewport: { width, height: 900 }, hasTouch: width === 390, isMobile: width === 390,
         extraHTTPHeaders: { 'x-review-case': key },
       });
       const page = await context.newPage(),
@@ -890,28 +891,86 @@ for (const width of [390, 1366, 1920])
       }
       try {
         await load();
-        await expect(panel).toHaveText('Publicado em');
-        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
-        await expect(panel.getByRole('img', {name:'Facebook'})).toBeVisible();
-        await expect(panel.locator('a, button, summary')).toHaveCount(0);
-        await expect(page.locator('.vehicle-actions').getByRole('link',{name:'Ver ficha pública'})).toBeVisible();
+        const link = panel.getByRole('link', {name:/Ver ficha pública no Website/});
+        const action = link.locator('.action-label');
+        const badge = link.locator('.tag');
+        const url = 'http://website.fixture/viaturas/' + saved.vehicle.publicSlug;
+        await context.route(url, route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<h1>Viatura fictícia</h1>'}));
+        await expect(link).toHaveAttribute('href',url);
+        await expect(link).toHaveAttribute('target','_blank');
+        await expect(link).toHaveAttribute('rel','noopener noreferrer');
+        await expect(action).toHaveCSS('opacity','0');
+        await expect(panel.getByRole('img',{name:'Facebook'})).toBeVisible();
+        await expect(page.locator('.vehicle-actions a[href="'+url+'"]')).toHaveCount(0);
+        const geometry = () => Promise.all([panel,badge,panel.getByRole('img',{name:'Facebook'})].map(el=>el.boundingBox()));
+        const before = await geometry();
+        async function preview(state) {
+          if (!process.env.PUBLIC_LINK_PREVIEW_DIR) return;
+          const box = await panel.boundingBox();
+          await page.screenshot({path:path.join(process.env.PUBLIC_LINK_PREVIEW_DIR,`website-${width}-${state}.png`),
+            clip:{x:Math.max(0,Math.floor(box.x)-12),y:Math.max(0,Math.floor(box.y)-12),width:Math.ceil(box.width)+24,height:Math.ceil(box.height)+24}});
+          if (width===1366 && state==='rato') await page.locator('.vehicle-heading').screenshot({
+            path:path.join(process.env.PUBLIC_LINK_PREVIEW_DIR,'ficha-da-viatura.png')});
+        }
+        await preview('repouso');
+        async function openBy(activate) {
+          const [tab] = await Promise.all([page.waitForEvent('popup'),activate()]);
+          await expect(tab.getByRole('heading')).toHaveText('Viatura fictícia');
+          assert.equal(tab.url(),url);
+          assert.equal(await tab.evaluate(()=>window.opener),null);
+          await tab.close();
+          await page.bringToFront();
+        }
+        if (width === 390) {
+          await expect(link.locator('.touch-arrow')).toBeVisible();
+          assert.ok((await link.boundingBox()).height >= 44);
+          await openBy(()=>badge.tap());
+        } else {
+          await badge.hover();
+          await expect(action).toHaveCSS('opacity','1');
+          assert.deepEqual(await geometry(),before);
+          await preview('rato');
+          await openBy(()=>badge.click());
+          await page.mouse.move(0,0);
+          await link.focus();
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Shift+Tab');
+          await expect(link).toBeFocused();
+          await expect(action).toHaveCSS('opacity','1');
+          await expect(badge).toHaveCSS('outline-style','solid');
+          assert.deepEqual(await geometry(),before);
+          await preview('teclado');
+          await openBy(()=>link.press('Enter'));
+          await page.emulateMedia({reducedMotion:'reduce'});
+          await badge.hover();
+          await expect(action).toHaveCSS('transform','none');
+          assert.ok(await action.evaluate(el=>!el.getAnimations().some(a=>a.effect.getTiming().duration > 1)));
+        }
         await capture('etiquetas');
         for (const state of ['queued','failed','review','cancelled']) {
           saved.facebookHistory.posts = [{kind:'gallery',state}];
           await load();
-          await expect(panel.getByRole('img')).toHaveCount(1);
-        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
+          await expect(panel.getByRole('img',{name:'Facebook'})).toHaveCount(0);
+          await expect(link).toBeVisible();
         }
+        // The real loader omits the social history for a viewer.
+        saved.currentUser = {role:'VIEWER'};
+        saved.access = {editCatalog:false,socialPublishing:false};
         saved.facebookHistory = null;
         await load();
-        await expect(panel.getByRole('img')).toHaveCount(1);
-        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
-        saved.currentUser = {role:'VIEWER'};
-        saved.facebookHistory = {page: {id:'123',name:'Página'}, posts};
+        await expect(link).toBeVisible();
+        saved.vehicle.publicSlug = null;
         await load();
-        await expect(panel.getByRole('img')).toHaveCount(1);
-        await expect(panel.getByRole('img', {name:'Website'})).toBeVisible();
+        await expect(panel).toHaveCount(0);
+        await expect(page.getByRole('link',{name:/Ver ficha pública/})).toHaveCount(0);
+        saved.currentUser = {role:'ADMIN'};
+        saved.access = {editCatalog:true,socialPublishing:true};
+        saved.facebookHistory = {page:{id:'123',name:'Página'},posts:[{kind:'gallery',state:'published'}]};
+        await load();
+        await expect(panel.getByRole('img',{name:'Facebook'})).toBeVisible();
+        await expect(panel.getByRole('link')).toHaveCount(0);
         saved.vehicle.webPublished = false;
+        saved.facebookHistory = null;
         await load();
         await expect(panel).toHaveCount(0);
       } finally {
@@ -933,6 +992,8 @@ before(async () => {
   await write('paths.js',"export const base='';");
   await write('navigation.js',"import {hasUnsavedForms} from '$lib/forms/formFeedback';export const afterNavigate=(callback)=>{if(typeof window!=='undefined')queueMicrotask(()=>callback({from:window.reviewFrom?{url:new URL(window.reviewFrom,location.origin)}:null,to:{url:new URL(location.href)}}));};export const goto=async(href,options)=>{window.reviewNavigation={href,options,dirty:hasUnsavedForms()};if(window.reviewSimulateNavigation){history.pushState({},'',href);window.dispatchEvent(new Event('fixture-navigate'));}};export const invalidateAll=async()=>{if(typeof window!=='undefined')window.dispatchEvent(new Event('fixture-invalidate'));};");
   await write('public.js',"export const PUBLIC_WEBSITE_URL='http://website.fixture';");
+  await write('environment.js',"export const browser = typeof window !== 'undefined';");
+  await write('stores.js',"import {readable} from 'svelte/store';export const page=readable({data:{},url:new URL('http://localhost/')});");
   await write('session.js','export const sessionFetch=(...args)=>fetch(...args);');
   await write('enhance.js',`export function enhance(form,callback){const submit=async event=>{event.preventDefault();let cancelled=false;const handler=await callback({formElement:form,formData:new FormData(form),cancel(){cancelled=true;}});if(cancelled)return;const response=await fetch(form.action,{method:'POST',body:new FormData(form)});const result=await response.json();await handler?.({result,update:async()=>{window.dispatchEvent(new Event('fixture-invalidate'));}});};form.addEventListener('submit',submit);return {destroy(){form.removeEventListener('submit',submit);}};}`);
   server = httpServer(async(req,res)=>{
@@ -950,6 +1011,8 @@ before(async () => {
       {find:'$lib/auth/session',replacement:path.join(directory,'session.js')},
       {find:'$lib/auth/enhance',replacement:path.join(directory,'enhance.js')},
       {find:'$app/navigation',replacement:path.join(directory,'navigation.js')},
+      {find:'$app/environment',replacement:path.join(directory,'environment.js')},
+      {find:'$app/stores',replacement:path.join(directory,'stores.js')},
       {find:'$app/paths',replacement:path.join(directory,'paths.js')},
       {find:'$env/static/public',replacement:path.join(directory,'public.js')},
       {find:'$lib',replacement:path.join(appRoot,'src/lib')},
@@ -1864,6 +1927,7 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail e
   const key = `detail-expenses-${width}-${theme}`;
   const context=await browser.newContext({viewport:{width,height:950},isMobile:width===390,hasTouch:width===390,extraHTTPHeaders:{'x-review-case':key}});
   const page=await context.newPage(),errors=[],posts=[];let data=fixture('detail'),failOnce=true;
+  data.access = {editCatalog:true,createVehicle:true,socialPublishing:true};
   const [cover] = await reviewPhotos();
   Object.assign(data.vehicle, { brand: 'Dacia', model: 'Jogger', year: 2023 });
   data.signedPhotos[0].url = origin + '/qa/expense-cover.jpg';
@@ -1886,24 +1950,23 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail e
     return route.continue();
   });
   try{
-    await page.goto(origin+'/?detail=1');await page.waitForFunction(()=>window.reviewReady);await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.waitForTimeout(500);
+    await page.goto(origin+'/?detail=1',{waitUntil:'domcontentloaded',timeout:60000});await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.waitForTimeout(500);
     const expense=page.locator('.expense-layout'),gallery=page.locator('.photo-preview').locator('..').locator('..').locator('..');
     const links=page.locator('.vehicle-actions a');assert.equal((await links.last().textContent()).trim(),'Vender viatura');assert.ok((await links.last().getAttribute('href')).endsWith('/vender'));assert.ok((await page.getByRole('link',{name:'Destacar viatura',exact:true}).getAttribute('href')).includes('viatura='+id));assert.equal(await expense.evaluate(n=>n.parentElement.classList.contains('vehicle-sidebar')&&(/Documentos pendentes|Sem pendências documentais/.test(n.previousElementSibling.textContent))),true);
     assert.equal(await expense.locator('h3').evaluate(n=>n.scrollWidth<=n.clientWidth),true,'expense heading is not truncated');assert.equal(await expense.locator('table').evaluate(n=>getComputedStyle(n).display),'block','narrow side column uses existing readable cards');
     const recordedExpense = expense.locator('tbody tr').first();
     assert.equal(await recordedExpense.locator('time').count(), 1);
     assert.equal(await recordedExpense.locator('time').getAttribute('datetime'), '2026-10-19');
-    assert.doesNotMatch(await recordedExpense.innerText(), /IVA|Fiscal|Custo/);
+    assert.match(await recordedExpense.innerText(), /IVA 22,44/);
     await page.locator('.photo-preview img').first().evaluate(img => img.decode());
     await page.screenshot({path:path.join(appRoot,`.svelte-kit/ficha-viatura-${width}-${theme}.png`), fullPage:true});
     await recordedExpense.getByRole('button', { name: 'Editar despesa: Reparação confirmada' }).click();
     const existingEdit = recordedExpense.locator('form');
     assert.equal(await existingEdit.locator('input[type=date]').count(), 1);
-    assert.equal(await existingEdit.locator('[name=date]').inputValue(), '2026-10-19');
+    assert.equal((await existingEdit.locator('[name=date]').inputValue()).replace(/\s/g,''), '19/10/2026');
     assert.equal(await existingEdit.locator('[name=recordedDate]').inputValue(), '2026-10-20');
-    assert.equal(await existingEdit.locator('[name=vatAmount]').isVisible(), false);
-    await existingEdit.getByText('Editar IVA da fatura', { exact: true }).click();
-    assert.equal(await existingEdit.locator('[name=vatAmount]').inputValue(), '22.44');
+    assert.equal(await existingEdit.locator('[name=amount]').inputValue(), '120,00');
+    assert.match(await existingEdit.locator('output').innerText(), /22,44/);
     await existingEdit.getByRole('button', { name: 'Cancelar', exact: true }).click();
     assert.equal(await page.locator('.saved-visibility,.thumb-visibility').count(),0);
     assert.equal(await gallery.getByText('Foto principal',{exact:true}).count(),1);
@@ -2098,13 +2161,36 @@ test('sold vehicle keeps internal editing without showing publication controls',
     await page.waitForFunction(()=>window.reviewReady,{},{timeout:45000});
     await expect(page.getByRole('checkbox', {name:'Publicar no Website'})).toHaveCount(0);
     assert.equal(await page.locator('.publication-editor').isVisible(),false);
-    assert.equal(await page.locator('[name="salePrice"]').inputValue(),'17500');
+    assert.equal(await page.locator('[name="salePrice"]').inputValue(),'17\u00a0500');
+    await page.locator('[name="salePrice"]').fill('17800,45');
+    const brand = page.getByRole('combobox',{name:'Marca',exact:true});
+    const originalModel = await page.locator('[name="model"]').inputValue();
+    await brand.fill('citroen');
+    await page.getByRole('option',{name:'Citroën',exact:true}).waitFor();
+    await brand.press('Enter');
+    assert.equal(await page.locator('[name="brand"]').inputValue(),'Citroën');
+    assert.equal(await page.locator('[name="model"]').inputValue(), originalModel);
+    if (process.env.SALE_SELECT_PREVIEW_DIR) {
+      await page.evaluate(() => document.documentElement.dataset.theme='dark');
+      await brand.scrollIntoViewIfNeeded();
+      await brand.press('ArrowDown');
+      await brand.press('ArrowDown');
+      await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.clipPath === '');
+      const field = await page.locator('.brand-control').boundingBox();
+      const panel = await page.locator('.brand-list').boundingBox();
+      const clip = {x:Math.max(0,Math.floor(field.x-8)),y:Math.max(0,Math.floor(field.y-28)),width:Math.ceil(field.width+16),
+        height:Math.ceil(panel.y+panel.height-field.y+40)};
+      await page.screenshot({clip,path:path.join(process.env.SALE_SELECT_PREVIEW_DIR,'marcas-viatura.png')});
+      await brand.press('Escape');
+    }
     await page.locator('[name="model"]').fill('Modelo corrigido');
     await page.locator('.edit-save-top button.primary').click();
     await expect(page.locator('[data-save-progress]')).toContainText('Gravação concluída');
     assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
     assert.equal(posts.length,1);
+    assert.equal(posts[0].data.brand,'Citroën');
     assert.equal(posts[0].data.model,'Modelo corrigido');
+    assert.equal(posts[0].data.salePrice,'17800.45');
     assert.equal('publication' in posts[0],false);
   } finally {
     fixtureStates.delete(key);

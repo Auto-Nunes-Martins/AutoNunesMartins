@@ -28,9 +28,9 @@
           draftOwner={data.draftOwner}
         />{/key}
     {:else}
-      <NewVehicleDraftForm draftOwner={data.draftOwner}>
+      <NewVehicleDraftForm submitLabel={data.access.editCatalog ? "Continuar" : "Adicionar viatura"} draftOwner={data.draftOwner}>
         {#snippet steps()}
-          <ol class="creation-steps" aria-label="Etapas da criação de viatura">
+          {#if data.access.editCatalog}<ol class="creation-steps" aria-label="Etapas da criação de viatura">
             <li aria-current={!data.vehicle ? 'step' : undefined}>
               <span>1</span>
               <div>
@@ -45,12 +45,12 @@
                 >
               </div>
             </li>
-          </ol>
+          </ol>{/if}
         {/snippet}
         {#snippet footerNote()}
           <p class="text-sm text-[var(--color-text-muted)]">
-            Ao continuar, é criado um rascunho fora do stock definitivo. No passo seguinte pode
-            adicionar fotografias e escolher onde publicar.
+            {#if data.access.editCatalog}Ao continuar, é criado um rascunho fora do stock definitivo. No passo seguinte pode
+            adicionar fotografias e escolher onde publicar.{:else}A viatura será adicionada ao stock do stand.{/if}
           </p>
         {/snippet}
       </NewVehicleDraftForm>

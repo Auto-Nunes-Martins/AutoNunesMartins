@@ -890,9 +890,16 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     expect(await get('/api/sales/' + visitId)).toMatchObject({ origin: 'WEBSITE', opportunity: null });
     const body = { customerId: buyerId, vehicleId: listing, salePrice: '15000', saleDate: '2026-12-10', origin: 'WALK_IN' };
     expect((await call('/api/sales', 'POST', { ...body, origin: 'arbitrary text' })).status).toBe(400);
-    const created = await call('/api/sales', 'POST', body);
+    const documents=[{name:'Garantia.pdf',data:Buffer.from('%PDF-1.7 fixture').toString('base64'),warranty:true}];
+    expect((await call('/api/sales','POST',{...body,documents:[{...documents[0],data:'YmFk'}]})).status).toBe(400);
+    const created = await call('/api/sales', 'POST', {...body,documents});
     expect(created.status, await created.clone().text()).toBe(201);
     const { id } = await created.json();
+    const archive=await get<{id:string;name:string;warranty:boolean}[]>('/api/sales/files/sale/'+id);
+    expect(archive).toEqual([{id:expect.any(String),name:'Garantia.pdf',warranty:true}]);
+    expect(await get('/api/sales/files/vehicle/'+listing)).toEqual(archive);
+    const downloaded=await call('/api/sales/files/download/'+archive[0]!.id);
+    expect(await downloaded.text()).toBe('%PDF-1.7 fixture');
     const path = '/api/sales/' + id;
     expect(await get(path)).toMatchObject({ origin: 'WALK_IN', opportunity: null });
     expect(await get('/api/sales?origin=WALK_IN')).toMatchObject({ total: 1, items: [{ id }] });

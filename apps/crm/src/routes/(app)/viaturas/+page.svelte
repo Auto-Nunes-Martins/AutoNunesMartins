@@ -86,7 +86,7 @@
     <!-- Desktop-only action buttons — mobile has the icon CTA in the topbar. -->
     <div class="hidden md:flex items-center gap-2">
       <ExportMenu baseHref={crmPath('/viaturas/export')} extraQuery={$page.url.search} />
-      {#if data.currentUser?.role === 'ADMIN'}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
+      {#if data.access?.createVehicle}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
         <Plus class="h-4 w-4" />
         Adicionar viatura
       </Button>{/if}
@@ -100,7 +100,7 @@
     {#if drafts._error}
       <Panel>{@render loadFailure('Não foi possível carregar os rascunhos.', drafts._status)}</Panel
       >
-    {:else if drafts.items.length > 0 && data.currentUser?.role === 'ADMIN'}
+    {:else if drafts.items.length > 0 && data.access?.editCatalog}
       <Panel class="border-l-4 !border-l-[var(--color-warning)]" busy={$draftsView.updating}>
         <PanelHeader
           icon={Tag}
@@ -123,7 +123,7 @@
               class="linked-row flex items-center gap-4 px-5 py-3 hover:bg-[color-mix(in_oklab,var(--color-red)_5%,transparent)] transition-colors"
             >
               <a
-                href={crmPath(`/viaturas/nova?viatura=${v.id}`)}
+                href={crmPath(data.access.createVehicle ? `/viaturas/nova?viatura=${v.id}` : `/viaturas/${v.id}/editar`)}
                 class="row-link flex-1 min-w-0 flex items-center gap-3 group/link"
               >
                 <div class="min-w-0">
@@ -169,7 +169,7 @@
                 </div>
               </a>
               <a
-                href={crmPath(`/viaturas/nova?viatura=${v.id}`)}
+                href={crmPath(data.access.createVehicle ? `/viaturas/nova?viatura=${v.id}` : `/viaturas/${v.id}/editar`)}
                 class="crm-action inline-flex items-center gap-1.5 px-3 h-9 border text-xs font-semibold text-[var(--color-warning)] transition-colors flex-shrink-0"
                 style="background: color-mix(in srgb, var(--color-warning) 10%, transparent); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); border-radius: var(--radius-btn);"
               >
@@ -217,7 +217,7 @@
           {#snippet actions()}
             {#if filtered}<Button variant="outline" size="md" href={crmPath('/viaturas?status=ALL')}
                 >Limpar filtros</Button
-              >{:else if data.currentUser?.role === 'ADMIN'}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
+              >{:else if data.access?.createVehicle}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
                 <Plus class="h-4 w-4" />
                 Adicionar primeira viatura
               </Button>{/if}

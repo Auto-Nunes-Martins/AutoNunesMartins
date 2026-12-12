@@ -1,7 +1,8 @@
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import { customerCreateSchema, customerUpdateSchema } from '@anm/types';
+import { customerCreateSchema, customerUpdateSchema, type SaleBuyerContact } from '@anm/types';
+import { buyerSearchSql } from '../lib/data/buyerSearch.js';
 import { prisma } from '../db.js';
 import { listCustomers } from '../lib/data/customer.js';
 import {
@@ -43,6 +44,17 @@ router.get(
     res.json(result);
   }),
 );
+
+router.get('/buyer-search', requireUser, asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  res.set('Cache-Control', 'private, no-store');
+  if (!q || q.length > 120) {
+    res.json({ items: [], total: 0 });
+    return;
+  }
+  const rows = await prisma.$queryRaw<(SaleBuyerContact & { total: number })[]>(buyerSearchSql(q));
+  res.json({ items: rows.map(({ total, ...contact }) => contact), total: rows[0]?.total ?? 0 });
+}));
 
 router.get(
   '/:id',

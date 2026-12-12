@@ -1,3 +1,12 @@
+:root {
+  --crm-field-text-size: 14px;
+}
+@media (pointer: coarse) {
+  :root {
+    --crm-field-text-size: 16px;
+  }
+}
+
 /* Size fields by their content, using the form's actual width (including dialogs). */
 .crm-form-layout {
   container-type: inline-size;
@@ -94,7 +103,7 @@
 @media (pointer: coarse) {
   .crm-form-layout
     :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='hidden']) {
-    font-size: 16px;
+    font-size: var(--crm-field-text-size);
   }
 }
 
@@ -131,6 +140,7 @@
           [type='button']
         ):not([type='reset']),
       .crm-date-control,
+      .crm-number-control,
       select,
       textarea
     )
@@ -152,15 +162,16 @@
           [type='button']
         ):not([type='reset']),
       .crm-date-control,
+      .crm-number-control,
       select,
       textarea
     )
   )
   > span:first-child {
   margin-bottom: 0;
-  font: inherit;
+  font: var(--crm-field-label-font, inherit);
   letter-spacing: inherit;
-  color: var(--color-text-muted);
+  color: var(--crm-field-label-color, var(--color-text-muted));
 }
 :is(.crm-form-layout, main, dialog)
   :is(input, select, textarea):not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
@@ -176,9 +187,9 @@
   border: 1px solid var(--color-control-border, var(--color-border));
   border-radius: var(--radius-btn);
   background-color: var(--color-control, var(--color-bg-0)) !important;
-  color: var(--color-text);
+  color: var(--crm-field-value-color, var(--color-text));
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--crm-field-text-size);
   font-weight: 400;
   line-height: 1.5;
   letter-spacing: normal;
@@ -209,7 +220,7 @@
   box-shadow: none;
 }
 :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):focus-visible {
-  outline: 2px solid var(--color-info);
+  outline: 2px solid var(--color-text-muted);
   outline-offset: 3px;
 }
 @supports selector(select:open) {
@@ -217,6 +228,11 @@
     border-color: var(--color-red);
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
   }
+}
+:is(.crm-form-layout, main, dialog) select:not([multiple]):not([size])[aria-expanded='true'] {
+  border-color: var(--color-border);
+  border-block-end-color: var(--color-border-strong);
+  box-shadow: none;
 }
 :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]) {
   padding-inline-end: 38px;
@@ -237,7 +253,7 @@
     ):not([type='file']):not([type='range']):not([type='color']):not([type='submit']):not(
       [type='button']
     ):not([type='reset']) {
-    font-size: 16px;
+    font-size: var(--crm-field-text-size);
   }
 }
 
@@ -307,7 +323,8 @@ html[data-theme='light']
 :is(main, header, dialog)
   :is(div, label):has(> input[type='search']):has(> svg)
   > input[type='search'],
-.gs-input-shell > input[type='search'] {
+.gs-input-shell > input[type='search'],
+input.crm-search-inner[type='search'] {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;

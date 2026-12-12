@@ -53,7 +53,7 @@ test('campaign order persists, animates and leaves prices and duration intact', 
     await expect(cards).toHaveCount(2);
     const save = page.getByRole('button',{name:'Guardar campanhas',exact:true});
     await expect(save).toBeDisabled();
-    const days = cards.first().getByRole('textbox',{name:'Duração (dias)'});
+    const days = cards.first().getByRole('textbox',{name:'Duração'});
     await days.fill('');
     await expect(save).toBeEnabled();
     await days.fill('7');
@@ -62,14 +62,14 @@ test('campaign order persists, animates and leaves prices and duration intact', 
     await expect(save).toBeEnabled();
     await days.fill('07');
     await expect(save).toBeDisabled();
-    const priceInput = cards.first().getByRole('textbox',{name:'Preço de desconto (€)'});
+    const priceInput = cards.first().getByRole('textbox',{name:'Preço de desconto'});
     await priceInput.fill('22000');
     await expect(save).toBeEnabled();
     await priceInput.fill('22500,00');
     await expect(save).toBeDisabled();
     await priceInput.fill('22500.0');
     await expect(save).toBeDisabled();
-    const difference = cards.first().getByRole('textbox',{name:'Diferença (€)'});
+    const difference = cards.first().getByRole('textbox',{name:'Diferença'});
     await difference.fill('2600');
     await expect(save).toBeEnabled();
     await difference.fill('2500,00');
@@ -96,7 +96,7 @@ test('campaign order persists, animates and leaves prices and duration intact', 
     await expect(page.getByText('Ordem das campanhas atualizada')).toBeVisible();
     await page.getByRole('button',{name:'Adicionar Porsche 911 Carrera'}).click();
     await expect(cards.last().locator('.ribbon-label')).toHaveText('SALE');
-    await cards.last().getByRole('textbox',{name:'Diferença (€)'}).fill('12345');
+    await cards.last().getByRole('textbox',{name:'Diferença'}).fill('12345');
     await expect(cards.last().locator('.ribbon-label')).toHaveText(/−.*12.*345/);
     await page.getByRole('button',{name:'Subir campanha 3'}).click();
     await save.click();

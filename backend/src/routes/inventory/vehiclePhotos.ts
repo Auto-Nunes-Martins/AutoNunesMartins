@@ -1,4 +1,4 @@
-import { requireAdmin } from '../../middleware/admin.js';
+import { requireCapability } from '../../middleware/roleAccess.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { PhotoEncodingSession } from '../../lib/server/photoEncodingSession.js';
 import { ensurePhotoVariants } from '../../lib/server/photoVariants.js';
@@ -53,7 +53,7 @@ const stagingSchema = z
   .strict();
 router.post(
   '/staging',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req, res) => {
     const input = stagingSchema.safeParse(req.body);
     if (!input.success) {
@@ -94,7 +94,7 @@ const framingInput = z
   });
 router.post(
   '/framing',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const parsed = framingInput.safeParse(req.body);
     if (!parsed.success) {
@@ -139,10 +139,10 @@ const reorderSchema = z.object({
 });
 
 /** Signed uploads/path persistence are retired: every NEW photo passes the backend pipeline. */
-router.post('/upload-url', requireUser, requireAdmin, (_req, res) => {
+router.post('/upload-url', requireUser, requireCapability('editCatalog'), (_req, res) => {
   res.status(410).json({ error: 'Use upload direto para /photos com o ficheiro.' });
 });
-router.post('/', requireUser, requireAdmin, (req, res, next) => {
+router.post('/', requireUser, requireCapability('editCatalog'), (req, res, next) => {
   const release = photoAdmission.acquire();
   if (!release) {
     res.setHeader('Retry-After', '3');
@@ -333,7 +333,7 @@ router.post('/', requireUser, requireAdmin, (req, res, next) => {
 /** Reorder photos (also used to set primary by putting it at index 0). */
 router.post(
   '/reorder',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const vehicleId = param(req, 'vehicleId');
     const parsed = reorderSchema.safeParse(req.body);
@@ -353,7 +353,7 @@ router.post(
 /** Delete a photo by storage path. */
 router.delete(
   '/:photoPath(*)',
-  requireUser, requireAdmin,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const vehicleId = param(req, 'vehicleId');
     const photoPath = decodeURIComponent(param(req, 'photoPath'));

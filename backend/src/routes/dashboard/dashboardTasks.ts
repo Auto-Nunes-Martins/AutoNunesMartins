@@ -1,3 +1,4 @@
+import { requireCapability } from '../../middleware/roleAccess.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
@@ -110,7 +111,7 @@ async function buildTodayTasks(
 
 router.get(
   '/today-tasks',
-  requireUser,
+  requireUser, requireCapability('dashboard'),
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });
@@ -122,6 +123,10 @@ router.get(
       return;
     }
     const { scope, assigneeId } = parsed.data;
+    if (req.user.role !== 'ADMIN' && (scope === 'all' || (scope === 'byUser' && assigneeId !== req.user.id))) {
+      res.sendStatus(403);
+      return;
+    }
     const items = await buildTodayTasks(req.user.id, scope, assigneeId);
     res.set('Cache-Control', 'private, no-store');
     res.json({ items });

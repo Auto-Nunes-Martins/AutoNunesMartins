@@ -72,5 +72,5 @@
   .vehicle { border-bottom: 1px solid var(--color-border); }
   .entry :global(.arrow) { color: var(--color-text-muted); flex: none; }
   @media (hover: hover) { .entry:hover { background: color-mix(in srgb, var(--color-text) 6%, var(--color-bg-elevated)); } }
-  .entry:focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
+  .entry:focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: -2px; }
 </style>

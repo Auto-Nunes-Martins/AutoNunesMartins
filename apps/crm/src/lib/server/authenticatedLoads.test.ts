@@ -26,7 +26,7 @@ import { load as activityLoad } from '../../routes/(app)/atividade/+page.server'
 import { load as dashboardLoad } from '../../routes/(app)/dashboard/+page.server';
 import { load as expensesLoad } from '../../routes/(app)/financeiro/+page.server';
 import { load as saleLoad } from '../../routes/(app)/vendas/[id]/+page.server';
-const event = { url: new URL('https://crm.example.test/crm/viaturas?status=ALL') } as any;
+const event = { parent: async () => ({access:{dashboard:'full'}}), url: new URL('https://crm.example.test/crm/viaturas?status=ALL') } as any;
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.users.mockResolvedValue({ items: [] });

@@ -1,4 +1,4 @@
-import type { CustomerCreate } from '@anm/types';
+import type { CustomerCreate, SaleBuyerContact } from '@anm/types';
 import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
@@ -79,6 +79,9 @@ function toQuery(params: Record<string, unknown>): string {
 type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;
 
 export const customersApi = {
+  searchBuyers(event: Ev, q: string): Promise<{ items: SaleBuyerContact[]; total: number }> {
+    return apiJson(event, `/api/customers/buyer-search${toQuery({ q })}`);
+  },
   list(event: Ev, params: CustomerListParams = {}): Promise<CustomerListResponse> {
     return apiJson<CustomerListResponse>(
       event,

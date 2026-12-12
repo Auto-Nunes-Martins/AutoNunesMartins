@@ -1,4 +1,4 @@
-import { requireAdmin } from '../../middleware/admin.js';
+import { requireCapability } from '../../middleware/roleAccess.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
@@ -84,7 +84,7 @@ async function loadFeaturedVehicle(): Promise<FeaturedVehiclePayload | null> {
  */
 router.get(
   '/featured-vehicle',
-  requireUser,
+  requireUser, requireCapability('editCatalog'),
   asyncHandler(async (_req: AuthedRequest, res: Response) => {
     const payload = await cache.wrap(CACHE_KEY, TTL_MS, () => loadFeaturedVehicle());
     res.set('Cache-Control', 'private, max-age=10, stale-while-revalidate=30');
@@ -103,7 +103,6 @@ const putSchema = z.object({
 router.put(
   '/featured-vehicle',
   requireUser,
-  requireAdmin,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Unauthorized' });

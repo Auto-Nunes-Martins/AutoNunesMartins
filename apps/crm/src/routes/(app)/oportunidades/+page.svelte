@@ -257,7 +257,7 @@
   }
   .queue-item:focus-visible,
   .filters a:focus-visible {
-    outline: 2px solid var(--color-info);
+    outline: 2px solid var(--color-text-muted);
     outline-offset: -2px;
   }
   .queue-item[aria-current] {

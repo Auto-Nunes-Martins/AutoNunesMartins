@@ -19,7 +19,7 @@ import { load as detailLoad } from '../../routes/(app)/viaturas/[id]/+page.serve
 import { load as layoutLoad } from '../../routes/(app)/+layout.server';
 import { load as editLoad } from '../../routes/(app)/viaturas/[id]/editar/+page.server';
 import { load as draftLoad } from '../../routes/(app)/viaturas/nova/+page.server';
-const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}}) } as any;
+const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}, access:{socialPublishing:true, editCatalog:true}}) } as any;
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -30,6 +30,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.get.mockResolvedValue({ id: 'car', photos: ['car/a.jpg'] });
+  mocks.api.mockResolvedValue(null);
   mocks.photos.mockResolvedValue({ photos: [] });
   mocks.highlights.mockResolvedValue({ items: [] });
 });
@@ -51,6 +52,7 @@ describe('CRM load latency boundaries', () => {
       mocks.get.mockReturnValue(vehicle.promise);
       mocks.photos.mockReturnValue(gallery.promise);
       const pending = load(formEvent);
+      await Promise.resolve();
       expect(mocks.get).toHaveBeenCalledOnce();
       expect(mocks.photos).toHaveBeenCalledWith(formEvent, draftId);
       let ready = false;
@@ -133,8 +135,8 @@ describe('CRM load latency boundaries', () => {
     await expect(detailLoad(event)).rejects.toMatchObject({ status: 404 });
     expect(mocks.photos).not.toHaveBeenCalled();
   });
-  it('reads publication history only for administrators and keeps vehicle details available if the queue is unavailable', async()=>{
-    const viewer={...event,parent:async()=>({currentUser:{role:'VIEWER'}})};
+  it('reads publication history only with social publishing access and keeps vehicle details available if the queue is unavailable', async()=>{
+    const viewer={...event,parent:async()=>({currentUser:{role:'MANAGER'}, access:{socialPublishing:false,editCatalog:false}})};
     expect(await ((await detailLoad(viewer)) as any).facebookHistory).toBeNull();
     expect(mocks.api).not.toHaveBeenCalled();
     mocks.api.mockRejectedValueOnce(new ApiError(503,null));

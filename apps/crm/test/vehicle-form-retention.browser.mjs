@@ -48,7 +48,7 @@ before(async () => {
   await write('Icon.svelte', '<svg></svg>');
   await write(
     'icons.js',
-    "export {default as CalendarDays,default as ChevronLeft,default as ChevronRight, default as CarFront, default as Gauge, default as Fuel, default as Car, default as SprayCan} from './Icon.svelte';",
+    "export {default as CalendarDays,default as ChevronLeft,default as ChevronRight, default as CarFront, default as Gauge, default as Fuel, default as Car, default as SprayCan, default as ClipboardList, default as Wallet, default as ChevronDown, default as Search} from './Icon.svelte';",
   );
   await write(
     'client.js',
