@@ -54,6 +54,7 @@
 
   let { data }: Props = $props();
   const v = $derived(data.vehicle);
+  let documentsHeight = $state(0);
   let vehicleNotes = $derived(v.description?.trim() ?? '');
   const documentWarning = $derived(saleDocumentWarning(v));
   let documentWarningOpen = $state(false);
@@ -97,52 +98,6 @@
   }
   let saleForm: HTMLFormElement;
   let outcome = $state<'idle' | 'error' | 'success'>('idle');
-  let pinned = $state(false);
-  let documentsAnchor: HTMLDivElement;
-
-  function followDocuments(node: HTMLElement) {
-    let frame = 0;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const form = node.closest('form');
-    function measure() {
-      frame = 0;
-      const threshold = parseFloat(getComputedStyle(node).top) || 0;
-      if (getComputedStyle(node).position !== 'sticky') {
-        pinned = false;
-        documentsAnchor.style.minHeight = '';
-        node.style.setProperty('--sale-doc-dock', '0');
-        form?.style.setProperty('--documents-inset', 'var(--crm-sticky-offset, 12px)');
-        return;
-      }
-      const distance = threshold - documentsAnchor.getBoundingClientRect().top;
-      const progress = reducedMotion.matches
-        ? Number(distance > 0)
-        : Math.min(1, Math.max(0, distance / 180));
-      node.style.setProperty('--sale-doc-dock', String(progress));
-      form?.style.setProperty('--documents-inset', threshold + node.offsetHeight + 12 + 'px');
-      const next = distance > 0;
-      if (!pinned) documentsAnchor.style.minHeight = node.offsetHeight + 'px';
-      pinned = next;
-    }
-    function schedule() {
-      if (!frame) frame = requestAnimationFrame(measure);
-    }
-    const observer = new ResizeObserver(schedule);
-    observer.observe(node);
-    reducedMotion.addEventListener('change', schedule);
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    schedule();
-    return {
-      destroy() {
-        observer.disconnect();
-        reducedMotion.removeEventListener('change', schedule);
-        window.removeEventListener('scroll', schedule);
-        window.removeEventListener('resize', schedule);
-        cancelAnimationFrame(frame);
-      },
-    };
-  }
   let customerSearch = $state('');
   let promptCustomer = $state(false);
   let manualOrigin = $state<SaleOrigin | ''>('');
@@ -425,6 +380,17 @@
 
   const displayedPrice = $derived(hasPrice ? formatEUR(finalPrice) : 'Por indicar');
   const displayedResult = $derived(hasPrice ? formatEUR(figures.profit) : '—');
+  const percent = new Intl.NumberFormat('pt-PT', {
+    style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  const resultShare = $derived.by(() => {
+    if (!hasPrice) return '';
+    const share = estimatedProfit / finalPrice;
+    // Keep a one-cent result distinct from breaking even.
+    if (share !== 0 && Math.abs(share) < 0.00005)
+      return share > 0 ? '< 0,01%' : '> −0,01%';
+    return percent.format(share);
+  });
 
   // Client-side guard: refuse submit when the trade-in is enabled but its
   // mandatory fields aren't filled. The allowance is NOT capped by the
@@ -462,6 +428,11 @@
   const buyerMotion = { duration: 320, easing: 'cubic-bezier(0.22, 0.7, 0.2, 1)' };
   const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  function initials(name: string) {
+    const [first = '', ...rest] = name.trim().split(/\s+/);
+    return (first.charAt(0) + (rest.at(-1)?.charAt(0) ?? '')).toLocaleUpperCase('pt-PT');
+  }
+
   let displayedBuyer = $state.raw(untrack(() => selectedCustomer));
   function fitSummaryBuyer(slot: HTMLElement) {
     let resize: Animation | undefined;
@@ -484,16 +455,8 @@
       let current = true;
       async function showBuyer() {
         if (displayedBuyer === next) return;
-        const tag = () => slot.querySelector<HTMLElement>('.buyer-display .buyer-kind')!;
-        const previousTop = tag().getBoundingClientRect().top - slot.getBoundingClientRect().top;
         displayedBuyer = next;
         await tick();
-        if (!current) return;
-        const delta = previousTop - (tag().getBoundingClientRect().top - slot.getBoundingClientRect().top);
-        if (Math.abs(delta) > 1) tag().animate(
-          [{ transform: `translateY(${delta}px)` }, { transform: 'none' }],
-          { duration: 180, easing: buyerMotion.easing },
-        );
       }
       void tick().then(async () => {
         if (!current) return;
@@ -555,6 +518,12 @@
           },
           { transform: 'none', width: to.width + 'px', padding: '14px', minHeight: to.height + 'px' },
         ], buyerMotion);
+        // Keep the selected row visible while it settles into the customer card.
+        card.animate([
+          { boxShadow: 'inset 0 0 0 80px transparent' },
+          { boxShadow: 'inset 0 0 0 80px color-mix(in srgb, var(--color-text) 7%, transparent)', offset: .36 },
+          { boxShadow: 'inset 0 0 0 80px transparent' },
+        ], { duration: 580, easing: 'ease-out' });
         card.querySelector('.change-customer')?.animate(
           [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }],
           buyerMotion,
@@ -609,11 +578,11 @@
   <title>Registar Venda · {v.brand} {v.model}</title>
 </svelte:head>
 
-<section data-edit-tone={saleTone} class="list-frame sale-workflow pt-8 pb-12 space-y-6" class:trade-open={hasTradeIn}>
+<section data-edit-tone={saleTone} style:--sale-documents-height={documentsHeight + 'px'} class="list-frame sale-workflow pb-12" class:trade-open={hasTradeIn}>
   <header class="sale-heading">
-    <PageTitle text="Registar Venda" size="lg" />
+    <PageTitle text="Registar venda" size="md" />
     <div class="vehicle-identity">
-      <strong class="vehicle-name">{v.brand} <span>{v.model}</span></strong>
+      <strong class="vehicle-name">{v.brand} {v.model}</strong>
       <span class="vehicle-year">{v.year}</span>
     </div>
     {#if v.licensePlate}<VehiclePlate plate={v.licensePlate} large />
@@ -730,21 +699,20 @@
     {#if vehicleNotes}
       {#key v.id + ':' + vehicleNotes}
         <section class="vehicle-review" data-validation-section="Notas da viatura" aria-labelledby="sale-notes-title">
-          <div class="note-copy">
-            <h2 id="sale-notes-title"><TriangleAlert size={18} aria-hidden="true" />Notas da viatura</h2>
-            <p>{vehicleNotes}</p>
-          </div>
+          <h2 id="sale-notes-title"><TriangleAlert size={17} aria-hidden="true" />Notas da viatura</h2>
+          <p id="sale-notes-copy">{vehicleNotes}</p>
           <label>
-            <input type="checkbox" name="reviewedVehicleNotes" data-error-label="Notas da viatura" value={vehicleNotes} required />
-            <span>Confirmo que li as notas desta viatura.</span>
+            <input type="checkbox" name="reviewedVehicleNotes" data-error-label="Notas da viatura"
+              aria-labelledby="sale-notes-ack" aria-describedby="sale-notes-copy" value={vehicleNotes} required />
+            <span id="sale-notes-ack">Tomei conhecimento</span>
           </label>
         </section>
       {/key}
     {/if}
-    <div class="documents-anchor" aria-hidden="true" bind:this={documentsAnchor}></div>
-    <div class="documents-dock" use:followDocuments>
-      <SaleDocuments scope="draft" id={v.id} {pinned} />
+    <div class="sale-documents" bind:offsetHeight={documentsHeight}>
+      <SaleDocuments scope="draft" id={v.id} />
     </div>
+
     <!-- LEFT: customer + sale fields -->
     <div class="sale-fields crm-form-layout lg:col-span-8 space-y-4">
       <Panel class="customer-panel" validationSection="Cliente">
@@ -758,6 +726,7 @@
         </PanelHeader>
         <div class="p-5 customer-fields">
           <div class="buyer-field">
+            {#if !v.reservation}
             <div class="buyer-label">
               <span class="sale-field-label">Comprador</span>
               {#if !selectedCustomer && filteredCustomers.length && customerSearchFailed}
@@ -768,6 +737,7 @@
                 <span class="customer-list-meta">Primeiros {filteredCustomers.length} resultados</span>
               {/if}
             </div>
+            {/if}
           <div class="buyer-stage" class:has-selection={!!selectedCustomer} bind:this={buyerStage}>
           {#if selectedCustomer}
             <div class="selected-person" style="border-radius: var(--radius-btn);">
@@ -777,8 +747,7 @@
               <div class="grow">
                 <div class="selected-person-name font-display font-semibold text-[16px]">{selectedCustomer.name}</div>
                 <div class="mt-0.5 text-xs font-semibold text-[var(--color-text-muted)]">
-                  NIF {selectedCustomer.nif} <span class="text-[var(--color-text-faint)]">·</span>
-                  {selectedCustomer.phone}
+                  {[selectedCustomer.nif && 'NIF ' + selectedCustomer.nif, selectedCustomer.phone].filter(Boolean).join(' · ')}
                 </div>
               </div>
               {#if v.reservation}<span class="crm-field-caption">Cliente da reserva</span>{:else}<button
@@ -841,7 +810,7 @@
                     <div>
                       <div class="font-display font-semibold text-[14px]">{c.name}</div>
                       <div class="mt-0.5 text-xs tabular-nums text-[var(--color-text-muted)]">
-                        NIF {c.nif} · {c.phone}
+                        {[c.nif && 'NIF ' + c.nif, c.phone].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <span class="crm-field-caption">
@@ -875,9 +844,9 @@
 
       <Panel class="terms-panel" validationSection="Detalhes da venda">
         <PanelHeader icon={Tag} title="Detalhes da venda" />
-        <div class="p-5 space-y-4">
+        <div class="sale-detail-fields crm-field-grid p-5">
           <!-- Buyer type controls only the vehicle VAT calculation. -->
-          <div class="flex flex-col">
+          <div class="buyer-type-field flex flex-col crm-field-4">
             <span class="sale-field-label mb-1.5"> Tipo de comprador </span>
             <div
               class="sale-choice"
@@ -912,8 +881,6 @@
               </button>
             </div>
           </div>
-        </div>
-        <div class="sale-detail-fields crm-field-grid px-5 pb-5">
           <label class="flex flex-col crm-field-4">
             <span class="sale-field-label mb-1.5"> Preço de venda </span>
             <NumericInput
@@ -959,9 +926,9 @@
             />
           </label>
 
-          <label class="flex flex-col crm-field-8">
+          <label class="commission-field flex flex-col crm-field-4">
             <span class="sale-field-label mb-1.5 flex items-center gap-2">
-              Comissão de financiamento bruta
+              Comissão de financiamento
             </span>
             <NumericInput
               name="commissionGross"
@@ -974,7 +941,7 @@
               style="border-radius: var(--radius-btn);"
             />
             <span class="mt-1.5 sale-field-help">
-              Valor recebido com IVA de 23%. Só a comissão líquida conta para o resultado.
+              Valor bruto com IVA de 23%.
             </span>
           </label>
         </div>
@@ -1237,7 +1204,8 @@
     </div>
 
     <!-- RIGHT: live profit preview and final action remain together. -->
-    <aside class="sale-summary lg:col-span-4" aria-labelledby="sale-summary-title">
+    <div class="summary-column lg:col-span-4">
+    <aside class="sale-summary" aria-labelledby="sale-summary-title">
       <Panel>
       <article class="sale-sheet">
         <header class="sheet-header">
@@ -1249,24 +1217,27 @@
           </div>
           <div class="summary-buyer">
             {#snippet identity(buyer: typeof selectedCustomer)}
-            <div class="buyer-heading">
-              <h3 class="buyer-name" class:buyer-placeholder={!buyer}>{buyer?.name || 'Cliente por selecionar'}</h3>
-              <span class="buyer-kind" class:merchant={buyerType === 'COMERCIANTE'}>
-                {#if buyerType === 'COMERCIANTE'}
-                  <BriefcaseBusiness size={14} strokeWidth={1.7} aria-hidden="true" />
-                  Comerciante
-                {:else}
-                  <span class="personal-mark" aria-hidden="true">
-                    <UserIcon size={15} strokeWidth={1.8} />
-                  </span>
-                  Particular
-                {/if}
+            <div class="buyer-heading" class:identified={!!buyer}>
+              <span class="buyer-monogram" aria-hidden="true">
+                {#if buyer}{initials(buyer.name)}{:else}<UserIcon size={20} />{/if}
               </span>
+              <h3 class="buyer-name" class:buyer-placeholder={!buyer}>{buyer?.name || 'Cliente por selecionar'}</h3>
+              <div class="buyer-meta">
+                {#if buyer?.nif}<p class="buyer-identification">NIF {buyer.nif}</p>
+                {:else}<span>{buyer ? 'NIF por indicar' : 'NIF —'}</span>{/if}
+                {#key buyerType}
+                  <span class="buyer-kind" class:merchant={buyerType === 'COMERCIANTE'}>
+                    <span class="kind-mark" aria-hidden="true">
+                      {#if buyerType === 'COMERCIANTE'}<BriefcaseBusiness size={14} />{:else}<UserIcon size={14} />{/if}
+                    </span>
+                    {buyerType === 'COMERCIANTE' ? 'Comerciante' : 'Particular'}
+                  </span>
+                {/key}
+              </div>
             </div>
-            {#if buyer?.nif}<p class="buyer-identification">NIF {buyer.nif}</p>{/if}
             {/snippet}
             <div class="buyer-space" use:fitSummaryBuyer>
-              <div class="buyer-display">
+              <div class="buyer-display" aria-live="polite" aria-atomic="true">
                 {#key displayedBuyer?.id}
                   {@render identity(displayedBuyer)}
                 {/key}
@@ -1279,7 +1250,7 @@
               <dl class="summary-trade">
                 <dt>Retoma</dt>
                 <dd><span>{[tradeInBrand, tradeInModel].filter(Boolean).join(' ') || 'Viatura por identificar'}</span>
-                  <strong>{tradeInAllowance ? formatEUR(normalizeDecimal(tradeInAllowance)) : 'Por indicar'}</strong></dd>
+                  <strong><SaleSummaryAmount value={tradeInAllowance ? formatEUR(normalizeDecimal(tradeInAllowance)) : 'Por indicar'} subtle /></strong></dd>
               </dl>
             {/if}
           </div>
@@ -1298,12 +1269,6 @@
               </dl>
             {/if}
             {#if balanceError}<p class="settlement-error">{balanceError}</p>{/if}
-            {#if !editingReceipt}
-            <button class="receipt-link" type="button" aria-controls="recebimentos" onclick={() => receipts.openPayment()}>
-              <Wallet size={15} aria-hidden="true" />
-              {canAddReceipt ? 'Registar pagamento' : 'Ver recebimentos'}
-            </button>
-            {/if}
           </div>
           <dl class="deal-overview">
             <dt>Preço de venda</dt>
@@ -1314,10 +1279,10 @@
           <dl class="summary-costs" class:reserve-margin={!showMargin && (buyerType === 'PARTICULAR' || Number(figures.commission) > 0)}>
             <dt>Despesas sem IVA</dt><dd>{formatEUR(Number(v.expensesTotal) - Number(v.expensesVat ?? 0))}</dd>
             {#if showMargin}
-              <div class="margin-line"><dt>Margem após despesas</dt><dd>{formatEUR(figures.margin)}</dd></div>
+              <div class="margin-line"><dt>Margem após despesas</dt><dd><SaleSummaryAmount value={formatEUR(figures.margin)} subtle /></dd></div>
             {/if}
             {#if Number(figures.commission) > 0}
-              <dt>Comissão líquida</dt><dd>+ {formatEUR(figures.commission)}</dd>
+              <dt>Comissão líquida</dt><dd>+ <SaleSummaryAmount value={formatEUR(figures.commission)} subtle /></dd>
             {/if}
             <dt>
               IVA da viatura
@@ -1329,36 +1294,40 @@
               {#if buyerType === 'PARTICULAR' && !hasPrice}
                 Por apurar
               {:else if Number(figures.vat) > 0}
-                {formatEUR(figures.vat)}
+                <SaleSummaryAmount value={formatEUR(figures.vat)} subtle />
               {:else}
                 Sem cobrança
               {/if}
             </dd>
           </dl>
+            {#key hasPrice}
+            <details class="result-details" class:unavailable={!hasPrice} inert={!hasPrice}>
+              <summary class="crm-text-disclosure">Ver detalhe do IVA<ChevronDown size={16} aria-hidden="true" /></summary>
+              <dl class="vat-breakdown">
+                <dt>IVA da viatura</dt><dd><SaleSummaryAmount value={formatEUR(figures.vat)} subtle /></dd>
+                <dt>IVA da comissão</dt>
+                <dd><SaleSummaryAmount value={formatEUR(figures.commissionVat)} subtle /></dd>
+                <dt>IVA dedutível das despesas</dt>
+                <dd>− {formatEUR(v.expensesVat ?? 0)}</dd>
+                <dt>Saldo estimado de IVA</dt>
+                <dd>
+                  <SaleSummaryAmount value={formatEUR(
+                    Number(figures.vat) + figures.commissionVat - Number(v.expensesVat ?? 0),
+                  )} subtle />
+                </dd>
+              </dl>
+            </details>{/key}
         </div>
         <footer class="sale-result" class:balanced={hasPrice && estimatedProfit === 0} class:profit={hasPrice && estimatedProfit > 0} class:loss={hasPrice && estimatedProfit < 0}>
             <div class="result-total">
-              <span class="result-label" role="status" aria-atomic="true"><span class="state-mark" aria-hidden="true"></span><span class="caption">{resultLabel}</span></span>
+              <span class="result-label" role="status" aria-atomic="true">{resultLabel}</span>
+              <span class="result-share">
+                {#if hasPrice}<b><SaleSummaryAmount value={resultShare} subtle /></b> da venda{:else}Indique o preço de venda{/if}
+              </span>
               <strong class="num-value" class:text-loss={hasPrice && estimatedProfit < 0} class:text-profit={hasPrice && estimatedProfit > 0}>
                 <SaleSummaryAmount value={displayedResult} />
               </strong>
             </div>
-            {#key hasPrice}
-            <details class="result-details" class:unavailable={!hasPrice} inert={!hasPrice}>
-              <summary class="crm-text-disclosure">Ver detalhe do IVA</summary>
-              <dl class="vat-breakdown">
-                <dt>IVA da comissão — a entregar</dt>
-                <dd>{formatEUR(figures.commissionVat)}</dd>
-                <dt>IVA das despesas — a deduzir</dt>
-                <dd>{formatEUR(v.expensesVat ?? 0)}</dd>
-                <dt>Saldo estimado de IVA</dt>
-                <dd>
-                  {formatEUR(
-                    Number(figures.vat) + figures.commissionVat - Number(v.expensesVat ?? 0),
-                  )}
-                </dd>
-              </dl>
-            </details>{/key}
         </footer>
         <div class="sale-summary-actions">
           <a class="cancel-sale" href={crmPath(`/viaturas/${v.id}`)}>Cancelar</a>
@@ -1382,6 +1351,7 @@
       </article>
       </Panel>
     </aside>
+    </div>
   </form>
 </section>
 
@@ -1419,43 +1389,117 @@
 <style>
   .vehicle-review {
     grid-column: 1 / -1;
-    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 24px;
+    padding: 14px 20px;
+    border: 1px solid var(--color-border);
+    border-inline-start: 2px solid color-mix(in srgb, var(--color-warning) 62%, var(--color-border));
+    border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--color-warning) 3%, var(--color-bg-1));
+  }
+  .vehicle-review h2 {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-    padding: 12px 20px;
-    background: color-mix(in srgb, var(--color-warning) 8%, var(--color-bg-2));
-    border: 1px solid var(--color-border);
-    border-inline-start: 3px solid var(--color-warning);
-    border-radius: var(--radius-card);
+    gap: 8px;
+    font: 550 15px/1.4 var(--font-sans);
   }
-  .note-copy { flex: 1 1 240px; min-width: 0; }
-  .vehicle-review ~ .documents-anchor,
-  .vehicle-review ~ .documents-dock { --documents-row: 2; }
-  form > :global([data-form-error-summary]) { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
-  form:has(> :global([data-form-error-summary])) .documents-anchor,
-  form:has(> :global([data-form-error-summary])) .documents-dock { --documents-row: 2; }
-  form:has(> :global([data-form-error-summary])) .vehicle-review ~ :is(.documents-anchor, .documents-dock) { --documents-row: 3; }
-  @media (max-width: 640px) {
-    .vehicle-review { flex-direction: column; align-items: flex-start; gap: 4px; }
-    .vehicle-review .note-copy { flex: none; width: 100%; }
-    .vehicle-review label { align-self: stretch; margin-inline-start: 0; }
+  .vehicle-review h2 :global(svg) { flex-shrink: 0; color: var(--color-warning); }
+  .vehicle-review p {
+    grid-column: 1;
+    margin: 0;
+    padding-inline-start: 25px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 400 14px/1.55 var(--font-sans);
+    color: color-mix(in srgb, var(--color-text) 72%, var(--color-text-muted));
   }
   .vehicle-review label {
+    grid-area: 1 / 2 / span 2;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-content: center;
     align-items: center;
-    gap: 3px 9px;
+    align-content: center;
+    gap: 4px 8px;
+    min-height: 44px;
+    max-width: 240px;
+    cursor: pointer;
+    font: 450 13px/1.4 var(--font-sans);
+    color: color-mix(in srgb, var(--color-text) 65%, var(--color-text-muted));
   }
+  .vehicle-review label:hover { color: var(--color-text); }
   .vehicle-review label :global(.crm-field-error) { grid-column: 2; margin: 0; }
-  .vehicle-review h2 { display: flex; align-items: center; gap: 8px; font: 650 17px/1.3 var(--font-display); }
-  .vehicle-review h2 :global(svg) { color: var(--color-warning); }
-  .vehicle-review p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .vehicle-review label { margin-inline-start: auto; font-size: 14px; cursor: pointer; min-height: 44px; }
-  .vehicle-review input { accent-color: var(--color-red); scroll-margin-top: var(--documents-inset, 94px); }
+  .vehicle-review input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    scroll-margin-top: var(--crm-sticky-offset, 12px);
+  }
+  @media (forced-colors: none) {
+    .vehicle-review input {
+      appearance: none;
+      display: grid;
+      place-content: center;
+      border-radius: 4px;
+      border: 1px solid var(--color-text-muted);
+      background: var(--color-bg-1);
+    }
+    .vehicle-review input::after {
+      content: '';
+      width: 10px;
+      height: 6px;
+      border-inline-start: 2px solid var(--color-bg-1);
+      border-bottom: 2px solid var(--color-bg-1);
+      transform: translateY(-1px) rotate(-45deg);
+      clip-path: inset(0 100% 0 0);
+    }
+    .vehicle-review label:hover input:not(:checked) { border-color: var(--color-text); }
+    .vehicle-review input:checked { background: var(--color-success); border-color: var(--color-success); }
+    .vehicle-review input:checked::after { clip-path: inset(0); }
+    .vehicle-review input:focus-visible { outline: 2px solid var(--color-text); outline-offset: 3px; }
+  }
+  .vehicle-review:has(input:checked) {
+    background-color: var(--color-bg-1);
+    border-color: var(--color-border);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .vehicle-review label { transition: color 160ms ease; }
+    .vehicle-review, .vehicle-review input { transition: background-color 200ms ease, border-color 180ms ease; }
+    .vehicle-review input::after { transition: clip-path 180ms ease-out; }
+  }
+  @media (max-width: 880px) {
+    .vehicle-review {
+      gap: 0 8px;
+      padding: 2px 12px 12px;
+    }
+    .vehicle-review h2 { gap: 6px; font-size: 13px; }
+    .vehicle-review p { grid-column: 1 / -1; padding-inline-start: 0; }
+    .vehicle-review label { grid-area: 1 / 2; gap: 7px; padding: 0; font-size: 12px; }
+    .vehicle-review label:has(:global(.crm-field-error)) {
+      grid-area: auto / 1 / auto / -1;
+      max-width: none;
+      padding-top: 6px;
+    }
+  }
+  @media (max-width: 355px) {
+    .vehicle-review { padding-block: 12px 2px; row-gap: 4px; }
+    .vehicle-review label { grid-area: auto / 1 / auto / -1; }
+  }
+  .sale-documents {
+    grid-column: 1 / -1;
+    min-width: 0;
+    position: sticky;
+    top: var(--crm-sticky-offset, 12px);
+    z-index: 20;
+    align-self: start;
+    max-block-size: 45dvh;
+    overflow: auto;
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+  }
+  form > :global([data-form-error-summary]) { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
   .sale-fields {
     --crm-field-label-font: 500 13px/1.5 var(--font-sans);
     --crm-field-label-color: color-mix(in srgb, var(--color-text) 25%, var(--color-text-muted));
@@ -1480,23 +1524,27 @@
     container-type: inline-size;
   }
   .sheet-header {
-    padding: 20px var(--sheet-inset) 24px;
-    background: var(--color-bg-2);
+    background: linear-gradient(115deg, color-mix(in srgb, var(--color-text) 6%, transparent), transparent 92%);
+    padding: 18px var(--sheet-inset);
     border-bottom: 1px solid var(--color-border);
   }
-  .sheet-masthead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-  .sheet-masthead h2 { font: 600 16px/1.3 var(--font-sans); color: var(--color-text); }
-  .sheet-masthead time { color: var(--color-text-muted); font: 400 12px/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
-  .summary-buyer { padding-block-start: 24px; }
+  .sheet-masthead, .buyer-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .sheet-masthead h2 { font: 650 18px/1.35 var(--font-display); letter-spacing: -.015em; }
+  .sheet-masthead time, .buyer-meta {
+    color: var(--color-text-muted);
+    font: 400 13px/1.4 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .summary-buyer { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--color-border); }
   .buyer-space { position: relative; min-height: min-content; }
   .buyer-measure { position: absolute; inset: 0 0 auto; visibility: hidden; }
-  @media (prefers-reduced-motion: no-preference) {
-    .buyer-display :is(.buyer-name, .buyer-identification) { transition: translate 180ms var(--ease-brand); }
-    @starting-style {
-      .buyer-display :is(.buyer-name, .buyer-identification) { translate: -3px 0; }
-    }
-  }
-  .sheet-accounts { padding: 24px var(--sheet-inset); }
+  .sheet-accounts { padding: 18px var(--sheet-inset) 8px; }
   .sale-summary-actions {
     display: flex;
     align-items: center;
@@ -1510,62 +1558,93 @@
   .cancel-sale:is(:hover, :focus-visible) { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
   .buyer-heading {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px 12px;
     align-items: center;
-    gap: 5px 10px;
+  }
+  .buyer-monogram {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    width: clamp(38px, 13cqi, 50px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font: 650 16px/1 var(--font-display);
+  }
+  .identified .buyer-monogram {
+    background: color-mix(in srgb, var(--color-text) 86%, var(--color-bg-1));
+    color: var(--color-bg-1);
+    border-color: transparent;
   }
   .buyer-name {
-    margin: 0;
-    font: 600 clamp(20px, 2vw, 24px)/1.18 var(--font-display);
+    font: 600 clamp(20px, 6cqi, 24px)/1.2 var(--font-display);
+    letter-spacing: -.015em;
     overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
+  .buyer-placeholder { color: var(--color-text-muted); font-weight: 500; font-size: 17px; }
+  .buyer-meta { gap: 5px; font-size: 12px; }
+  .buyer-identification { margin: 0; letter-spacing: .025em; }
   .buyer-kind {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 27px;
-    border-radius: 6px;
-    --stone: #a29382;
-    --ink: color-mix(in srgb, var(--stone) 26%, var(--color-text));
-    border: 1px solid color-mix(in srgb, var(--ink) 32%, var(--color-bg-1));
-    background: color-mix(in srgb, var(--stone) 18%, var(--color-bg-1));
-    color: var(--ink);
-    padding: 3px 10px 3px 8px;
-    font: 600 12px/1.4 var(--font-sans);
-    white-space: nowrap;
-  }
-  .buyer-kind:not(.merchant) {
     gap: 8px;
-    padding: 0 10px 0 0;
+    min-height: 27px;
+    margin-inline-start: auto;
+    padding-inline-end: 10px;
+    border-radius: 5px;
+    border: 1px solid #b2b7bb;
+    background: linear-gradient(170deg, #f8f9fa, #dce0e3);
+    color: #24292e;
+    font: 600 12px/1.35 var(--font-sans);
+    box-shadow: inset 0 1px 0 #ffffff66, 0 1px 2px #0001;
   }
-  .personal-mark {
+  .kind-mark {
     display: grid;
     place-items: center;
     align-self: stretch;
     width: 26px;
-    border-radius: 5px 0 0 5px;
-    background: color-mix(in srgb, var(--stone) 36%, var(--color-bg-1));
-    color: var(--color-text);
+    border-inline-end: 1px solid #161b2126;
+    background: #161b210a;
   }
   .buyer-kind.merchant {
-    border: 1px solid transparent;
-    background:
-      linear-gradient(113deg, #1d2025 5%, #373c43 37%, #25282d 57%, #17191d 100%) padding-box,
-      linear-gradient(145deg, #a4a8ae, #555a61 34%, #393d43 60%, #81868d) border-box;
-    color: #f0f1f3;
-    box-shadow: inset 0 1px 0 #ffffff17, 0 1px 2px #0003;
-    font-weight: 650;
+    color: #f6f7f8;
+    border-color: #676d74;
+    background: linear-gradient(160deg, #393f46, #1a1e23);
+    box-shadow: inset 0 1px 0 #ffffff14, 0 1px 2px #0002;
   }
-  .buyer-kind.merchant :global(svg) {
-    color: #cdd1d6;
-    filter: drop-shadow(0 1px 0 #101114);
+  .merchant .kind-mark { color: #dee2e6; border-color: #ffffff2b; background: #ffffff09; }
+  @container (max-width: 324px) {
+    .buyer-heading { column-gap: 9px; }
+    .buyer-kind { gap: 6px; padding-inline-end: 7px; }
+    .buyer-identification { letter-spacing: 0; }
   }
-  .buyer-placeholder { font-size: 17px; color: var(--color-text-muted); }
-  .buyer-identification {
-    margin: 4px 0 0;
-    color: var(--color-text-muted);
-    font: 400 13px/1.45 var(--font-sans);
-    font-variant-numeric: tabular-nums;
+  @media (prefers-reduced-motion: no-preference) {
+    .buyer-display .buyer-monogram {
+      animation: buyer-arrive 460ms cubic-bezier(.2,.8,.2,1) both;
+    }
+    .buyer-display .buyer-name {
+      transition: translate 400ms var(--ease-brand), opacity 300ms ease-out;
+    }
+    .buyer-display .buyer-identification {
+      transition: translate 360ms 70ms var(--ease-brand), opacity 280ms 70ms ease;
+    }
+    .buyer-display .buyer-kind {
+      transition: scale 400ms cubic-bezier(.18,.95,.25,1.25), opacity 240ms ease-out;
+      transform-origin: right center;
+    }
+    @starting-style {
+      .buyer-display .buyer-name { translate: 0 7px; opacity: .16; }
+      .buyer-display .buyer-identification { translate: 0 5px; opacity: 0; }
+      .buyer-display .buyer-kind { scale: .88; opacity: .2; }
+    }
+  }
+  @keyframes buyer-arrive {
+    from { opacity: .3; transform: scale(.75) rotate(-8deg); }
+    55% { opacity: 1; transform: scale(1.045); }
+    to { transform: scale(1); }
   }
   .settlement {padding-bottom: 16px; margin-bottom:16px; border-bottom: 1px solid var(--color-border);}
   .settlement-lines,.settlement-split {display:grid;grid-template-columns: minmax(0,1fr) auto; align-items:baseline;gap:4px 12px;font-size:13px;color:var(--color-text-muted);}
@@ -1578,22 +1657,6 @@
   .settlement-split {margin-top:9px;padding-inline-start:12px;border-inline-start:2px solid var(--color-border);}
   .settlement-error {font-size:13px;margin-top:8px;color:var(--color-text);}
   .sale-workflow :global(.receipts-panel) { --section-tone: var(--color-success); }
-  .receipt-link {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 40px;
-    margin-top: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-2);
-    color: var(--color-text);
-    cursor: pointer;
-    font-weight: 550;
-  }
-  .receipt-link:is(:hover, :focus-visible) { border-color: var(--color-text-muted); }
   .deal-overview, .summary-costs, .vat-breakdown {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1602,10 +1665,10 @@
     font-size: 14px;
     font-variant-numeric: tabular-nums;
   }
-  .summary-costs { row-gap: 0; margin-block-start: 20px; padding-block-start: 20px; border-block-start: 1px solid var(--color-border); }
-  .vat-breakdown { margin-top: 16px; font-size: 13px; }
-  .summary-costs > :is(dt, dd):nth-child(n+3), .margin-line { margin-top: 12px; }
-  .summary-costs.reserve-margin { padding-bottom: calc(1.5em + 12px); }
+  .summary-costs { --cost-spacing: 12px; row-gap: 0; margin-block-start: 20px; padding-block-start: 20px; border-block-start: 1px solid var(--color-border); }
+  .vat-breakdown { font-size: 13px; }
+  .summary-costs > :is(dt, dd):nth-child(n+3), .margin-line { margin-top: var(--cost-spacing); }
+  .summary-costs.reserve-margin { padding-bottom: calc(1.5em + var(--cost-spacing)); }
   .margin-line { line-height: 1.5; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
   .summary-costs dt { color: var(--color-text-muted); }
   .vat-regime { display: block; margin-top: 3px; font-size: 12px; }
@@ -1622,34 +1685,45 @@
     font: 650 clamp(18px, 5.5cqi, 22px)/1.2 var(--font-display);
     font-variant-numeric: tabular-nums;
   }
+  :global(.context-back:has(+ .sale-workflow)) { margin-top: 4px; }
   .sale-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: clamp(16px, 1.8vw, 26px) 16px;
-    padding-block: 4px;
+    gap: 9px 16px;
+    padding-block: 8px 20px;
   }
+  .sale-heading :global(h1) { grid-column: 1; }
   .vehicle-identity {
+    grid-area: 2 / 1;
     display: flex;
     align-items: baseline;
-    gap: 4px 12px;
+    gap: 4px 10px;
     flex-wrap: wrap;
     min-width: 0;
-    max-width: 100%;
   }
-  .sale-heading :global(h1) { grid-column: 1 / -1; }
   .vehicle-name {
-    font: 650 clamp(22px, 2.1vw, 30px)/1.15 var(--font-display);
-    letter-spacing: -0.015em;
-    color: var(--color-text);
+    font: 600 clamp(20px, 1.65vw, 24px)/1.25 var(--font-sans);
+    letter-spacing: -.02em;
     overflow-wrap: anywhere;
   }
-  .vehicle-name span { color: var(--color-red); }
-  .vehicle-year,
-  .vehicle-vin {
-    font-size: 12px;
+  .vehicle-year, .vehicle-vin {
     color: var(--color-text-muted);
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
+  }
+  .vehicle-year { font-size: 15px; font-weight: 500; }
+  @media (min-width: 621px) {
+    .vehicle-year::before { content: '·'; margin-right: 10px; }
+  }
+  .sale-heading :global(.vehicle-plate), .sale-heading .vehicle-vin { grid-area: 1 / 2 / span 2; }
+  @media (max-width: 620px) {
+    .sale-heading :global(h1) { grid-column: 1 / -1; }
+    .sale-heading :global(.vehicle-plate), .sale-heading .vehicle-vin { grid-area: 2 / 2; }
+    .sale-heading { gap: 10px 12px; padding-block: 6px 16px; }
+    .vehicle-name { font-size: 17px; }
+    .vehicle-year { font-size: 13px; }
+    .sale-heading .vehicle-vin { grid-area: 3 / 1 / auto / -1; overflow-wrap: anywhere; }
   }
   .sale-workflow {
     --section-tone: var(--color-text-muted);
@@ -1800,16 +1874,13 @@
     }
   }
   .trade-destination {
-    scroll-margin-top: var(--documents-inset, 94px);
+    scroll-margin-top: var(--crm-sticky-offset, 12px);
     display: grid;
     justify-items: start;
     gap: 4px;
   }
   .trade-choice {
     max-width: 100%;
-  }
-  .trade-choice button {
-    flex: 1 1 auto;
   }
   .trade-subheading {
     margin: 0;
@@ -1834,12 +1905,28 @@
     }
   }
   .sale-choice {
-    display: inline-flex;
+    position: relative;
+    isolation: isolate;
+    display: inline-grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: fit-content;
     padding: 3px;
     background: var(--color-bg-2);
     border: 1px solid var(--color-border);
     border-radius: 9px;
+  }
+  .sale-choice::before {
+    content: '';
+    position: absolute;
+    inset: 3px auto 3px 3px;
+    width: calc(50% - 3px);
+    border-radius: 6px;
+    background: var(--color-red);
+    pointer-events: none;
+    z-index: -1;
+  }
+  .sale-choice:has(button:last-child[aria-checked='true'])::before {
+    transform: translateX(100%);
   }
   .sale-choice button {
     min-height: 38px;
@@ -1848,13 +1935,11 @@
     font-weight: 600;
     font-size: 13px;
     color: var(--color-text-muted);
-    transition:
-      background-color 160ms ease,
-      color 160ms ease;
   }
-  .sale-choice button[aria-checked='true'] {
-    background: var(--color-red);
-    color: #fff;
+  .sale-choice button[aria-checked='true'] { color: #fff; }
+  @media (prefers-reduced-motion: no-preference) {
+    .sale-choice::before { transition: transform 320ms cubic-bezier(.22, .75, .2, 1); }
+    .sale-choice button { transition: color 190ms ease; }
   }
   .sale-choice button:not([aria-checked='true']):hover {
     color: var(--color-text);
@@ -1863,69 +1948,17 @@
     outline: 2px solid var(--color-text-muted);
     outline-offset: 1px;
   }
-  .documents-anchor,
-  .documents-dock {
-    grid-area: var(--documents-row, 1) / 1 / span 1 / -1;
-    min-width: 0;
+  .sale-workflow :global(.panel-surface),
+  .sale-fields :global(:is(input, select, button):focus-visible) {
+    scroll-margin-block-start: var(--crm-sticky-offset, 12px);
   }
-  .documents-anchor {
-    pointer-events: none;
-  }
-  @property --sale-doc-dock {
-    syntax: '<number>';
-    inherits: true;
-    initial-value: 0;
-  }
-  .documents-dock {
-    width: 100%;
-    --compact-width: min(calc(100% - 36px), 1160px);
-    max-width: calc(100% - (100% - var(--compact-width)) * var(--sale-doc-dock, 0));
-    margin-inline: auto;
-    position: sticky;
-    top: var(--crm-sticky-offset, 12px);
-    align-self: start;
-    z-index: 12;
-  }
+  /* Leave the figures in the right column readable behind the task shortcut. */
   @media (min-width: 768px) {
-    :global([data-theme='light']) .documents-dock {
-      --surround-tint: rgb(35 40 44 / 22%);
-    }
-    .documents-dock::before {
-      content: '';
-      position: absolute;
-      --side: 34px;
-      --above: 26px;
-      --below: 48px;
-      inset: calc(-1 * var(--above)) calc(-1 * var(--side)) calc(-1 * var(--below));
-      z-index: -1;
-      pointer-events: none;
-      border-radius: calc(var(--side) + var(--radius-card)) /
-        calc(var(--above) + var(--radius-card)) calc(var(--above) + var(--radius-card))
-        calc(var(--below) + var(--radius-card)) calc(var(--below) + var(--radius-card));
-      background: var(--surround-tint, rgb(9 11 13 / 40%));
-      /* Keep the scroll tint outside the bar and fade it towards the page. */
-      box-sizing: border-box;
-      padding: var(--above) var(--side) var(--below);
-      mask-image:
-        linear-gradient(to right, transparent, #0002 8px, #000c 23px, black var(--side),
-          black calc(100% - var(--side)), #000c calc(100% - 23px), #0002 calc(100% - 8px), transparent),
-        linear-gradient(to bottom, transparent, #0008 14px, black var(--above),
-          black calc(100% - var(--below)), #000c calc(100% - 32px), #0003 calc(100% - 14px), transparent),
-        linear-gradient(black, black);
-      mask-clip: border-box, border-box, content-box;
-      mask-composite: intersect, subtract;
-      opacity: var(--sale-doc-dock, 0);
-    }
-  }
-  @media (max-width: 767px) {
-    .documents-dock {
-      position: static;
-      max-width: 100%;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .documents-dock {
-      transition: --sale-doc-dock 360ms cubic-bezier(0.22, 0.7, 0.2, 1);
+    :global(body:has(.sale-workflow) .qt-bubble) {
+      right: 0;
+      width: 38px;
+      height: 48px;
+      border-radius: var(--radius-card) 0 0 var(--radius-card);
     }
   }
   .sale-workflow > form {
@@ -1967,7 +2000,6 @@
     padding: clamp(14px, 2vw, 20px);
   }
   .sale-result {
-    padding: 16px var(--sheet-inset);
     border-block-start: 1px solid var(--color-border);
     font-variant-numeric: tabular-nums;
   }
@@ -1999,7 +2031,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-btn);
     cursor: pointer;
-    scroll-margin-top: var(--documents-inset, 94px);
+    scroll-margin-top: var(--crm-sticky-offset, 12px);
     transition:
       background-color 180ms ease,
       border-color 180ms ease;
@@ -2061,63 +2093,63 @@
     --result-tone: var(--color-text-muted);
     color: var(--result-tone);
     padding: 20px var(--sheet-inset);
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, currentColor 11%, var(--color-bg-1)),
-      color-mix(in srgb, currentColor 4%, var(--color-bg-1))
-    );
+    background: color-mix(in srgb, currentColor 6%, var(--color-bg-1));
   }
   .sale-summary .sale-result.profit { --result-tone: var(--color-success); }
   .sale-summary .sale-result.loss { --result-tone: var(--color-red); }
   .result-total {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(45%, max-content);
+    display: flex;
     align-items: baseline;
-    gap: 4px 12px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
   }
   .result-total, .result-details { color: var(--color-text); }
   .result-label {
-    display: grid;
-    position: relative;
+    flex-basis: 100%;
     color: color-mix(in srgb, var(--color-text) 89%, var(--result-tone));
-    font: 600 14px/1.3 var(--font-sans);
+    font: 600 15px/1.35 var(--font-sans);
   }
-  .result-label .caption, .result-label::after { grid-area: 1 / 1; }
-  .result-label::after {
-    content: 'Prejuízo estimado do stand';
-    visibility: hidden;
+  .result-share {
+    flex: 1 1 0;
+    font: 400 12px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
   }
-  .state-mark {
-    position: absolute;
-    inset-inline-end: calc(100% + 5px);
-    top: .36em;
-    width: 8px;
-    height: 8px;
-    display: grid;
-    place-items: center;
-    border: 1px solid currentColor;
-    border-radius: 50%;
-    color: var(--result-tone);
-  }
-  .state-mark::after {
-    content: '';
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: currentColor;
-    scale: 0;
-  }
-  .sale-result:is(.profit, .loss) .state-mark::after { scale: 1; }
-  .sale-result.balanced .state-mark::after { scale: 1 .35; }
+  .result-share b { white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--color-text); }
   @media (prefers-reduced-motion: no-preference) {
     .sale-summary .sale-result { transition: color 300ms ease-out; }
-    .result-label, .result-total strong, .state-mark { transition: color 210ms ease-out; }
-    .state-mark::after { transition: scale 210ms var(--ease-brand); }
+    .result-label, .result-total strong { transition: color 210ms ease-out; }
   }
-  .result-total strong { margin-inline-start: auto; font-size: clamp(22px, 2vw, 28px); line-height: 1.2; }
-  .result-details { margin-top: 14px; font-size: 13px; }
+  .result-total strong {
+    margin-inline-start: auto;
+    font: 650 clamp(25px, 8.7cqi, 35px)/1.15 var(--font-display);
+    white-space: nowrap;
+  }
+  .result-details { margin-top: 6px; font-size: 13px; }
+  .result-details summary {
+    width: 100%;
+    justify-content: space-between;
+    color: var(--color-text-muted);
+    border: 0;
+    background: none;
+    padding: 0;
+    font-weight: 500;
+  }
+  .result-details summary::after { display: none; }
+  .result-details summary:hover { background: none; color: var(--color-text); }
+  .result-details[open] summary :global(svg) { rotate: 180deg; }
+  .vat-breakdown {
+    margin-top: 0;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-2);
+  }
+  .vat-breakdown dt { color: var(--color-text-muted); }
+  .vat-breakdown :is(dt,dd):nth-last-child(-n+2) { font-weight: 600; color: var(--color-text); }
   .result-details.unavailable { visibility: hidden; }
   @media (prefers-reduced-motion: no-preference) {
+    .result-details summary :global(svg) { transition: rotate 240ms var(--ease-brand); }
     .result-details::details-content {
       transition-duration: 200ms;
     }
@@ -2125,9 +2157,13 @@
       transition-duration: 240ms;
     }
   }
-  .sale-detail-fields {
-    padding-top: 16px;
-    background: color-mix(in oklab, var(--color-bg-2) 50%, transparent);
+  .buyer-type-field .sale-choice { width: 100%; max-width: 290px; }
+  .buyer-type-field .sale-choice button { padding-inline: 8px; min-height: 36px; }
+  @container (min-width: 480px) and (max-width: 671px) {
+    .sale-detail-fields .buyer-type-field, .sale-detail-fields .commission-field { grid-column: 1 / -1; }
+  }
+  @container (min-width: 672px) and (max-width: 719px) {
+    .sale-detail-fields > :is(.buyer-type-field, label) { grid-column: span 4; }
   }
   .sale-fields {
     min-width: 0;
@@ -2135,15 +2171,26 @@
   .sale-fields :global(.crm-number-control:has([data-compact-amount])) {
     max-width: 240px;
   }
-  .sale-summary {
-    min-width: 0;
-    align-self: start;
-  }
+  /* Constrain the sticky summary to the fields row, below the full-width documents. */
+  .summary-column { min-width: 0; align-self: stretch; }
   @media (min-width: 1024px) {
     .sale-summary {
       position: sticky;
-      top: var(--documents-inset, 88px);
+      top: calc(var(--crm-sticky-offset, 12px) + var(--sale-documents-height, 0px) + 12px);
+      max-block-size: calc(100dvh - var(--crm-sticky-offset, 12px) - var(--sale-documents-height, 0px) - 24px);
+      overflow: auto;
+      border-radius: var(--radius-card);
     }
+  }
+  @media (max-height: 940px) {
+    .sale-sheet { --sheet-inset: 18px; }
+    .sheet-header, .sheet-accounts { padding-block: 14px; }
+    .sale-summary .sale-result { padding-block: 18px; }
+    .summary-buyer { padding-block-start: 12px; }
+    .buyer-name:not(.buyer-placeholder) { font-size: 21px; }
+    .settlement { padding-bottom: 12px; margin-bottom: 12px; }
+    .summary-costs { --cost-spacing: 8px; margin-block-start: 12px; padding-block-start: 12px; }
+    .sale-summary-actions { padding-block: 10px; }
   }
   .customer-dialog {
     width: min(700px, calc(100vw - 32px));

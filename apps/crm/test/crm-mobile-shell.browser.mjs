@@ -222,7 +222,7 @@ before(async () => {
     }
     if (url.pathname === '/api/vehicles/' + vehicleId) return reply(mobileEditVehicle ?? vehicle);
     if (url.pathname === '/api/vehicles/' + openingSaleId) return reply({
-      ...vehicle,id:openingSaleId,model:'Série 3',description:'',salePrice:'20000',purchasePrice:'15000',status:'RESERVED',
+      ...vehicle,id:openingSaleId,model:'Série 3 Touring',description:'Confirmar a entrega da segunda chave antes de concluir a venda.',salePrice:'20000',purchasePrice:'15000',status:'RESERVED',
       reservation:{id:'93b1aabc-1122-4398-a242-37f78e03d67f',deposit:'1000.00',customer:openingBuyer},
     });
     if (reviewSaleLayout && url.pathname === '/api/customers') return reply({items:[openingBuyer],total:1});
@@ -1749,133 +1749,131 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
   }
 });
 
-async function captureDocumentsHeader(page, directory, theme, restoreScroll) {
-  const dock=page.locator('.documents-dock');
-  const header=dock.locator('.archive-head');
-  const source=page.getByRole('radio',{name:'Particular',exact:true});
-  const [button,head]=await Promise.all([source.boundingBox(),header.boundingBox()]);
-  const y=restoreScroll+button.y+button.height/2-head.y-head.height/2;
-  const scroll=async top=>{
-    await page.evaluate(top=>scrollTo({top,behavior:'instant'}),top);
-    await page.waitForTimeout(420);
-  };
-  await scroll(y);
-  const box=await dock.boundingBox();
-  const clip={x:Math.floor(box.x-40),y:0,width:Math.ceil(box.width+80),height:Math.ceil(box.y+box.height+80)};
-  const take=name=>page.screenshot({clip,path:path.join(directory,`${name}-${theme}.png`)});
-  await take('cabecalho');
-  await scroll(y+70);
-  await take('deslocado');
-  await scroll(y);
-  const control=await page.addStyleTag({content:'.documents-dock::before{opacity:0!important}.documents-dock .archive-head{--fill:100%!important;backdrop-filter:none!important}'});
-  await take('opaco');
-  await control.evaluate(el=>el.remove());
-  await scroll(restoreScroll);
-}
-
-test('real CRM sale shows compact documents, receipts and the balance during natural scrolling', {timeout:150000}, async () => {
+test('real CRM sale shows full-width sticky documents during natural scrolling', {timeout:150000}, async () => {
   reviewSaleLayout = true;
-  const measurements=[];
   try {
-    for (const [width,height] of [[1366,800],[1920,1080],[390,844]]) {
+    for (const [width,height] of [[1366,800],[1920,1080],[390,844],[360,800]]) {
       const context=await openSession(width,width===390?'reduce':'no-preference');
       try {
         const page=await context.newPage();
         await page.setViewportSize({width,height});
         await page.goto(origin+'/viaturas/'+openingSaleId+'/vender',{waitUntil:'commit',timeout:90000});
-        await page.waitForFunction(()=>document.querySelector('.documents-dock')?.style.getPropertyValue('--sale-doc-dock'),{},{timeout:60000});
-        const receipts=page.locator('.receipts-panel');
-        const scrollBy=delta=>width===390
-          ? page.evaluate(y=>window.scrollBy({top:y,behavior:'instant'}),delta)
-          : page.mouse.wheel(0,delta);
-        await expect(receipts.getByText('Sinal da reserva')).toBeVisible();
-        await expect(page.locator('.trade-fields')).toHaveCount(0);
+        await page.locator('input[name="saleDate"][type="text"]').waitFor({timeout:60000});
+        const receipt=page.locator('.receipts-panel');
+        const documents=page.locator('.sale-documents');
+        await expect(receipt.getByText('Sinal da reserva')).toBeVisible({timeout:60000});
+        await expect(page.locator('.trade-fields,.documents-dock,.section-list')).toHaveCount(0);
+        await page.evaluate(()=>document.fonts.ready);
+        const notes = page.locator('.vehicle-review');
+        const confirmNotes = notes.getByRole('checkbox');
+        await expect(confirmNotes).not.toBeChecked();
+        await expect(notes.getByText('Confirmar a entrega da segunda chave antes de concluir a venda.')).toBeInViewport({ratio:1});
         const measure=()=>page.evaluate(()=>{
-          const box=selector=>{const b=document.querySelector(selector).getBoundingClientRect();return {x:b.x,y:b.y,bottom:b.bottom,width:b.width,height:b.height}};
-          const dock=document.querySelector('.documents-dock');
-          const surface=getComputedStyle(dock.querySelector('.documents'));
-          const head=getComputedStyle(dock.querySelector('.archive-head'));
-          const actions=getComputedStyle(dock.querySelector('.actions'));
-          const archive=dock.querySelector('.archive');
-          const lowerTop=(archive||dock.querySelector('.actions')).getBoundingClientRect().top;
-          return {scroll:scrollY,max:document.documentElement.scrollHeight-innerHeight,threshold:parseFloat(getComputedStyle(dock).top)||0,
-            progress:Number(getComputedStyle(dock).getPropertyValue('--sale-doc-dock')),dock:box('.documents-dock'),summary:box('.sale-summary'),
-            receipts:box('.receipts-panel'),balance:box('.settlement-total'),anchor:box('.documents-anchor'),
-            background:[surface.backgroundColor,surface.backgroundImage],filter:surface.backdropFilter||surface.webkitBackdropFilter,
-            headFilter:head.backdropFilter||head.webkitBackdropFilter,headerFill:head.backgroundImage,
-            gapBelowHeader:lowerTop-dock.querySelector('.archive-head').getBoundingClientRect().bottom,
-            actionFill:actions.backgroundImage,surround:getComputedStyle(dock,'::before').opacity,shadow:surface.boxShadow};
+          const box=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+          return {scroll:scrollY,overflow:document.documentElement.scrollWidth>innerWidth,
+            docs:box('.sale-documents'),summary:box('.sale-summary'),receipts:box('.receipts-panel'),
+            attach:box('.documents .attach'),customer:box('.customer-panel'),balance:box('.settlement-total'),print:box('.print-options')};
         });
         for (const attachments of [0,2]) {
-          const theme=attachments ? 'light' : 'dark';
-          await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
-          await page.evaluate(()=>scrollTo(0,0));
-          if (attachments) await page.getByLabel('Anexar documentos da venda').setInputFiles(['Exemplo A.pdf','Exemplo B.pdf'].map(name=>({name,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')})));
+          const preview=async name=>{
+            if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+              await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`${name}-${width}-${attachments}.png`)});
+            }
+          };
+          await page.evaluate(t=>{
+            document.documentElement.dataset.theme=t;
+            scrollTo({top:0,behavior:'instant'});
+          },attachments?'light':'dark');
+          if (attachments) {
+            await page.getByLabel('Anexar documentos da venda').setInputFiles(['Exemplo A.pdf','Exemplo B.pdf'].map(name=>({
+              name,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\\n%%EOF')
+            })));
+            await expect(documents.locator('.file')).toHaveCount(2);
+          }
           await page.waitForTimeout(500);
           const top=await measure();
-          let sweep;
-          if (width>=1024) {
-            sweep=await page.evaluate(async () => {
-              const dock=document.querySelector('.documents-dock');
-              const max=document.documentElement.scrollHeight-innerHeight;
-              let begin=null,full=null,maxError=0;
-              for (let y=0;y<=max+10;y+=10) {
-                window.scrollTo({top:y,behavior:'instant'});
-                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-                const target=Number(dock.style.getPropertyValue('--sale-doc-dock'));
-                const distance=parseFloat(getComputedStyle(dock).top)-document.querySelector('.documents-anchor').getBoundingClientRect().top;
-                maxError=Math.max(maxError,Math.abs(target-Math.min(1,Math.max(0,distance/180))));
-                if (target>0 && begin===null) begin=scrollY;
-                if (target>=.999) {full=scrollY;break;}
-              }
-              return {begin,full,maxError};
-            });
-            assert.ok(sweep.maxError<.06,JSON.stringify(sweep));
-            await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
-            await expect.poll(async()=>(await measure()).progress).toBe(0);
+          assert.ok(!top.overflow);
+          assert.ok(top.docs.bottom<=top.customer.y && top.docs.bottom<=top.summary.y);
+          assert.ok(top.attach.height>=36 && top.attach.height<=48);
+          if (width>=1024) assert.ok(top.attach.right<=top.print.x);
+          else assert.ok(top.attach.bottom<=top.print.y);
+          await expect(documents.getByRole('button',{name:'Anexar ficheiros',exact:true})).toBeInViewport({ratio:1});
+          const printLink = documents.getByRole('link',{name:/Imprimir requerimento/});
+          await expect(printLink).toBeVisible();
+          await printLink.evaluate(link => {
+            const panel = link.closest('.sale-documents');
+            panel.scrollTop += Math.max(0, link.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 2);
+          });
+          await expect(printLink).toBeInViewport({ratio:1});
+          await documents.evaluate(panel => panel.scrollTop = 0);
+          await expect(page.locator('.documents .drop,.sale-summary .receipt-link')).toHaveCount(0);
+          await preview('inicio');
+          if (!attachments) {
+            await confirmNotes.press('Space');
+            await expect(confirmNotes).toBeChecked();
+            assert.ok(Math.abs((await measure()).docs.y - top.docs.y) < 1);
           }
-          await page.mouse.move(width*.55,height*.65);
-          await scrollBy(Math.max(0,Math.min(top.max,top.receipts.bottom-height+70)));
-          await page.waitForTimeout(600);
+          await page.evaluate(y=>scrollTo({top:y,behavior:'instant'}),top.receipts.bottom-height+75);
+          await page.waitForTimeout(320);
           const arrival=await measure();
-          if (width===1366 && process.env.SALE_DOCUMENTS_COMPARE_DIR) {
-            await captureDocumentsHeader(page,process.env.SALE_DOCUMENTS_COMPARE_DIR,theme,arrival.scroll);
-          }
-          if (width>=1024 && process.env.SALE_RECEIPTS_PREVIEW_DIR) {
-            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`chegada-${width}-${attachments}.png`)});
-          }
-          await scrollBy(top.max+height);
-          await page.waitForTimeout(650);
-          const bottom=await measure();
-          measurements.push({width,height,attachments,top,sweep,arrival,bottom});
-          if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
-            await writeFile(path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'scroll.json'),JSON.stringify(measurements,null,2));
-            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`pagina-${width}-${attachments}.png`)});
-          }
+          assert.ok(arrival.receipts.y>=0 && arrival.receipts.bottom<=height);
           if (width>=1024) {
-            for (const sample of [arrival,bottom]) {
-              const original=Math.min(1,Math.max(0,(sample.threshold-sample.anchor.y)/180));
-              assert.ok(Math.abs(sample.progress-original)<.04);
-              assert.equal(sample.shadow,top.shadow);
-              assert.equal(sample.filter,'none');
-              if (sample.progress>0) {
-                assert.equal(sample.headFilter,'blur(12px)');
-                assert.notEqual(sample.headerFill,'none');
-                assert.match(sample.actionFill,/linear-gradient/);
-                assert.ok(Math.abs(sample.gapBelowHeader)<1);
-                assert.ok(Number(sample.surround)>0);
-              }
-            }
-            assert.ok(arrival.dock.bottom<=arrival.balance.y && arrival.balance.y<height);
-            assert.ok(bottom.receipts.y>=bottom.dock.bottom && bottom.receipts.bottom<=height);
-            assert.ok(bottom.receipts.x<bottom.summary.x);
-          } else assert.equal(bottom.progress,0);
-          await page.evaluate(()=>scrollTo(0,0));
-          await expect.poll(async()=>(await measure()).progress).toBe(0);
-          await expect.poll(async()=>(await measure()).background).toEqual(top.background);
+            assert.ok(arrival.balance.y>=0 && arrival.balance.bottom<=height);
+            assert.ok(arrival.receipts.x<arrival.summary.x);
+          }
+          await preview('recebimentos');
+          await page.evaluate(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+          await page.waitForTimeout(420);
+          const bottom=await measure();
+          await preview('resumo');
+          assert.ok(!bottom.overflow);
+          assert.ok(bottom.docs.y >= 0 && bottom.docs.bottom < height / 2 + 72);
+          await page.evaluate(y=>scrollTo({top:y,behavior:'instant'}),top.summary.y + 40);
+          const pinned = await measure();
+          if (width >= 1024) assert.ok(pinned.docs.bottom <= pinned.summary.y + 1, JSON.stringify(pinned));
+          assert.ok(Math.abs(bottom.docs.x-bottom.receipts.x)<1);
+          assert.ok(Math.abs(bottom.docs.right-bottom.summary.right)<1);
         }
+        const addPayment = page.getByRole('button',{name:'Adicionar recebimento',exact:true});
+        const addFinance = page.getByRole('button',{name:'Adicionar financiamento',exact:true});
+        await addPayment.evaluate(button => scrollBy({top:button.getBoundingClientRect().bottom - innerHeight + 112,behavior:'instant'}));
+        await addPayment.click();
+        await page.waitForTimeout(450);
+        const box = await addFinance.boundingBox();
+        assert.ok(box.y + box.height <= height - (width < 768 ? 66 : 10), JSON.stringify({width,height,box}));
+        await expect(receipt.locator('[name$=".amount"]')).toBeInViewport({ratio:1});
+        if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+          await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`aberto-${width}.png`)});
+        }
+        const checkFinancing = async stage => {
+          await addFinance.evaluate(button => scrollBy({top:button.getBoundingClientRect().bottom - innerHeight + 105,behavior:'instant'}));
+          const before = await page.evaluate(() => scrollY);
+          await addFinance.click();
+          await page.waitForTimeout(450);
+          const input = receipt.getByLabel('Total a cargo da financeira');
+          await expect(input).toBeFocused();
+          const layout = await receipt.evaluate(panel => ({
+            end: panel.getBoundingClientRect().bottom,
+            control: panel.querySelector('.finance-action').getBoundingClientRect().top,
+            scroll: scrollY,
+          }));
+          if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`financiamento-${stage}-${width}.png`)});
+          }
+          const limit = height - (width < 768 ? 72 : 10);
+          assert.ok(layout.control >= 0 && layout.end <= limit, JSON.stringify({width,stage,before,layout,limit}));
+          await expect(input).toBeInViewport({ratio:1});
+          if (stage === 'aberto') {
+            await receipt.getByRole('button',{name:'Retirar financiamento'}).click();
+            await receipt.locator('.financing').waitFor({state:'detached'});
+            await expect(addFinance).toBeFocused();
+          }
+        };
+        await checkFinancing('aberto');
+        await receipt.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await page.locator('.receipt-editor').waitFor({state:'detached'});
+        await checkFinancing('fechado');
         if (width===1366) {
-          await page.getByRole('button',{name:'Adicionar financiamento'}).click();
           await page.getByLabel('Total a cargo da financeira').fill('12000');
           await page.getByRole('button',{name:'Adicionar recebimento'}).click();
           await page.getByRole('textbox',{name:/^Montante/}).fill('312,34');

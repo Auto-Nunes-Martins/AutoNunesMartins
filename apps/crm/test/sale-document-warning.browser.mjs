@@ -257,9 +257,14 @@ test('opening payment shortcuts respect each payer, edits, cancellation and full
       await capture('initial');
       await button('Adicionar financiamento').click();
       await panel.locator('[name="financeExpected"]').fill('12000');
-      await button('Registar pagamento').click();
+      assert.equal(await button('Registar pagamento').count(),0);
+      await button('Adicionar recebimento').click();
       assert.ok(await amount.evaluate(el => el === document.activeElement));
-      await button(/^Usar saldo do cliente/).click();
+      const useBalance = button(/^Aplicar saldo do cliente/);
+      await useBalance.hover();
+      assert.equal(await useBalance.evaluate(el => getComputedStyle(el).textDecorationLine),'none');
+      await useBalance.click();
+      await button(/^Saldo aplicado do cliente/).waitFor();
       assert.equal((await amount.inputValue()).replace(/\s/g,''),'7000,01');
       assert.equal(await due(), '12000,00€');
       await editor.locator('select[name$=".method"]').selectOption('CARD');
@@ -279,7 +284,7 @@ test('opening payment shortcuts respect each payer, edits, cancellation and full
       assert.match(await panel.locator('.posted').innerText(),/Numerário/);
       await button('Adicionar recebimento').click();
       assert.equal(await editor.locator('select[name$=".payer"]').inputValue(), 'LENDER');
-      await button(/^Usar saldo da financeira/).click();
+      await button(/^Aplicar saldo da financeira/).click();
       await editor.locator('select[name$=".method"]').selectOption('TRANSFER');
       await button('Adicionar à venda').click();
       await capture('settled');
@@ -296,6 +301,145 @@ test('opening payment shortcuts respect each payer, edits, cancellation and full
     } finally { await page.close(); }
   }
 });
+test('new receipt expands and collapses over multiple frames without jumping the panel', async () => {
+  for (const width of [1366,390]) {
+    const page = await browser.newPage({viewport:{width,height:900},reducedMotion:'no-preference'});
+    try {
+      await page.goto(origin, {waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      const add = page.getByRole('button',{name:'Adicionar recebimento',exact:true});
+      const cancel = page.locator('.receipt-editor:not(:disabled) .cancel');
+      const sample = button => button.evaluate(async trigger => {
+        const panel = document.querySelector('.receipts-panel');
+        const read = () => ({
+          time: performance.now(), panel:panel.offsetHeight,
+          editor:panel.querySelector('.receipt-editor')?.offsetHeight ?? 0,
+          duration:panel.querySelector('.receipt-editor')?.getAnimations()[0]?.effect.getTiming().duration,
+        });
+        const frames = [read()];
+        trigger.click();
+        do {
+          await new Promise(requestAnimationFrame);
+          frames.push(read());
+        } while (performance.now() - frames[0].time < 680);
+        return frames;
+      });
+      const opening = await sample(add);
+      const closing = await sample(cancel);
+      for (const [direction, frames] of [['open',opening], ['close',closing]]) {
+        const heights = frames.map(f => f.editor);
+        const travel = Math.abs(frames.at(-1).panel - frames[0].panel);
+        assert.ok(travel > 100);
+        assert.ok(frames.some(f => f.duration === 240), 'matches the CRM receipt editor duration');
+        assert.ok(new Set(heights).size >= 6, JSON.stringify({width,direction,heights}));
+        for (let i=1; i<frames.length; i++) {
+          const elapsed=frames[i].time-frames[i-1].time;
+          const movement=Math.abs(frames[i].panel-frames[i-1].panel);
+          assert.ok(movement <= 5+travel*(elapsed+7)/155, JSON.stringify({width,direction,movement,elapsed,travel}));
+        }
+      }
+      assert.equal(closing.at(-1).editor,0);
+      assert.equal(closing.at(-1).panel,opening[0].panel);
+
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await add.press('Enter');
+      const reduced = await page.locator('.receipt-editor').evaluate(el => ({
+        height: el.offsetHeight,
+        moving: el.getAnimations().some(animation => animation.effect.getTiming().duration > 0),
+      }));
+      assert.equal(reduced.moving, false);
+      assert.equal(reduced.height, opening.at(-1).editor);
+      await cancel.press('Enter');
+      await page.locator('.receipt-editor').waitFor({state:'detached'});
+      assert.ok(await add.evaluate(el => document.activeElement === el));
+    } finally {await page.close();}
+  }
+});
+
+test('receipt disclosure keeps controls visible and returns focus on cancellation', async () => {
+  for (const [width, height] of [[1366,800],[390,844],[360,800]]) {
+    const page = await browser.newPage({viewport:{width,height}, reducedMotion:'no-preference'});
+    try {
+      await page.goto(origin, {waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      const add = page.getByRole('button',{name:'Adicionar recebimento',exact:true});
+      const editor = page.locator('.receipt-editor:not(:disabled)');
+      await alignField(add, height - 108);
+      await add.press('Enter');
+      await page.waitForTimeout(720);
+      const start = await editor.boundingBox();
+      const input = await editor.locator('[name$=".amount"]').boundingBox();
+      const end = height - (width < 768 ? 78 : 20);
+      const finance = await page.getByRole('button',{name:'Adicionar financiamento',exact:true}).boundingBox();
+      assert.ok(finance.y >= 0 && finance.y + finance.height <= end, JSON.stringify({width,start,finance,end}));
+      assert.ok(input.y >= 0 && input.y + input.height <= end, JSON.stringify({width,start,input}));
+      if (start.height < end - 32)
+        assert.ok(start.y >= 0 && start.y + start.height <= end, JSON.stringify({width,start,end}));
+      await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await page.waitForTimeout(640);
+      const back = await add.boundingBox();
+      assert.ok(back.y >= 0 && back.y + back.height <= height, JSON.stringify({width,back}));
+      assert.ok(await add.evaluate(el => document.activeElement === el));
+      assert.equal(await page.locator('.receipt-editor').count(),0);
+    } finally { await page.close(); }
+  }
+});
+
+test('buyer type slider follows keyboard selection and respects reduced motion', async () => {
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const page = await browser.newPage({viewport: {width: 1366, height: 800}, reducedMotion});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(() => window.reviewReady);
+      const group = page.getByRole('radiogroup', {name:'Tipo de comprador'});
+      const customer = group.getByRole('radio',{name:'Particular'});
+      await customer.press('ArrowRight');
+      const movement = await group.evaluate(async node => {
+        const marker = () => getComputedStyle(node, '::before');
+        const duration = parseFloat(marker().transitionDuration);
+        await Promise.allSettled(node.getAnimations({subtree:true}).map(a => a.finished));
+        return {duration, position: new DOMMatrixReadOnly(marker().transform).m41,
+          width: parseFloat(marker().width), focused:document.activeElement?.textContent?.trim()};
+      });
+      assert.equal(movement.focused, 'Comerciante');
+      if (reducedMotion === 'reduce') assert.ok(movement.duration <= .001);
+      else assert.ok(movement.duration >= .25 && movement.duration <= .5);
+      assert.ok(Math.abs(movement.position - movement.width) < 1);
+      assert.equal(await page.locator('.buyer-kind').innerText(),'Comerciante');
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await page.locator('.sheet-header').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR, 'comerciante-' + reducedMotion + '.png')});
+      }
+    } finally { await page.close(); }
+  }
+});
+
+test('sale attachment button supports keyboard selection and preserves attachments after a rejected upload', async () => {
+  for (const width of [1366, 390]) {
+    const page = await browser.newPage({viewport: {width, height: 800}, reducedMotion: 'reduce'});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(() => window.reviewReady);
+      const browse = page.getByRole('button', {name:'Anexar ficheiros', exact:true});
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), browse.press('Enter')]);
+      assert.equal(chooser.isMultiple(), true);
+      await chooser.setFiles({ name:'contrato.pdf', mimeType:'application/pdf', buffer:Buffer.alloc(1024) });
+      const files = page.locator('.documents .archive');
+      await files.getByRole('button', {name: 'contrato.pdf', exact:true}).waitFor();
+      await page.getByLabel('Anexar documentos da venda').setInputFiles({
+        name: 'grande.pdf', mimeType:'application/pdf', buffer:Buffer.alloc(4194305)
+      });
+      await files.getByRole('alert').waitFor();
+      assert.match(await files.innerText(), /4 MB/);
+      assert.deepEqual(await page.locator('[name=documents]').evaluate(el => [...el.files].map(f => f.name)), ['contrato.pdf']);
+      assert.equal(await files.isVisible(), true);
+      await files.getByRole('button', {name: 'Remover contrato.pdf'}).click();
+      assert.equal(await page.locator('[name=documents]').evaluate(el => el.files.length), 0);
+      assert.equal(await files.getByRole('alert').count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement.matches('.attach')), true);
+    } finally { await page.close(); }
+  }
+});
+
 test('sold vehicle shows saved attachments and accepts additional files', async () => {
   const data = fixture();
   data.vehicle.status = 'SOLD';
@@ -358,6 +502,7 @@ test('buyer summary moves the accounts and bottom edge with the name', async () 
             accounts: sheet.querySelector('.sheet-accounts').getBoundingClientRect().top - top,
             bottom: sheet.getBoundingClientRect().bottom - top,
             nameHeight: sheet.querySelector('.buyer-name').offsetHeight,
+            nameOpacity: getComputedStyle(buyer.querySelector('.buyer-name')).opacity,
             width: buyer.scrollWidth - buyer.clientWidth,
             legible: lines.length > 0 && lines.every(Boolean),
           };
@@ -396,6 +541,10 @@ test('buyer summary moves the accounts and bottom edge with the name', async () 
       const expansion = await sample(chooseLong);
       checkTravel(expansion, 1);
       assert.equal(await page.locator('.buyer-name').innerText(), longName);
+      assert.equal(await page.locator('.buyer-monogram').innerText(), 'AL');
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await page.locator('.sheet-header').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR, 'nome-' + width + '.png')});
+      }
       assert.equal(await page.locator('[name=salePrice]').evaluate(el => el === document.activeElement), true);
       const contraction = await sample(change);
       checkTravel(contraction, -1);
@@ -405,6 +554,8 @@ test('buyer summary moves the accounts and bottom edge with the name', async () 
       assert.ok(interrupted.every(frame => frame.nameHeight > 10));
       const shortRemoval = await sample(change);
       const shortSelection = await sample(page.getByRole('button', {name: /Cliente teste/}));
+      assert.ok(new Set(shortSelection.map(f => f.nameOpacity)).size >= 4, 'customer name fades into place');
+      assert.equal(await page.locator('.buyer-monogram').innerText(), 'CT');
       for (const frames of [expansion, contraction, interrupted, shortRemoval, shortSelection])
         assert.ok(frames.every(frame => frame.legible), 'every visible line of the name and NIF fits in every sampled frame');
       for (const frames of [expansion, contraction, interrupted]) {
@@ -737,10 +888,18 @@ test('financial summary settles on the actual price and result during continuous
       await price.pressSequentially('9900',{delay:stop?230:15});
       assert.equal(await result.locator('.result-label').innerText(),'Prejuízo estimado do stand');
       assert.match(await total.innerText(),/220,00/);
+      const share = () => result.locator('.result-share').innerText().then(s => s.replace(/\s/g,''));
+      assert.equal(await share(), '-2,22%davenda');
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await page.waitForTimeout(700);
+        await page.locator('.sale-sheet').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'prejuizo-'+width+'.png')});
+        await alignField(price,180);
+      }
       if (stop) await page.waitForTimeout(850);
       await price.press('Control+a'); await price.pressSequentially('10120',{delay:25});
       assert.equal(await result.locator('.result-label').innerText(),'Sem lucro nem prejuízo');
       assert.match(await total.innerText(),/^0,00/);
+      assert.equal(await share(), '0,00%davenda');
       if (stop) await page.waitForTimeout(850);
       await price.press('Control+a');
       if (process.env.PLAYWRIGHT_BROWSER_NAME !== 'webkit') {
@@ -750,6 +909,7 @@ test('financial summary settles on the actual price and result during continuous
       } else await price.fill('14320,50');
       assert.equal((await overview.innerText()).replace(/\s/g,''),'14320,50€');
       assert.equal((await total.innerText()).replace(/\s/g,''),'4200,50€');
+      assert.equal(await share(), '29,33%davenda');
       assert.equal(await result.locator('.result-label').innerText(),'Lucro estimado do stand');
       assert.ok(await price.evaluate(el => el===document.activeElement));
       await page.waitForFunction(() => !document.querySelector('.sale-sheet .track[data-moving]'));
@@ -778,6 +938,10 @@ test('financial summary settles on the actual price and result during continuous
                   scale:new DOMMatrixReadOnly(getComputedStyle(track).transform).m22,
                   offset:new DOMMatrixReadOnly(getComputedStyle(track).transform).m42,
                   visible:getComputedStyle(track.lastElementChild).opacity,
+                  clipped:getComputedStyle(track.parentElement).clipPath !== 'none',
+                  height:track.getBoundingClientRect().height,
+                  outgoing:new DOMMatrixReadOnly(getComputedStyle(track.firstElementChild,'::before').transform).m42,
+                  duration:track.getAnimations()[0]?.effect.getTiming().duration,
                 })));
               samples.push(rows);
               if (performance.now()-start < 780) requestAnimationFrame(sample);
@@ -803,17 +967,28 @@ test('financial summary settles on the actual price and result during continuous
         const faces = moving.flat();
         assert.ok(faces.length > 0);
         assert.ok(faces.every(face=>face.glyph==='7' && face.scale===1));
-        assert.ok(faces.every(face=>face.previous === undefined ? face.visible==='1' : face.previous==='0' && face.visible==='0'));
-        assert.ok(faces.some(face=>face.previous==='0' && face.offset < -1));
-        assert.ok(faces.some(face=>face.previous === undefined && face.offset > 2));
-        assert.ok(faces.some(face=>face.previous === undefined && face.offset < 1));
+        assert.ok(faces.every(face=>face.previous==='0' && face.visible==='1' && face.clipped));
+        assert.ok(faces.every(face=>Math.abs(face.outgoing + face.height) < .1));
+        assert.ok(faces.some(face=>face.offset > 2 && face.offset < face.height - 1));
+        assert.ok(faces.some(face=>face.offset < 1));
+        assert.ok(faces.some(face=>face.duration === 260));
         assert.deepEqual(moving.at(-1),[]);
       }
       if (stop) await page.waitForTimeout(380);
+      // A decrease rolls the other way, including when a digit crosses zero.
+      await price.fill('14320,49');
+      const reverse = await total.evaluate(el => [...el.querySelectorAll('.track[data-moving]')].map(track => ({
+        previous: track.firstElementChild.dataset.previous,
+        current: track.textContent,
+        offset: new DOMMatrixReadOnly(getComputedStyle(track.firstElementChild,'::before').transform).m42,
+      })));
+      assert.deepEqual(reverse.map(f => f.previous + f.current), ['54','79']);
+      assert.ok(reverse.every(f => f.offset > 0));
       // Reverse twice before a colour transition settles.
       await price.fill('9899'); await price.fill('10120'); await price.fill('10120,01');
       assert.equal(await result.locator('.result-label').innerText(),'Lucro estimado do stand');
       assert.match(await total.innerText(),/0,01/);
+      assert.equal(await share(), '<0,01%davenda');
       for (const amount of [overview,total]) {
         const places = await amount.evaluate(readPlaces);
         assert.ok(places.every(place=>place.previous === undefined));
@@ -1015,6 +1190,49 @@ test('manual delivery date keeps a caret, editable segments and the ISO form val
     await page.locator('form[action="?/delivery"] [type=submit]').click();
     await sent;
   } finally { await page.close(); }
+});
+
+test('vehicle notes stay readable before documents and retain the complete text on acknowledgement', async () => {
+  const sale = fixture();
+  const notes = 'Aguardar a confirmação da oficina antes de marcar a entrega.\nConfirmar a segunda chave e os documentos da viatura.';
+  sale.vehicle.description = notes;
+  sale.vehicle.model = 'Série 3 Touring xDrive M Sport';
+  fixtureStates.set('long-notes',sale);
+  for (const width of [360,820,1366]) {
+    const page = await browser.newPage({viewport:{width,height:900},extraHTTPHeaders:{'x-review-case':'long-notes'}});
+    try {
+      await page.goto(origin);
+      await page.waitForFunction(()=>window.reviewReady);
+      await page.evaluate(()=>document.fonts.ready);
+      const review = page.locator('.vehicle-review');
+      const text = review.locator('p');
+      const checkbox = review.getByRole('checkbox');
+      assert.equal(await text.innerText(),notes);
+      const layout = await review.evaluate(el => ({
+        visible: el.scrollWidth <= el.clientWidth && el.querySelector('p').scrollHeight <= el.querySelector('p').clientHeight,
+        bottom:el.getBoundingClientRect().bottom,
+        docs:document.querySelector('.sale-documents').getBoundingClientRect().top,
+        client:document.querySelector('.customer-panel').getBoundingClientRect().top,
+        name:document.querySelector('.vehicle-name').getBoundingClientRect().right,
+        plate:document.querySelector('.vehicle-plate').getBoundingClientRect().left,
+      }));
+      assert.ok(layout.visible && layout.name < layout.plate && layout.bottom <= layout.docs && layout.docs < layout.client, JSON.stringify(layout));
+      assert.equal(await checkbox.isChecked(),false);
+      const caption = review.getByText('Tomei conhecimento', {exact:true});
+      await caption.click();
+      assert.equal(await checkbox.isChecked(),true);
+      assert.equal(await caption.isVisible(),true);
+      await checkbox.press('Space');
+      assert.equal(await checkbox.evaluate(el => el.validity.valueMissing),true);
+      await checkbox.press('Space');
+      assert.equal(await checkbox.evaluate(el => new FormData(el.form).get(el.name)),notes);
+      assert.equal(await text.innerText(),notes);
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await page.waitForTimeout(300);
+        await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`notas-${width}.png`),clip:{x:0,y:0,width,height:Math.ceil(layout.docs)}});
+      }
+    } finally {await page.close();}
+  }
 });
 
 test('registration plate keeps its band and original grouping in the sale and compact vehicle header', async () => {
@@ -1555,23 +1773,15 @@ for (const scenario of ['normal', 'pending', 'blocked'])
           await page.setViewportSize({ width, height: 900 });
           await page.evaluate(() => document.fonts.ready);
           const notes = await page.locator('.vehicle-review').boundingBox();
-          const documents = await page.locator('.documents-dock').boundingBox();
+          const customer = await page.locator('.customer-panel').boundingBox();
           const heading = await page.locator('.sale-heading').boundingBox();
-          assert.ok(heading.y + heading.height <= notes.y && notes.y + notes.height <= documents.y);
+          assert.ok(heading.y + heading.height <= notes.y && notes.y + notes.height <= customer.y);
           if (process.env.SALE_PREVIEW_DIR) {
             await page.screenshot({path: path.join(process.env.SALE_PREVIEW_DIR, 'notas-venda-' + width + '.png'),
-              clip: {x: 0, y: 0, width, height: Math.ceil(documents.y + documents.height + 8)}});
+              clip: {x: 0, y: 0, width, height: Math.ceil(customer.y + 8)}});
           }
         }
-        const offsets = await page.locator('.archive-head').evaluate(row => {
-          const center = el => {
-            const rect = el.getBoundingClientRect();
-            return rect.top + rect.height / 2;
-          };
-          const intro = row.querySelector('.archive-intro');
-          return [center(intro) - center(row.querySelector('.attach')), center(intro) - center(row)];
-        });
-        assert.ok(offsets.every(delta => Math.abs(delta) < 1), 'Attachment text is vertically centered');
+        assert.equal(await page.locator('.documents-dock,.section-list').count(),0);
         await page.setViewportSize({ width: 390, height: 900 });
       }
       if (scenario === 'blocked') {
@@ -1811,7 +2021,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
       const particularColor = await tagColor();
       assert.equal(await page.locator('.buyer-identification').innerText(), 'NIF 123456789');
       const submit = page.getByRole('button', { name: 'Registar venda', exact: true });
-      const readNotes = page.getByRole('checkbox', { name: 'Confirmo que li as notas desta viatura.' });
+      const readNotes = page.getByRole('checkbox', { name: 'Tomei conhecimento', exact: true });
       if (scenario === 'pending') {
         await page.setViewportSize({width: 1440, height: 900});
         await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
@@ -1913,16 +2123,17 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         const badge = page.locator('.documents .count');
         assert.ok(await margin.isVisible());
         assert.equal(await badge.count(), 0);
+        const print = page.getByRole('group', {name:'Imprimir documentos',exact:true});
+        assert.ok(await print.isVisible());
         await page.getByRole('button',{name:'Imprimir garantia do stand'}).click();
         await page.getByRole('dialog').waitFor();
         await page.keyboard.press('Escape');
         await page.getByLabel('Anexar documentos da venda',{exact:true}).setInputFiles({name:'garantia-demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')});
         assert.equal((await badge.textContent()).trim(), '1 anexo');
-        const fileRow = await page.locator('.documents .file').boundingBox();
-        const printArea = await page.getByRole('group', {name:'Imprimir documentos'}).boundingBox();
-        assert.ok(fileRow.y + fileRow.height <= printArea.y + 1);
+        await page.locator('.documents .file').waitFor();
+        assert.ok(await print.isVisible());
         if (process.env.SALE_PREVIEW_DIR) {
-          await page.locator('.documents').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR, 'documentos-com-anexo.png')});
+          await page.locator('.documents .archive').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR, 'documentos-com-anexo.png')});
         }
         await page.getByRole('button', { name: 'Remover garantia-demo.pdf' }).click();
         assert.equal(await badge.count(), 0);

@@ -2,10 +2,10 @@
   import { untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
 
-  type Mode = 'initial' | 'replace' | 'arrive';
+  type Mode = 'initial' | 'rise' | 'fall' | 'arrive';
   type DigitUpdate = { digit: string; reduced: boolean; mode: Mode };
 
-  let { value }: { value: string } = $props();
+  let { value, subtle = false }: { value: string; subtle?: boolean } = $props();
   let previous = untrack(() => value);
   const active = new Set<HTMLElement>();
   let mode = $state<Mode>('initial');
@@ -14,7 +14,10 @@
     // A changed sign or number of places cannot share an outgoing face
     // with newly inserted digits without momentarily showing a mixed amount.
     const sameShape = previous.replace(/\d/g, '#') === value.replace(/\d/g, '#');
-    mode = sameShape && !active.size ? 'replace' : 'arrive';
+    // With equal signs, separators and digit counts, the first different
+    // character determines which way the entire number moves.
+    const rising = (value > previous) !== /^[-−]/.test(value);
+    mode = !sameShape || active.size || subtle ? 'arrive' : rising ? 'rise' : 'fall';
     previous = value;
   });
   const numeric = $derived(/\d/.test(value));
@@ -35,26 +38,26 @@
       active.delete(track);
     }
 
-    function arrive(from = '.26em', opacity = .68, duration = 340) {
-      clear();
+    function animate(from: string, duration: number, opacity = 1) {
       track.dataset.moving = '';
       active.add(track);
       motion = track.animate([
         { transform: `translateY(${from})`, opacity },
         { transform: 'translateY(0)', opacity: 1 },
-      ], {duration, easing: 'cubic-bezier(.22,.4,.36,1)', fill: 'both'});
+      ], {duration, easing: 'cubic-bezier(.25,.12,.19,1)', fill: 'both'});
       motion.onfinish = clear;
     }
 
-    function replace(previousDigit: string) {
+    function arrive() {
+      clear();
+      animate(subtle ? '.09em' : '.2em', 160, .72);
+    }
+
+    function roll(previousDigit: string, direction: 'rise' | 'fall') {
       outgoing.dataset.previous = previousDigit;
-      track.dataset.moving = '';
-      active.add(track);
-      motion = track.animate([
-        { transform: 'translateY(0)', opacity: 1 },
-        { transform: 'translateY(-.19em)', opacity: .68 },
-      ], {duration: 220, easing: 'cubic-bezier(.4,.1,.76,.58)', fill: 'both'});
-      motion.onfinish = () => arrive('.26em', .68, 420);
+      outgoing.style.setProperty('--shift', direction === 'rise' ? '-100%' : '100%');
+      // A single track keeps the two glyphs exactly one line apart.
+      animate(direction === 'rise' ? '100%' : '-100%', 260);
     }
 
     if (first.mode !== 'initial' && !first.reduced) arrive();
@@ -65,9 +68,9 @@
         else if (mode === 'arrive' && outgoing.dataset.previous !== undefined) {
           // A second edit replaces every outgoing glyph immediately. Subsequent
           // keystrokes update the live digit during the same short settling motion.
-          arrive('.14em', .84, 260);
+          arrive();
         } else if (last !== digit && !motion) {
-          if (mode === 'replace') replace(last);
+          if (mode === 'rise' || mode === 'fall') roll(last, mode);
           else arrive();
         }
         last = digit;
@@ -93,8 +96,14 @@
   .track { display: inline-block; position: relative; width: 100%; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .outgoing:global([data-previous])::before { content: attr(data-previous); position: absolute; inset: 0; pointer-events: none; }
-    .outgoing:global([data-previous]) + .digit { opacity: 0; }
+    .place:has(.track:global([data-moving])) { clip-path: inset(0 -.02em); }
+    .outgoing:global([data-previous])::before {
+      content: attr(data-previous);
+      position: absolute;
+      inset: 0;
+      transform: translateY(var(--shift));
+      pointer-events: none;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     span { transition-property: none; }
