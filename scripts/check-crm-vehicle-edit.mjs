@@ -71,11 +71,14 @@ await writeFile(
   root + '/App.svelte',
   `<script>
 import EditPage from '../../apps/crm/src/routes/(app)/viaturas/[id]/editar/+page.svelte';
+import ContextBack from '../../apps/crm/src/lib/components/shell/ContextBack.svelte';
+import {contextualParent} from '../../apps/crm/src/lib/lists/navigationContext';
 import {hasUnsavedForms} from '../../apps/crm/src/lib/forms/formFeedback';
 import './fixture.css';
 let {initial}=$props(); function startingData(){return initial;} let data=$state(startingData());
 window.__crmFixtureUpdate=next=>{data=next}; window.__crmUnsaved=hasUnsavedForms;
-</script><main style="max-width:1300px;margin:auto;padding:24px"><EditPage {data}/></main>`,
+</script><header><ContextBack parent={contextualParent('/viaturas/'+data.vehicle.id+'/editar')}/></header>
+<main style="max-width:1300px;margin:auto;padding:24px"><EditPage {data}/></main>`,
 );
 if (shell)
   await writeFile(
@@ -780,7 +783,7 @@ try {
     );
     assert.equal(
       await page
-        .getByRole('link', { name: '← Voltar à ficha da viatura', exact: true })
+        .getByRole('link', { name: 'Voltar à ficha da viatura', exact: true })
         .evaluate((el) => getComputedStyle(el).textDecorationLine),
       'none',
     );
@@ -885,7 +888,7 @@ try {
     );
     assert.equal(
       await page
-        .getByRole('link', { name: '← Voltar à ficha da viatura', exact: true })
+        .getByRole('link', { name: 'Voltar à ficha da viatura', exact: true })
         .getAttribute('href'),
       '/viaturas/' + id,
     );

@@ -34,7 +34,7 @@
 
 <svelte:head><title>Definições de oportunidades | Auto Nunes Martins</title></svelte:head>
 
-<section class="settings" aria-labelledby="opportunity-settings-title">
+<section class="settings pt-8" aria-labelledby="opportunity-settings-title">
   <h2 id="opportunity-settings-title" class="section-title">Oportunidades</h2>
   <form
     method="POST"

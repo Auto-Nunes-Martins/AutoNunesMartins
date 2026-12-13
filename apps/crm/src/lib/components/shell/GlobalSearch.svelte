@@ -229,7 +229,9 @@
         ?.querySelector<HTMLElement>(`[data-search-idx="${activeIndex}"]`)
         ?.scrollIntoView({ block: 'nearest' });
   });
+  let shortcutLabel = $state('Ctrl K');
   onMount(() => {
+    if (/Mac|iPhone|iPad|iPod/.test(navigator.platform)) shortcutLabel = '⌘K';
     const outside = (event: PointerEvent) => {
       if (!containerEl.contains(event.target as Node)) close();
     };
@@ -299,7 +301,7 @@
     {#if loading}<span class="gs-spinner" aria-hidden="true"></span>{/if}
     {#if query}<button type="button" onclick={clear} class="gs-clear" aria-label="Limpar pesquisa"
         ><X size={16} aria-hidden="true" /></button
-      >{:else}<kbd class="gs-kbd-hint">⌘K</kbd>{/if}
+      >{:else}<kbd class="gs-kbd-hint">{shortcutLabel}</kbd>{/if}
   </div>
   {#if open}
     <div
@@ -397,7 +399,16 @@
     padding: 0 12px;
     border: 1px solid var(--color-border);
     background: rgba(255, 255, 255, 0.02);
-    transition: border-color 0.12s;
+    transition: border-color 170ms ease-out, box-shadow 210ms var(--ease-brand);
+  }
+  .gs-input-shell > :global(svg:first-child) {
+    transition: color 170ms ease-out;
+  }
+  .gs-input-shell:focus-within > :global(svg:first-child) {
+    color: var(--color-text);
+  }
+  .gs-input-shell:focus-within .gs-kbd-hint {
+    opacity: .55;
   }
   .gs-root {
     --gs-list-max-height: max(64px, calc(56dvh - 149px));
@@ -458,7 +469,7 @@
     color: var(--color-text-faint);
     font-family: 'JetBrains Mono', monospace;
     font-size: 10px;
-    text-transform: uppercase;
+    transition: opacity 170ms ease-out;
     user-select: none;
   }
   @media (min-width: 640px) {

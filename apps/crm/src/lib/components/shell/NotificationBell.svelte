@@ -185,8 +185,8 @@
     <BrandBell class="h-[16px] w-[16px]" />
     {#if badge > 0}
       <span
-        class="absolute -top-1 -right-1 min-w-[16px] h-[14px] px-[3px] flex items-center justify-center bg-[var(--color-warning)] text-[var(--color-bg-0)] text-[10px] font-semibold tabular-nums"
-        style="border-radius: 3px;"
+        class="absolute min-w-[16px] h-[14px] px-[3px] flex items-center justify-center bg-[var(--color-warning)] text-[var(--color-bg-0)] text-[10px] font-semibold tabular-nums"
+        style="top: -1px; right: -2px; border-radius: 4px;"
       >
         {badge > 99 ? '99+' : badge}
       </span>

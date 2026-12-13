@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { crmPath } from '$lib/paths';
+  import { crmPath, crmRoute } from '$lib/paths';
   import { page, navigating } from '$app/stores';
   import { flushSync, onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { Menu, X } from 'lucide-svelte';
+  import ContextBack from './ContextBack.svelte';
+  import { contextualParent, listContext } from '$lib/lists/navigationContext';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import BrandSearch from '$lib/components/brand/icons/BrandSearch.svelte';
   import Button from '$lib/components/common/Button.svelte';
@@ -22,25 +24,37 @@
   }
 
   let { crumbs, showAddVehicle = true, hasAlerts = false, userKey = '' }: Props = $props();
+  const route = $derived(crmRoute($page.url.pathname).replace(/\/$/, ''));
+  let lists = $state<Record<string, string>>({});
+  let fromCancelledSales = $state(false);
+  $effect(() => {
+    userKey;
+    lists = {};
+  });
+  const parent = $derived.by(() => {
+    const target = contextualParent(route);
+    if (fromCancelledSales && target?.href === '/vendas' && route !== '/vendas/anuladas')
+      return { ...target, href: '/vendas/anuladas', label: 'Vendas anuladas', compact: 'Anuladas' };
+    return target;
+  });
 
   const resolvedCrumbs = $derived.by<string[]>(() => {
     if (crumbs) return crumbs;
-    const path = $page.url.pathname;
-    if (path === crmPath('/dashboard')) return ['Painel', 'Dashboard'];
-    if (path.startsWith(crmPath('/viaturas'))) return ['Painel', 'Viaturas'];
-    if (path.startsWith(crmPath('/clientes'))) return ['Painel', 'Clientes'];
-    if (path.startsWith(crmPath('/tarefas'))) return ['Painel', 'Tarefas'];
-    if (path.startsWith(crmPath('/oportunidades'))) return ['Painel', 'Oportunidades'];
-    if (path.startsWith(crmPath('/vendas'))) return ['Painel', 'Vendas'];
-    if (path.startsWith(crmPath('/financeiro'))) return ['Painel', 'Financeiro'];
-    if (path.startsWith(crmPath('/atividade'))) return ['Painel', 'Atividade'];
-    if (path.startsWith(crmPath('/guia'))) return ['Painel', 'Guia de Fluxo'];
-    if (path.startsWith(crmPath('/site/reviews'))) return ['Painel', 'Site público', 'Reviews'];
-    if ($page.route.id === '/(app)/site/campanhas') return ['Painel', 'Site público', 'Campanhas'];
-    if (path.startsWith(crmPath('/site')))
+    if (route === '/dashboard') return ['Painel', 'Dashboard'];
+    if (route.startsWith('/viaturas')) return ['Painel', 'Viaturas'];
+    if (route.startsWith('/clientes')) return ['Painel', 'Clientes'];
+    if (route.startsWith('/tarefas')) return ['Painel', 'Tarefas'];
+    if (route.startsWith('/oportunidades')) return ['Painel', 'Oportunidades'];
+    if (route.startsWith('/vendas')) return ['Painel', 'Vendas'];
+    if (route.startsWith('/financeiro')) return ['Painel', 'Financeiro'];
+    if (route.startsWith('/atividade')) return ['Painel', 'Atividade'];
+    if (route.startsWith('/guia')) return ['Painel', 'Guia de Fluxo'];
+    if (route.startsWith('/site/reviews')) return ['Painel', 'Site público', 'Reviews'];
+    if (route === '/site/campanhas') return ['Painel', 'Site público', 'Campanhas'];
+    if (route.startsWith('/site'))
       return ['Painel', 'Site público', 'Destaques da homepage'];
-    if (path.startsWith(crmPath('/equipa'))) return ['Painel', 'Equipa e acessos'];
-    if (path.startsWith(crmPath('/definicoes'))) return ['Painel', 'Definições'];
+    if (route.startsWith('/equipa')) return ['Painel', 'Equipa e acessos'];
+    if (route.startsWith('/definicoes')) return ['Painel', 'Definições'];
     return ['Painel'];
   });
 
@@ -110,7 +124,13 @@
     }
   }
 
-  afterNavigate(() => {
+  afterNavigate(({ from }) => {
+    const previousPath = from && crmRoute(from.url.pathname);
+    fromCancelledSales = previousPath === '/vendas/anuladas';
+    const previous = from && listContext(crmRoute(from.url.pathname), from.url.search);
+    if (previous) lists[previous.section] = previous.href;
+    const current = listContext(route, $page.url.search);
+    if (current) lists[current.section] = current.href;
     searchScroll = undefined;
     scrollAnchor = Math.max(0, window.scrollY);
     scrollHidden = false;
@@ -258,32 +278,39 @@
         <Menu class="h-5 w-5" />
       </button>
 
-      <!-- Breadcrumbs (desktop) -->
-      <div class="tb-breadcrumbs items-center gap-2" title={resolvedCrumbs.join(' / ')}>
-        <div class="crumb-trail flex items-center gap-2 text-[13px]">
-          {#each resolvedCrumbs as crumb, i (i)}
-            {#if i > 0}
-              <span class="crumb-divider" aria-hidden="true">›</span>
-            {/if}
-            <span
-              class={i === resolvedCrumbs.length - 1
-                ? 'text-[var(--color-text)] font-semibold'
-                : 'text-[var(--color-text-muted)]'}
-            >
-              {crumb}
-            </span>
-          {/each}
+      {#if parent}
+        <div class="tb-return">
+          <ContextBack {parent} href={lists[parent.href.slice(1)] ?? parent.href} />
         </div>
-      </div>
+      {:else}
+        <!-- Breadcrumbs (desktop) -->
+        <div class="tb-breadcrumbs items-center gap-2" title={resolvedCrumbs.join(' / ')}>
+          <div class="crumb-trail flex items-center gap-2 text-[13px]">
+            {#each resolvedCrumbs as crumb, i (i)}
+              {#if i > 0}
+                <span class="crumb-divider" aria-hidden="true">›</span>
+              {/if}
+              <span
+                aria-current={i === resolvedCrumbs.length - 1 ? 'page' : undefined}
+                class={i === resolvedCrumbs.length - 1
+                  ? 'text-[var(--color-text)] font-semibold'
+                  : 'text-[var(--color-text-muted)]'}
+              >
+                {crumb}
+              </span>
+            {/each}
+          </div>
+        </div>
 
-      <!-- Compact headers show the current page title. -->
-      <div class="tb-page-title items-center gap-2 flex-1 min-w-0">
-        <span
-          class="text-[15px] text-[var(--color-text)] font-semibold truncate"
-        >
-          {pageTitle}
-        </span>
-      </div>
+        <!-- Compact headers show the current page title. -->
+        <div class="tb-page-title items-center gap-2 flex-1 min-w-0">
+          <span
+            class="text-[15px] text-[var(--color-text)] font-semibold truncate"
+          >
+            {pageTitle}
+          </span>
+        </div>
+      {/if}
       <!-- Available header width decides whether search is inline or opened
        by its compact trigger, including when the desktop sidebar is visible. -->
       <div class="tb-search-inline flex-1 min-w-0" bind:this={searchHost}>
@@ -310,14 +337,14 @@
 
         <NotificationBell bind:isOpen={notificationsOpen} />
 
-        {#if showAddVehicle && $page.data?.access?.createVehicle}
-          <Button href={crmPath('/viaturas/nova')} class="tb-add-label">
+        {#if showAddVehicle && route !== '/viaturas/nova' && $page.data?.access?.createVehicle}
+          <Button href={crmPath('/viaturas/nova')} class="tb-add-label" variant="outline">
             <BrandPlus class="h-4 w-4" />
             Adicionar viatura
           </Button>
           <a
             href={crmPath('/viaturas/nova')}
-            class="tb-add-icon items-center justify-center h-[44px] w-[44px] text-white bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] transition-colors"
+            class="tb-add-icon items-center justify-center h-[44px] w-[44px] crm-secondary border border-[var(--color-border)] text-[var(--color-text)]"
             style="border-radius: var(--radius-btn);"
             aria-label="Adicionar viatura"
           >
@@ -348,6 +375,8 @@
   .restoring-navigation .topbar { transition: none; }
   .topbar {
     container-type: inline-size;
+    --tb-feedback: 170ms ease-out;
+    background: transparent;
   }
   @media (min-width: 768px) {
     .topbar {
@@ -456,7 +485,6 @@
       top: 0;
       inset-inline: 0;
       z-index: 25;
-      background: var(--color-bg-0);
       transition:
         transform 200ms ease,
         visibility 200ms;
@@ -484,8 +512,8 @@
     }
   }
   /* Reserve one label column across routes; text length cannot move search. */
-  .tb-breadcrumbs {
-    flex: 0 0 clamp(180px, 22cqw, 280px);
+  .tb-breadcrumbs, .tb-return {
+    flex: 0 0 clamp(260px, 22cqw, 280px);
     min-width: 0;
   }
   .crumb-trail {
@@ -499,6 +527,47 @@
   .crumb-divider {
     color: var(--color-text-faint);
     font-size: 15px;
+  }
+  .crumb-trail > [aria-current] {
+    font-weight: 650;
+    letter-spacing: -.01em;
+  }
+  .tb-return {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .tb-actions :global(.tb-add-label), .tb-actions .tb-add-icon {
+    margin-inline-start: 10px;
+    transition: opacity 125ms ease 90ms, translate 240ms var(--ease-brand),
+      background-color var(--tb-feedback), border-color var(--tb-feedback);
+  }
+  .tb-actions :global(.tb-add-label) {
+    font-weight: 600;
+    padding-inline: 16px;
+  }
+  .tb-actions :global(.crm-secondary) {
+    background-color: var(--color-bg-2);
+  }
+  .tb-actions :global(.crm-secondary:hover) {
+    background-color: color-mix(in srgb, var(--color-bg-2) 94%, var(--color-text));
+    border-color: var(--color-border-strong);
+  }
+  .tb-theme :global(button.crm-round-icon),
+  .tb-actions :global(.alert-anchor > button.crm-round-icon) {
+    border-color: transparent;
+    transition: background-color var(--tb-feedback), color var(--tb-feedback), border-color var(--tb-feedback);
+  }
+  .tb-theme :global(button.crm-round-icon:hover),
+  .tb-actions :global(.alert-anchor > button.crm-round-icon:is(:hover, [aria-expanded='true'])) {
+    color: var(--color-text);
+    background-color: var(--color-interaction-hover);
+    border-color: var(--color-border-strong);
+  }
+  @container (max-width: 520px) {
+    .tb-actions .tb-add-icon { margin-inline-start: 4px; }
   }
   .crumb-trail > span:last-child {
     min-width: 0;
@@ -524,6 +593,7 @@
     border-radius: 50%;
   }
   @container (max-width: 900px) {
+    .tb-return { flex: 1; }
     .tb-breadcrumbs,
     .tb-search-inline,
     .tb-actions :global(.tb-add-label) {

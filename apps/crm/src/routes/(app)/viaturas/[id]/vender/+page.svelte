@@ -616,7 +616,7 @@
   <title>Registar Venda · {v.brand} {v.model}</title>
 </svelte:head>
 
-<section data-edit-tone={saleTone} class="list-frame sale-workflow pb-12" class:trade-open={hasTradeIn}>
+<section data-edit-tone={saleTone} class="list-frame sale-workflow pt-8 pb-12" class:trade-open={hasTradeIn}>
   <header class="sale-heading" class:with-photo={!!data.coverPhoto}>
     <PageTitle text="Registar venda" size="md" />
     {#if data.coverPhoto}
@@ -1766,7 +1766,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 9px 16px;
-    padding-block: 8px 20px;
+    padding-bottom: 20px;
   }
   .sale-heading :global(h1) { grid-column: 1; }
   .vehicle-cover {
@@ -1831,7 +1831,7 @@
   }
   @media (max-width: 620px) {
     .sale-heading :global(h1) { grid-column: 1 / -1; }
-    .sale-heading { gap: 10px 12px; padding-block: 6px 16px; }
+    .sale-heading { gap: 10px 12px; padding-bottom: 16px; }
     .vehicle-name { font-size: 17px; }
     .vehicle-year { font-size: 13px; }
     .sale-heading .vehicle-vin { grid-area: 3 / 1 / auto / -1; overflow-wrap: anywhere; }

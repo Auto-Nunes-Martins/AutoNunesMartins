@@ -1,6 +1,8 @@
 <script lang="ts">
   import { crmRoute } from '$lib/paths';
   import { onMount } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { scrollY } from 'svelte/reactivity/window';
   import UnsavedChangesGuard from '$lib/components/common/UnsavedChangesGuard.svelte';
   import { usesFullCrmWidth } from '$lib/layout/layoutWidth';
   import { page } from '$app/stores';
@@ -8,7 +10,6 @@
   import RedWedge from '$lib/components/brand/RedWedge.svelte';
   import Sidebar from '$lib/components/shell/Sidebar.svelte';
   import Topbar from '$lib/components/shell/Topbar.svelte';
-  import ContextBack from '$lib/components/shell/ContextBack.svelte';
   import MobileBottomNav from '$lib/components/shell/MobileBottomNav.svelte';
   import QuickTaskBubble from '$lib/components/shell/QuickTaskBubble.svelte';
   import { sidebar, mobileDrawer } from '$lib/stores/sidebar';
@@ -21,6 +22,12 @@
 
   let { children, data }: Props = $props();
   const comfortableWidth = $derived(!usesFullCrmWidth(crmRoute($page.url.pathname)));
+  const mobileViewport = new MediaQuery('(max-width: 767px)');
+  // Keep the page's ambient background visible through the fixed mobile bar
+  // without letting the form text scroll behind its controls.
+  const contentClip = $derived(mobileViewport.current && scrollY.current
+    ? `inset(max(0px, calc(${scrollY.current}px - var(--hidden-header, 0px))) 0 0)`
+    : undefined);
   onMount(() => sidebar.hydrate());
 
   // Lock the body scroll while the mobile drawer is open. Adds a class on
@@ -87,9 +94,9 @@
     <Topbar userKey={data.currentUser?.id ?? data.clerkUserId} />
     <main
       class:comfortable-width={comfortableWidth}
+      style:clip-path={contentClip}
       class="main-content px-6 pb-12 pr-[24px]"
     >
-      <ContextBack userKey={data.currentUser?.id ?? data.clerkUserId} />
       {@render children?.()}
     </main>
   </div>
@@ -155,7 +162,11 @@
       padding-right: 16px;
       padding-bottom: calc(72px + env(safe-area-inset-bottom, 0));
     }
+    .main-content > :global(.pt-8) {
+      padding-top: 20px;
+    }
     :global(.topbar-slot.scroll-hidden) + .main-content {
+      --hidden-header: 69px;
       --crm-sticky-offset: 0px;
     }
   }

@@ -1,9 +1,7 @@
 <script lang="ts">
   import { enhance } from '$lib/auth/enhance';
-  import { crmPath } from '$lib/paths';
   import Button from '$lib/components/common/Button.svelte';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import { ArrowLeft } from 'lucide-svelte';
   import type { PageProps } from './$types';
   let { data, form }: PageProps = $props();
   let saving = $state(false);
@@ -23,8 +21,7 @@
 </script>
 
 <svelte:head><title>Permissões por perfil · Auto Nunes Martins</title></svelte:head>
-<section class="policy">
-  <a href={crmPath('/equipa')}><ArrowLeft size={16} /> Equipa e acessos</a>
+<section class="policy pt-8">
   <header>
     <PageTitle text="Permissões" accent=" por perfil" />
     <p>As alterações aplicam-se a todas as pessoas com este perfil.</p>
@@ -82,17 +79,10 @@
 <style>
   .policy {
     max-width: 780px;
-    padding: 32px 0;
+    padding-bottom: 32px;
     margin-inline: auto;
     display: grid;
     gap: 24px;
-  }
-  .policy > a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--color-text-muted);
-    width: fit-content;
   }
   form {
     padding: clamp(16px, 3vw, 32px);

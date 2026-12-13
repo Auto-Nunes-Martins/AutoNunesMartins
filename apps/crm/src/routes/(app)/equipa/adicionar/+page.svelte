@@ -1,9 +1,8 @@
 <script lang="ts">
   import { enhance } from '$lib/auth/enhance';
-  import { crmPath } from '$lib/paths';
   import Button from '$lib/components/common/Button.svelte';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import { ArrowLeft, MailPlus, UserPlus, Copy } from 'lucide-svelte';
+  import { MailPlus, UserPlus, Copy } from 'lucide-svelte';
   import type { PageProps } from './$types';
   let { data, form }: PageProps = $props();
   let direct = $state(false),
@@ -25,8 +24,7 @@
     content="no-referrer"
   /></svelte:head
 >
-<main>
-  <a href={crmPath('/equipa')}><ArrowLeft size={16} /> Equipa e acessos</a>
+<main class="pt-8">
   <PageTitle text="Adicionar" accent=" pessoa" />
   <div class="columns">
     <section>
@@ -116,19 +114,14 @@
 <style>
   main {
     width: min(100%, 1040px);
-    margin: 32px auto;
+    margin: 0 auto 32px;
     display: grid;
     gap: 22px;
   }
-  main > a,
   button {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-  }
-  main > a {
-    color: var(--color-text-muted);
-    width: fit-content;
   }
   .columns {
     display: grid;

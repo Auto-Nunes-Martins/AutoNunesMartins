@@ -110,9 +110,6 @@
   --color-priority-low: var(--color-text-muted);
 }
 
-[data-theme='light'] .topbar {
-  background: color-mix(in srgb, var(--color-shell) 65%, var(--color-bg-0));
-}
 [data-theme='light'] .crm-table:where(:not(.crm-list-table)) thead {
   background: var(--color-bg-2);
 }

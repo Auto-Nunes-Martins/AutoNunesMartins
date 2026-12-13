@@ -894,7 +894,6 @@
 >
 <section class="vehicle-edit-page pt-8 pb-12 space-y-6" data-edit-tone={editTone} bind:this={root} oninput={editChanged}>
   <header bind:this={editorHeading}>
-    <a class="edit-back" href={crmPath(`/viaturas/${baseline.id}`)}>← Voltar à ficha da viatura</a>
     <div class="edit-heading">
       <PageTitle text="Editar" accent=" {baseline.brand} {baseline.model}" size="lg" />
       {#if !needsReload}<VehiclePublicationSummary vehicle={baseline} history={publicationHistory} />{/if}
@@ -1254,18 +1253,6 @@
     .edit-progress-disclosure.automatic { transition-duration: 740ms, 740ms, 540ms; }
     .edit-progress-clip::after { transition: border-color var(--edit-color-transition); }
     .edit-errors button { transition: background-color 230ms ease; }
-  }
-  .edit-back {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    text-decoration: none;
-    margin-bottom: 12px;
-  }
-  .edit-back:hover {
-    color: var(--color-text);
   }
   .edit-note,
   .edit-message,
