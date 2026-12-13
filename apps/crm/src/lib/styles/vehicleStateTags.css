@@ -18,15 +18,26 @@
 }
 
 .vehicle-publication-frame {
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: var(--color-bg-0);
+  background: var(--color-control, var(--color-bg-0));
+}
+
+.vehicle-publication-label {
+  color: var(--color-text);
+  font: 600 12px/1.4 var(--font-sans);
+  white-space: nowrap;
 }
 
 .vehicle-publication-glyph {
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, currentColor 12%, var(--color-bg-1));
+  flex: none;
+  width: 26px;
+  height: var(--summary-icon-height, 32px);
+  color: var(--color-website);
+}
+
+.vehicle-publication-glyph.facebook {
+  color: var(--color-info);
 }

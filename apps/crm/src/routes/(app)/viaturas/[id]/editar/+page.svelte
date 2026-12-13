@@ -980,7 +980,10 @@
           {#if baseline.year}<small>· &nbsp;{baseline.year}</small>{/if}
         </span>
       </h1>
-      {#if !needsReload}<VehiclePublicationSummary editor vehicle={baseline} history={publicationHistory} />{/if}
+      {#if !needsReload}
+        <VehiclePublicationSummary vehicle={baseline} history={publicationHistory}
+          publicHref={publishedVehicleUrl(PUBLIC_WEBSITE_URL, baseline)} />
+      {/if}
     </div>
   </header>
   {#if !saleClosed && websiteVisibility(baseline).state === 'blocked' && baseline.webPublished}

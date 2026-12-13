@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import { slide } from 'svelte/transition';
+  import { disclosureMotion } from '$lib/photos/reorderMotion';
+  import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import NumericInput from '$lib/components/common/NumericInput.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import '$lib/styles/expenseCards.css';
@@ -15,12 +19,24 @@
 
   interface Props {
     expenses: VehicleExpenseDto[];
+    total: string;
     vehicleStatus: VehicleStatus;
   }
 
-  let { expenses, vehicleStatus }: Props = $props();
+  let { expenses, total, vehicleStatus }: Props = $props();
 
   let showForm = $state(false);
+  let addToggle: HTMLButtonElement;
+  let editRow: HTMLTableRowElement | null = null;
+  let confirming = $state(false);
+  let deleting = $state(false);
+  let removal = $state.raw<{ form: HTMLFormElement; expense: VehicleExpenseDto }>();
+  const isSoldLike = $derived(vehicleStatus === 'SOLD' || vehicleStatus === 'DELIVERED');
+  const removalMessage = $derived(removal
+    ? `${removal.expense.description} · ${formatEUR(removal.expense.amount)}. ` +
+      (isSoldLike ? 'O lucro da venda será recalculado. ' : '') +
+      'Esta ação é permanente.'
+    : '');
   let submitting = $state(false);
   let editingId = $state<string | null>(null);
   let savingId = $state<string | null>(null);
@@ -37,19 +53,27 @@
     { value: 'OTHER', label: 'Outro' },
   ];
 
-  const isSoldLike = $derived(vehicleStatus === 'SOLD' || vehicleStatus === 'DELIVERED');
-
   function categoryLabel(c: string): string {
     return CATEGORIES.find((x) => x.value === c)?.label ?? c;
   }
 
-  function startEdit(expense: VehicleExpenseDto) {
+  async function startEdit(expense: VehicleExpenseDto, button: HTMLButtonElement) {
+    editRow = button.closest('tr');
     editedAmount = expense.amount;
     editingId = expense.id;
+    await tick();
+    editRow?.querySelector<HTMLInputElement>('input[name="description"]')?.focus({ preventScroll: true });
   }
 
-  function cancelEdit() {
+  async function cancelEdit() {
     editingId = null;
+    await tick();
+    editRow?.querySelector<HTMLButtonElement>('[data-column="actions"] button')?.focus({ preventScroll: true });
+  }
+
+  function closeForm() {
+    showForm = false;
+    addToggle.focus({ preventScroll: true });
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -128,6 +152,8 @@
       {#snippet actions()}
         <button
           type="button"
+          bind:this={addToggle}
+          disabled={submitting}
           aria-expanded={showForm}
           aria-controls={showForm ? addFormId : undefined}
           onclick={() => {
@@ -147,6 +173,8 @@
   {#if showForm}
     <form
       id={addFormId}
+      transition:slide={disclosureMotion(240)}
+      inert={!showForm}
       method="POST"
       action="?/addExpense"
       use:enhance={() => {
@@ -155,7 +183,7 @@
           submitting = false;
           if (result.type === 'success') {
             toast.success('Despesa adicionada.');
-            showForm = false;
+            closeForm();
             await invalidateAll();
             return;
           } else if (result.type === 'failure') {
@@ -163,9 +191,9 @@
               | { error?: string; soldConfirmRequired?: boolean }
               | undefined;
             if (err?.soldConfirmRequired) {
-              toast.message('Marca a checkbox "viatura já vendida" e tenta novamente.');
+              toast.message('Confirme o recálculo do lucro da viatura vendida para guardar a despesa.');
             } else {
-              toast.error(err?.error ?? 'Falha.');
+              toast.error(err?.error ?? 'Não foi possível adicionar a despesa.');
             }
           }
           await update({ reset: false });
@@ -175,18 +203,14 @@
     >
       {@render expenseFields()}
       <div class="expense-form-actions flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onclick={() => (showForm = false)}>Cancelar</Button>
+        <Button variant="ghost" size="sm" disabled={submitting} onclick={closeForm}>Cancelar</Button>
         <Button variant="primary" size="sm" type="submit" loading={submitting}>Adicionar</Button>
       </div>
     </form>
   {/if}
 
   {#if expenses.length === 0}
-    <div
-      class="px-4 py-5 text-sm text-[var(--color-text-muted)]"
-    >
-      Sem despesas registadas
-    </div>
+    <div class="empty-expenses">Sem despesas registadas</div>
   {:else}
     <!-- Keyboard access to native horizontal scrolling. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -240,7 +264,7 @@
                         savingId = null;
                         if (result.type === 'success') {
                           toast.success('Despesa atualizada.');
-                          editingId = null;
+                          await cancelEdit();
                           await invalidateAll();
                           return;
                         }
@@ -250,10 +274,10 @@
                             | undefined;
                           if (err?.soldConfirmRequired) {
                             toast.message(
-                              'Marca a checkbox "viatura já vendida" e tenta novamente.',
+                              'Confirme o recálculo do lucro da viatura vendida para guardar a despesa.',
                             );
                           } else {
-                            toast.error(err?.error ?? 'Falha.');
+                            toast.error(err?.error ?? 'Não foi possível atualizar a despesa.');
                           }
                         }
                         await update({ reset: false });
@@ -264,7 +288,7 @@
                     <input type="hidden" name="expenseId" value={e.id} />
                     {@render expenseFields(e)}
                     <div class="expense-form-actions flex justify-end gap-2">
-                      <Button variant="ghost" size="sm" onclick={cancelEdit}>Cancelar</Button>
+                      <Button variant="ghost" size="sm" disabled={isSaving} onclick={cancelEdit}>Cancelar</Button>
                       <Button variant="primary" size="sm" type="submit" loading={isSaving}>Guardar</Button>
                     </div>
                   </form>
@@ -287,7 +311,7 @@
                   <div class="flex items-center justify-end gap-1">
                     <button
                       type="button"
-                      onclick={() => startEdit(e)}
+                      disabled={!!savingId} onclick={(event) => startEdit(e, event.currentTarget)}
                       class="text-[var(--color-text-faint)] hover:text-[var(--color-text)] p-1.5 transition-colors"
                       aria-label={`Editar despesa: ${e.description}`}
                     >
@@ -296,27 +320,23 @@
                     <form
                       method="POST"
                       action="?/deleteExpense"
-                      use:enhance={({ cancel }) => {
-                        if (
-                          !window.confirm(
-                            isSoldLike
-                              ? 'Eliminar esta despesa da viatura vendida e recalcular o lucro da venda?'
-                              : 'Eliminar despesa?',
-                          )
-                        ) {
+                      use:enhance={({ cancel, formElement }) => {
+                        if (deleting || !confirming || removal?.form !== formElement) {
                           cancel();
                           return;
                         }
+                        deleting = true;
                         return async ({ result, update }) => {
+                          deleting = false;
+                          confirming = false;
                           if (result.type === 'success') {
                             toast.success('Despesa eliminada.');
                             await invalidateAll();
+                            addToggle.focus({ preventScroll: true });
                             return;
                           }
                           if (result.type === 'failure')
-                            toast.error(
-                              (result.data as { error?: string } | undefined)?.error ?? 'Falha.',
-                            );
+                            toast.error((result.data as { error?: string } | undefined)?.error ?? 'Falha ao eliminar a despesa.');
                           await update({ reset: false });
                         };
                       }}
@@ -327,7 +347,12 @@
                         <input type="hidden" name="confirmedOnSold" value="true" />
                       {/if}
                       <button
-                        type="submit"
+                        type="button"
+                        aria-haspopup="dialog"
+                        onclick={(event) => {
+                          removal = { form: event.currentTarget.form!, expense: e };
+                          confirming = true;
+                        }}
                         class="text-[var(--color-text-faint)] hover:text-[var(--color-red)] p-1.5 transition-colors"
                         aria-label={`Eliminar despesa: ${e.description}`}
                       >
@@ -344,8 +369,23 @@
         </tbody>
       </table>
     </div>
+    <div class="expense-total">
+      <span>Total das despesas</span>
+      <strong class="num-value">{formatEUR(total)}</strong>
+    </div>
   {/if}
 </section>
+
+<ConfirmDialog
+  bind:open={confirming}
+  busy={deleting}
+  layout="leave"
+  tone="danger"
+  title="Eliminar despesa?"
+  message={removalMessage}
+  confirmLabel="Eliminar despesa"
+  onconfirm={() => removal?.form.requestSubmit()}
+/>
 
 <style>
   .expense-toggle {
@@ -353,6 +393,9 @@
     align-items: center;
     gap: 6px;
     min-height: 36px;
+    min-width: 103px;
+    justify-content: center;
+    background: var(--color-bg-1);
     padding-inline: 12px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-btn);
@@ -365,6 +408,12 @@
     border-color: var(--color-border-strong);
     background: var(--color-bg-2);
   }
+  @container (min-width: 480px) {
+    .expense-fields .expense-description { grid-column: auto; }
+  }
+  @container (min-width: 760px) {
+    .expense-fields { grid-template-columns: minmax(0, 1fr) 150px 130px 160px; }
+  }
   .expense-fields > label:not(.expense-confirm) {
     display: grid;
     gap: 5px;
@@ -372,14 +421,14 @@
   .expense-fields :global(.expense-control) {
     min-height: 42px;
     padding-inline: 10px;
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-btn);
-    background: var(--color-bg-1);
+    background: var(--color-control, var(--color-bg-0));
     color: var(--color-text);
     font-size: 13px;
   }
   .expense-fields :global(.expense-control:focus-visible) {
-    outline: 1px solid var(--color-red);
+    outline: 1px solid var(--color-text-muted);
     outline-offset: 1px;
   }
   .expense-invoice-vat {
@@ -401,9 +450,10 @@
   }
   .expense-saved-vat {
     display: block;
-    margin-top: 2px;
+    margin-top: 5px;
     color: var(--color-text-muted);
-    font: 500 11px/1.4 var(--font-sans);
+    font: 500 12px/1.4 var(--font-sans);
+    font-variant-numeric: tabular-nums;
   }
   .expense-table [data-column='date'] {
     font-variant-numeric: tabular-nums;
@@ -417,20 +467,110 @@
       min-height: 44px;
     }
   }
+  .expense-toggle[aria-expanded='true'] :global(svg) { transform: rotate(45deg); }
+  .expense-fields :global(.expense-control),
+  .expense-fields :global(.crm-date-control) { max-width: none; }
+  .empty-expenses {
+    color: var(--color-text-muted);
+    font-size: 13px;
+    padding: 18px var(--record-pad);
+    background-color: var(--color-control, var(--color-bg-0));
+  }
+  .expense-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    border-top: 1px solid var(--color-border);
+    padding: 13px var(--record-pad);
+    font: 550 13px/1.45 var(--font-sans);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .expense-total strong { color: var(--color-text); font-size: 16px; }
+  .expense-layout .expense-table-wrap { padding: 0; }
+  .expense-layout .expense-table { border-spacing: 0; }
+  .expense-layout .expense-table tbody tr + tr { margin: 0; }
+  .expense-layout .expense-table tbody tr {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .expense-layout .expense-table > tbody > tr > td {
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+  .expense-layout .expense-table [data-column="actions"] button {
+    border: 0;
+    padding: 0;
+    border-radius: var(--radius-btn);
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    background: transparent;
+    color: var(--color-text-muted);
+  }
+  .expense-layout .expense-table [data-column="actions"] button:is(:hover, :focus-visible) {
+    background: var(--color-bg-2);
+    color: var(--color-text);
+  }
+  .expense-layout .expense-table [data-column="actions"] form button:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--color-red) 12%, transparent);
+    color: var(--color-red-soft);
+  }
+  .expense-layout .expense-table tbody tr:is(:hover, :focus-within, :has([data-column="edit"])) {
+    background: var(--color-bg-1);
+  }
+  @media (pointer: coarse) {
+    .expense-layout .expense-table [data-column="actions"] button {
+      width: 44px;
+      height: 44px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .expense-toggle :global(svg) { transition: transform 230ms var(--ease-brand); }
+    .expense-table tbody tr { transition: background-color 170ms ease; }
+    .expense-table .expense-fields { animation: edit-in 220ms var(--ease-brand); }
+    @keyframes edit-in { from { opacity: 0; transform: translateY(-4px); } }
+  }
+  @container (min-width: 680px) {
+    .expense-layout .expense-table > tbody > tr > td {
+      border-top: 1px solid var(--color-border);
+      padding-block: 16px;
+    }
+    .expense-table [data-column='description'] { font-weight: 600; }
+    .expense-table [data-column='amount'] { font-size: 16px; }
+  }
   @container (width < 680px) {
-    .expense-table tbody tr {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+    .expense-layout .expense-table tbody tr {
+      grid-template-columns: auto minmax(0, 1fr) minmax(74px, max-content) auto;
+      gap: 7px 12px;
+      padding: 16px var(--record-pad);
     }
-    .expense-table :is([data-column='category'], [data-column='date']) {
-      font-size: 12px;
-    }
-    .expense-table [data-column='date'] {
-      text-align: left;
-    }
+    .expense-layout .expense-table tbody tr + tr { border-top: 1px solid var(--color-border); }
+    .expense-table :is([data-column='category'], [data-column='date']) { font-size: 12px; }
+    .expense-table [data-column='date'] { text-align: left; }
+    .expense-table [data-column='description'] { font-size: 14px; }
     .expense-table [data-column='amount'] {
-      align-self: start;
+      grid-area: 1 / 3 / 3;
       overflow-wrap: anywhere;
+      max-width: 15ch;
+      font-size: 16px;
     }
+    .expense-table [data-column='actions'] { grid-area: 1 / 4 / 3; }
+  }
+  @container (width < 468px) {
+    .expense-layout .expense-table tbody tr {
+      grid-template-columns: minmax(0, 1fr) minmax(88px, max-content);
+      gap: 3px 10px;
+    }
+    .expense-table [data-column='description'] { grid-area: 1 / 1; align-self: start; padding-top: 2px; }
+    .expense-table [data-column='category'] { grid-area: 2 / 1; }
+    .expense-table [data-column='date'] { grid-area: 3 / 1; }
+    .expense-table [data-column='amount'] { grid-area: 1 / 2; align-self: start; max-width: 13ch; }
+    .expense-table [data-column='actions'] { grid-area: 2 / 2 / 4; }
   }
   @container (width < 480px) {
     .expense-heading > :global(div) > :global(div:first-child) {

@@ -1,8 +1,7 @@
 <script lang="ts">
   import '$lib/styles/vehicleStateTags.css';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
-  import { scale, slide } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { slide } from 'svelte/transition';
   import { disclosureMotion } from '$lib/photos/reorderMotion';
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { revealPublication } from './revealPublication';
@@ -344,10 +343,8 @@
     await tick();
     document.getElementById(controlsId + '-facebook-opener')?.focus({ preventScroll: true });
   }
-  function revealDestinationGroup(node: HTMLElement) {
-    const summary = node.parentElement;
-    const stacked = summary && getComputedStyle(summary).display === 'grid';
-    return slide(node, { ...disclosureMotion(300), axis: stacked ? 'y' : 'x' });
+  function revealDestination(node: HTMLElement) {
+    return slide(node, { ...disclosureMotion(270), axis: 'x' });
   }
 </script>
 
@@ -634,7 +631,7 @@
     <div class="destination-summary vehicle-publication-frame" role="group" aria-label="Resumo dos destinos" aria-live="polite">
       {#if websiteLive || facebookLive}
         <div class="destination-group">
-          <span class="destination-label">Publicado em</span>
+          <span class="destination-label vehicle-publication-label">Publicado em</span>
           <div class="destination-list">
             {#if websiteLive}{@render destinationBadge('Website', 'published')}{/if}
             {#if facebookLive}{@render destinationBadge('Facebook', 'published')}{/if}
@@ -642,8 +639,8 @@
         </div>
       {/if}
       {#if websitePending || enabled}
-        <div class="destination-group" transition:revealDestinationGroup>
-          <span class="destination-label">A publicar</span>
+        <div class="destination-group" transition:revealDestination>
+          <span class="destination-label vehicle-publication-label">A publicar</span>
           <div class="destination-list">
             {#if websitePending}{@render destinationBadge('Website', 'planned')}{/if}
             {#if enabled}{@render destinationBadge('Facebook', 'planned')}{/if}
@@ -651,8 +648,8 @@
         </div>
       {/if}
       {#if websiteRemoving}
-        <div class="destination-group" transition:revealDestinationGroup>
-          <span class="destination-label">A retirar</span>
+        <div class="destination-group" transition:revealDestination>
+          <span class="destination-label vehicle-publication-label">A retirar</span>
           <div class="destination-list">
             {@render destinationBadge('Website', 'removing')}
           </div>
@@ -667,27 +664,17 @@
     : state === 'removing' ? channel + ' a retirar ao guardar' : channel + ' publicado'}
   <span
     class="summary-icon vehicle-publication-glyph"
-    class:web={channel === 'Website'}
-    class:fb={channel === 'Facebook'}
-    class:planned={state === 'planned'}
-    class:removing={state === 'removing'}
+    class:facebook={channel === 'Facebook'}
     role="img"
     aria-label={label}
     title={label}
-    transition:scale={{
-      start: 0.72,
-      duration: disclosureMotion().duration ? 260 : 0,
-      easing: cubicOut,
-    }}
+    transition:revealDestination
   >
-    {#if channel === 'Website'}<Globe size={23} aria-hidden="true" />{:else}<Facebook
-        size={23}
-        aria-hidden="true"
-      />{/if}
+    {#if channel === 'Website'}<Globe size={20} aria-hidden="true" />{:else}<Facebook size={20} aria-hidden="true" />{/if}
     {#if state === 'planned'}
-      <span class="addition-mark" aria-hidden="true"><Plus size={8} strokeWidth={2.5} /></span>
+      <span class="change-mark addition-mark" aria-hidden="true"><Plus size={8} strokeWidth={2.5} /></span>
     {:else if state === 'removing'}
-      <span class="removal-mark" aria-hidden="true"><Minus size={10} strokeWidth={2.5} /></span>
+      <span class="change-mark removal-mark" aria-hidden="true"><Minus size={8} strokeWidth={2.5} /></span>
     {/if}
   </span>
 {/snippet}
@@ -819,99 +806,45 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-card);
   }
-  .destination-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    --summary-group-spacing: 19px;
-    max-width: 100%;
-    padding: var(--summary-block-padding) 13px;
-  }
-  .destination-summary:not(:has(> .destination-group)) { display: none; }
-  .destination-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-  .destination-group + .destination-group {
-    margin-inline-start: var(--summary-group-spacing);
-  }
-  .destination-label {
-    color: var(--color-text);
-    font: 650 13px/1.3 var(--font-sans);
-    white-space: nowrap;
-  }
+  .destination-summary,
+  .destination-group,
   .destination-list {
     display: flex;
     align-items: center;
-    border-inline-start: 1px solid var(--color-border-strong);
-    padding-inline-start: 12px;
   }
-  .destination-list > * + * {
-    margin-inline-start: 8px;
+  .destination-summary {
+    max-width: 100%;
+    padding: var(--summary-block-padding) 10px;
   }
-  .summary-icon {
-    flex: none;
-  }
-  .summary-icon {
-    width: 44px;
-    height: var(--summary-icon-height);
-    box-shadow: 0 0 15px color-mix(in srgb, currentColor 21%, transparent);
-  }
-  .summary-icon.web {
-    color: var(--color-website);
-  }
-  .summary-icon.fb {
-    color: var(--color-info);
-  }
-  .summary-icon.planned {
-    border-style: dashed;
-    background: var(--color-bg-0);
-    box-shadow: 0 0 14px color-mix(in srgb, currentColor 16%, transparent);
-  }
-  .summary-icon.removing {
+  .destination-summary:not(:has(> .destination-group)) { display: none; }
+  .destination-group { gap: 10px; }
+  .destination-group + .destination-group {
     position: relative;
-    border: 1px dashed color-mix(in srgb, var(--color-warning) 68%, var(--color-border));
-    background: var(--color-bg-0);
-    box-shadow: none;
+    margin-inline-start: var(--group-inset, 12px);
+    padding-inline-start: var(--group-inset, 12px);
   }
-  .removal-mark {
+  .destination-group + .destination-group::before {
+    content: '';
     position: absolute;
-    inset-block-end: 3px;
-    inset-inline-end: 3px;
+    inset: 4px auto 4px 0;
+    width: 1px;
+    background: var(--color-border-strong);
+  }
+  .summary-icon { position: relative; }
+  .summary-icon + .summary-icon { margin-inline-start: 5px; }
+  .change-mark {
+    position: absolute;
+    inset-block-end: 1px;
+    inset-inline-end: 0;
     display: grid;
     place-items: center;
-    width: 13px;
-    height: 13px;
-    border: 1px solid currentColor;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    background: var(--color-bg-0);
-    color: var(--color-warning);
+    background: var(--color-control, var(--color-bg-0));
+    border: 1px solid currentColor;
   }
-  .addition-mark {
-    display: none;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .summary-icon.planned :global(svg) {
-      animation: destination-glow 360ms ease-out;
-    }
-    @keyframes destination-glow {
-      40% {
-        filter: drop-shadow(0 0 7px currentColor);
-      }
-    }
-  }
-  @container publication (max-width: 540px) {
-    .destination-summary { --summary-group-spacing: 13px; padding-inline: 10px; }
-    .destination-group { gap: 8px; }
-    .destination-list { padding-inline-start: 8px; }
-  }
-  @container publication (max-width: 450px) {
-    .destination-summary { display: grid; min-width: min(100%, 185px); }
-    .destination-group { display: grid; grid-template-columns: 86px minmax(0, 1fr); }
-    .destination-group + .destination-group { margin-inline-start: 0; margin-block-start: 8px; }
-  }
+  .removal-mark { color: var(--color-warning); }
   .heading,
   .confirm,
   .record-actions {
@@ -927,8 +860,8 @@
     border-bottom: 1px solid var(--color-border);
   }
   .heading.has-summary {
-    --summary-icon-height: 43px;
-    --summary-block-padding: 9px;
+    --summary-icon-height: 32px;
+    --summary-block-padding: 6px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -939,106 +872,31 @@
     min-width: 0;
     min-height: calc(var(--summary-icon-height) + 2 * var(--summary-block-padding) + 2px);
   }
+  .heading.compact-summary { padding-bottom: 8px; }
   @container publication (max-width: 620px) {
-    .heading.has-summary { grid-template-columns: minmax(0, 1fr); }
-  }
-  .heading.compact-summary {
-    --summary-icon-height: 34px;
-    --summary-block-padding: 5px;
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-bottom: 8px;
-  }
-  .compact-summary .destination-summary {
-    display: flex;
-    flex-wrap: nowrap;
-    min-width: 0;
-    align-items: center;
-    padding-inline: 10px;
-    --summary-group-spacing: 13px;
-  }
-  .compact-summary .destination-group {
-    display: flex;
-    gap: 9px;
-    margin-block-start: 0;
-  }
-  .compact-summary .destination-label {
-    font: 600 12px/1.4 var(--font-sans);
-  }
-  .compact-summary .destination-list {
-    padding-inline-start: 9px;
-  }
-  .compact-summary .destination-list > * + * {
-    margin-inline-start: 6px;
-  }
-  .compact-summary .summary-icon {
-    position: relative;
-    width: calc(var(--summary-icon-height) + 2px);
-    border-radius: 6px;
-    box-shadow: none;
-  }
-  .compact-summary .summary-icon > :global(svg) {
-    width: 20px;
-    height: 20px;
-  }
-  .compact-summary .removal-mark {
-    width: 11px;
-    height: 11px;
-    inset-block-end: 1px;
-    inset-inline-end: 1px;
-  }
-  .compact-summary .removal-mark :global(svg) {
-    width: 8px;
-    height: 8px;
+    .heading.has-summary:not(.compact-summary) { grid-template-columns: minmax(0, 1fr); }
   }
   @container publication (max-width: 730px) {
-    .heading.compact-summary {
-      --summary-icon-height: 28px;
-      --summary-block-padding: 3px;
+    .heading.has-summary {
+      --summary-icon-height: 26px;
+      --summary-block-padding: 4px;
     }
-    .compact-summary .destination-summary {
-      padding-inline: 6px;
-    }
-    .compact-summary .summary-icon > :global(svg) {
-      width: 18px;
-      height: 18px;
-    }
+    .summary-icon > :global(svg) { width: 18px; height: 18px; }
+    .compact-summary .destination-summary { --group-inset: 6px; padding-inline: 6px; }
     .compact-summary .destination-label {
       position: absolute;
       width: 1px;
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    .compact-summary .destination-list {
-      padding-inline-start: 0;
-      border-inline-start: 0;
-    }
-    .compact-summary .destination-group + .destination-group {
-      margin-inline-start: 4px;
-      padding-inline-start: 4px;
-      border-inline-start: 1px solid var(--color-border);
-    }
-    .compact-summary .addition-mark {
-      position: absolute;
-      inset-block-end: 1px;
-      inset-inline-end: 1px;
-      display: grid;
-      place-items: center;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: var(--color-bg-0);
     }
   }
   @container publication (max-width: 360px) {
     .heading.compact-summary { gap: 5px; }
     .compact-summary h3 { gap: 5px; }
     .compact-summary .heading-divider { display: none; }
-    .compact-summary .summary-icon { width: 26px; }
-    .compact-summary .destination-summary:has(.destination-group:nth-child(3)) .summary-icon {
-      width: 21px;
-    }
+    .compact-summary .destination-summary { --group-inset: 4px; padding-inline: 4px; }
+    .compact-summary .summary-icon { width: 22px; }
   }
   .heading-divider { width: 1.5px; height: 18px; background: var(--color-red); flex: none; }
   h3 {

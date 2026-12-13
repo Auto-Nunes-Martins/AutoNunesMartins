@@ -26,6 +26,18 @@ Procura no código uma interação com o mesmo propósito. Um painel de filtros 
 | Mostrar o que interessa agora | Notas que podem impedir a venda ficam visíveis antes do preenchimento. Limites de ficheiros cabem numa ajuda junto de «Anexar ficheiros». O resumo mostra consequências, os controlos de edição vivem junto dos dados. |
 | Deixar o conteúdo respirar | Alinha cabeçalhos equivalentes, campos e valores. Uma ação adicional ou uma etiqueta mais comprida deve caber sem deslocar a linha vizinha. Em regiões densas, prefere uma superfície contínua e separadores discretos a um cartão por elemento. |
 
+### Identidade da viatura
+
+Ao modernizar uma ficha, compara também o cabeçalho com **Registar venda**, mesmo quando a composição se mantém. Confirma as cores efetivas nos dois temas, os contornos e o estado dos botões com dados reais ou de demonstração.
+
+| Onde | Decisão |
+| --- | --- |
+| Marca e modelo em destaque | Usa `--color-text` para a marca e `--color-red-soft` para o modelo, como em «Registar venda». Reserva `--color-red` para a ação principal. Confere o resultado mesmo quando o título vem de um componente genérico. |
+| Matrícula | Reutiliza [VehiclePlate](../apps/crm/src/lib/components/vehicle/VehiclePlate.svelte) em todos os tamanhos. A ficha usa o tamanho normal e a venda usa `large`. O contorno, a faixa e o fundo pertencem ao componente. |
+| Publicação | Usa [VehiclePublicationSummary](../apps/crm/src/lib/components/vehicle/VehiclePublicationSummary.svelte) para os canais confirmados. Uma moldura fina agrupa os ícones, com separador antes de «Destacar». «Ver ficha» só aparece com ligação pública válida. Nos destinos, separa as alterações pendentes com «A publicar» e «A retirar», mantendo os sinais de mais e menos em ecrãs pequenos. Testa vários canais em simultâneo. |
+| Fotografias | Na [galeria](../apps/crm/src/lib/components/vehicle/PhotoGallery.svelte), a própria foto abre a ampliação. Usa cursor de mão e setas com haste. As setas e o botão de fechar partilham um fundo circular translúcido. Confirma o contraste sobre fotografias claras e escuras. Mantém os controlos da faixa de miniaturas distintos. |
+| Pendências | Dá visibilidade ao que exige atenção com título, contagem e nomes legíveis. Uma situação regularizada ocupa menos espaço. Na área de eliminação, mantém título e ícone no tom da descrição e reforça a hierarquia pelo peso do título. |
+
 ### Medidas de partida
 
 Consulta primeiro o [tema](../apps/crm/src/app.css), os [campos](../apps/crm/src/lib/styles/formLayout.css) e os [seletores](../apps/crm/src/lib/styles/select.css). Usa as variáveis existentes, incluindo as variantes do tema claro. Os valores seguintes descrevem a página de referência e permitem comparar proporções.
@@ -53,6 +65,8 @@ Consulta primeiro o [tema](../apps/crm/src/app.css), os [campos](../apps/crm/src
 | Corrigir um erro | Valida o âmbito da ação. Adicionar um recebimento incompleto não deve acusar a falta de confirmação das notas. A mensagem identifica a correção e não desloca o controlo. | [Validação](../apps/crm/src/lib/forms/formFeedback.ts) e [notas da viatura](../apps/crm/src/lib/components/sale/SaleVehicleNotes.svelte) |
 
 ### Ritmo do movimento
+
+Em cada criação ou revisão, verifica o ciclo completo dos controlos, incluindo os que já existiam. Observa o aparecimento, a aproximação do ponteiro, o foco, a pressão, a resposta da ação e a saída. Testa também cliques sucessivos e a inversão a meio. O alvo deve estar disponível desde o início, com posição estável e resposta imediata. Ajusta a dimensão do desenho dentro da área de toque e o contraste sobre fundos claros, escuros e fotografias. Reserva o movimento para orientar o olhar ou confirmar o gesto.
 
 Usa o ritmo do elemento mais próximo. Para uma interação nova, começa por `--ease-brand` e ajusta à distância e à tarefa. Estes tempos podem decorrer em paralelo.
 

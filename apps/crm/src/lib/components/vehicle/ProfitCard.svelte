@@ -16,7 +16,7 @@
     purchasePrice,
     salePrice,
     expensesTotal,
-    expensesVat = '0',
+    expensesVat,
     figures,
     sale,
   }: Props = $props();
@@ -40,6 +40,8 @@
 </script>
 
 <section
+  class:loss={isLoss}
+  class:known={!!effective}
   class="profit-card overflow-hidden border bg-[var(--color-bg-1)]"
   style="border-radius: var(--radius-card); border-color: {isLoss
     ? 'color-mix(in oklab, var(--color-red) 40%, transparent)'
@@ -47,136 +49,89 @@
 >
   <PanelHeader icon={Receipt} title="Margem · IVA" meta={sale ? 'Venda registada' : 'Projeção'} />
 
-  <div class="profit-summary p-5 grid gap-4">
+  <div class="profit-summary">
     <div>
-      <div
-        class="crm-field-caption mb-1.5"
-      >
+      <div class="crm-field-caption mb-1.5">
         Compra
       </div>
-      <div class="num-value text-[20px]">
+      <div class="num-value">
         {formatEUR(purchasePrice)}
       </div>
     </div>
     <div>
-      <div
-        class="crm-field-caption mb-1.5"
-      >
-        Custo das despesas
+      <div class="crm-field-caption mb-1.5">
+        {expensesVat == null ? 'Custo das despesas' : 'Despesas sem IVA'}
       </div>
-      <div class="num-value text-[20px]">
-        {formatEUR(Number(expensesTotal) - Number(expensesVat))}
+      <div class="num-value">
+        {formatEUR(Number(expensesTotal) - Number(expensesVat ?? 0))}
       </div>
     </div>
     <div>
-      <div
-        class="crm-field-caption mb-1.5"
-      >
+      <div class="crm-field-caption mb-1.5">
         Venda
       </div>
-      <div class="num-value text-[20px]">
+      <div class="num-value">
         {salePrice ? formatEUR(salePrice) : '—'}
       </div>
     </div>
     <div>
-      <div
-        class="crm-field-caption mb-1.5"
-      >
+      <div class="crm-field-caption mb-1.5">
         Margem
       </div>
-      <div class="num-value text-[20px]">
+      <div class="num-value">
         {figures ? formatEUR(figures.margin) : '—'}
       </div>
     </div>
   </div>
 
-  <!-- Bottom row: VAT, optional commission and real profit. Show the commission column only when it has a value so cash sales retain the cleaner two-column layout. -->
-  <div class="profit-results grid px-5 pb-5 gap-4 pt-1">
-    <div class="border-t border-[var(--color-border)] pt-4">
-      <div
-        class="crm-field-caption mb-1.5"
-      >
-        IVA da viatura
-      </div>
-      <div class="num-value text-[18px] md:text-[24px] text-[var(--color-warning)]">
-        {effective ? formatEUR(effective.vatAmount) : '—'}
-      </div>
+  <div class="profit-results">
+    <div>
+      <div class="crm-field-caption">IVA da viatura</div>
+      <div class="num-value">{effective ? formatEUR(effective.vatAmount) : '—'}</div>
     </div>
-
     {#if hasCommission && effective}
-      <div class="border-t border-[var(--color-border)] pt-4">
-        <div
-          class="crm-field-caption mb-1.5"
-        >
-          Comissão líquida
-        </div>
-        <div class="num-value text-[18px] md:text-[24px] text-[var(--color-success)]">
-          + {formatEUR(effective.commission)}
-        </div>
+      <div>
+        <div class="crm-field-caption">Comissão líquida</div>
+        <div class="num-value">+ {formatEUR(effective.commission)}</div>
       </div>
     {/if}
-
-    <div
-      class="border-t pt-4"
-      style="border-color: {isLoss
-        ? 'color-mix(in oklab, var(--color-red) 40%, transparent)'
-        : 'var(--color-border)'};"
-    >
-      <div
-        class="crm-field-caption mb-1.5 {isLoss
-          ? 'text-[var(--color-red)]'
-          : 'text-[var(--color-text-faint)]'}"
-      >
-        Resultado estimado
-      </div>
-      <div
-        class="num-value text-[22px] md:text-[32px] {isLoss
-          ? 'text-[var(--color-red)]'
-          : 'text-[var(--color-success)]'}"
-      >
-        {effective ? formatEUR(effective.realProfit) : '—'}
-      </div>
+    <div class="result">
+      <div class="crm-field-caption">{sale ? 'Resultado da venda' : 'Resultado estimado'}</div>
+      <div class="num-value">{effective ? formatEUR(effective.realProfit) : '—'}</div>
     </div>
   </div>
 </section>
 
 <style>
-  /* Keep the shared num-value typography and currency formatter used throughout the CRM. */
-  .profit-summary {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  .profit-card { container-type: inline-size; }
+  .profit-summary, .profit-results {
+    display: grid;
+    gap: 18px;
+    padding: var(--record-pad, 20px);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  .profit-summary > div, .profit-results > div { min-width: 0; overflow-wrap: anywhere; }
+  .profit-summary .num-value { text-wrap: balance; font-size: 19px; line-height: 1.3; }
   .profit-results {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    align-items: center;
+    grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+    background: var(--color-control, var(--color-bg-0));
+    border-top: 1px solid var(--color-border);
   }
-  .profit-summary > div,
-  .profit-results > div {
-    min-width: 0;
-  }
-  .profit-card .num-value {
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-  }
-  .profit-summary .num-value {
-    font-size: 20px;
-  }
-  .profit-results .num-value {
-    font-size: 24px;
-  }
-  .profit-results > div:last-child .num-value {
-    font-size: 28px;
-  }
-  @media (max-width: 600px) {
-    .profit-summary {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .profit-summary .num-value {
-      font-size: 17px;
-    }
-    .profit-results .num-value {
-      font-size: 22px;
-    }
-    .profit-results > div:last-child .num-value {
-      font-size: 26px;
-    }
+  .profit-results > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+  .profit-results .num-value { font-size: 18px; }
+  .profit-results .result { justify-content: flex-end; }
+  .result .crm-field-caption { font-size: 14px; font-weight: 600; color: var(--color-text); }
+  .result .num-value { font-size: 27px; letter-spacing: -.025em; line-height: 1.2; }
+  .known .result .num-value { color: var(--color-success); }
+  .loss .result .num-value { color: var(--color-red-soft); }
+  @container (width < 790px) {
+    .profit-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .profit-summary .num-value { font-size: 17px; }
+    .profit-results { grid-template-columns: 1fr; gap: 8px; }
+    .profit-results > div, .profit-results .result { justify-content: space-between; }
+    .result { border-top: 1px solid var(--color-border); padding-top: 14px; margin-top: 6px; }
+    .profit-results .num-value { font-size: 16px; }
+    .result .num-value { font-size: 23px; }
   }
 </style>

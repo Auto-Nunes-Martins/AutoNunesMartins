@@ -16,7 +16,7 @@ const photo = `${id}/00000000-0000-4000-8000-000000000002.webp`;
 const image = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><rect width="400" height="240" fill="gray"/></svg>');
 function fixture(query = '') {
   const empty = query.includes('empty'), blocked = query.includes('blocked');
-  return { vehicle: { id, brand:'BMW', model:'One', year:2020, fuel:'DIESEL', mileage:10000,
+  return { access: { editCatalog: true }, vehicle: { id, brand:'BMW', model:'One', year:2020, fuel:'DIESEL', mileage:10000,
     vin:'WBA12345678912345', licensePlate:'AA-00-AA', purchasePrice:'10000', salePrice:'19000',
     status:blocked?'DOCS_PENDING':'AVAILABLE', acquisitionDate:'2026-01-01', description:'Notas internas',
     pendingDocFlags:{financing:false,imt:false,registration:false,docs:false}, sale:null, soldDate:null,

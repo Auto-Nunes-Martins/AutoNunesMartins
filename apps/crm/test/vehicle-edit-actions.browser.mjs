@@ -937,6 +937,16 @@ for (const width of [390, 1366, 1920])
           assert.ok((await link.boundingBox()).height >= 44);
           await openBy(()=>badge.tap());
         } else {
+          const caption = link.locator('.publication-label');
+          const verticalOffset = (label) => label.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42);
+          assert.ok(await verticalOffset(action) > 0);
+          await caption.hover();
+          await expect.poll(() => verticalOffset(action)).toBe(0);
+          await expect(action).toHaveCSS('opacity','1');
+          assert.ok(await verticalOffset(caption) < 0);
+          await page.mouse.move(0,0);
+          await expect.poll(() => verticalOffset(caption)).toBe(0);
+          await expect(action).toHaveCSS('opacity','0');
           await badge.hover();
           await expect(action).toHaveCSS('opacity','1');
           assert.deepEqual(await geometry(),before);
@@ -1989,7 +1999,8 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail e
     await page.screenshot({path:path.join(appRoot,`.svelte-kit/ficha-viatura-${width}-${theme}.png`), fullPage:true});
     await recordedExpense.getByRole('button', { name: 'Editar despesa: Reparação confirmada' }).click();
     const existingEdit = recordedExpense.locator('form');
-    assert.equal(await existingEdit.locator('input[type=date]').count(), 1);
+    assert.equal(await existingEdit.locator('input[name=date]').count(), 1);
+    assert.equal(await existingEdit.evaluate(form => new FormData(form).get('date')), '2026-10-19');
     assert.equal((await existingEdit.locator('[name=date]').inputValue()).replace(/\s/g,''), '19/10/2026');
     assert.equal(await existingEdit.locator('[name=recordedDate]').inputValue(), '2026-10-20');
     assert.equal(await existingEdit.locator('[name=amount]').inputValue(), '120,00');
@@ -2005,7 +2016,16 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`detail e
     await add.getByRole('button',{name:'Adicionar',exact:true}).click();await expense.getByRole('button',{name:'Editar despesa: Limpeza e preparação confirmada',exact:true}).waitFor();
     assert.equal(posts.length,2);await expense.getByRole('button',{name:'Editar despesa: Limpeza e preparação confirmada',exact:true}).click();
     const edit=expense.locator('form[action="?/updateExpense"]');await edit.locator('[name="description"]').fill('Preparação revista');await edit.locator('[name="amount"]').fill('100.25');await edit.getByRole('button',{name:'Guardar',exact:true}).click();await expense.getByRole('button',{name:'Editar despesa: Preparação revista',exact:true}).waitFor();
-    page.once('dialog',dialog=>dialog.accept());await expense.getByRole('button',{name:'Eliminar despesa: Preparação revista',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.expense-table tbody tr').length===1);
+    const remove = expense.getByRole('button',{name:'Eliminar despesa: Preparação revista',exact:true});
+    const dialog = page.getByRole('dialog',{name:'Eliminar despesa?'});
+    await remove.click();
+    await expect(dialog).toContainText('Preparação revista');
+    await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(remove).toBeFocused();
+    assert.equal(posts.length,3);
+    await remove.click();
+    await dialog.getByRole('button',{name:'Eliminar despesa',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('.expense-table tbody tr').length===1);
     assert.equal(posts.at(-1).body.expenseId,'expense-2');assert.equal(posts.at(-1).action,'?/deleteExpense');
     // Long currency amounts and negative profit keep the shared numeric font and formatter.
     data.vehicle.purchasePrice='9876543210.12';data.vehicle.figures.realProfit='-1234567.89';

@@ -43,6 +43,7 @@
     framing?: Record<string, GalleryPhotoFraming>;
     vehicleId: string;
     vehicleName?: string;
+    addPhotosHref?: string;
     photos: SignedPhoto[];
     busy?: boolean;
     disabled?: boolean;
@@ -66,6 +67,7 @@
   let {
     vehicleId,
     vehicleName,
+    addPhotosHref,
     photos,
     editor,
     framing = {},
@@ -210,6 +212,16 @@
     closingViewer = true;
     stopViewerAnimation = animateGalleryClosing(viewer, inlinePhoto(), () => viewer.close());
   }
+  async function closeDesktopViewer() {
+    if (!viewer.open || closingViewer) return;
+    if (!editable) {
+      closingViewer = true;
+      await tick();
+      // Keep the decoded image in place until the fade finishes.
+      await Promise.allSettled(viewer.getAnimations().map(motion => motion.finished));
+    }
+    viewer.close();
+  }
   function viewerClosed() {
     stopViewerAnimation?.();
     stopViewerAnimation = undefined;
@@ -348,12 +360,19 @@
 <section
   data-photo-resolution-group
   class:with-editor={!!editor}
+  class:detail-gallery={!editable}
   class="overflow-hidden border border-[var(--color-border)] bg-[var(--color-bg-1)]"
   style="border-radius: var(--radius-card);"
 >
-  <PanelHeader icon={Camera} title="Fotografias" metaCount meta={`${photoCount} / 20`}>
+  <PanelHeader icon={Camera} title="Fotografias" metaCount meta={editable ? `${photoCount} / 20` : undefined}>
     {#snippet actions()}
-      {#if editable}
+      {#if !editable && primary}
+        <div class="gallery-tools">
+          <span aria-live="polite" aria-atomic="true">
+            {#key activeIndex}<b>{activeIndex + 1}</b>{/key} / {photos.length}
+          </span>
+        </div>
+      {:else if editable}
         <label
           class="inline-flex items-center gap-1.5 px-3 h-8 border border-[var(--color-border)] hover:border-[var(--color-border-strong)] font-mono text-[10px] uppercase tracking-[0.2em] cursor-pointer transition-colors {uploading
             ? 'opacity-50 pointer-events-none'
@@ -390,6 +409,7 @@
         <div
           class="photo-empty aspect-[16/10] grid place-items-center bg-[var(--color-bg-2)]"
           class:public-crop={!editable && photoCount > 0}
+          class:gallery-placeholder={!editable && !photoCount}
           role={loadError ? 'alert' : 'status'}
           aria-busy={loading}
         >
@@ -399,7 +419,7 @@
               : 'A carregar fotografias…'}</span
           >
         </div>
-        {#if photoCount > 0}
+        {#if photoCount > 0 && (editable || photoCount > 1)}
           {#if !editor}<div
               class="flex gap-2 p-3 overflow-x-auto border-t border-[var(--color-border)]"
               aria-hidden="true"
@@ -409,6 +429,12 @@
                 ></span>{/each}
             </div>{/if}
         {/if}
+      {:else if !editable && !photos.length}
+        <div class="gallery-placeholder">
+          <Camera size={25} aria-hidden="true" />
+          <span>Sem fotografias</span>
+          {#if addPhotosHref}<a href={addPhotosHref}>Adicionar fotografias</a>{/if}
+        </div>
       {:else if photos.length === 0}
         <div
           class="photo-empty aspect-[16/10] flex flex-col items-center justify-center gap-3 bg-[var(--color-bg-2)]"
@@ -490,7 +516,7 @@
                 aria-label="Fotografia anterior"
                 aria-disabled={activeIndex === 0}
                 onclick={() => step(-1)}
-                onkeydown={photoKey}><ArrowLeft size={20} aria-hidden="true" /></button
+                onkeydown={photoKey}><ArrowLeft size={26} strokeWidth={2} aria-hidden="true" /></button
               >
               <button
                 type="button"
@@ -498,10 +524,10 @@
                 aria-label="Fotografia seguinte"
                 aria-disabled={activeIndex === photos.length - 1}
                 onclick={() => step(1)}
-                onkeydown={photoKey}><ArrowRight size={20} aria-hidden="true" /></button
+                onkeydown={photoKey}><ArrowRight size={26} strokeWidth={2} aria-hidden="true" /></button
               >
             {/if}
-            <span class="photo-count" aria-hidden="true">{activeIndex + 1} / {photos.length}</span>
+            {#if editable}<span class="photo-count" aria-hidden="true">{activeIndex + 1} / {photos.length}</span>{/if}
           {:else}<span class="photo-unavailable">Sem fotografia principal disponível.</span>{/if}
         </div>
 
@@ -537,7 +563,12 @@
                       }}
                     />{/if}
                 </button>
-                {#if isPrimary}
+                {#if isPrimary && !editable}
+                  <span class="cover-marker" title="Foto principal">
+                    <Star size={12} fill="currentColor" aria-hidden="true" />
+                    <span class="sr-only">Foto principal</span>
+                  </span>
+                {:else if isPrimary}
                   <span
                     class="absolute top-0.5 left-0.5 px-1 py-0.5 bg-[var(--color-red)] text-white font-mono text-[8px] uppercase tracking-[0.15em]"
                     style="border-radius: 2px;"
@@ -592,7 +623,7 @@
             <div class="flex gap-2 p-3 overflow-x-auto border-t border-[var(--color-border)]">
               {@render thumbnailItems()}
             </div>
-          {:else}
+          {:else if photos.length > 1 || !primary}
             <div class="thumbnail-frame" use:thumbnailNavigation>
               <div
                 class="detail-thumbnails flex gap-2 p-3 overflow-x-auto border-t border-[var(--color-border)]"
@@ -618,6 +649,8 @@
                 <ChevronRight size={22} aria-hidden="true" />
               </button>
             </div>
+          {:else}
+            <span class="sr-only">Foto principal</span>
           {/if}
         {/if}
       {/if}
@@ -642,6 +675,7 @@
 <dialog
   class="crm-photo-viewer"
   class:mobile-viewer={mobileViewer}
+  class:desktop-detail={!editable && !mobileViewer}
   data-closing={closingViewer || undefined}
   bind:this={viewer}
   use:photoSwipe={{ ...swipeOptions, enabled: swipeOptions.enabled && !mobileViewer }}
@@ -649,12 +683,12 @@
   onkeydown={photoKey}
   onclose={viewerClosed}
   oncancel={(event) => {
-    if (!mobileViewer) return;
     event.preventDefault();
-    closeMobileViewer();
+    if (mobileViewer) closeMobileViewer();
+    else void closeDesktopViewer();
   }}
   onclick={(event) => {
-    if (!mobileViewer && event.target === viewer) viewer.close();
+    if (!mobileViewer && event.target === viewer) void closeDesktopViewer();
   }}
 >
   {#if mobileViewer}
@@ -743,7 +777,7 @@
       type="button"
       class="viewer-close"
       aria-label="Fechar fotografia"
-      onclick={() => viewer.close()}><X size={22} aria-hidden="true" /></button
+      onclick={closeDesktopViewer}><X size={22} aria-hidden="true" /></button
     >
     <div class="viewer-desktop-stage">
       {#if viewerOpen && primary}
@@ -758,7 +792,10 @@
       {/if}
     </div>
     <footer class="viewer-footer">
-      <p id={captionId} aria-live="polite">Fotografia {activeIndex + 1} de {photos.length}</p>
+      {#if !editable && vehicleName}<strong>{vehicleName}</strong>{/if}
+      <p id={captionId} aria-live="polite" aria-atomic="true">
+        Fotografia {#key activeIndex}<b>{activeIndex + 1}</b>{/key} de {photos.length}
+      </p>
     </footer>
     {#if photos.length > 1}
       <button
@@ -768,7 +805,7 @@
         aria-disabled={activeIndex === 0}
         onclick={() => {
           if (activeIndex > 0) activeIndex -= 1;
-        }}><ArrowLeft size={22} aria-hidden="true" /></button
+        }}><ArrowLeft size={28} strokeWidth={2} aria-hidden="true" /></button
       >
       <button
         type="button"
@@ -777,7 +814,7 @@
         aria-disabled={activeIndex === photos.length - 1}
         onclick={() => {
           if (activeIndex < photos.length - 1) activeIndex += 1;
-        }}><ArrowRight size={22} aria-hidden="true" /></button
+        }}><ArrowRight size={28} strokeWidth={2} aria-hidden="true" /></button
       >
     {/if}
   {/if}
@@ -907,8 +944,8 @@
       display: grid;
     }
     .public-crop .photo-step {
-      width: 56px;
-      height: 56px;
+      width: 48px;
+      height: 48px;
       transition: opacity 220ms ease;
     }
     .public-crop:not(:hover):not(:focus-within) .photo-step {
@@ -1092,24 +1129,7 @@
     flex: none;
     width: 48px;
     height: 48px;
-    border: 0;
-    background: #111d;
-    box-shadow: 0 2px 10px #0007;
     opacity: var(--viewer-dismiss-opacity, 1);
-    transition:
-      opacity 180ms ease-out,
-      background-color 150ms ease,
-      box-shadow 150ms ease;
-  }
-  @media (hover: hover) {
-    .mobile-viewer .viewer-close:hover {
-      background: #42464c;
-      box-shadow: 0 3px 14px #0009;
-    }
-  }
-  .mobile-viewer .viewer-close:active {
-    background: #60656b;
-    box-shadow: 0 1px 6px #0008;
   }
   .crm-photo-viewer.mobile-viewer button:focus-visible {
     outline: 2px solid white;
@@ -1121,6 +1141,8 @@
     -webkit-user-select: none;
   }
   .viewer-stage {
+    width: 94%;
+    justify-self: center;
     position: relative;
     min-height: 0;
     user-select: none;
@@ -1194,11 +1216,190 @@
   .viewer-thumbnails img {
     object-fit: cover;
   }
-  .mobile-viewer[data-dismiss-dragging],
-  .mobile-viewer[data-dismiss-dragging]::backdrop,
-  .mobile-viewer[data-dismiss-dragging]
-    :is(.viewer-mobile-rail, .viewer-close, .viewer-thumbnails, .viewer-heading > p) {
+  .mobile-viewer:global([data-dismiss-dragging]),
+  .mobile-viewer:global([data-dismiss-dragging])::backdrop,
+  .mobile-viewer:global([data-dismiss-dragging])
+    :global(:is(.viewer-mobile-rail, .viewer-close, .viewer-thumbnails, .viewer-heading > p)) {
     transition: none;
+  }
+  .gallery-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--color-text-muted);
+    font: 550 13px/1.4 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .gallery-tools b { display: inline-block; color: var(--color-text); font-weight: 650; }
+  .gallery-placeholder {
+    aspect-ratio: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 186px;
+    padding: 18px;
+    color: var(--color-text-muted);
+    background: var(--color-control, var(--color-bg-0));
+    font-size: 14px;
+  }
+  .gallery-placeholder a { text-decoration: none; padding: 10px; font-size: 13px; color: var(--color-text); }
+  .gallery-placeholder a:hover { background: var(--color-bg-2); border-radius: var(--radius-btn); }
+  .detail-thumbnails {
+    background: var(--color-control, var(--color-bg-0));
+    scrollbar-width: none;
+    padding: 12px;
+    gap: 9px;
+  }
+  .detail-thumbnails button {
+    border-color: transparent;
+    border-radius: 5px;
+    opacity: .73;
+  }
+  .detail-thumbnails button:is(:hover, :focus-visible, [aria-pressed='true']) { opacity: 1; }
+  .detail-thumbnails button[aria-pressed='true'] { border-color: var(--color-text); }
+  .cover-marker {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 4px;
+    color: #ffd17a;
+    background: rgb(12 12 14 / 85%);
+    pointer-events: none;
+  }
+  .detail-gallery .photo-open { cursor: pointer; }
+  .detail-gallery .photo-open:focus-visible { outline-offset: -4px; }
+  .detail-gallery .thumbnail-step {
+    border-color: #ffffff3d;
+    background: rgb(12 12 14 / 80%);
+    box-shadow: 0 2px 8px #0003;
+    border-radius: 7px;
+  }
+  .detail-gallery .photo-step,
+  .desktop-detail button,
+  .mobile-viewer .viewer-close {
+    border-radius: 50%;
+    color: #fff;
+    border: 1px solid rgb(255 255 255 / 20%);
+    background-color: rgb(10 10 12 / 48%);
+    background-image: linear-gradient(145deg, #ffffff10, transparent 70%);
+    backdrop-filter: blur(14px) saturate(.72);
+    box-shadow: inset 0 1px 0 #ffffff0d, 0 3px 14px #0002;
+  }
+  .detail-gallery .photo-step { width: 52px; height: 52px; }
+  .desktop-detail button, .mobile-viewer .viewer-close {
+    background-color: rgb(255 255 255 / 5%);
+    border-color: rgb(255 255 255 / 12%);
+  }
+  .desktop-detail .viewer-step { width: 58px; height: 58px; }
+  .desktop-detail .previous { left: 16px; }
+  .desktop-detail .next { right: 16px; }
+  .desktop-detail .viewer-close { top: 16px; right: 22px; width: 46px; height: 46px; }
+  .desktop-detail button[aria-disabled='true'] { opacity: .38; }
+  .detail-gallery .thumbnail-step:hover { background: rgb(46 46 49 / 94%); border-color: #ffffff75; }
+  .detail-gallery .photo-step:is(:hover, :focus-visible):not([aria-disabled='true']),
+  .desktop-detail button:is(:hover, :focus-visible):not([aria-disabled='true']),
+  .mobile-viewer .viewer-close:focus-visible {
+    background-color: rgb(28 28 31 / 62%);
+    border-color: rgb(255 255 255 / 36%);
+    box-shadow: inset 0 1px 0 #ffffff17, 0 5px 16px #0004;
+  }
+  .desktop-detail button:is(:hover, :focus-visible):not([aria-disabled='true']) {
+    background-color: rgb(255 255 255 / 13%);
+  }
+  .mobile-viewer .viewer-close:active { background-color: rgb(255 255 255 / 18%); }
+  .desktop-detail {
+    width: min(1820px, calc(100vw - 24px));
+    height: min(1180px, calc(100dvh - 24px));
+    padding: 44px 82px 0;
+    background: transparent;
+  }
+  .desktop-detail::backdrop {
+    background-color: rgb(6 6 8 / 92%);
+    backdrop-filter: blur(7px);
+  }
+  .desktop-detail .viewer-desktop-stage {
+    width: 94%;
+    height: 94%;
+    place-self: center;
+  }
+  .desktop-detail .viewer-desktop-stage > img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    border-radius: 8px;
+  }
+  .desktop-detail[open] { grid-template-rows: minmax(0, 1fr) 44px; gap: 0; }
+  .desktop-detail .viewer-footer {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    translate: 0 -12px;
+    font: 600 14px/1.45 var(--font-sans);
+  }
+  .desktop-detail .viewer-footer strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .desktop-detail .viewer-footer p {
+    flex: none;
+    color: #ffffffbf;
+    padding: 0 0 0 14px;
+    border-left: 1px solid #ffffff36;
+    font-variant-numeric: tabular-nums;
+  }
+  .desktop-detail .viewer-footer b { color: white; display: inline-block; font-weight: 650; }
+  .desktop-detail[data-closing] { pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .detail-thumbnails button, .thumbnail-step {
+      transition: opacity 180ms ease, border-color 180ms ease, background-color 180ms ease;
+    }
+    .detail-gallery .photo-step, .desktop-detail button, .mobile-viewer .viewer-close {
+      transition: opacity 190ms ease, translate 290ms var(--ease-brand), scale 180ms var(--ease-brand),
+        background-color 175ms ease, box-shadow 180ms ease, border-color 175ms ease;
+    }
+    .desktop-detail button :global(svg), .detail-gallery .photo-step :global(svg) {
+      transition: translate 220ms var(--ease-brand), rotate 240ms var(--ease-brand);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .detail-gallery .public-crop:not(:hover):not(:focus-within) .previous { translate: -8px 0; }
+      .detail-gallery .public-crop:not(:hover):not(:focus-within) .next { translate: 8px 0; }
+      .desktop-detail .previous:hover:not([aria-disabled='true']) :global(svg),
+      .detail-gallery .photo-step.previous:hover:not([aria-disabled='true']) :global(svg) { translate: -2px 0; }
+      .desktop-detail .next:hover:not([aria-disabled='true']) :global(svg),
+      .detail-gallery .photo-step.next:hover:not([aria-disabled='true']) :global(svg) { translate: 2px 0; }
+      .desktop-detail .viewer-close:hover :global(svg) { rotate: 90deg; }
+    }
+    .desktop-detail button:active:not([aria-disabled='true']),
+    .detail-gallery .photo-step:active:not([aria-disabled='true']),
+    .mobile-viewer .viewer-close:active {
+      scale: .94;
+      transition-duration: 85ms;
+    }
+    .desktop-detail .viewer-footer b, .gallery-tools b { animation: count-in 200ms var(--ease-brand); }
+    @keyframes count-in { from { opacity: .4; transform: translateY(3px); } }
+    .desktop-detail[open] {
+      transition: opacity 240ms ease-out, translate 290ms var(--ease-brand);
+    }
+    .desktop-detail[open]::backdrop { transition: opacity 215ms ease; }
+    @starting-style {
+      .desktop-detail[open] { opacity: 0; translate: 0 8px; }
+      .desktop-detail[open]::backdrop { opacity: 0; }
+    }
+    .desktop-detail[open][data-closing] { opacity: 0; translate: 0 5px; transition-duration: 190ms; }
+    .desktop-detail[open][data-closing]::backdrop { opacity: 0; transition-duration: 190ms; }
   }
   .photo-workspace {
     display: grid;

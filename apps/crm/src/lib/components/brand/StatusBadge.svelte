@@ -9,9 +9,10 @@
   interface Props {
     status: StatusKind;
     label?: string;
+    appearance?: 'badge' | 'dot';
   }
 
-  let { status, label }: Props = $props();
+  let { status, label, appearance = 'badge' }: Props = $props();
 
   const PRIORITY_LABELS: Record<Priority, string> = {
     LOW: 'Baixa',
@@ -84,10 +85,32 @@
   const displayLabel = $derived(label ?? resolveLabel(status));
 </script>
 
-<span
-  class:vehicle-state-chip={status in VEHICLE_LABELS}
-  class="inline-flex items-center font-sans text-[11px] font-semibold px-2 py-1"
-  style="background: {style.bg}; color: {style.fg}; border: 1px solid color-mix(in srgb, {style.fg} 35%, transparent); border-radius: 3px;"
->
-  {displayLabel}
-</span>
+{#if appearance === 'dot'}
+  <span class="status-line" style:--status-color={style.fg}>{displayLabel}</span>
+{:else}
+  <span
+    class:vehicle-state-chip={status in VEHICLE_LABELS}
+    class="inline-flex items-center font-sans text-[11px] font-semibold px-2 py-1"
+    style="background: {style.bg}; color: {style.fg}; border: 1px solid color-mix(in srgb, {style.fg} 35%, transparent); border-radius: 3px;"
+  >
+    {displayLabel}
+  </span>
+{/if}
+
+<style>
+  .status-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: color-mix(in srgb, var(--color-text) 55%, var(--color-text-muted));
+    font: 550 13px/1.4 var(--font-sans);
+  }
+  .status-line::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--status-color);
+  }
+</style>

@@ -36,7 +36,7 @@
     min-width: calc(var(--plate-height) * 4.72);
     min-height: var(--plate-height);
     padding: 1px;
-    border: 1px solid #9fa5a4;
+    border: 1px solid #787f80;
     border-radius: 4px;
     background: #202728;
     color: #141819;

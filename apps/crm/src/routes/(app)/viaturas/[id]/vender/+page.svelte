@@ -1809,7 +1809,6 @@
   .sale-heading :global(.vehicle-plate) {
     grid-area: 2 / 2;
     justify-self: end;
-    border-color: #787f80;
   }
   .sale-heading .vehicle-vin { grid-area: 1 / 2 / span 2; }
   @media (min-width: 621px) {

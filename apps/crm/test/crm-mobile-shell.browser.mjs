@@ -1192,7 +1192,9 @@ test(
       const surface = page.locator('.photo-preview .photo-open');
       await expect(surface).toHaveAccessibleName('Ampliar fotografia 1 de 3', { timeout: 30000 });
       const recordTimes = page.locator('.vehicle-record-times');
-      await expect(recordTimes).toBeHidden();
+      await expect(recordTimes.locator('time')).toHaveCount(2);
+      await expect(recordTimes).toBeVisible();
+      await expect(recordTimes).not.toBeInViewport();
       await expect(page.getByText('Editar fotografias', { exact: true })).toHaveCount(0);
       await expect(page.locator('.photo-preview .photo-step').first()).toBeHidden();
       await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText('1', {
@@ -1251,7 +1253,7 @@ test(
       await page.mouse.move(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2);
       await page.mouse.down();
       try {
-        await expect(closeViewer).toHaveCSS('background-color', 'rgb(96, 101, 107)');
+        await expect(closeViewer).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.18)');
       } finally {
         await page.mouse.up();
       }
@@ -1278,6 +1280,7 @@ test(
       await page.goto(origin + '/viaturas/' + singlePhotoId);
       await expect(surface).toHaveAccessibleName('Ampliar fotografia 1 de 1', { timeout: 30000 });
       await expect(page.locator('.photo-preview .photo-step')).toHaveCount(0);
+      await expect(page.locator('.detail-thumbnails')).toHaveCount(0);
       assert.equal(await photoGesture(surface, -90, 0), false);
       await surface.press('Enter');
       await expect(position).toHaveText('1 / 1');
@@ -1675,6 +1678,23 @@ test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000
       strip.getByRole('button', { name: `Selecionar fotografia ${index}`, exact: true });
     await expect(surface).toHaveAccessibleName('Ampliar fotografia 1 de 16');
     await expect(page.locator('.vehicle-record-times time')).toHaveCount(1);
+    await expect(page.locator('.vehicle-heading .asking-price')).toHaveText(/PVP\s*23\s*500,00\s*€/);
+    await expect(page.locator('.vehicle-heading .stock-days')).toHaveText(/\d+ dias? em stock/);
+    await expect(page.locator('.publication-tools .highlight-action')).toBeVisible();
+    await expect(page.locator('.vehicle-specs')).toContainText('190 cv');
+    const specifications = page.getByRole('button', { name: 'Características técnicas' });
+    await expect(specifications).toHaveAttribute('aria-expanded', 'false');
+    await specifications.press('Enter');
+    await expect(page.getByText('1995 cm³', { exact: true })).toBeVisible();
+    await specifications.press('Space');
+    await expect(page.getByText('1995 cm³', { exact: true })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Ampliar galeria' })).toHaveCount(0);
+    await expect(surface).toHaveCSS('cursor', 'pointer');
+    await surface.press('Enter');
+    await expect(page.locator('.crm-photo-viewer')).toBeVisible();
+    await expect(page.locator('.crm-photo-viewer .viewer-close')).toHaveCSS('border-radius', '50%');
+    await page.keyboard.press('Escape');
+    await expect(surface).toBeFocused();
     const next = page.getByRole('button', { name: 'Avançar duas miniaturas' });
     await next.click();
     await expect.poll(() => strip.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
@@ -1717,6 +1737,12 @@ test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000
     await expect(viewer.locator('.viewer-thumbnails')).toHaveCount(0);
     const stage = viewer.locator('.viewer-desktop-stage');
     const image = stage.locator('img');
+    const stageRatio = await stage.evaluate(node => {
+      const dialog = node.closest('dialog');
+      const css = getComputedStyle(dialog);
+      return node.clientWidth / (dialog.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight));
+    });
+    assert.ok(Math.abs(stageRatio - 0.94) < 0.01);
     await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
     await expect(stage.locator('canvas')).toHaveCount(0);
     await viewer.getByRole('button', { name: 'Fotografia seguinte' }).click();
@@ -2691,7 +2717,7 @@ for (const [width, reduced] of [
         ['Editar', '/viaturas/' + vehicleId + '/editar'],
       ]) {
         const link = page
-          .locator('.vehicle-actions')
+          .locator('.vehicle-heading')
           .getByRole('link', { name: label, exact: true });
         await expect
           .poll(() => link.evaluate((anchor) => anchor.href))
@@ -2832,8 +2858,8 @@ test(
                 y: scrollY,
                 height: document.scrollingElement.scrollHeight,
                 editorPresent: !!document.querySelector('.vehicle-edit-page'),
-                highlight: document.querySelector('.vehicle-actions a[href*="site/destaques"]')?.textContent?.trim(),
-                channels: [...document.querySelectorAll('.vehicle-heading .published-channels :is(a, [role="img"])')]
+                highlight: document.querySelector('.publication-tools a[href*="site/destaques"]')?.textContent?.trim(),
+                channels: [...document.querySelectorAll('.vehicle-heading .published-channels :is(a, [role="img"]:not(a *))')]
                   .map((icon) => icon.getAttribute('aria-label')),
               });
             }

@@ -6,10 +6,10 @@
 
   let {
     vehicle,
-    editor = false,
+    embedded = false,
     history,
     publicHref,
-  }: { editor?: boolean; vehicle: WebsiteVehicle; history?: FacebookHistory | null | Promise<FacebookHistory | null>; publicHref?: string } =
+  }: { embedded?: boolean; vehicle: WebsiteVehicle; history?: FacebookHistory | null | Promise<FacebookHistory | null>; publicHref?: string } =
     $props();
   const website = $derived(websiteVisibility(vehicle).visible);
 </script>
@@ -22,17 +22,17 @@
 
 {#snippet channels(facebook: boolean)}
   {#if website || facebook}
-    <div class="published-channels vehicle-publication-frame" class:editor class:linked={website && publicHref}
+    <div class="published-channels" class:vehicle-publication-frame={!embedded} class:linked={website && publicHref}
       role="group" aria-label="Publicado em">
       {#if website && publicHref}
         <a class="site-link" href={publicHref} target="_blank" rel="noopener noreferrer"
           aria-label="Ver ficha pública no Website (abre num novo separador)">
           <span class="caption" aria-hidden="true">
-            <span class="publication-label">Publicado em</span>
+            <span class="publication-label vehicle-publication-label">Publicado em</span>
             <span class="action-label">Ver ficha <ArrowUpRight size={13} /></span>
           </span>
           <span class="publication-icons">
-            <span class="vehicle-publication-glyph tag">
+            <span class="vehicle-publication-glyph tag" role="img" aria-label="Website">
               <Globe size={18} aria-hidden="true" />
               <span class="touch-arrow" aria-hidden="true"><ArrowUpRight /></span>
             </span>
@@ -40,7 +40,7 @@
         </a>
         {#if facebook}{@render facebookGlyph()}{/if}
       {:else}
-        <span class="publication-label">Publicado em</span>
+        <span class="publication-label vehicle-publication-label">Publicado em</span>
         <div class="publication-icons">
           {#if website}<span class="vehicle-publication-glyph tag" role="img" aria-label="Website"><Globe size={18} aria-hidden="true" /></span>{/if}
           {#if facebook}{@render facebookGlyph()}{/if}
@@ -62,50 +62,47 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 5px 6px 5px 13px;
+    padding-inline: 10px;
   }
-  .publication-label {
-    color: var(--color-text);
-    font: 600 12px/1.4 var(--font-sans);
-  }
+  .published-channels.vehicle-publication-frame { min-height: 46px; }
   .publication-icons {
     display: flex;
     gap: 5px;
-    padding-left: 9px;
-    border-left: 1px solid var(--color-border);
   }
-  .tag {
-    width: 36px;
-    min-height: 34px;
-    color: var(--color-website);
+  @container vehicle-save-layout (max-width: 540px) {
+    .published-channels { margin-left: 0; }
   }
-  .tag :global(svg) {
-    width: 18px;
-    height: 18px;
-  }
-  .facebook {
-    color: var(--color-info);
-  }
-
-  .published-channels.editor { gap: 12px; }
-  .editor .publication-icons { gap: 6px; padding-left: 11px; }
   @media (prefers-reduced-motion: no-preference) {
-    .editor .tag { animation: channel-in 260ms var(--ease-brand); }
+    .vehicle-publication-frame .tag { animation: channel-in 260ms var(--ease-brand); }
     @keyframes channel-in {
       from { opacity: 0; transform: translateX(4px); }
     }
   }
   .published-channels.linked { gap: 5px; }
-  .site-link { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-  .caption { display: grid; align-items: center; }
-  .caption > span { grid-area: 1 / 1; }
+  .site-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .caption {
+    display: grid;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .caption > span {
+    grid-area: 1 / 1;
+    padding-block: 2px;
+  }
   .action-label {
     display: inline-flex;
     align-items: center;
     gap: 3px;
     color: var(--color-text);
     font: 600 12px/1.4 var(--font-sans);
-    white-space: nowrap;
+    justify-self: center;
     opacity: var(--show-action, 0);
   }
   .action-label :global(svg) { color: var(--color-website); }
@@ -117,23 +114,22 @@
   }
   .caption .publication-label { opacity: calc(1 - var(--show-action, 0)); }
   .touch-arrow { display: none; }
-  .site-link .tag {
-    border-color: color-mix(in srgb, currentColor calc(55% + var(--show-action, 0) * 35%), transparent);
-  }
   @media (prefers-reduced-motion: no-preference) {
+    /* Both labels share the same grid cell and reverse from their current position. */
+    .caption > span {
+      transition: transform 290ms var(--ease-brand), opacity 210ms ease;
+    }
     .caption .publication-label {
-      transition: opacity 80ms ease-out;
-      transition-delay: calc((1 - var(--show-action, 0)) * 80ms);
+      transform: translateY(calc(-100% * var(--show-action, 0)));
     }
     .action-label {
-      transform: translateX(calc((1 - var(--show-action, 0)) * 5px));
-      transition: opacity 100ms ease-out, transform 180ms ease-out;
-      transition-delay: calc(var(--show-action, 0) * 80ms), 0s;
+      transform: translateY(calc(100% * (1 - var(--show-action, 0))));
     }
-    .site-link .tag { transition: border-color 180ms ease-out; }
-  }
-  @media (pointer: coarse) {
-    .site-link { min-height: 44px; }
+    .action-label :global(svg) {
+      --offset: calc(1 - var(--show-action, 0));
+      transform: translate(calc(-4px * var(--offset)), calc(4px * var(--offset)));
+      transition: transform 340ms var(--ease-brand);
+    }
   }
   @media (hover: none) {
     .site-link .tag { position: relative; }
