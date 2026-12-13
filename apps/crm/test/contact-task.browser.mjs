@@ -29,7 +29,34 @@ test(
       'stubs.js',
       `import {readable} from 'svelte/store';
     export const base='/crm', browser=true, page=readable({url:new URL(location.href),data:{currentUser:{id:'staff'}}});
-    export const invalidateAll=async()=>{}, goto=async()=>{}, sessionFetch=async()=>Response.json({items:[]});
+    export const invalidateAll=async()=>{}, goto=async()=>{}, sessionFetch=async(path,init={})=>{
+      const url = new URL(path,location.href);
+      const tasks = window.tasks ??= [
+        {id:'first',title:'Confirmar entrega do BMW 320d',assigneeId:'staff',priority:'HIGH',status:'TODO',dueDate:'2025-01-03'},
+        {id:'second',title:'Enviar proposta de financiamento',assigneeId:null,priority:'MEDIUM',status:'IN_PROGRESS'},
+        {id:'third',title:'Preparar contrato de compra e venda',assigneeId:'staff',priority:'MEDIUM',status:'TODO'},
+        {id:'fourth',title:'Rever fotografias',assigneeId:'staff',priority:'LOW',status:'TODO'},
+        {id:'last',title:'Fechada',status:'DONE'},
+      ];
+      if(url.pathname.endsWith('/users')) return Response.json({items:[{id:'other',name:'Maria Santos'}]});
+      if(init.method==='POST') {
+        const created = window.created = JSON.parse(init.body);
+        tasks.unshift({...created,id:'new'+tasks.length});
+        return Response.json(created,{status:201});
+      }
+      if(init.method==='PATCH') {
+        if (window.rejectNext) {
+          window.rejectNext=false;
+          return Response.json({error:'Recusada'},{status:409});
+        }
+        const task=tasks.find(t=>t.id===url.pathname.split('/').at(-2));
+        task.status=JSON.parse(init.body).status;
+        return Response.json({});
+      }
+      const scope=url.searchParams.get('scope');
+      const visible = tasks.filter(t=>!t.assigneeId || t.assigneeId==='staff');
+      return Response.json({items:visible.filter(t=>scope==='mine'?t.assigneeId==='staff':scope==='general'?!t.assigneeId:true)});
+    };
     export const enhance=(form)=>{form.onsubmit=(e)=>{e.preventDefault();window.saved=Object.fromEntries(new FormData(form));};};`,
     );
     await write(
@@ -149,17 +176,69 @@ test(
           await trigger.click();
           const dialog = page.getByRole('dialog', { name: 'Tarefas rápidas' });
           await expect(dialog).toBeVisible();
+          const button = name => dialog.getByRole('button',{name,exact:typeof name==='string'});
+          const title = dialog.getByRole('textbox',{name:'Título da nova tarefa'});
+          await expect(dialog.getByRole('listitem')).toHaveCount(4);
+          if (width >= 768) await expect(title).toBeFocused();
+          const capture = async suffix => {
+            if (!process.env.SALE_RECEIPTS_PREVIEW_DIR) return;
+            await dialog.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+            await dialog.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'tarefas-'+width+'-'+suffix+'.png')});
+          };
+          await capture('lista');
+          await button('Gerais').click();
+          await expect(dialog.getByRole('listitem')).toHaveCount(1);
+          await button(/^Voltar a fazer: Enviar/).click();
+          await expect(button(/^Iniciar: Enviar/)).toBeEnabled();
+          await button('Minhas').click();
+          await expect(dialog.getByRole('listitem')).toHaveCount(3);
+          await page.evaluate(()=>window.rejectNext=true);
+          await button(/^Concluir: Confirmar/).click();
+          await expect(button(/^Concluir: Confirmar/)).toBeEnabled();
+          await button(/^Iniciar: Confirmar/).click();
+          await expect(button(/^Voltar a fazer: Confirmar/)).toBeEnabled();
+          await button(/^Concluir: Confirmar/).click();
+          await expect(dialog.getByRole('listitem')).toHaveCount(2);
+          await button('Todas').click();
+          await expect(dialog.getByRole('listitem')).toHaveCount(3);
+          await title.fill('Confirmar inspeção');
+          await button(/^Prioridade:/).click();
+          await button('Alta').click();
+          await button(/^Responsável:/).click();
+          await dialog.getByRole('combobox',{name:'Atribuir a'}).selectOption('other');
+          await button(/^Prazo:/).click();
           const customDate = dialog.getByRole('textbox',{name:'Data personalizada'});
           await customDate.pressSequentially('1501');
+          await button(/^Prioridade:/).click();
+          await button('Criar tarefa').click();
+          await expect(customDate).toBeFocused();
+          assert.equal(await page.evaluate(()=>window.created),undefined);
           await dialog.getByRole('button',{name:'Amanhã',exact:true}).click();
           assert.equal(await customDate.inputValue(),'');
           await customDate.pressSequentially('15012027');
           assert.equal((await customDate.inputValue()).replace(/\s/g,''),'15/01/2027');
           assert.ok(await customDate.evaluate(el=>el.closest('.qt-date-wrap').classList.contains('is-active')));
+          await capture('form');
+          assert.ok(await dialog.evaluate(el=>Array.from(el.querySelectorAll('.qt-queue,.qt-workspace,.qt-add')).every(n=>n.scrollWidth<=n.clientWidth)));
+          await title.press('Enter');
+          await expect(button('Responsável: Para mim')).toBeVisible();
+          await expect(dialog.getByRole('link',{name:/Confirmar inspeção/})).toHaveCount(0);
+          assert.deepEqual(await page.evaluate(()=>window.created),{title:'Confirmar inspeção',assigneeId:'other',priority:'HIGH',status:'TODO',dueDate:'2027-01-15'});
+          await expect(title).toHaveValue('');
+          await title.fill('Contactar cliente');
+          await button('Criar tarefa').click();
+          await expect(title).toHaveValue('');
+          await expect(dialog.getByRole('link',{name:/Contactar cliente/})).toBeVisible();
+          assert.deepEqual(await page.evaluate(()=>window.created),{title:'Contactar cliente',assigneeId:'staff',priority:'MEDIUM',status:'TODO'});
           if (width < 768) {
             const duration = await dialog.evaluate((el) => getComputedStyle(el).transitionDuration);
-            assert.ok(duration.includes(reducedMotion === 'reduce' ? '0s' : '0.195s'), duration);
+            assert.ok(duration.split(',').every(t=>reducedMotion === 'reduce'
+              ? parseFloat(t) < 0.001 : parseFloat(t) === 0.195), duration);
           }
+          await button(/^Prazo:/).click();
+          await page.keyboard.press('Escape');
+          await expect(button(/^Prazo:/)).toBeFocused();
+          await expect(button(/^Prazo:/)).toHaveAttribute('aria-expanded','false');
           await dialog.getByRole('button', { name: 'Fechar', exact: true }).click();
           await expect(dialog).toHaveCount(0);
         } finally {

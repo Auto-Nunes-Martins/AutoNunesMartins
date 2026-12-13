@@ -17,6 +17,11 @@ function feedbackInset(target: HTMLElement) {
   const header = document.querySelector<HTMLElement>('.topbar');
   if (header && getComputedStyle(header).position === 'fixed') inset = header.offsetHeight;
   const toolbar = document.querySelector<HTMLElement>('.edit-save');
+  if (target.closest('.sale-workflow .sale-fields') && matchMedia('(max-width: 1023px)').matches) {
+    const docs = document.querySelector<HTMLElement>('.sale-documents .document-surface');
+    if (docs && docs.getBoundingClientRect().top <= inset + 16)
+      inset = Math.max(inset, docs.getBoundingClientRect().bottom);
+  }
   if (toolbar && !toolbar.contains(target)) {
     const box = toolbar.getBoundingClientRect();
     if (box.top >= -1 && box.top <= inset + 24) inset = Math.max(inset, box.bottom);
@@ -54,7 +59,8 @@ export async function revealFeedback(target: HTMLElement, end: HTMLElement = tar
     .find((node) => node?.classList.contains('crm-field-error'));
   const extent = described && described.getBoundingClientRect().bottom > end.getBoundingClientRect().bottom
     ? described : end;
-  const arrived = await followDisclosure(target, extent, () => feedbackInset(target), 'feedback');
+  const timing = target.closest('.sale-workflow') ? 'sale-feedback' : 'feedback';
+  const arrived = await followDisclosure(target, extent, () => feedbackInset(target), timing);
   if (focus && richText && arrived) {
     // Let the editor and its containing disclosure settle before giving it the caret.
     const deadline = performance.now() + 400;

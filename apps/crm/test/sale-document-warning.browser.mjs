@@ -88,6 +88,53 @@ function fixture(query = '') {
   };
 }
 const fixtureStates = new Map();
+test('receipt guidance is available on hover, keyboard focus and touch without moving the panel', async () => {
+  for (const width of [1366,360]) {
+    const mobile = width === 360;
+    const page = await browser.newPage({viewport:{width,height:800},hasTouch:mobile,isMobile:mobile});
+    try {
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      const panel = page.locator('.receipts-panel');
+      const button = panel.getByRole('button',{name:'Como funcionam os recebimentos'});
+      const tip = panel.getByRole('tooltip');
+      await page.evaluate(()=>document.fonts.ready);
+      await button.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await page.waitForFunction(() => document.querySelector('.documents.draft').style.getPropertyValue('--fold') === '1');
+      assert.equal(await tip.isVisible(),false);
+      assert.equal(await panel.locator('.opening').getByText(/Adicione um sinal/).count(),0);
+      const before = await panel.boundingBox();
+      const info = await button.boundingBox();
+      assert.ok(before.x+before.width-info.x-info.width < 18);
+      if (mobile) await button.tap(); else await page.mouse.move(info.x+info.width/2, info.y+info.height/2);
+      await tip.waitFor();
+      await tip.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+      assert.match(await tip.innerText(),/financiamento previsto/);
+      assert.match(await tip.locator('.tip-note').innerText(),/Pode registar o restante depois da venda/);
+      assert.equal(await tip.locator('.tip-note svg').count(),1);
+      const after = await panel.boundingBox();
+      assert.equal(after.height,before.height);
+      assert.equal(after.width,before.width);
+      assert.ok(Math.abs(after.y-before.y)<1,JSON.stringify({before,after}));
+      const box = await tip.boundingBox();
+      assert.ok(box.x>=0 && box.x+box.width<=width && box.y>=0 && box.y+box.height<=800,JSON.stringify(box));
+      if (process.env.SALE_PREVIEW_DIR) {
+        await page.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'ajuda-recebimentos-'+width+'.png')});
+      }
+      if (mobile) await button.tap();
+      else {
+        await page.mouse.move(1,1);
+        await tip.waitFor({state:'hidden'});
+        await page.keyboard.press('Tab');
+        await button.focus();
+        await tip.waitFor();
+        await page.keyboard.press('Escape');
+      }
+      await tip.waitFor({state:'hidden'});
+    } finally {await page.close();}
+  }
+});
+
 test('receipt editor keeps accept and cancel together and restores its preview and focus', async () => {
   for (const width of [1280,360]) {
     const mobile=width===360;
@@ -158,8 +205,8 @@ test('opening receipts show the outstanding balance and submit only additional p
   for (const width of [1280,360]) {
     const page = await browser.newPage({viewport:{width,height:980}, reducedMotion:width===360?'reduce':'no-preference',extraHTTPHeaders:{'x-review-case':'receipts'}});
     try {
-      await page.goto(origin);
-      await page.waitForFunction(()=>window.reviewReady);
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
       const field = name => page.locator('[name="'+name+'"]');
       const settlement = page.locator('.settlement');
       const balance = () => settlement.locator('.settlement-total').textContent().then(s=>s.replace(/\s/g,''));
@@ -382,6 +429,212 @@ test('receipt disclosure keeps controls visible and returns focus on cancellatio
       assert.ok(await add.evaluate(el => document.activeElement === el));
       assert.equal(await page.locator('.receipt-editor').count(),0);
     } finally { await page.close(); }
+  }
+});
+
+test('trade-in summary opens, reverses and closes without displacing the buyer', async () => {
+  const data = fixture();
+  data.suggestedCustomerId = data.customers[0].id;
+  data.vehicle.description = '';
+  fixtureStates.set('trade-summary', data);
+  for (const width of [1366, 360]) {
+    const reduced = width === 360;
+    const page = await browser.newPage({viewport:{width,height:780},
+      reducedMotion:reduced?'reduce':'no-preference',extraHTTPHeaders:{'x-review-case':'trade-summary'}});
+    try {
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      const sheet = page.locator('.sale-sheet');
+      await sheet.locator('.buyer-identification').waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      const trade = page.getByRole('checkbox',{name:/Cliente entrega carro/});
+      await trade.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      const toggle = (reverse=false) => trade.evaluate(async (control, reverse) => {
+        const sheet = document.querySelector('.sale-sheet');
+        const row = sheet.querySelector('.trade-slot');
+        const measure = () => {
+          const top = sheet.getBoundingClientRect().top;
+          const rect = selector => sheet.querySelector(selector).getBoundingClientRect();
+          return {
+            h:row.getBoundingClientRect().height,
+            buyer:rect('.buyer-name').top-top,
+            balance:rect('.settlement').top-top,
+            prices:rect('.deal-overview').top-top,
+            card:control.offsetHeight,
+            opacity:Number(getComputedStyle(row.querySelector('dl')).opacity),
+            prompt:document.querySelector('.trade-prompt').getBoundingClientRect().height,
+            promptOpacity:Number(getComputedStyle(document.querySelector('.trade-prompt')).opacity),
+            arrow:new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.trade-intro .panel-icon svg')).transform).b,
+            labels:[...document.querySelectorAll('.trade-status span')].map(el=>Number(getComputedStyle(el).opacity)),
+            fieldsOpacity:Number(getComputedStyle(document.querySelector('.trade-fields') ?? sheet).opacity),
+          };
+        };
+        const frames = [measure()];
+        control.click();
+        let reversed = false;
+        const start = performance.now();
+        do {
+          await new Promise(requestAnimationFrame);
+          frames.push(measure());
+          if (reverse && !reversed && frames.at(-1).h > 10) {
+            control.click();
+            reversed = true;
+          }
+        } while (performance.now()-start < 1200 && (frames.length<4 || document.querySelector('.trade-fields')?.getAnimations().length));
+        return frames;
+      },reverse);
+      const check = (frames, sign) => {
+        const start = frames[0];
+        const end = frames.at(-1);
+        assert.ok(sign*(end.h-start.h)>18,JSON.stringify({width,start,end}));
+        assert.ok(sign*(start.card-end.card)>30);
+        if (!reduced) {
+          assert.ok(frames.some(f=>f.opacity>0 && f.opacity<1));
+          assert.ok(new Set(frames.map(f=>f.prompt)).size>3);
+          assert.ok(frames.every(f=>f.fieldsOpacity===1));
+          assert.ok(frames.some(f=>f.arrow>0.85));
+          assert.ok(frames.every(f=>f.labels[0]*f.labels[1]===0));
+          assert.ok(frames.every(f=>f.promptOpacity===0 || f.prompt===Math.max(start.prompt,end.prompt)));
+        }
+        const heights = new Set(frames.map(f=>f.h));
+        assert.ok(reduced ? heights.size===2 : heights.size>4,JSON.stringify(frames));
+        for (const [i,f] of frames.entries()) {
+          assert.ok(Math.abs(f.buyer-start.buyer)<1);
+          assert.ok(Math.abs(f.balance-start.balance)<1);
+          assert.ok(Math.abs(f.prices-start.prices-(f.h-start.h))<1);
+          if(i) assert.ok(sign*(f.h-frames[i-1].h)>=-0.1);
+        }
+      };
+      if (!reduced) {
+        const interrupted = await toggle(true);
+        assert.equal(interrupted.at(-1).h,0);
+        await page.locator('.trade-fields').waitFor({state:'detached'});
+      }
+      check(await toggle(),1);
+      const panels = await page.evaluate(()=>{
+        const box = selector=>document.querySelector(selector).getBoundingClientRect();
+        return {
+          heights:['customer','terms','trade','receipts'].map(name=>box('.'+name+'-panel .panel-header').height),
+          gap:box('.receipts-panel').top-box('.trade-panel').bottom,
+          otherGap:box('.trade-panel').top-box('.terms-panel').bottom,
+        };
+      });
+      assert.equal(new Set(panels.heights).size,1,JSON.stringify(panels));
+      assert.equal(panels.gap,32);
+      assert.ok(panels.otherGap > 0 && panels.gap >= 2 * panels.otherGap);
+      assert.equal(await sheet.locator('.settlement-total').innerText(),'Por apurar');
+      const model = page.locator('[name="tradeIn.model"]');
+      await model.fill('Modelo de teste com uma designação muito comprida');
+      await page.locator('[name="tradeIn.allowanceValue"]').fill('4000');
+      const row = sheet.locator('.summary-trade');
+      assert.ok(await row.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      assert.equal((await row.locator('dd').last().textContent()).replace(/\s/g,''),'4000,00€');
+      await model.fill('Clio');
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await sheet.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+        await sheet.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'retoma-resumo-'+width+'.png')});
+      }
+      check(await toggle(),-1);
+      assert.equal((await sheet.locator('.settlement-total').textContent()).replace(/\s/g,''),'19000,00€');
+      assert.equal(await sheet.locator('.trade-slot').getAttribute('aria-hidden'),'true');
+    } finally { await page.close(); }
+  }
+});
+
+test('buyer type changes move the accounts, result and actions together', async () => {
+  const sale = fixture();
+  sale.vehicle.reservation = { id: '93b1aabc-1122-4398-a242-37f78e03d67f', deposit: '500', customer: sale.customers[0] };
+  sale.suggestedCustomerId = sale.customers[0].id;
+  fixtureStates.set('buyer-costs',sale);
+  for (const width of [1366,360]) {
+    const page = await browser.newPage({viewport:{width,height:820},extraHTTPHeaders:{'x-review-case':'buyer-costs'}});
+    try {
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      await page.evaluate(()=>document.fonts.ready);
+      const sheet = page.locator('.sale-sheet');
+      await sheet.locator('.buyer-identification').waitFor();
+      await sheet.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+      const measure = (interrupt=false) => sheet.evaluate(async (el,interrupt)=>{
+        const buyer = document.querySelectorAll('.buyer-type-field [role="radio"]');
+        const old = buyer[0].ariaChecked === 'true' ? 0 : 1;
+        const read = () => {
+          const top = el.getBoundingClientRect().top;
+          const bounds = selector => el.querySelector(selector).getBoundingClientRect();
+          return {
+            time:document.timeline.currentTime,
+            header:bounds('.sheet-header').height, tint:getComputedStyle(el.querySelector('.sheet-header')).backgroundColor,
+            highlight:Number(getComputedStyle(el.querySelector('.sheet-header'),'::after').opacity),
+            prices:bounds('.sheet-accounts').height, result:bounds('.sale-result').top-top,
+            actions:bounds('.sale-summary-actions').top-top, bottom:el.getBoundingClientRect().height,
+          };
+        };
+        const frames=[read()];
+        buyer[1-old].click();
+        await new Promise(requestAnimationFrame);
+        const start = performance.now();
+        let reversed=false;
+        do {
+          await new Promise(requestAnimationFrame);
+          frames.push(read());
+          if (interrupt && !reversed && performance.now()-start>120) {
+            buyer[old].click();
+            reversed=true;
+          }
+        } while (performance.now()-start<1800 && (performance.now()-start<360 ||
+          el.querySelector('.sheet-accounts').getAnimations({subtree:true}).length));
+        return frames;
+      },interrupt);
+      const check = (frames,sign) => {
+        assert.equal(new Set(frames.map(f=>f.header)).size,1,'the badge must not reflow the NIF');
+        assert.ok(new Set(frames.map(f=>f.tint)).size>3,'the header tint changes gradually');
+        assert.ok(new Set(frames.map(f=>f.highlight)).size>3,'the personal buyer highlight fades smoothly');
+        assert.equal(frames.at(-1).highlight,sign===1?1:0);
+        for (const key of ['prices','result','actions','bottom']) {
+          const values=frames.map(f=>f[key]*sign);
+          const delta=values.at(-1)-values[0];
+          const message=JSON.stringify({key,width,values});
+          assert.ok(delta>=15 && new Set(values).size>=5,message);
+          // Compare movement with elapsed frame time so a busy test machine can skip repaints.
+          assert.ok(values.slice(1).every((n,i)=>{
+            const elapsed=frames[i+1].time-frames[i].time;
+            return n>=values[i]-1 && n-values[i]<=delta*(elapsed+16)*1.6/320+1;
+          }),message);
+        }
+      };
+      const initial=await measure();
+      check(initial,-1);
+      const preview=async name=>{
+        if (process.env.SALE_PREVIEW_DIR) {
+          await sheet.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,name+'-'+width+'.png')});
+        }
+      };
+      await preview('precos-comerciante');
+      check(await measure(),1);
+      const cancel = sheet.locator('.cancel-sale');
+      await cancel.hover();
+      await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.cancel-sale'),'::before').opacity)>.6);
+      assert.equal(await cancel.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+      await preview('precos-particular');
+      const interrupted = await measure(true);
+      assert.equal(interrupted.at(-1).prices,interrupted[0].prices);
+      assert.ok(interrupted.some(f=>f.prices<interrupted[0].prices-2));
+      const price = page.locator('[name=salePrice]');
+      for (const value of ['','9900','19000']) {
+        await price.fill(value);
+        assert.equal(await sheet.locator('.sheet-accounts').evaluate(el=>el.getBoundingClientRect().height),initial[0].prices);
+        check(await measure(),-1);
+        check(await measure(),1);
+      }
+      await page.locator('[name=commissionGross]').fill('123');
+      await sheet.locator('.result-details summary').click();
+      await page.waitForTimeout(380);
+      check(await measure(),-1);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const reduced = await measure();
+      assert.equal(reduced.at(-1).prices,reduced[1].prices);
+    } finally {await page.close();}
   }
 });
 
@@ -1192,44 +1445,148 @@ test('manual delivery date keeps a caret, editable segments and the ISO form val
   } finally { await page.close(); }
 });
 
-test('vehicle notes stay readable before documents and retain the complete text on acknowledgement', async () => {
+test('new customer dialog keeps actions visible and fades without dropping the form early', async () => {
+  for (const [width, height] of [[1366,800],[360,640]]) {
+    const page = await browser.newPage({viewport:{width,height}, reducedMotion:width < 400 ? 'reduce' : 'no-preference'});
+    try {
+      await page.goto(origin, {waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady, null, {timeout:60000});
+      const open = page.getByRole('button', {name:'Novo cliente'});
+      const dialog = page.locator('.customer-dialog');
+      await open.click();
+      const fades = await dialog.evaluate(el => el.getAnimations().some(a => a.transitionProperty==='opacity'));
+      assert.equal(fades,width > 400);
+      await dialog.evaluate(el => Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+      const form = dialog.locator('form');
+      const name = dialog.locator('input[name=name]');
+      assert.ok(await name.evaluate(el=>el===document.activeElement));
+      assert.ok(await form.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
+      const submit = dialog.getByRole('button', {name:'Criar e selecionar'});
+      const bounds = await submit.boundingBox();
+      assert.ok(bounds.y + bounds.height <= height && bounds.x+ bounds.width <= width);
+      if (process.env.SALE_PREVIEW_DIR) {
+        await page.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR, 'cliente-'+width+'.png')});
+      }
+      await dialog.locator('textarea').focus();
+      assert.deepEqual(await submit.boundingBox(),bounds);
+      await page.keyboard.press('Escape');
+      if (fades) assert.ok(await dialog.evaluate(el=>!el.open && !!el.querySelector('form')));
+      await form.waitFor({state:'detached'});
+      assert.ok(await open.evaluate(el=>el===document.activeElement));
+    } finally {await page.close();}
+  }
+});
+
+test('vehicle notes stay readable before the buyer and retain the complete text on acknowledgement', async () => {
   const sale = fixture();
-  const notes = 'Aguardar a confirmação da oficina antes de marcar a entrega.\nConfirmar a segunda chave e os documentos da viatura.';
+  const notes = 'Aguardar a confirmação da oficina antes de marcar a entrega.\nConfirmar a segunda chave e os documentos da viatura.\n' +
+    Array.from({length:28},(_,i)=>'Observação de teste ' + (i+1)).join('\n');
   sale.vehicle.description = notes;
   sale.vehicle.model = 'Série 3 Touring xDrive M Sport';
   fixtureStates.set('long-notes',sale);
   for (const width of [360,820,1366]) {
     const page = await browser.newPage({viewport:{width,height:900},extraHTTPHeaders:{'x-review-case':'long-notes'}});
     try {
-      await page.goto(origin);
-      await page.waitForFunction(()=>window.reviewReady);
+      await page.goto(origin, {waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady, null, {timeout:60000});
       await page.evaluate(()=>document.fonts.ready);
       const review = page.locator('.vehicle-review');
       const text = review.locator('p');
       const checkbox = review.getByRole('checkbox');
       assert.equal(await text.innerText(),notes);
+      await review.getByRole('button',{name:'Ler tudo'}).waitFor();
+      await review.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
       const layout = await review.evaluate(el => ({
-        visible: el.scrollWidth <= el.clientWidth && el.querySelector('p').scrollHeight <= el.querySelector('p').clientHeight,
+        visible: el.scrollWidth <= el.clientWidth && el.querySelector('p').scrollHeight > el.querySelector('p').clientHeight,
+        box:el.querySelector('input').getBoundingClientRect().toJSON(),
         bottom:el.getBoundingClientRect().bottom,
-        docs:document.querySelector('.sale-documents').getBoundingClientRect().top,
+        top:el.getBoundingClientRect().top,
+        docs:document.querySelector('.sale-documents').getBoundingClientRect().bottom,
         client:document.querySelector('.customer-panel').getBoundingClientRect().top,
         name:document.querySelector('.vehicle-name').getBoundingClientRect().right,
         plate:document.querySelector('.vehicle-plate').getBoundingClientRect().left,
       }));
-      assert.ok(layout.visible && layout.name < layout.plate && layout.bottom <= layout.docs && layout.docs < layout.client, JSON.stringify(layout));
+      assert.ok(layout.visible && layout.name < layout.plate && layout.docs <= layout.top && layout.bottom <= layout.client, JSON.stringify(layout));
+      if (width >= 820) assert.ok(Math.abs(layout.box.y + layout.box.height/2 - (layout.top+layout.bottom)/2) < 1,JSON.stringify({width,layout}));
       assert.equal(await checkbox.isChecked(),false);
-      const caption = review.getByText('Tomei conhecimento', {exact:true});
-      await caption.click();
+      assert.ok(await text.evaluate(el=>Math.abs(el.clientHeight - 3*parseFloat(getComputedStyle(el).lineHeight))<1));
+      const open = review.getByRole('button',{name:'Ler tudo'});
+      const modal = page.getByRole('dialog',{name:'Notas da viatura'});
+      const readAppearance = () => review.evaluate(async el => {
+        await new Promise(requestAnimationFrame);
+        const animations = el.getAnimations({subtree:true});
+        await Promise.allSettled(animations.map(a => a.finished));
+        return {
+          surface:getComputedStyle(el).backgroundColor,
+          title:getComputedStyle(el.querySelector('h2')).color,
+          height:el.getBoundingClientRect().height,
+          faded:animations.some(a=>a.transitionProperty==='background-color' && a.effect.getTiming().duration > 100),
+        };
+      });
+      if (width === 820) {
+        await page.emulateMedia({reducedMotion:'reduce'});
+        await page.evaluate(()=>document.documentElement.dataset.theme='light');
+      }
+      const unread = await readAppearance();
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await review.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`nota-pendente-${width}.png`)});
+      }
+      await open.click();
+      assert.equal(await modal.locator('p').innerText(),notes);
+      assert.ok(await modal.locator('p').evaluate(p=>p.scrollHeight>p.clientHeight));
+      if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+        await modal.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+        await modal.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`leitura-${width}.png`)});
+      }
+      await page.keyboard.press('Escape');
+      assert.equal(await checkbox.isChecked(),false);
+      assert.ok(await open.evaluate(el=>el===document.activeElement));
+      await open.click();
+      await modal.getByRole('button',{name:'Tomei conhecimento'}).click();
       assert.equal(await checkbox.isChecked(),true);
-      assert.equal(await caption.isVisible(),true);
+      assert.ok(await checkbox.evaluate(el=>el===document.activeElement));
+      const read = await readAppearance();
+      assert.notEqual(read.surface, unread.surface);
+      assert.notEqual(read.title, unread.title);
+      assert.equal(read.height,unread.height);
+      assert.ok(await text.isVisible());
+      assert.equal(read.faded, width !== 820);
+      await open.click();
+      assert.equal(await modal.locator('p').innerText(),notes);
+      assert.equal(await modal.getByRole('button',{name:'Tomei conhecimento'}).count(),0);
+      await modal.getByRole('button',{name:'Voltar'}).click();
+      assert.equal(await checkbox.isChecked(),true);
       await checkbox.press('Space');
       assert.equal(await checkbox.evaluate(el => el.validity.valueMissing),true);
+      assert.equal((await readAppearance()).surface,unread.surface);
+      const samples = await review.evaluate(async el => {
+        const points = [];
+        function sample() {
+          const box = el.getBoundingClientRect();
+          const title = el.querySelector('h2').getBoundingClientRect();
+          const caption = el.querySelector('#sale-notes-ack').getBoundingClientRect();
+          points.push([box.height, title.x - box.x, title.y - box.y, caption.height]);
+        }
+        sample();
+        for (let i=0; i<2; i++) {
+          el.querySelector('input').click();
+          do {
+            await new Promise(requestAnimationFrame);
+            sample();
+          } while (el.getAnimations({subtree:true}).some(a=>a.playState === 'running'));
+        }
+        return points;
+      });
+      for (const point of samples) assert.deepEqual(point.slice(1),samples[0].slice(1));
+      assert.equal(samples.at(-1)[0],samples[0][0]);
+      const heights = new Set(samples.map(point=>point[0]));
+      assert.equal(heights.size,1,JSON.stringify(samples));
       await checkbox.press('Space');
       assert.equal(await checkbox.evaluate(el => new FormData(el.form).get(el.name)),notes);
-      assert.equal(await text.innerText(),notes);
+      assert.equal(await text.textContent(),notes);
       if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
         await page.waitForTimeout(300);
-        await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`notas-${width}.png`),clip:{x:0,y:0,width,height:Math.ceil(layout.docs)}});
+        await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`notas-${width}.png`),clip:{x:0,y:0,width,height:Math.ceil(layout.client)}});
       }
     } finally {await page.close();}
   }
@@ -1315,14 +1672,14 @@ test('trade-in brand search keeps the registered selection distinct from keyboar
     await brand.press('ArrowDown');
     await brand.press('ArrowDown');
     const panel = page.getByRole('listbox',{name:'Marcas registadas'});
-    await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.clipPath === '');
+    await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.opacity === '');
     assert.equal(await panel.locator('[aria-selected=true]').innerText(),'BMW');
     assert.notEqual(await panel.locator('[data-active]').innerText(),'BMW');
     assert.equal(await panel.locator('[data-active]').getAttribute('id'), await brand.getAttribute('aria-activedescendant'));
     assert.equal(await brand.evaluate(el => el === document.activeElement),true);
     const field = await page.locator('.brand-control').boundingBox();
     const box = await panel.boundingBox();
-    assert.ok(Math.abs(box.x-field.x)<1 && Math.abs(box.width-field.width)<1 && Math.abs(box.y-field.y-field.height-6)<1);
+    assert.ok(Math.abs(box.x-field.x)<1 && Math.abs(box.width-field.width)<1 && Math.abs(box.y-field.y-field.height-6)<1, JSON.stringify({box,field}));
     if (process.env.SALE_SELECT_PREVIEW_DIR) {
       await panel.locator('img').evaluateAll(imgs => Promise.allSettled(imgs.map(img => img.decode())));
       const clip = {x:Math.max(0,Math.floor(field.x-12)),y:Math.max(0,Math.floor(field.y-30)),
@@ -1434,6 +1791,8 @@ test('simple select rows in the sale form', async () => {
     await page.goto(origin);
     await page.waitForFunction(() => window.reviewReady);
     await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+    await page.locator('.trade-fields').evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
+    await page.waitForFunction(() => document.querySelector('.documents.draft').style.getPropertyValue('--fold') === '1');
     const source = page.getByRole('combobox', {name: 'Origem do negócio'});
     const fuel = page.locator('[name="tradeIn.fuel"]');
     for (const [field, value, file] of [[source, 'WEBSITE', 'origem'], [fuel, 'DIESEL', 'combustivel']]) {
@@ -1444,7 +1803,7 @@ test('simple select rows in the sale form', async () => {
       const menu = page.locator('.crm-simple-options:popover-open');
       await menu.waitFor();
       await page.keyboard.press('ArrowDown');
-      await page.waitForFunction(() => document.querySelector('.crm-simple-options:popover-open')?.style.clipPath === '');
+      await page.waitForFunction(() => document.querySelector('.crm-simple-options:popover-open')?.style.opacity === '');
       await menu.evaluate(async el => {
         await document.fonts.ready;
         await Promise.all(el.getAnimations({subtree:true}).map(a => a.finished));
@@ -1452,10 +1811,14 @@ test('simple select rows in the sale form', async () => {
       assert.equal(await menu.locator('[aria-selected="true"]').innerText(), await field.evaluate(el => el.selectedOptions[0].label));
       const selected = menu.getByRole('option', {selected:true}), focused = menu.locator('[data-active]');
       assert.equal(await selected.count(), 1);
+      assert.equal(await selected.locator('.origin-icon').count(), field === source ? 1 : 0);
+      const bounds = await menu.boundingBox();
+      const anchorBox = await field.boundingBox();
+      assert.ok(Math.abs(bounds.y - anchorBox.y - anchorBox.height - 6) < 1);
       const fieldStyle = await field.evaluate(el => {
         const probe = document.createElement('span');
         el.parentElement.append(probe);
-        probe.style.color = 'var(--color-border)';
+        probe.style.color = 'var(--color-text-muted)';
         const style = getComputedStyle(el);
         const colors = [style.borderTopColor, getComputedStyle(probe).color];
         probe.remove();
@@ -1470,20 +1833,23 @@ test('simple select rows in the sale form', async () => {
           el.parentElement.append(probe);
           probe.style.color = 'var(--color-control, var(--color-bg-0))';
           const surface = getComputedStyle(probe).color;
-          probe.style.color = 'var(--color-red)';
-          const accent = getComputedStyle(probe).color;
-          probe.remove();
           const list = document.getElementById(el.getAttribute('aria-controls'));
+          probe.style.background = 'color-mix(in srgb, var(--color-bg-0) 65%, var(--color-bg-1))';
+          const darkMenu = getComputedStyle(probe).backgroundColor;
+          probe.remove();
           return {
-            surface, field:getComputedStyle(el).backgroundColor, accent,
-            marker:getComputedStyle(list.querySelector('[aria-selected="true"]'), '::before').backgroundColor,
+            surface, field:getComputedStyle(el).backgroundColor, darkMenu, menu:getComputedStyle(list).backgroundColor,
+            marker:getComputedStyle(list.querySelector('[aria-selected="true"]'), '::after').opacity,
+            otherMarker:getComputedStyle(list.querySelector('[data-active]'), '::after').opacity,
             selected:getComputedStyle(list.querySelector('[aria-selected="true"]')).backgroundColor,
             focus:getComputedStyle(list.querySelector('[data-active]')).outlineStyle,
           };
         });
         assert.equal(colors.field, colors.surface, file + ' preserves its input surface in ' + theme);
-        assert.equal(colors.marker, colors.accent);
-        assert.equal(colors.selected, 'rgba(0, 0, 0, 0)');
+        if (theme === 'dark') assert.equal(colors.menu, colors.darkMenu);
+        assert.equal(colors.marker, '1');
+        assert.equal(colors.otherMarker, '0');
+        assert.notEqual(colors.selected, 'rgba(0, 0, 0, 0)');
         assert.equal(colors.focus, 'solid');
         if (process.env.SALE_SELECT_PREVIEW_DIR) {
           const anchor = await field.boundingBox(), box = await menu.boundingBox();
@@ -1495,22 +1861,22 @@ test('simple select rows in the sale form', async () => {
       await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
       assert.equal(fieldStyle.colors[0], fieldStyle.colors[1], file + ' border');
       assert.ok(parseFloat(fieldStyle.radius) > 0, file + ' retains its rounded corner');
-      assert.equal(fieldStyle.shadow, 'none', file + ' shadow');
+      assert.notEqual(fieldStyle.shadow, 'none', file + ' focus ring');
       assert.notEqual(await selected.innerText(), await focused.innerText());
       const next = await focused.innerText();
       await focused.locator('.option-label').hover();
       assert.equal(await menu.getAttribute('data-navigation'), 'pointer');
       assert.equal(await focused.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
-      assert.equal(await selected.evaluate(el => getComputedStyle(el, '::before').width), '4px');
+      assert.equal(await selected.evaluate(el => getComputedStyle(el, '::after').width), '16px');
       assert.equal(await field.inputValue(), value);
       const menuId = await menu.getAttribute('id');
       await focused.locator('.option-label').click();
       assert.equal(await field.evaluate(el => el.selectedOptions[0].label), next);
       const exit = await page.evaluate(async id => {
         const el = document.getElementById(id);
-        while (el?.isConnected && !el.style.clipPath) await new Promise(requestAnimationFrame);
+        while (el?.isConnected && !el.style.opacity) await new Promise(requestAnimationFrame);
         const matrix = new DOMMatrix(getComputedStyle(el).transform);
-        return {inert:el.inert, scale:[matrix.a, matrix.d], closing:el.style.clipPath.startsWith('inset(')};
+        return {inert:el.inert, scale:[matrix.a, matrix.d], closing:el.style.opacity !== '' && matrix.f <= 0};
       }, menuId);
       assert.deepEqual(exit, {inert:true, scale:[1, 1], closing:true});
       await page.waitForFunction(id => !document.getElementById(id), menuId);
@@ -1546,24 +1912,28 @@ test('simple selects always open below and expose the last option', async () => 
     await page.goto(origin);
     await page.waitForFunction(() => window.reviewReady);
     await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
+    await page.locator('.trade-fields').evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
+    await page.waitForFunction(() => document.querySelector('.documents.draft').style.getPropertyValue('--fold') === '1');
     const source = page.getByRole('combobox', {name: 'Origem do negócio'});
     const fuel = page.locator('[name="tradeIn.fuel"]');
     for (const field of [source, fuel]) {
       await alignField(field, 404);
-      assert.ok(await field.evaluate(el => innerHeight - el.getBoundingClientRect().bottom < 12));
+      const space = await field.evaluate(el => innerHeight - el.getBoundingClientRect().bottom);
+      assert.ok(space < 12, JSON.stringify({field:await field.getAttribute('name'),space}));
       if (field === source) await field.tap();
       else await field.press('Space');
       const menu = page.getByRole('listbox');
       await menu.waitFor();
       const frames = await menu.evaluate(async el => {
         const values = new Set();
-        while (el.style.clipPath) {
-          values.add(el.style.clipPath);
+        while (el.style.opacity) {
+          if (el.style.clipPath || [...el.children].some(child => child.style.opacity)) throw new Error('Rows should move as one surface');
+          values.add(el.style.opacity);
           await new Promise(requestAnimationFrame);
         }
         return values.size;
       });
-      assert.ok(frames >= 2, 'the surface unfolds progressively');
+      assert.ok(frames >= 2, 'the surface fades in progressively');
       const box = await menu.boundingBox(), anchor = await field.boundingBox();
       assert.ok(Math.abs(box.y - anchor.y - anchor.height - 6) <= 1 && box.y + box.height <= 450);
       assert.ok(await menu.evaluate(el => el.scrollHeight > el.clientHeight));
@@ -1589,13 +1959,13 @@ test('simple selects always open below and expose the last option', async () => 
     await page.waitForTimeout(70);
     await fuel.press('Escape');
     await page.waitForTimeout(25);
-    const shrinking = await page.locator('.crm-simple-options[inert]').evaluate(el => el.style.clipPath);
+    const shrinking = await page.locator('.crm-simple-options[inert]').evaluate(el => el.style.opacity);
     await fuel.press('Space');
     assert.ok(shrinking && await menuIsOpening());
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     async function menuIsOpening() {
-      return page.getByRole('listbox').evaluate(el => el.style.clipPath.startsWith('inset('));
+      return page.getByRole('listbox').evaluate(el => el.style.opacity !== '');
     }
     await page.emulateMedia({reducedMotion: 'reduce'});
     await fuel.press('Space');
@@ -1877,8 +2247,14 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         await price.fill('19000');
         await page.locator('[data-edit-tone="saved"]').waitFor();
         const tradeIn = page.getByRole('checkbox', { name: /Cliente entrega carro/ });
-        const tradeStatus = page.locator('.trade-panel .panel-meta');
+        const tradeStatus = page.locator('.trade-panel .panel-meta[aria-hidden="false"]');
         assert.equal(await tradeStatus.innerText(), 'Opcional');
+        const action = await tradeIn.boundingBox(), header = await page.locator('.trade-intro').boundingBox();
+        assert.ok(action.width >= header.width-2 && action.height >= header.height-2);
+        assert.ok(header.height >= 92);
+        if (process.env.SALE_PREVIEW_DIR) {
+          await page.locator('.trade-panel').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'retoma-fechada.png')});
+        }
         const opening = await tradeIn.evaluate(async checkbox => {
           window.scrollBy({ top: checkbox.getBoundingClientRect().top - innerHeight + 110, behavior: 'instant' });
           const before = scrollY;
@@ -1887,7 +2263,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
           await new Promise(resolve => {
             requestAnimationFrame(function sample() {
               const fields = document.getElementById('trade-in-fields');
-              samples.push({ height: fields.offsetHeight, y: scrollY });
+              samples.push({ height: fields.offsetHeight, y: scrollY, header: checkbox.offsetHeight });
               if (!fields.getAnimations().length && samples.length > 2) resolve();
               else requestAnimationFrame(sample);
             });
@@ -1895,11 +2271,14 @@ for (const scenario of ['normal', 'pending', 'blocked'])
           return { before, samples };
         });
         const expanded = opening.samples.at(-1);
+        assert.ok(expanded.header < header.height - 30);
+        assert.ok(new Set(opening.samples.map(s => s.header)).size > 2, 'the trade-in control folds into the header');
         const clearance = await page.locator('.trade-panel').evaluate(panel => ({
           actual: innerHeight - panel.getBoundingClientRect().bottom,
           target: parseFloat(getComputedStyle(panel).scrollMarginBottom),
+          header: panel.getBoundingClientRect().top - document.querySelector('.sale-documents').getBoundingClientRect().bottom,
         }));
-        assert.ok(clearance.actual >= clearance.target - 3, JSON.stringify(clearance));
+        assert.ok(clearance.header >= 9 && (clearance.actual >= clearance.target - 3 || clearance.header <= 15), JSON.stringify(clearance));
         assert.ok(opening.samples.some(({ height, y }) =>
           height < expanded.height * 0.85 && y > opening.before + 4
         ), 'scroll starts while the trade-in fields are still opening');
@@ -1907,7 +2286,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         await page.waitForTimeout(100);
         assert.ok(Math.abs(await page.evaluate(() => scrollY) - expanded.y) <= 2, 'no second scroll after expansion');
         assert.equal(await tradeStatus.innerText(), 'Entra no stock');
-        const labels = await page.locator('.sale-field-label, .sale-opportunity label > span:first-child').evaluateAll(elements =>
+        const labels = await page.locator('.sale-field-label').evaluateAll(elements =>
           elements.map(el => {
             const style = getComputedStyle(el);
             return [style.fontSize, style.fontWeight, style.color].join('/');
@@ -1920,10 +2299,53 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         await fuel.selectOption('DIESEL');
         assert.notEqual(await fuel.evaluate(el => getComputedStyle(el).color), placeholderColor);
         const pending = page.locator('[name="tradeIn.pendingDocFlags.registration"]');
+        const checklist = page.locator('.trade-panel').getByRole('group', { name: 'Documentos pendentes da retoma' });
+        assert.equal(await checklist.getByRole('checkbox').count(), 4);
+        assert.equal(await checklist.getByText('Sem pendência').count(), 0);
+        const info = checklist.getByRole('button', { name: /Informação/ });
+        const tip = page.getByRole('tooltip');
+        await info.hover();
+        await tip.waitFor();
+        assert.equal(await tip.innerText(), 'Assinale apenas o que falta regularizar nesta viatura.');
+        await page.keyboard.press('Escape');
+        await tip.waitFor({ state: 'hidden' });
+        const bounds = () => pending.evaluate(box => {
+          const option = box.closest('label').getBoundingClientRect();
+          const check = box.getBoundingClientRect();
+          return [option.width, option.height, check.x - option.x, check.y - option.y];
+        });
+        const idle = await bounds();
+        const mark = pending.locator('..').locator('svg path');
+        const settleOption = () => pending.evaluate(el =>
+          Promise.all(el.closest('label').getAnimations({ subtree: true }).map(animation => animation.finished))
+        );
+        assert.equal(await mark.evaluate(el => getComputedStyle(el).opacity), '0');
         await pending.check();
+        await settleOption();
+        assert.deepEqual(await bounds(), idle);
+        assert.equal(await mark.evaluate(el => getComputedStyle(el).opacity), '1');
+        assert.equal(await checklist.locator('.document-pending:visible').innerText(), 'Por regularizar');
+        if (process.env.SALE_PREVIEW_DIR) {
+          await page.locator('.trade-documents-content').screenshot({
+            path: path.join(process.env.SALE_PREVIEW_DIR, 'pendencias-retoma.png'),
+          });
+        }
+        await pending.press('Space');
+        await settleOption();
+        assert.deepEqual(await bounds(), idle);
+        assert.equal(await checklist.locator('.document-pending:visible').count(), 0);
+        await pending.press('Space');
+        const destinationHelp = page.getByRole('button', { name: /Informação sobre o destino/ });
+        await page.getByRole('radio', { name: 'Pôr à venda no stand' }).press('Shift+Tab');
+        assert.ok(await destinationHelp.evaluate(el => el === document.activeElement));
+        await tip.waitFor();
+        assert.match(await tip.innerText(), /Entra no stock como rascunho/);
         await page.getByRole('radio', { name: 'Abate / desmanche' }).click();
         assert.equal(await tradeStatus.innerText(), 'Para abate');
         await pending.waitFor({ state: 'detached' });
+        await destinationHelp.hover();
+        await tip.waitFor();
+        assert.match(await tip.innerText(), /para abate, fora do stock/);
         await page.getByRole('radio', { name: 'Pôr à venda no stand' }).click();
         await pending.waitFor({ state: 'visible' });
         assert.ok(await pending.isChecked());
@@ -1955,7 +2377,9 @@ for (const scenario of ['normal', 'pending', 'blocked'])
           const field = await source.boundingBox();
           const list = await page.locator('.customer-list').boundingBox();
           assert.ok(field.y >= list.y + list.height);
-          assert.ok(Math.abs(list.width - field.width) < 2);
+          assert.ok(Math.abs(list.x + list.width - field.x - field.width) < 2);
+          if (width === 390) assert.ok(Math.abs(list.width - field.width) < 2);
+          else assert.ok(field.width < list.width * .6);
           if (process.env.SALE_PREVIEW_DIR) {
             await page.locator('.customer-panel').screenshot({
               path: path.join(process.env.SALE_PREVIEW_DIR, 'origem-' + width + '.png'),
@@ -1989,7 +2413,7 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         const fade = await card.evaluate(surface);
         assert.match(fade, /linear-gradient/);
         assert.equal(fade, await page.locator('.customer-panel .panel-header').evaluate(surface));
-        assert.equal(fade, await page.locator('.trade-option').evaluate(surface));
+        assert.equal(fade, await page.locator('.trade-intro .panel-header').evaluate(surface));
         const background = el => getComputedStyle(el).backgroundColor;
         const cardBackground = await card.evaluate(background);
         const buttonBackground = await changeBuyer.evaluate(background);
@@ -2022,18 +2446,41 @@ for (const scenario of ['normal', 'pending', 'blocked'])
       assert.equal(await page.locator('.buyer-identification').innerText(), 'NIF 123456789');
       const submit = page.getByRole('button', { name: 'Registar venda', exact: true });
       const readNotes = page.getByRole('checkbox', { name: 'Tomei conhecimento', exact: true });
+      if (scenario === 'normal') {
+        await page.getByRole('button',{name:'Adicionar recebimento',exact:true}).click();
+        const editor = page.locator('.receipt-editor');
+        await editor.getByRole('button',{name:'Adicionar à venda',exact:true}).click();
+        await editor.locator('[name$=".amount"][aria-invalid=true]').waitFor();
+        assert.equal(await readNotes.getAttribute('aria-invalid'),null);
+        assert.equal(await page.locator('.vehicle-review .crm-field-error').count(),0);
+        await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await editor.waitFor({state:'detached'});
+      }
       if (scenario === 'pending') {
         await page.setViewportSize({width: 1440, height: 900});
         await page.getByRole('checkbox', {name: /Cliente entrega carro/}).check();
       }
       if (scenario === 'blocked') assert.equal(await readNotes.count(), 0);
       else {
+        const noteLayout = () => readNotes.evaluate(input => {
+          const section = input.closest('section').getBoundingClientRect();
+          const label = input.parentElement;
+          return [section.height, ...[input, label, label.querySelector('svg'), label.querySelector('#sale-notes-ack')].flatMap(el => {
+            const rect = el.getBoundingClientRect();
+            return [rect.x - section.x, rect.y - section.y, rect.width, rect.height];
+          })];
+        });
+        const initialNotes = await noteLayout();
+        assert.equal(await page.locator('.vehicle-review .read-more').count(),0);
         await submit.click();
         assert.equal(await readNotes.evaluate(el => el.validity.valueMissing), true);
         const label = readNotes.locator('..');
+        assert.equal(await label.locator('.crm-field-error').innerText(),'Confirme a leitura.');
+        assert.equal(await page.locator('.vehicle-review [data-section-error-count]').isVisible(),false);
         const caption = await label.locator('span').first().boundingBox();
         const hint = await label.locator('.crm-field-error').boundingBox();
-        assert.ok(hint.y >= caption.y + caption.height - 1 && Math.abs(hint.x - caption.x) < 1);
+        assert.ok(hint.y + hint.height <= caption.y || hint.y >= caption.y + caption.height);
+        assert.deepEqual(await noteLayout(), initialNotes);
         const summary = page.locator('[data-form-error-summary]');
         if (scenario === 'pending') {
           await summary.getByRole('link',{name:/Retoma/}).click();
@@ -2041,6 +2488,10 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         } else assert.equal(await summary.count(), 0);
         assert.equal(posts, 0);
         await readNotes.check();
+        await page.locator('.vehicle-review').evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+        assert.deepEqual(await noteLayout(),initialNotes);
+        assert.equal(await page.locator('.vehicle-review .crm-field-error').count(),0);
+        assert.ok(await page.locator('#sale-notes-copy').isVisible());
         if (scenario === 'pending') {
           await submit.click();
           await page.waitForFunction(() => document.activeElement?.dataset.errorField === 'tradeIn.brand');
@@ -2120,11 +2571,14 @@ for (const scenario of ['normal', 'pending', 'blocked'])
           });
           await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
         }
+        await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+        await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
         const badge = page.locator('.documents .count');
         assert.ok(await margin.isVisible());
         assert.equal(await badge.count(), 0);
         const print = page.getByRole('group', {name:'Imprimir documentos',exact:true});
         assert.ok(await print.isVisible());
+        assert.match(await print.getByRole('link',{name:'Imprimir requerimento de registo automóvel'}).getAttribute('href'),/registo-automovel\.pdf/);
         await page.getByRole('button',{name:'Imprimir garantia do stand'}).click();
         await page.getByRole('dialog').waitFor();
         await page.keyboard.press('Escape');
@@ -2138,7 +2592,6 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         await page.getByRole('button', { name: 'Remover garantia-demo.pdf' }).click();
         assert.equal(await badge.count(), 0);
         await page.getByLabel('Anexar documentos da venda',{exact:true}).setInputFiles({name:'garantia-demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')});
-        assert.match(await page.getByRole('link',{name:'Imprimir requerimento de registo automóvel'}).getAttribute('href'),/registo-automovel\.pdf/);
         await page.getByRole('button', { name: 'garantia-demo.pdf', exact: true }).click();
         await page.getByRole('dialog', { name: 'Pré-visualização do documento' }).waitFor();
         await page.keyboard.press('Escape');

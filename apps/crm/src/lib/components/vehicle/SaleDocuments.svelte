@@ -2,18 +2,20 @@
   import { warrantyFormUrl } from '$lib/vehicles/registrationForm';
   import { crmPath } from '$lib/paths';
   import { sessionFetch } from '$lib/auth/session';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { slide } from 'svelte/transition';
   import Panel from '$lib/components/common/Panel.svelte';
-  import { FileText, ShieldCheck, Printer, Eye, X, Paperclip, Plus } from 'lucide-svelte';
+  import { FileText, ShieldCheck, Printer, Eye, X, Paperclip, Plus, ChevronDown } from 'lucide-svelte';
+  import { trackSaleDocuments } from '$lib/components/sale/saleDocumentDock';
   import SaleToolbarMenu from '$lib/components/sale/SaleToolbarMenu.svelte';
   import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
 
   let {
     scope,
     id,
-  }: { scope: 'sale' | 'vehicle' | 'draft'; id: string } = $props();
+    summary,
+  }: { scope: 'sale' | 'vehicle' | 'draft'; id: string; summary?: HTMLElement } = $props();
   type Row = { id: string; name: string; warranty: boolean };
   let saved = $state<Row[]>([]);
   let pending = $state.raw<File[]>([]);
@@ -21,8 +23,58 @@
   let picker = $state<HTMLInputElement>(null!);
   let submission = $state<HTMLInputElement>(null!);
   const maxBytes = 8 * 1024 * 1024;
-  let attachButton = $state<HTMLButtonElement>(null!);
-  let archive: HTMLDivElement;
+  let draftRoot = $state<HTMLElement>(null!);
+  let expanded = $state<HTMLDivElement>(null!);
+  let toolbar = $state<HTMLDivElement>(null!);
+  let compact = $state(false);
+  let menu = $state<'files' | 'print' | null>(null);
+  const menuId = $props.id();
+
+  function setCompact(value: boolean) {
+    if (compact === value) return;
+    const focused = document.activeElement;
+    const transfer = focused instanceof HTMLElement && draftRoot.contains(focused);
+    const print = focused?.closest('.print-options, .print-trigger');
+    compact = value;
+    menu = null;
+    if (transfer) void tick().then(() => {
+      const target = value
+        ? toolbar.querySelector<HTMLElement>(print ? '.print-trigger' : '.files-trigger')
+        : expanded.querySelector<HTMLElement>(print ? '.print-options a' : '.attach:enabled, .file button');
+      target?.focus({ preventScroll: true });
+    });
+  }
+  $effect(() => {
+    if (draft && summary) {
+      const column = summary;
+      const reduced = prefersReducedMotion.current;
+      return untrack(() => trackSaleDocuments(draftRoot, expanded, column, reduced, setCompact));
+    }
+  });
+  $effect(() => {
+    if (!menu) return;
+    function dismiss(event: Event) {
+      if (!draftRoot.contains(event.target as Node) && !dialog.open) menu = null;
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || dialog.open || !menu) return;
+      event.preventDefault();
+      toolbar.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus({ preventScroll: true });
+      menu = null;
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  });
+
+  function filesArea() {
+    return draftRoot.querySelector<HTMLElement>('.dock-menu') ?? expanded;
+  }
   let dialog: HTMLDialogElement;
   let loadState = $state<'loading' | 'ready' | 'error'>('loading');
   let retry = $state(0);
@@ -55,8 +107,9 @@
     issue = '';
     selectDocuments(pending.filter((_, i) => index !== i));
     await tick();
-    const buttons = archive.querySelectorAll<HTMLButtonElement>('.remove');
-    (buttons[Math.min(index, buttons.length - 1)] ?? attachButton)?.focus();
+    const area = filesArea();
+    const buttons = area.querySelectorAll<HTMLButtonElement>('.remove');
+    (buttons[Math.min(index, buttons.length - 1)] ?? area.querySelector<HTMLButtonElement>('.attach'))?.focus();
   }
 
   async function pickFiles(files: File[]) {
@@ -64,10 +117,11 @@
     const next = draft ? [...pending, ...files] : files;
     issue = validate(next);
     if (draft) {
+      if (compact) menu = 'files';
       if (!issue) selectDocuments(next);
       if (issue) {
         await tick();
-        archive.querySelector<HTMLElement>('[role="alert"]')?.focus({preventScroll:true});
+        filesArea().querySelector<HTMLElement>('[role="alert"]')?.focus({preventScroll:true});
       }
       return;
     }
@@ -171,13 +225,13 @@
 </script>
 
 {#snippet attach()}
-  <button class="attach" type="button" bind:this={attachButton} disabled={uploading || (draft && count === 5)} onclick={() => picker.click()}>
+  <button class="attach" type="button" disabled={uploading || (draft && count === 5)} onclick={() => picker.click()}>
     <Plus size={16} aria-hidden="true" />{uploading ? 'A anexar…' : draft && count === 5 ? 'Limite de 5 ficheiros' : 'Anexar ficheiros'}
   </button>
 {/snippet}
 
 {#snippet list()}
-  <div class="archive" bind:this={archive}>
+  <div class="archive">
     {#if issue}<p role="alert" tabindex="-1">{issue}</p>{/if}
     {#if draft || loadState === 'ready'}
       {#each draft ? pending : saved as f, i (f)}
@@ -212,10 +266,7 @@
   />
   {#if draft}<input hidden type="file" multiple name="documents" bind:this={submission} bind:files={submitted} />{/if}
 {/if}
-{#if draft}
-  <section class="documents draft" aria-label="Documentos da venda">
-    <Panel>
-      <div class="document-body">
+{#snippet attachments()}
         <div class="attachments">
           <div class="attachments-head">
             <h2><Paperclip size={15} aria-hidden="true" />Documentos da venda</h2>
@@ -241,9 +292,52 @@
             <p class="save-hint">Os anexos ficam guardados ao registar a venda.</p>
           {/if}
         </div>
-        <SaleToolbarMenu {printWarranty} />
+{/snippet}
+
+{#if draft}
+  <section class="documents draft" aria-label="Documentos da venda" bind:this={draftRoot}>
+    <Panel class="document-surface">
+      <div class="expanded" bind:this={expanded} inert={compact} aria-hidden={compact}>
+        <div class="document-body">
+          {@render attachments()}
+          <SaleToolbarMenu {printWarranty} />
+        </div>
+      </div>
+      <div class="toolbar" bind:this={toolbar} inert={!compact} aria-hidden={!compact}>
+        <button type="button" class="files-trigger" aria-expanded={menu === 'files'} aria-controls={menu === 'files' ? menuId : undefined}
+          onclick={() => menu = menu === 'files' ? null : 'files'}>
+          <span class="tool-icon"><Paperclip size={15} aria-hidden="true" /></span>
+          <span class="tool-text">
+            <span class="former-title" aria-hidden="true">Documentos da venda</span>
+            <span class="tool-title">Anexos</span>
+          </span>
+          {#if issue}
+            <span class="tool-count issue" aria-label="Rever ficheiro" role="img">!</span>
+          {:else if count}
+            <span class="tool-count">{count}</span>
+          {/if}
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        <button type="button" class="print-trigger" aria-expanded={menu === 'print'} aria-controls={menu === 'print' ? menuId : undefined}
+          onclick={() => menu = menu === 'print' ? null : 'print'}>
+          <span class="tool-icon"><Printer size={15} aria-hidden="true" /></span>
+          <span class="tool-text">
+            <span class="former-title" aria-hidden="true">Modelos para impressão</span>
+            <span class="tool-title">Imprimir</span>
+          </span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
       </div>
     </Panel>
+    {#if menu}
+      <div class="dock-menu" id={menuId}>
+        {#if menu === 'files'}
+          {@render attachments()}
+        {:else}
+          <SaleToolbarMenu {printWarranty} />
+        {/if}
+      </div>
+    {/if}
   </section>
 {:else}
   <section class="documents saved" aria-label="Documentos">
@@ -283,6 +377,133 @@
     border-radius: var(--radius-card);
   }
   .documents { container-type: inline-size; min-width: 0; }
+  .draft :global(.document-surface) { pointer-events: auto; }
+  @media screen {
+    .draft {
+      position: relative;
+      --fold: 0;
+      --heading-handoff: clamp(0, var(--fold) * 32, 1);
+      --compact-label: clamp(0, (var(--fold) - .42) * 3.5, 1);
+      --compact-detail: clamp(0, (var(--fold) - .62) * 2.8, 1);
+    }
+    .draft :global(.document-surface) {
+      position: relative;
+      margin-left: calc((100% - var(--column-width, 100%)) * var(--fold, 0));
+      height: var(--surface-height, auto);
+      overflow: clip;
+    }
+    .expanded {
+      position: relative;
+      width: calc(100cqw - 2px);
+      max-height: calc(45dvh - 2px);
+      overflow: auto;
+      scrollbar-width: thin;
+      opacity: clamp(0, 1.12 - var(--fold) * 1.85, 1);
+      transform-origin: left top;
+      transform: scale(calc(1 - var(--fold, 0) * var(--shrink, 0)));
+    }
+    .expanded .attachments-head h2, .expanded :global(.print-options h3) {
+      opacity: calc(1 - var(--heading-handoff));
+    }
+    .toolbar {
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: calc(var(--column-width, 100%) - 2px);
+      height: 72px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+      align-items: center;
+      padding: 7px;
+      container-type: inline-size;
+      opacity: var(--heading-handoff);
+    }
+    .toolbar::before {
+      content: '';
+      grid-area: 1 / 2;
+      background: var(--color-border);
+      height: 24px;
+      opacity: var(--compact-detail);
+    }
+    .toolbar button {
+      position: relative;
+      min-width: 0;
+      height: 100%;
+      justify-content: center;
+      gap: 8px;
+      padding-inline: 8px;
+      font: 550 13px/1.5 var(--font-sans);
+      translate: calc(var(--from-x, 0px) * (1 - var(--fold))) calc(var(--from-y, 0px) * (1 - var(--fold)));
+    }
+    .toolbar[inert] button { background: none; }
+    .tool-icon { display: grid; flex: none; color: var(--color-text-muted); }
+    .tool-text { display: grid; position: relative; }
+    .former-title {
+      position: absolute;
+      inset: 0 auto auto -2px;
+      white-space: nowrap;
+      color: var(--color-text-muted);
+      opacity: calc(1 - var(--compact-label));
+      translate: 0 calc(-6px * var(--compact-label));
+      pointer-events: none;
+    }
+    .tool-title {
+      opacity: var(--compact-label);
+      translate: 0 calc(7px * (1 - var(--compact-label)));
+    }
+    .tool-count {
+      min-width: 18px;
+      text-align: center;
+      font: 550 12px/18px var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      border-radius: 50%;
+      background: color-mix(in srgb, currentColor 9%, transparent);
+      color: var(--color-text-muted);
+      opacity: var(--compact-detail);
+    }
+    .toolbar button[aria-expanded='true'] { background: var(--color-bg-2); }
+    .toolbar button > :global(svg) { opacity: var(--compact-detail); color: var(--color-text-muted); }
+    .toolbar button[aria-expanded='true'] > :global(svg) { rotate: 180deg; }
+    .toolbar .issue { color: var(--color-red); }
+    @container (max-width: 302px) {
+      .toolbar button { gap: 6px; padding-inline: 6px; }
+    }
+    @container (max-width: 260px) {
+      .toolbar button > :global(svg) { display: none; }
+      .toolbar button { padding-inline: 3px; }
+    }
+    .dock-menu {
+      pointer-events: auto;
+      position: absolute;
+      inset: calc(100% + 6px) 0 auto auto;
+      width: var(--column-width);
+      container-type: inline-size;
+      padding: 15px;
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      max-height: calc(100dvh - var(--crm-sticky-offset, 12px) - 116px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      box-shadow: 0 12px 32px #0002;
+    }
+    .dock-menu :global(.print-options) {
+      grid-template-columns: 1fr;
+      padding: 0;
+      border: none;
+    }
+    .dock-menu .attachment-tools { display: grid; gap: 8px; }
+    .dock-menu .limits { text-align: center; }
+    @media (prefers-reduced-motion: no-preference) {
+      .toolbar button > :global(svg) { transition: rotate 180ms ease; }
+      .dock-menu { animation: open-menu 180ms var(--ease-brand); }
+    }
+  }
+  @media print { .toolbar, .dock-menu { display: none; } }
+  @keyframes open-menu {
+    from { clip-path: inset(0 0 100% round var(--radius-card)); transform: translateY(-4px); }
+    to { clip-path: inset(0 round var(--radius-card)); transform: translateY(0); }
+  }
   .archive-head, .archive-intro, .file, dialog header, button, .capacity {
     display: flex;
     align-items: center;

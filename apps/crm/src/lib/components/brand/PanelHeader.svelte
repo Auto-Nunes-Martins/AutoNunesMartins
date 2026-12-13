@@ -10,6 +10,7 @@
     focusTarget?: string;
     meta?: string;
     metaCount?: boolean;
+    titleGroup?: Snippet<[Snippet]>;
     actions?: Snippet;
     /** Override the icon color (e.g. "text-[#e6b800]" for the trophy). Defaults to text. */
     iconClass?: string;
@@ -24,6 +25,7 @@
     focusTarget,
     meta,
     metaCount = false,
+    titleGroup,
     actions,
     iconClass = 'text-[var(--color-text)]',
     variant = 'default',
@@ -36,14 +38,21 @@
 >
   <div class="flex items-center gap-2.5 min-w-0">
     <span class="panel-icon {iconClass}"><Icon size={variant === 'dashboard' ? 21 : 16} aria-hidden="true" /></span>
-    <svelte:element this={level === 2 ? 'h2' : 'h3'}
-      id={focusTarget}
-      tabindex={focusTarget ? -1 : undefined}
-      class:wrap-title={wrapTitle}
-      class="panel-heading-title truncate"
-    >
-      {title}
-    </svelte:element>
+    {#snippet heading()}
+      <svelte:element this={level === 2 ? 'h2' : 'h3'}
+        id={focusTarget}
+        tabindex={focusTarget ? -1 : undefined}
+        class:wrap-title={wrapTitle}
+        class="panel-heading-title truncate"
+      >
+        {title}
+      </svelte:element>
+    {/snippet}
+    {#if titleGroup}
+      {@render titleGroup(heading)}
+    {:else}
+      {@render heading()}
+    {/if}
     {#if meta}
       <span
         class:meta-count={metaCount}

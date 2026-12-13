@@ -14,11 +14,14 @@
   import { slide } from 'svelte/transition';
   import { sineInOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { Plus, X, Check, Landmark, Trash2, Pencil, CircleCheck, ArrowDownLeft } from 'lucide-svelte';
+  import { Plus, X, Check, Landmark, Trash2, Pencil, CircleCheck, ArrowDownLeft, Banknote, CreditCard, ReceiptText } from 'lucide-svelte';
   import { receiptMethods, receiptPayers, type receiptBalance } from '@anm/types';
   import NumericInput from '$lib/components/common/NumericInput.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import { formatEUR, formatDate } from '$lib/utils/format';
+  import { showInvalidFormFields } from '$lib/forms/formFeedback';
+
+  const methodIcons = { TRANSFER: Landmark, CASH: Banknote, CARD: CreditCard, OTHER: ReceiptText };
 
   let {
     payments = $bindable(),
@@ -82,7 +85,7 @@
     }
   }
 
-  let revealPlan: { node: HTMLFieldSetElement; from: number; last: number; distance: number } | undefined;
+  let revealPlan: { node: HTMLFieldSetElement; from: number; last: number; distance: number; sectionTop: number } | undefined;
 
   function expandEditor(node: HTMLFieldSetElement) {
     return {
@@ -95,7 +98,10 @@
           revealPlan = undefined;
           return;
         }
-        window.scrollTo({ top: plan.from + plan.distance * progress, behavior: 'instant' });
+        // The document toolbar may still be folding above us. Follow the
+        // section's actual position so both animations don't scroll it twice.
+        const shift = section.getBoundingClientRect().top + scrollY - plan.sectionTop;
+        window.scrollTo({ top: plan.from + (plan.distance + shift) * progress, behavior: 'instant' });
         plan.last = scrollY;
         if (progress === 1) revealPlan = undefined;
       },
@@ -131,7 +137,7 @@
     if (top >= inset && end <= bottom - (mobile ? 84 : 30)) return;
     const distance = Math.min(top - inset, end + (mobile || endOfSection ? 84 : 30) - bottom);
     if (opening && !prefersReducedMotion.current) {
-      revealPlan = { node, from: scrollY, last: scrollY, distance };
+      revealPlan = { node, from: scrollY, last: scrollY, distance, sectionTop: section.getBoundingClientRect().top + scrollY };
     } else {
       window.scrollBy({ top: distance, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
     }
@@ -190,11 +196,8 @@
       target.scrollIntoView({block:'center', behavior: prefersReducedMotion.current ? 'instant' : 'smooth'});
   }
   function accept(row: DraftPayment) {
-    const invalid = editor.querySelector<HTMLInputElement>('input:invalid, select:invalid');
-    if (invalid) {
-      invalid.reportValidity();
-      return;
-    }
+    // Adding a draft payment isn't a submission of the entire sale.
+    if (!editor.form || showInvalidFormFields(editor.form, editor)) return;
     if (!balanceError) void finish(row);
   }
   async function toggleFinance() {
@@ -346,18 +349,22 @@
         </div>
       </fieldset>
     {:else}
+      {@const MethodIcon = methodIcons[row.method || 'OTHER']}
       <div class="posted" transition:slide={editorMotion}>
-        <div>
-          <strong>{row.kind === 'DEPOSIT' ? 'Sinal' : 'Pagamento'} · {receiptPayers[row.payer]}</strong>
-          <small>{row.method && receiptMethods[row.method]} · {formatDate(row.receivedOn)}{row.reference ? ' · ' + row.reference : ''}</small>
+        <span class="method-icon" aria-hidden="true"><MethodIcon size={17} strokeWidth={1.7} /></span>
+        <strong class="posted-title">{row.kind === 'DEPOSIT' ? 'Sinal' : 'Pagamento'} {row.payer === 'LENDER' ? 'da financeira' : 'do cliente'}</strong>
+        <strong class="posted-value">{formatEUR(row.amount)}</strong>
+        <div class="posted-meta">
+          <span>{row.method && receiptMethods[row.method]}</span>
+          <time datetime={row.receivedOn ?? undefined}>{formatDate(row.receivedOn)}</time>
+          {#if row.reference}<small>Ref. {row.reference}</small>{/if}
           {#if row.receivedOn && row.receivedOn > latest}<small class="warning">Reveja a data do recebimento.</small>{/if}
         </div>
-        <strong>{formatEUR(row.amount)}</strong>
         <div class="row-actions">
-          <button type="button" class="control" data-edit={row.id} disabled={!!editing}
+          <button type="button" class="control" data-edit={row.id} disabled={!!editing} title="Editar recebimento"
             aria-label={'Editar recebimento de ' + formatEUR(row.amount)}
-            onclick={() => openPayment(row)}><Pencil size={15}/>Editar</button>
-          <button type="button" class="control" disabled={!!editing}
+            onclick={() => openPayment(row)}><Pencil size={16}/></button>
+          <button type="button" class="control remove" disabled={!!editing} title="Remover recebimento"
             aria-label={'Remover recebimento de ' + formatEUR(row.amount)}
             onclick={() => finish(row,true)}><Trash2 size={15} /></button>
         </div>
@@ -367,9 +374,6 @@
       {/each}
     {/if}
   {/each}
-  {#if !editing && canAddReceipt && payments.length < 1 && !Number(deposit)}
-    <p class="hint" transition:slide={editorMotion}>Adicione um sinal ou pagamento já recebido. Pode registar o restante depois da venda.</p>
-  {/if}
   <div class="actions">
     {#if !editing && canAddReceipt}
       <div class="add-action" transition:slide={editorMotion}>
@@ -454,16 +458,7 @@
   .split { font-size: 13px; color: var(--color-text-muted); margin-bottom: 12px; }
   b { font-weight: 600; color: var(--color-text); margin-left: 4px; }
   .warning, p[role="alert"] { color: var(--color-red-soft); }
-  .posted .warning { margin-top: 8px; }
-  .hint { padding-bottom: 2px; }
   .deposit { padding-block: 5px; }
-  .posted > div:first-child {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .posted > strong { white-space: nowrap; }
-  .row-actions .control { padding-inline: 10px; }
   .control:disabled { opacity: .5; cursor: default; }
   .fill-balance {
     display: inline-flex;
@@ -530,15 +525,13 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-red) 12%, transparent);
   }
   .deposit,
-  .posted,
   .actions,
   .control,
   .editor-actions {
     display: flex;
     align-items: center;
   }
-  .deposit,
-  .posted {
+  .deposit {
     justify-content: space-between;
     gap: 12px;
   }
@@ -548,19 +541,73 @@
     color: var(--color-text-muted);
     font-size: 13px;
   }
-  .deposit strong,
-  .posted strong {
+  .deposit strong {
     color: var(--color-text);
     font-weight: 550;
     font-variant-numeric: tabular-nums;
   }
   .posted {
-    font-size: 14px;
-    padding: 12px 0;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto auto;
+    grid-template-areas: 'icon title value actions' 'icon meta value actions';
+    gap: 4px 12px;
+    align-items: center;
+    padding-block: 14px;
     border-bottom: 1px solid var(--color-border);
   }
-  .posted small {
-    display: block;
+  .method-icon {
+    grid-area: icon;
+    display: grid;
+    place-items: center;
+    height: 36px;
+    border-radius: var(--crm-field-radius);
+    color: var(--color-text-muted);
+    background: var(--color-bg-2);
+  }
+  .posted-title {
+    grid-area: title;
+    font: 550 14px/1.35 var(--font-sans);
+  }
+  .posted-value {
+    grid-area: value;
+    text-align: end;
+    font: 650 18px/1.2 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .posted-meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 10px;
+    color: var(--color-text-muted);
+    font: 400 12px/1.45 var(--font-sans);
+  }
+  .posted-meta time { white-space: nowrap; }
+  .posted-meta time::before { content: '·'; margin-right: 10px; }
+  .posted-meta small { flex-basis: 100%; font-size: inherit; overflow-wrap: anywhere; }
+  .posted .row-actions {
+    grid-area: actions;
+    justify-self: end;
+    gap: 2px;
+    margin-inline-end: -6px;
+  }
+  .row-actions .control {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    color: var(--color-text-muted);
+    background: transparent;
+  }
+  .row-actions .control:enabled:is(:hover, :focus-visible) {
+    background: var(--color-interaction-hover);
+    color: var(--color-text);
+  }
+  .row-actions .remove:enabled:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+    color: var(--color-danger);
   }
   fieldset {
     border: 0;
@@ -682,8 +729,13 @@
   @container (max-width: 640px) {
     .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .finance-content { grid-template-columns: 1fr; }
-    .posted { flex-wrap: wrap; }
-    .row-actions { width: 100%; justify-content: flex-end; }
+    .posted {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'title value' 'meta actions';
+      gap: 4px 8px;
+      padding-block: 12px 8px;
+    }
+    .method-icon { display: none; }
   }
   @container (max-width: 490px) {
     .fields { gap: 10px 8px; }
@@ -698,7 +750,9 @@
     .due { width: 100%; text-align: left; }
     .due small { justify-content: flex-start; }
     .editor-actions .control { padding-inline: 8px; gap: 4px; }
-    .posted > div:first-child { flex-basis: 135px; }
+    .posted-meta { flex-direction: column; gap: 1px; }
+    .posted-meta time::before { content: none; }
+    .posted-value { font-size: 17px; }
   }
   @container (max-width: 305px) {
     .fields { grid-template-columns: minmax(0, 1fr); }
@@ -710,6 +764,7 @@
     from { opacity: .25; transform: scale(.65); }
   }
   @media (pointer: coarse) {
+    .row-actions .control { width: 44px; min-height: 44px; }
     .control {
       min-height: 44px;
     }

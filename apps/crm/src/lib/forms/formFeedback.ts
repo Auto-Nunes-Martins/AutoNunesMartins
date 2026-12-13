@@ -143,6 +143,7 @@ const requiredReasons: Record<string, string> = {
   licensePlate: 'Indique a matrícula.',
   purchasePrice: 'Indique o preço de compra.',
   salePrice: 'Indique o preço de venda.',
+  reviewedVehicleNotes: 'Confirme a leitura.',
   acquisitionDate: 'Indique a data de aquisição.',
 };
 type NativeField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -403,8 +404,8 @@ export function showFormErrors(form: HTMLFormElement, failure: FormFailure = {})
 }
 
 /** Show native constraints inside the CRM without a browser validation popup. */
-export function showInvalidFormFields(form: HTMLFormElement) {
-  const invalid = [...form.elements].filter(
+export function showInvalidFormFields(form: HTMLFormElement, scope: HTMLFieldSetElement | HTMLFormElement = form) {
+  const invalid = [...scope.elements].filter(
     (field): field is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
       (field instanceof HTMLInputElement ||
         field instanceof HTMLSelectElement ||
@@ -413,6 +414,12 @@ export function showInvalidFormFields(form: HTMLFormElement) {
       !field.validity.valid,
   );
   if (!invalid.length) return false;
+  if (scope !== form) {
+    // A subform action should neither show nor clear issues elsewhere in the sale.
+    for (const field of invalid) addFieldError(field, nativeReason(field));
+    focusField(invalid[0]!);
+    return true;
+  }
   showFormErrors(form, {
     issues: invalid.map((field) => ({
       path: [field.dataset.errorField ?? field.name],

@@ -1,17 +1,16 @@
 <script lang="ts">
-  import FilterChoice from '$lib/components/common/FilterChoice.svelte';
   import { sessionFetch } from '$lib/auth/session';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import { crmPath, crmRoute } from '$lib/paths';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { panelTiming, panelTransition } from './panelTransition';
-  import { fade, fly, slide } from 'svelte/transition';
+  import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { page } from '$app/stores';
   import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import { taskSavedToast } from '$lib/components/task/taskSavedToast';
-  import { ChevronRight, ListChecks, Play, Plus, X } from 'lucide-svelte';
+  import { ArrowUp, ArrowUpRight, CalendarDays, Check, Flag, ListChecks, Plus, UserRound, X } from 'lucide-svelte';
   import { mobileDrawer } from '$lib/stores/sidebar';
   import { quickTask } from '$lib/stores/quickTask';
   import { formatDate } from '$lib/utils/format';
@@ -25,7 +24,7 @@
     { value: 'none', label: 'Sem data' },
     { value: 'today', label: 'Hoje' },
     { value: 'tomorrow', label: 'Amanhã' },
-    { value: 'week', label: 'Esta semana' },
+    { value: 'week', label: '+7 dias' },
   ];
 
   type Scope = 'all' | 'mine' | 'general';
@@ -49,32 +48,13 @@
     if (choice === 'week') d.setDate(d.getDate() + 7);
     return toISODate(d);
   }
-  function isToday(iso: string | null): boolean {
-    if (!iso) return false;
-    const d = new Date(iso);
-    const t = new Date();
-    return (
-      d.getFullYear() === t.getFullYear() &&
-      d.getMonth() === t.getMonth() &&
-      d.getDate() === t.getDate()
-    );
-  }
   function isOverdue(task: TaskDto): boolean {
-    if (!task.dueDate || task.status === 'DONE') return false;
-    return new Date(task.dueDate) < new Date(new Date().toISOString().slice(0, 10));
+    return !!task.dueDate && task.dueDate.slice(0, 10) < toISODate(new Date());
   }
   function shortName(name: string): string {
     const parts = name.trim().split(/\s+/);
     if (parts.length === 1) return parts[0] ?? '';
     return `${parts[0]} ${parts.at(-1)?.[0] ?? ''}.`;
-  }
-  function initialsOf(name: string): string {
-    return name
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() ?? '')
-      .join('');
   }
 
   // ─── Component state ───────────────────────────────────────────────────────
@@ -98,11 +78,25 @@
   let dateReset = $state(0);
   let assigneeChoice = $state<string>('');
 
-  // List filter (desktop only)
-  let scope = $state<Scope>('all');
+  const currentUserId = $derived(
+    ($page.data as { currentUser?: { id?: string } | null })?.currentUser?.id ?? '',
+  );
 
-  // Per-row pending state advances
-  let advancing = $state<Set<string>>(new Set());
+  type Detail = 'due' | 'priority' | 'assignee';
+  let detail = $state<Detail | null>(null);
+  const dueLabel = $derived(dueChoice === 'custom'
+    ? (customDate ? formatDate(customDate) : 'Data inválida')
+    : DUE_PRESETS.find(d => d.value === dueChoice)?.label ?? 'Data');
+  const assignedTo = $derived(!assigneeChoice ? 'Geral' : assigneeChoice === currentUserId
+    ? 'Para mim' : shortName(users.find(u => u.id === assigneeChoice)?.name ?? 'Equipa'));
+  let scope = $state<Scope>('all');
+  let loadedScope = $state<Scope>();
+  let pending = $state<Record<string, TaskDto['status']>>({});
+  let queue = $state<HTMLDivElement>();
+
+  function showDetail(next: Detail) {
+    detail = detail === next ? null : next;
+  }
 
   // Element refs
   let panelEl = $state<HTMLDivElement | null>(null);
@@ -110,36 +104,15 @@
   let titleInput = $state<HTMLInputElement | null>(null);
   let opener: HTMLElement | null = null;
   let keyboardInset = $state(0);
-  let dragPanelHeight = 380;
+  let dragPanelHeight = 620;
 
-  // ─── Drag-to-open / drag-to-close (mobile) ─────────────────────────────
-  // Native bottom-sheet feel: drag up from the bubble to reveal, drag down
-  // on the header to dismiss. Snaps to the nearest state on release based on
-  // distance dragged. Movements under TAP_THRESHOLD fall through to the
-  // regular click handler so quick taps still toggle.
-  const PANEL_PX = 380; // approximate sheet height — used to map drag → clip %
-  const TAP_THRESHOLD = 6; // px movement under which it's considered a tap
-  const OPEN_SNAP_PX = 56; // drag-up distance that snaps to fully open
-  const CLOSE_SNAP_PX = 70; // drag-down distance that snaps to closed
+  // Only the mobile header supports dragging. The desktop launcher is a button.
   let dragDelta = $state(0);
   let isDragging = $state(false);
-  let dragOrigin = $state<'bubble' | 'header' | null>(null);
-  let dragStartY = 0;
-  let suppressClick = false;
+  let dragStartY: number | null = null;
 
   // ─── Derived state ─────────────────────────────────────────────────────────
-  const currentUserId = $derived(
-    ($page.data as { currentUser?: { id?: string } | null })?.currentUser?.id ?? '',
-  );
-
-  // Live clip % for the mobile sheet. Base value comes from isOpen; while the
-  // user drags we add the delta so the sheet tracks the finger 1:1. Clamped
-  // to [0, 100].
-  const mobileClipPct = $derived.by(() => {
-    const base = isOpen ? 0 : 100;
-    const pct = base + (dragDelta / dragPanelHeight) * 100;
-    return Math.min(100, Math.max(0, pct));
-  });
+  const mobileClipPct = $derived(isOpen ? Math.min(100, dragDelta / dragPanelHeight * 100) : 100);
 
   $effect(() => {
     const id = currentUserId;
@@ -148,11 +121,10 @@
     });
   });
 
-  // Refetch list when scope changes while panel is open (desktop only)
   $effect(() => {
-    if (isOpen && !isMobile) {
-      void load(scope);
-    }
+    const filter = scope;
+    if (isOpen && shouldRender) untrack(() => void load(filter));
+    return () => loadController?.abort();
   });
 
   // ─── Visibility rules ──────────────────────────────────────────────────────
@@ -171,7 +143,7 @@
     loading = true;
     loadError = null;
     try {
-      const qs = new URLSearchParams({ status: 'TODO', scope: currentScope });
+      const qs = new URLSearchParams({ scope: currentScope });
       const res = await sessionFetch(crmPath(`/api/tasks?${qs.toString()}`), {
         signal,
         headers: { accept: 'application/json' },
@@ -179,7 +151,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { items: TaskDto[] };
       if (signal.aborted) return;
-      const list = (data.items ?? []).filter((task) => !advancing.has(task.id));
+      const list = (data.items ?? []).filter(task => task.status !== 'DONE');
       const PR: Record<Priority, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
       list.sort((a, b) => {
         const ao = isOverdue(a) ? 0 : 1;
@@ -192,6 +164,8 @@
         const db = b.dueDate ? new Date(b.dueDate).getTime() : Number.POSITIVE_INFINITY;
         return da - db;
       });
+      if (currentScope !== loadedScope && queue) queue.scrollTop = 0;
+      loadedScope = currentScope;
       items = list;
     } catch {
       if (!signal.aborted) loadError = 'Não foi possível carregar as tarefas. Tente novamente.';
@@ -215,26 +189,22 @@
     }
   }
 
-  function toggle() {
-    quickTask.toggle();
-  }
-
   // Side effects when the panel opens/closes — runs regardless of trigger
   // (bubble click, bottom-nav "+", drag-snap, Escape, etc.).
   $effect(() => {
-    if (isOpen) {
+    if (isOpen && shouldRender) {
       if (!panelEl?.contains(document.activeElement))
         opener = document.activeElement as HTMLElement;
-      void loadUsers();
+      untrack(() => void loadUsers());
       void tick().then(() => {
         if (!isOpen || !shouldRender) return;
         if (isMobile) panelEl?.focus({ preventScroll: true });
-        else titleInput?.focus();
+        else titleInput?.focus({ preventScroll: true });
       });
     }
   });
   $effect(() => {
-    if (!isOpen || !isMobile) return;
+    if (!isOpen || !shouldRender || !isMobile) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -243,63 +213,22 @@
   });
 
   // ─── Drag handlers ─────────────────────────────────────────────────────
-  function startDrag(origin: 'bubble' | 'header', e: PointerEvent) {
-    if (!isMobile) return;
-    dragPanelHeight = panelEl?.getBoundingClientRect().height || PANEL_PX;
-    // Let form fields and inner buttons handle their own taps.
-    const tgt = e.target as HTMLElement;
-    if (
-      tgt.closest(
-        'input, select, textarea, .qt-close, .qt-submit, .qt-chip, .qt-advance, .qt-footer-link',
-      )
-    )
-      return;
+  function startDrag(e: PointerEvent) {
+    if (!isMobile || (e.target as HTMLElement).closest('button')) return;
+    dragPanelHeight = panelEl?.getBoundingClientRect().height || 620;
     dragStartY = e.clientY;
-    dragOrigin = origin;
-    isDragging = false;
-    dragDelta = 0;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
   }
-
   function onDragMove(e: PointerEvent) {
-    if (dragOrigin === null) return;
-    const dy = e.clientY - dragStartY;
-    if (!isDragging) {
-      if (Math.abs(dy) < TAP_THRESHOLD) return;
-      isDragging = true;
-      try {
-        (e.currentTarget as Element).setPointerCapture(e.pointerId);
-      } catch {
-        /* unsupported */
-      }
-    }
-    // Constrain by origin: bubble drags up only, header drags down only.
-    dragDelta = dragOrigin === 'bubble' ? Math.min(0, dy) : Math.max(0, dy);
+    if (dragStartY === null) return;
+    dragDelta = Math.max(0, e.clientY - dragStartY);
+    isDragging = dragDelta > 0;
   }
-
-  function endDrag() {
-    if (dragOrigin === null) return;
-    const origin = dragOrigin;
-    dragOrigin = null;
-    if (!isDragging) return; // tap — let click handler run
+  function endDrag(e: PointerEvent) {
+    if (e.type === 'pointerup' && dragDelta >= 70) close();
+    dragStartY = null;
     isDragging = false;
-    const moved = Math.abs(dragDelta);
-    if (origin === 'bubble' && moved >= OPEN_SNAP_PX) {
-      quickTask.open();
-    } else if (origin === 'header' && moved >= CLOSE_SNAP_PX) {
-      quickTask.close();
-    }
-    // Else: snap back to previous state (clip transitions to base via CSS).
     dragDelta = 0;
-    // Block the click that browsers synthesize after a touch sequence.
-    suppressClick = true;
-    setTimeout(() => {
-      suppressClick = false;
-    }, 120);
-  }
-
-  function onBubbleClick() {
-    if (suppressClick) return;
-    void toggle();
   }
 
   function close() {
@@ -318,7 +247,10 @@
       return;
     }
     if (dueChoice === 'custom' && !customDate) {
-      toast.error('Escolhe uma data ou desliga a data personalizada.');
+      detail = 'due';
+      await tick();
+      panelEl?.querySelector<HTMLInputElement>('.qt-date-input')?.focus({ preventScroll: true });
+      toast.error('Complete a data ou selecione «Sem data».');
       return;
     }
     creating = true;
@@ -340,13 +272,27 @@
         const errBody = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(errBody.error ?? `HTTP ${res.status}`);
       }
-      taskSavedToast('Tarefa criada.', { description: t });
+      const delegated = assigneeChoice && assigneeChoice !== currentUserId;
+      if (delegated) {
+        // Another user's personal queue isn't visible on this board.
+        toast.success('Tarefa atribuída a ' + assignedTo, { description: t });
+      } else {
+        taskSavedToast('Tarefa criada.', { description: t });
+      }
       title = '';
       customDate = '';
-      if (dueChoice === 'custom') dueChoice = 'none';
-      if (!isMobile) titleInput?.focus();
-      // Only refetch the desktop list — mobile has no list to refresh.
-      if (!isMobile) await load();
+      dateReset++;
+      dueChoice = 'none';
+      priority = 'MEDIUM';
+      detail = null;
+      if (isOpen && !delegated) {
+        if (queue) queue.scrollTop = 0;
+        const outsideFilter = scope === 'general' ? !!assigneeChoice
+          : scope === 'mine' && assigneeChoice !== currentUserId;
+        if (outsideFilter) scope = 'all';
+        else void load();
+      }
+      assigneeChoice = currentUserId;
       void invalidateAll().catch(() =>
         toast.message('Tarefa criada. Atualize o quadro para ver os dados mais recentes.'),
       );
@@ -354,45 +300,53 @@
       toast.error(`Falha ao criar: ${(err as Error).message}`);
     } finally {
       creating = false;
+      await tick();
+      if (isOpen && !isMobile && !title) titleInput?.focus({ preventScroll: true });
     }
   }
 
-  async function advance(task: TaskDto) {
-    if (advancing.has(task.id)) return;
-    advancing = new Set(advancing).add(task.id);
-    const previousIndex = items.findIndex((t) => t.id === task.id);
-    const previousScope = scope;
-    items = items.filter((t) => t.id !== task.id);
-    let rejected = false;
+  async function setStatus(task: TaskDto, status: TaskDto['status']) {
+    if (pending[task.id]) return;
+    pending[task.id] = status;
+    const wasFocused = document.activeElement;
     try {
       const res = await sessionFetch(crmPath(`/tarefas/${task.id}/status`), {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status: 'IN_PROGRESS' }),
+        body: JSON.stringify({ status }),
       });
-      rejected = res.status >= 400 && res.status < 500;
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      taskSavedToast('Tarefa em curso.', { description: task.title });
+      if (!res.ok) {
+        if (res.status >= 500) throw new Error();
+        toast.error('A alteração foi recusada. Verifique a tarefa e tente novamente.');
+        return;
+      }
+      const result = await res.json().catch(() => null);
+      if (status === 'DONE') {
+        const row = wasFocused instanceof Element ? wasFocused.closest('.qt-row') : null;
+        if (row && document.activeElement === wasFocused) {
+          const neighbour = row.nextElementSibling ?? row.previousElementSibling;
+          const fallback = isMobile ? panelEl : titleInput;
+          (neighbour?.querySelector<HTMLButtonElement>('.qt-done') ?? fallback)?.focus({ preventScroll: true });
+        }
+        items = items.filter(t => t.id !== task.id);
+      } else {
+        items = items.map(t => t.id === task.id ? { ...t, status } : t);
+      }
+      const message = { DONE: 'Tarefa concluída.', IN_PROGRESS: 'Tarefa em curso.', TODO: 'Tarefa a fazer.' };
+      taskSavedToast(message[status], {
+        description: task.title,
+        cleanupDate: result?.nextCleanupDate,
+        nextOccurrenceDate: result?.nextOccurrenceDate,
+      });
       void invalidateAll().catch(() =>
         toast.message('Estado guardado. Atualize o quadro para ver os dados mais recentes.'),
       );
     } catch {
-      // Restore only this row, never undo another task's successful update.
-      if (rejected && scope === previousScope && !items.some((item) => item.id === task.id)) {
-        const next = [...items];
-        next.splice(Math.max(0, previousIndex), 0, task);
-        items = next;
-      }
-      if (rejected) toast.error('A alteração foi recusada. A tarefa mantém o estado anterior.');
-      else {
-        toast.message('Não foi possível confirmar a alteração. A atualizar a lista de tarefas.');
-        advancing = new Set([...advancing].filter((id) => id !== task.id));
-        await load();
-      }
+      toast.message('Não foi possível confirmar a alteração. A atualizar a lista de tarefas.');
     } finally {
-      const next = new Set(advancing);
-      next.delete(task.id);
-      advancing = next;
+      delete pending[task.id];
+      // Supersede any request started before the write, including a change of filter.
+      if (isOpen && shouldRender) void load();
     }
   }
 
@@ -407,12 +361,13 @@
   }
   function onDocClick(e: MouseEvent) {
     if (!isOpen) return;
-    // An optimistic advance can remove the clicked row before this listener runs.
+    // A status update can remove the clicked row before this listener runs.
     // The original event path still identifies the click as inside the panel.
     const path = e.composedPath();
     if (
       (panelEl && path.includes(panelEl)) ||
       (bubbleEl && path.includes(bubbleEl)) ||
+      path.some(node => node instanceof Element && node.matches('.crm-simple-options')) ||
       isOwnedDatePopup(e.target)
     )
       return;
@@ -421,13 +376,18 @@
 
   function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || isOwnedDatePopup(e.target)) return;
-    if (e.key === 'Escape' && isOpen) close();
+    if (e.key === 'Escape' && isOpen) {
+      if (detail) {
+        panelEl?.querySelector<HTMLButtonElement>('[aria-expanded="true"].qt-detail')?.focus();
+        detail = null;
+      } else close();
+    }
     if (e.key === 'Tab' && isOpen && isMobile && panelEl) {
       const controls = [
         ...panelEl.querySelectorAll<HTMLElement>(
           'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),[tabindex="0"]',
         ),
-      ].filter((node) => node.getClientRects().length > 0);
+      ].filter((node) => !node.closest('[inert]') && node.getClientRects().length > 0);
       const first = controls[0],
         last = controls.at(-1);
       if (
@@ -480,11 +440,11 @@
     }
   });
 
-  function dueRel(task: TaskDto): { label: string; tone: 'red' | 'warning' | 'muted' } {
-    if (!task.dueDate) return { label: '—', tone: 'muted' };
-    if (isOverdue(task)) return { label: 'atrasada', tone: 'red' };
-    if (isToday(task.dueDate)) return { label: 'hoje', tone: 'warning' };
-    return { label: formatDate(task.dueDate), tone: 'muted' };
+  function dueText(iso: string) {
+    const date = iso.slice(0, 10);
+    if (date === resolveDue('today', '')) return 'Hoje';
+    if (date === resolveDue('tomorrow', '')) return 'Amanhã';
+    return formatDate(iso);
   }
 </script>
 
@@ -514,17 +474,14 @@
     <button
       bind:this={bubbleEl}
       type="button"
-      onclick={onBubbleClick}
-      onpointerdown={(e) => startDrag('bubble', e)}
-      onpointermove={onDragMove}
-      onpointerup={endDrag}
-      onpointercancel={endDrag}
+      onclick={() => quickTask.toggle()}
       class="qt-bubble {isOpen ? 'is-open' : ''}"
       aria-label="Tarefas rápidas"
       aria-expanded={isOpen}
       aria-haspopup="dialog"
     >
-      <ListChecks class="h-[22px] w-[22px]" />
+      <span class="qt-glyph"><ListChecks size={23} strokeWidth={1.85} /></span>
+      <span class="qt-dismiss"><X size={21} /></span>
     </button>
   {/if}
 
@@ -533,7 +490,7 @@
       class="qt-header"
       role={isMobile ? 'region' : undefined}
       aria-label={isMobile ? 'Cabeçalho — arraste para baixo para fechar' : undefined}
-      onpointerdown={(e) => startDrag('header', e)}
+      onpointerdown={startDrag}
       onpointermove={onDragMove}
       onpointerup={endDrag}
       onpointercancel={endDrag}
@@ -542,205 +499,159 @@
         <!-- Drag handle hint: a thin grabber centred above the title row. -->
         <div class="qt-grabber" aria-hidden="true"></div>
       {/if}
-      <div class="qt-header-title">
-        <span class="qt-header-icon">
-          <ListChecks size={21} strokeWidth={2.4} aria-hidden="true" />
-        </span>
-        <h3>{isMobile ? 'Nova tarefa' : 'Tarefas'}</h3>
-      </div>
+      <h3>Tarefas</h3>
       <button type="button" class="qt-close crm-panel-close" onclick={close} aria-label="Fechar">
-        <X class="h-4 w-4" />
+        <X size={17} />
       </button>
     </header>
 
-    <!-- ─── Quick-add (always shown) ───────────────────────────────────── -->
-    <form class="qt-add" onsubmit={handleSubmit}>
-      <div class="qt-input-wrap">
-        <input
-          bind:this={titleInput}
-          bind:value={title}
-          type="text"
-          aria-label="Título da nova tarefa"
-          maxlength="160"
-          placeholder="O que precisa de ser feito?"
-          class="qt-input"
-          disabled={creating}
-        />
-        {#if !isMobile}<button
-            type="submit"
-            class="qt-submit"
-            disabled={creating || !title.trim()}
-            aria-label="Criar tarefa"
-          >
-            <Plus class="h-4 w-4" />
-          </button>{/if}
-      </div>
-
-      <div class="qt-form-row">
-        <span class="qt-form-label">Prioridade</span>
-        <div class="qt-chips">
-          {#each PRIORITIES as p (p.value)}
-            {@const active = priority === p.value}
-            <FilterChoice
-              compact
-              selected={active}
-              markerColor={p.color}
-              onclick={() => (priority = p.value)}>{p.label}</FilterChoice
-            >
-          {/each}
+    <div class="qt-workspace">
+      <form class="qt-add" novalidate onsubmit={handleSubmit}>
+        <div class="qt-entry">
+          <input bind:this={titleInput} bind:value={title} type="text" aria-label="Título da nova tarefa"
+            maxlength="160" placeholder="O que precisa de ser feito?" class="qt-input" readonly={creating} />
+          <button type="submit" class="qt-submit" disabled={creating || !title.trim()}
+            aria-label="Criar tarefa" title="Criar tarefa">
+            {#if creating}…{:else}<ArrowUp size={19} strokeWidth={2.2} />{/if}
+          </button>
         </div>
-      </div>
-
-      <div class="qt-form-row">
-        <span class="qt-form-label">Prazo</span>
-        <div class="qt-chips">
-          {#each DUE_PRESETS as d (d.value)}
-            {@const active = dueChoice === d.value}
-            <FilterChoice
-              compact
-              selected={active}
-              onclick={() => {
-                dueChoice = d.value;
-                customDate = '';
-                dateReset++;
-              }}>{d.label}</FilterChoice
-            >
-          {/each}
-          <div
-            class="qt-date-wrap {dueChoice === 'custom' ? 'is-active' : ''}"
-            title="Data personalizada"
-          >
-            {#key dateReset}
-              <DateInput
-                bind:value={customDate}
-                oninput={event => { dueChoice = event.currentTarget.value ? 'custom' : 'none'; }}
-                class="qt-date-input"
-                aria-label="Data personalizada"
-              />
-            {/key}
+        <div class="qt-options" inert={creating}>
+          <button type="button" class="qt-detail" aria-expanded={detail === 'due'}
+            aria-label={'Prazo: ' + dueLabel} onclick={() => showDetail('due')}>
+            <CalendarDays size={15} /><span>{dueLabel}</span>
+          </button>
+          <button type="button" class="qt-detail" aria-expanded={detail === 'priority'}
+            aria-label={'Prioridade: ' + taskPriority(priority).label} onclick={() => showDetail('priority')}>
+            <Flag size={14} color={priority === 'MEDIUM' ? 'currentColor' : taskPriority(priority).color} />
+            <span>{taskPriority(priority).label}</span>
+          </button>
+          <button type="button" class="qt-detail" aria-expanded={detail === 'assignee'}
+            aria-label={'Responsável: ' + assignedTo} onclick={() => showDetail('assignee')}>
+            <UserRound size={15} /><span>{assignedTo}</span>
+          </button>
+        </div>
+        <div class="qt-drawer" inert={creating || detail !== 'due'}>
+          <div>
+            <div class="qt-settings">
+              <div class="qt-choices" role="group" aria-label="Prazo">
+                {#each DUE_PRESETS as d (d.value)}
+                  <button type="button" aria-pressed={dueChoice === d.value}
+                    onclick={() => { dueChoice = d.value; customDate = ''; dateReset++; }}>{d.label}</button>
+                {/each}
+              </div>
+              <div class="qt-date-wrap" class:is-active={dueChoice === 'custom'}>
+                {#key dateReset}
+                  <DateInput bind:value={customDate}
+                    oninput={event => { dueChoice = event.currentTarget.value ? 'custom' : 'none'; }}
+                    class="qt-date-input" aria-label="Data personalizada" />
+                {/key}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-
-      <div class="qt-form-row">
-        <span class="qt-form-label">Para</span>
-        <div class="qt-assignee-wrap">
-          <select bind:value={assigneeChoice} class="qt-assignee" aria-label="Atribuir a">
-            {#if currentUserId}
-              <option value={currentUserId}>Para mim</option>
-            {/if}
-            <option value="">— Geral (todos) —</option>
-            {#each users.filter((u) => u.id !== currentUserId) as u (u.id)}
-              <option value={u.id}>{u.name}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
-      {#if isMobile}
-        <button type="submit" class="qt-create" disabled={creating || !title.trim()}>
-          <Plus size={18} aria-hidden="true" />{creating ? 'A criar…' : 'Criar tarefa'}
-        </button>
-      {/if}
-    </form>
-
-    <!-- ─── List (DESKTOP ONLY) ──────────────────────────────────────────
-           The header (label + scope filter) lives OUTSIDE the scroll area
-           so it never overlays rows when the user scrolls — it's a fixed
-           strip above the list, with the rows scrolling under nothing. -->
-    {#if !isMobile}
-      <section class="qt-list-section">
-        <div class="qt-list-header">
-          <span class="qt-section-label">A fazer</span>
-          <div class="qt-scope">
-            {#each SCOPES as s (s.value)}
-              {@const active = scope === s.value}
-              <FilterChoice compact selected={active} onclick={() => (scope = s.value)}
-                >{s.label}</FilterChoice
-              >
-            {/each}
-          </div>
-        </div>
-
-        <div class="qt-list-scroll">
-          {#if loading && items.length === 0}
-            <div class="qt-empty" in:fade={{ duration: $reducedMotion ? 0 : 160 }}>A carregar…</div>
-          {:else if loadError}
-            <div class="qt-empty qt-empty-err" in:fade={{ duration: $reducedMotion ? 0 : 160 }}>
-              {loadError}
-              <button type="button" onclick={() => load()} class="underline"
-                >Tentar novamente</button
-              >
-            </div>
-          {:else if items.length === 0}
-            <div class="qt-empty" in:fade={{ duration: $reducedMotion ? 0 : 200 }}>
-              Sem tarefas a fazer neste filtro.
-            </div>
-          {:else}
-            <ul class="qt-rows">
-              {#each items as t, i (t.id)}
-                {@const pColor =
-                  PRIORITIES.find((p) => p.value === t.priority)?.color ??
-                  'var(--color-text-faint)'}
-                {@const rd = dueRel(t)}
-                {@const isBusy = advancing.has(t.id)}
-                <li
-                  class="qt-row {isBusy ? 'is-busy' : ''}"
-                  in:fly={{ y: 6, duration: $reducedMotion ? 0 : 180, delay: 0, easing: cubicOut }}
-                  out:slide={{ duration: $reducedMotion ? 0 : 160, easing: cubicOut }}
-                >
-                  <span class="qt-row-rail" style="background: {pColor};"></span>
-                  <div class="qt-row-body">
-                    <div class="qt-row-title">{t.title}</div>
-                    <div class="qt-row-meta">
-                      <span style:color={pColor}>{taskPriority(t.priority).label}</span>
-                      <span class="qt-row-due qt-row-due-{rd.tone}">{rd.label}</span>
-                      {#if t.assignee}
-                        <span class="qt-row-assignee" title={t.assignee.name}>
-                          {#if t.assignee.imageUrl}
-                            <img
-                              src={t.assignee.imageUrl}
-                              alt=""
-                              referrerpolicy="no-referrer"
-                              class="qt-avatar-img"
-                            />
-                          {:else}
-                            <span class="qt-avatar-fallback">
-                              {initialsOf(t.assignee.name) || 'A'}
-                            </span>
-                          {/if}
-                          <span class="qt-row-assignee-name">{shortName(t.assignee.name)}</span>
-                        </span>
-                      {:else}
-                        <span class="qt-row-tag" title="Visível a todos">Geral</span>
-                      {/if}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    class="qt-advance"
-                    onclick={() => advance(t)}
-                    disabled={isBusy}
-                    title="Marcar em curso"
-                    aria-label={`Marcar em curso: ${t.title}`}
-                  >
-                    <Play class="h-3.5 w-3.5" />
+        <div class="qt-drawer" inert={creating || detail !== 'priority'}>
+          <div>
+            <div class="qt-settings">
+              <div class="qt-choices" role="group" aria-label="Prioridade">
+                {#each PRIORITIES as p (p.value)}
+                  <button type="button" aria-pressed={priority === p.value}
+                    onclick={() => (priority = p.value)}>
+                    <i style:background={p.color}></i>{p.label}
                   </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
+                {/each}
+              </div>
+            </div>
+          </div>
         </div>
-      </section>
-    {/if}
+        <div class="qt-drawer" inert={creating || detail !== 'assignee'}>
+          <div>
+            <div class="qt-settings">
+              <select bind:value={assigneeChoice} class="qt-assignee" aria-label="Atribuir a">
+                {#if currentUserId}
+                  <option value={currentUserId}>Para mim</option>
+                {/if}
+                <option value="">Geral (todos)</option>
+                {#each users.filter(u => u.id !== currentUserId) as u (u.id)}
+                  <option value={u.id}>{u.name}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+        </div>
+      </form>
 
+      <div class="qt-tabs" role="group" aria-label="Filtrar tarefas">
+        {#each SCOPES as filter (filter.value)}
+          <button type="button" aria-pressed={scope === filter.value}
+            onclick={() => (scope = filter.value)}>{filter.label}</button>
+        {/each}
+        <span class="qt-count" aria-live="polite">
+          {#if loadedScope === scope && !loadError}
+            {items.length} {items.length === 1 ? 'aberta' : 'abertas'}
+          {/if}
+        </span>
+      </div>
+      <div class="qt-queue" bind:this={queue} aria-busy={loading}>
+        {#if loadError}
+          <div class="qt-empty" role="alert">
+            <span>{loadError}</span>
+            <button type="button" onclick={() => load()}>Tentar novamente</button>
+          </div>
+        {:else if loadedScope !== scope || (loading && !items.length)}
+          <div class="qt-empty" role="status">A carregar tarefas…</div>
+        {:else if !items.length}
+          <div class="qt-empty" role="status">
+            <ListChecks size={25} strokeWidth={1.6} />
+            <strong>Sem tarefas em aberto</strong>
+            <span>{scope === 'all' ? 'Escreva acima para criar a primeira.' : 'Não há tarefas pendentes neste filtro.'}</span>
+          </div>
+        {:else}
+          <ul aria-label="Tarefas em aberto">
+            {#each items as task (task.id)}
+              {@const status = pending[task.id] ?? task.status}
+              {@const active = status === 'IN_PROGRESS' || (status === 'DONE' && task.status === 'IN_PROGRESS')}
+              {@const person = task.assigneeId === currentUserId && currentUserId
+                ? 'Eu' : task.assignee ? shortName(task.assignee.name) : 'Geral'}
+              <li class="qt-row" class:complete={status === 'DONE'}
+                transition:slide={{ duration: $reducedMotion ? 0 : 180, easing: cubicOut }}>
+                <button type="button" class="qt-done" aria-disabled={!!pending[task.id]}
+                  title="Concluir tarefa" aria-label={'Concluir: ' + task.title}
+                  onclick={() => setStatus(task, 'DONE')}>
+                  <span><Check size={13} strokeWidth={2.5} /></span>
+                </button>
+                <a class="qt-task" href={crmPath('/tarefas/' + task.id + '/editar')} onclick={close}
+                  title={task.title}>
+                  <strong>{task.title}</strong>
+                  <span class="qt-meta">
+                    {#if task.dueDate}
+                      <span class:late={isOverdue(task)} title={formatDate(task.dueDate)}>
+                        {isOverdue(task) ? 'Em atraso' : dueText(task.dueDate)}
+                      </span>
+                    {/if}
+                    <span>{person}</span>
+                    {#if task.priority !== 'MEDIUM'}
+                      <span style:color={taskPriority(task.priority).color}>{taskPriority(task.priority).label}</span>
+                    {/if}
+                  </span>
+                </a>
+                <button type="button" class="qt-state" aria-disabled={!!pending[task.id]}
+                  class:active title={active ? 'Voltar a fazer' : 'Marcar em curso'}
+                  aria-label={(active ? 'Voltar a fazer: ' : 'Iniciar: ') + task.title}
+                  onclick={() => setStatus(task, active ? 'TODO' : 'IN_PROGRESS')}>
+                  <span>{active ? 'Em curso' : 'Iniciar'}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    </div>
     <footer class="qt-footer">
-      <a href={crmPath('/tarefas')} onclick={close} class="qt-footer-link">
-        Ver todas
-        <ChevronRight class="h-3 w-3" />
+      <a href={crmPath('/tarefas/nova')} onclick={close}>
+        <Plus size={15} />Tarefa completa
       </a>
-      <a href={crmPath('/tarefas/nova')} onclick={close} class="qt-footer-link qt-footer-secondary">
-        <Plus class="h-3 w-3" />
-        {isMobile ? 'Mais detalhes' : 'Tarefa completa'}
+      <a href={crmPath('/tarefas')} onclick={close}>
+        Abrir quadro<ArrowUpRight size={15} />
       </a>
     </footer>
   {/snippet}
@@ -782,741 +693,332 @@
 {/if}
 
 <style>
-  /* ───────── Bubble ───────── */
   .qt-bubble {
     position: fixed;
     bottom: 24px;
     right: 28px;
     z-index: 30;
-    width: 56px;
-    height: 56px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--color-bg-2);
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
     border-radius: 50%;
-    box-shadow:
-      0 10px 28px rgba(0, 0, 0, 0.4),
-      0 2px 6px rgba(0, 0, 0, 0.25);
-    opacity: 0.96;
-    transition:
-      transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1),
-      opacity 0.22s var(--ease-brand),
-      border-color 0.22s var(--ease-brand),
-      color 0.22s var(--ease-brand),
-      box-shadow 0.28s var(--ease-brand);
-    cursor: pointer;
-  }
-  @media (max-width: 767px) {
-    .qt-bubble {
-      display: none;
-    }
-  }
-  /*
-    Restrict hover/focus styles to devices that can actually hover (desktop
-    mice & trackpads). Without this guard, iOS Safari and some Android
-    browsers latch the :hover state on the bubble after a tap and don't
-    clear it until the user taps somewhere else — that's why the bubble
-    stayed red after the panel closed.
-  */
-  @media (hover: hover) and (pointer: fine) {
-    .qt-bubble:hover,
-    .qt-bubble:focus-visible {
-      opacity: 1;
-      color: var(--color-text);
-      border-color: var(--color-red);
-      transform: scale(1.08) translateZ(0);
-      box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.5),
-        0 0 0 4px color-mix(in oklab, var(--color-red) 10%, transparent);
-      outline: none;
-    }
-  }
-  .qt-bubble:active {
-    transform: scale(0.96);
-    transition-duration: 0.08s;
-  }
-  .qt-bubble.is-open {
+    border: 1px solid var(--color-border);
     color: var(--color-text);
-    border-color: var(--color-red);
-    opacity: 1;
-    box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.5),
-      0 0 0 4px color-mix(in oklab, var(--color-red) 16%, transparent);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .qt-bubble:hover {
-      border-color: var(--color-border-strong);
-    }
-  }
-  :global([data-theme='light']) .qt-bubble {
-    background: var(--color-bg-1);
-    box-shadow:
-      0 10px 28px rgba(0, 0, 0, 0.14),
-      0 2px 6px rgba(0, 0, 0, 0.08);
-  }
-
-  /* ───────── Backdrop (mobile only) ─────────
-     Stops at the top edge of the bottom-nav so the nav stays bright and
-     fully tappable — the dim only covers the page area above the panel,
-     never the navigation. */
-  .qt-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    touch-action: none;
-    z-index: 45;
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-    border: 0;
-    padding: 0;
+    background: linear-gradient(155deg, var(--color-bg-3), var(--color-bg-1));
+    box-shadow: inset 0 1px 0 #ffffff08, 0 4px 14px #0002;
     cursor: pointer;
   }
-  :global([data-theme='light']) .qt-backdrop {
-    background: rgba(20, 20, 24, 0.4);
+  .qt-bubble:hover, .qt-bubble.is-open {
+    border-color: var(--color-border-strong);
+    box-shadow: inset 0 1px 0 #ffffff10, 0 5px 16px #0003;
   }
-
-  /* ───────── Panel (desktop default) ───────── */
+  .qt-bubble span { grid-area: 1 / 1; }
+  .qt-dismiss, .is-open .qt-glyph { opacity: 0; transform: scale(.8) rotate(-30deg); }
+  .is-open .qt-dismiss { transform: none; opacity: 1; }
+  .qt-backdrop { position: fixed; inset: 0; z-index: 45; background: #000; }
+  .is-fully-closed { visibility: hidden; pointer-events: none; }
   .qt-panel {
+    --pad: 18px;
+    --line: color-mix(in srgb, var(--color-border) 72%, transparent);
+    --surface: var(--color-bg-elevated);
+    --tint: color-mix(in srgb, var(--color-bg-2) 55%, var(--surface));
     position: fixed;
     z-index: 50;
     right: 28px;
-    bottom: calc(24px + 56px + 14px);
-    width: 480px;
-    /* Fixed height — prevents the panel from shifting when the task list
-       finishes loading. The list section is the flex:1 child that absorbs
-       the remaining space and scrolls internally. */
-    height: min(640px, calc(100vh - 120px));
+    bottom: 88px;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    box-shadow:
-      0 24px 64px rgba(0, 0, 0, 0.5),
-      0 4px 12px rgba(0, 0, 0, 0.25);
+    width: min(416px, calc(100vw - 56px));
+    height: min(560px, calc(100dvh - 106px));
+    min-height: 0;
     overflow: hidden;
-    will-change: transform, opacity;
-  }
-  :global([data-theme='dark']) .qt-panel,
-  :global(html:not([data-theme='light'])) .qt-panel {
-    background: linear-gradient(180deg, #16161a 0%, #101012 100%);
-  }
-  :global([data-theme='light']) .qt-panel {
-    background: var(--color-bg-elevated);
-    box-shadow: var(--shadow-floating);
-  }
-
-  /* ───────── Panel (mobile bottom-sheet) ───────── */
-  @media (max-width: 767px) {
-    .qt-bubble {
-      bottom: calc(56px + env(safe-area-inset-bottom, 0) + 14px);
-      right: 18px;
-      width: 52px;
-      height: 52px;
-    }
+    border: 1px solid var(--color-border-strong);
+    border-radius: 15px;
+    background: var(--surface);
+    color: var(--color-text);
+    box-shadow: 0 14px 50px #0003, 0 3px 12px #0001;
+    font: 450 13px/1.4 var(--font-sans);
+    text-align: left;
   }
   .qt-panel.is-mobile {
-    left: 0;
-    right: 0;
-    top: auto;
-    width: auto;
+    --pad: clamp(12px, 4vw, 20px);
+    inset-inline: 0;
     bottom: var(--qt-keyboard-inset, 0px);
-    /* Mobile: content-fit height, since the list isn't rendered there. */
-    height: auto;
-    max-height: calc(100dvh - var(--qt-keyboard-inset, 0px) - 24px);
-    border-radius: 20px 20px 0 0;
-    will-change: auto;
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
-    /* Minimalist: thin neutral hairline instead of the red rail. The
-       clip-path reveal already gives enough visual continuity with the
-       bottom-nav without needing a coloured separator. */
-    border-top: 1px solid var(--color-border-strong);
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+    height: min(620px, calc(100dvh - var(--qt-keyboard-inset, 0px) - 18px));
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    border-width: 1px 0 0;
+    outline: none;
   }
-  :global([data-theme='light']) .qt-panel.is-mobile {
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.16);
+  .qt-panel button { cursor: pointer; }
+  .qt-panel button:disabled, .qt-panel button[aria-disabled=true] { cursor: default; }
+  .qt-panel :is(button, a):focus-visible {
+    outline: 2px solid var(--color-text-muted);
+    outline-offset: -2px;
   }
-  .qt-panel.is-mobile .qt-header {
-    background: transparent;
-    /* Make room for the grabber handle above the title row. */
-    padding-top: 18px;
-    position: relative;
-    /* Touch hint: drag does pan vertically (handled by JS), so let the OS
-       know we're claiming vertical pan to avoid native scroll fighting. */
-    touch-action: none;
-    cursor: grab;
+  .qt-header, .qt-footer, .qt-options, .qt-tabs, .qt-meta, .qt-row {
+    display: flex;
+    align-items: center;
   }
-  .qt-panel.is-mobile .qt-header:active {
-    cursor: grabbing;
-  }
-  /* The visual drag handle — a small horizontal pill centred at the top of
-     the mobile header, like an iOS sheet grabber. */
-  .qt-grabber {
-    position: absolute;
-    top: 6px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 36px;
-    height: 4px;
-    border-radius: 999px;
-    background: var(--color-border-strong);
-    opacity: 0.85;
-  }
-  .qt-panel.is-mobile.is-fully-closed,
-  .qt-backdrop.is-fully-closed {
-    visibility: hidden;
-    pointer-events: none;
-  }
-  /* On mobile, the bubble should also indicate vertical pan-claim so the
-     OS doesn't try to scroll the page when the user starts dragging up. */
-  @media (max-width: 767px) {
-    .qt-bubble {
-      touch-action: none;
-    }
-  }
-
-  /* ───────── Header ───────── */
   .qt-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 13px 14px;
-    border-bottom: 1px solid var(--color-border);
-  }
-  .qt-header-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .qt-header-icon {
-    display: grid;
-    place-items: center;
+    position: relative;
     flex: none;
-    width: 36px;
-    height: 36px;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: var(--color-bg-1);
-    color: var(--color-text);
+    padding: 10px calc(var(--pad) - 6px) 7px var(--pad);
+    justify-content: space-between;
+    touch-action: none;
+    background: var(--tint);
   }
   .qt-header h3 {
-    font: 650 18px/1.3 var(--font-sans);
-    letter-spacing: -0.01em;
-    line-height: 1;
-    color: var(--color-text);
-    margin: 0;
+    font: 630 19px/1.3 var(--font-display);
+    letter-spacing: -.025em;
   }
-  /* ───────── Quick-add form ───────── */
-  .qt-add {
-    margin: 12px 14px;
-    padding: 14px;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: var(--color-control, var(--color-bg-0));
+  .qt-grabber {
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 17px);
+    width: 34px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--color-border-strong);
+  }
+  .qt-workspace {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    scrollbar-width: thin;
   }
-  .qt-panel.is-mobile .qt-add {
-    margin-inline: 12px;
+  .qt-add {
+    flex: none;
+    background: var(--tint);
+    padding: 0 var(--pad) 10px;
+    border-bottom: 1px solid var(--line);
   }
-  .qt-input-wrap {
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
-  }
-  .qt-input {
-    flex: 1;
-    height: 44px;
-    padding: 0 14px;
-    background: var(--color-bg-1);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    font-size: 14px;
+  .qt-entry { position: relative; }
+  .qt-entry .qt-input, .qt-assignee {
+    background: var(--color-control, var(--color-bg-0));
+    border: 1px solid var(--crm-field-edge);
+    border-radius: var(--crm-field-radius);
+    width: 100%;
+    height: 46px;
+    padding-inline: 12px 48px;
     color: var(--color-text);
+    font-size: var(--crm-field-text-size);
     outline: none;
-    transition:
-      border-color 0.18s var(--ease-brand),
-      box-shadow 0.22s var(--ease-brand),
-      background-color 0.18s var(--ease-brand);
   }
-  .qt-input:focus {
-    border-color: var(--color-red);
-    background: var(--color-bg-2);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-red) 16%, transparent);
-  }
-  .qt-input::placeholder {
-    color: var(--color-text-faint);
+  .qt-input::placeholder { color: var(--color-text-faint); }
+  .qt-entry .qt-input:focus, .qt-assignee:focus {
+    border-color: var(--crm-field-hover);
+    box-shadow: var(--crm-field-ring);
   }
   .qt-submit {
-    width: 44px;
-    height: 44px;
+    position: absolute;
+    inset: 6px 6px 6px auto;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    border-radius: 6px;
+    background: var(--color-text);
+    color: var(--surface);
+  }
+  .qt-submit:disabled { background: var(--color-bg-2); color: var(--color-text-muted); }
+  .qt-options { gap: 4px; margin: 8px -6px 0; }
+  .qt-detail, .qt-choices button, .qt-tabs button, .qt-empty button, .qt-footer a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, var(--color-red) 0%, var(--color-red-deep) 100%);
-    color: #fff;
-    border: 0;
-    border-radius: var(--radius-btn);
-    box-shadow: 0 4px 12px color-mix(in oklab, var(--color-red) 35%, transparent);
-    transition:
-      transform 0.18s var(--ease-brand),
-      box-shadow 0.22s var(--ease-brand),
-      opacity 0.18s var(--ease-brand);
-    cursor: pointer;
-  }
-  .qt-submit:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 18px color-mix(in oklab, var(--color-red) 50%, transparent);
-  }
-  .qt-submit:active:not(:disabled) {
-    transform: scale(0.94);
-    transition-duration: 0.08s;
-  }
-  .qt-submit:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-    box-shadow: none;
-  }
-
-  .qt-form-row {
-    display: grid;
-    grid-template-columns: 70px 1fr;
-    align-items: center;
-    gap: 10px;
-  }
-  .qt-form-label {
-    font: 550 12px/1.4 var(--font-sans);
-    color: var(--color-text-muted);
-  }
-  .qt-chips {
-    display: flex;
-    flex-wrap: wrap;
     gap: 6px;
-  }
-  .qt-form-row:has(.qt-chips) {
-    align-items: start;
-  }
-  .qt-form-row:has(.qt-chips) > .qt-form-label {
-    padding-block: 6px;
-  }
-  @media (pointer: coarse) {
-    .qt-form-row:has(.qt-chips) > .qt-form-label {
-      padding-block: 9px;
-    }
-  }
-  .qt-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    font: 550 11px/1.35 var(--font-sans);
-    color: var(--color-text-muted);
-    background: transparent;
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
-    /* Smooth colour-only transition — no scale, no glow. The size of the
-       chip stays exactly the same across hover / active / selected so the
-       label never appears to jump or flicker. */
-    transition:
-      color 0.2s var(--ease-brand),
-      border-color 0.2s var(--ease-brand),
-      background-color 0.2s var(--ease-brand);
-    cursor: pointer;
-  }
-  .qt-chip:hover {
-    color: var(--color-text);
-    border-color: var(--color-border-strong);
-  }
-  .qt-chip.is-active {
-    color: var(--color-text);
-    border-color: var(--color-red);
-    background: color-mix(in oklab, var(--color-red) 14%, transparent);
-  }
-  .qt-date-wrap {
-    flex: 0 1 176px;
-    min-width: 160px;
-    max-width: 100%;
-  }
-  .qt-date-wrap :global(.qt-date-input) {
-    font-size: 13px;
-  }
-  .qt-date-wrap.is-active :global(.qt-date-input) {
-    border-color: var(--color-red);
-    background: color-mix(in srgb, var(--color-red) 8%, var(--color-bg-1));
-  }
-
-  .qt-assignee-wrap {
-    position: relative;
-  }
-  .qt-assignee {
-    width: 100%;
-    height: 36px;
-    padding: 0 28px 0 12px;
-    background: var(--color-bg-1);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    font-size: 13px;
-    color: var(--color-text);
-    outline: none;
-    appearance: none;
-    -webkit-appearance: none;
-    background-image:
-      linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%),
-      linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
-    background-position:
-      calc(100% - 14px) 15px,
-      calc(100% - 9px) 15px;
-    background-size: 5px 5px;
-    background-repeat: no-repeat;
-    transition:
-      border-color 0.18s var(--ease-brand),
-      background-color 0.18s var(--ease-brand);
-    cursor: pointer;
-  }
-  .qt-assignee:hover {
-    border-color: var(--color-border-strong);
-  }
-  .qt-assignee:focus {
-    border-color: var(--color-red);
-    background-color: var(--color-bg-2);
-  }
-
-  /* ───────── List ───────── */
-  /* Wraps the list header + scroll area in a flex column so the header
-     stays put while only the rows scroll. Critical: min-height:0 lets the
-     scroll child shrink below its content size, which is what enables
-     overflow: auto inside a flex parent. */
-  .qt-list-section {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .qt-list-header {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--color-border);
-  }
-  .qt-list-scroll {
-    flex: 1;
-    overflow-y: auto;
-    min-height: 0;
-  }
-  .qt-section-label {
-    color: var(--color-text);
-    font: 650 12px/1.35 var(--font-sans);
-  }
-  .qt-scope {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    align-items: center;
-  }
-  .qt-empty {
-    padding: 22px 14px 26px;
-    text-align: center;
-    font-size: 12px;
+    padding: 0 8px;
+    min-height: 32px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 520;
     color: var(--color-text-muted);
   }
-  .qt-empty-err {
-    color: var(--color-red);
-  }
-  .qt-rows {
-    list-style: none;
-    margin: 0;
-    padding: 4px 8px 10px;
-  }
-  .qt-row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 10px 10px 16px;
-    border-radius: var(--radius-btn);
-    transition:
-      background-color 0.18s var(--ease-brand),
-      opacity 0.18s var(--ease-brand),
-      transform 0.18s var(--ease-brand);
-  }
-  .qt-row:hover {
-    background: color-mix(in oklab, var(--color-red) 6%, transparent);
-    transform: translateX(2px);
-  }
-  .qt-row.is-busy {
-    opacity: 0.45;
-  }
-  .qt-row-rail {
-    position: absolute;
-    left: 6px;
-    top: 10px;
-    bottom: 10px;
-    width: 3px;
-    border-radius: 2px;
-  }
-  .qt-row-body {
-    flex: 1;
-    min-width: 0;
-  }
-  .qt-row-title {
-    font-size: 13.5px;
-    color: var(--color-text);
-    line-height: 1.3;
+  .qt-detail { min-width: 0; }
+  .qt-detail :global(svg) { flex-shrink: 0; }
+  .qt-detail span, .qt-meta span {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .qt-row-meta {
+  .qt-detail[aria-expanded=true], .qt-choices button[aria-pressed=true], .qt-empty button {
+    background: var(--color-bg-3);
+    color: var(--color-text);
+  }
+  .qt-drawer { display: grid; grid-template-rows: 1fr; }
+  .qt-drawer[inert] { grid-template-rows: 0fr; opacity: 0; }
+  .qt-drawer > div { min-height: 0; overflow: hidden; }
+  .qt-settings { padding: 8px 0 3px; }
+  .qt-choices {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .qt-choices button { padding: 0; gap: 4px; }
+  .qt-choices i { width: 5px; height: 5px; border-radius: 50%; }
+  .qt-date-wrap { margin-top: 8px; }
+  .qt-date-wrap :global(.qt-date-input) { width: 100%; }
+  .qt-date-wrap.is-active :global(.qt-date-input) { border-color: var(--crm-field-hover); }
+  .qt-tabs {
+    flex: none;
+    padding: 5px var(--pad) 0;
+    gap: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .qt-tabs button {
+    position: relative;
+    font-weight: 560;
+    min-height: 40px;
+    padding-inline: 0;
+  }
+  .qt-tabs button[aria-pressed=true], .qt-tabs button:hover { color: var(--color-text); }
+  .qt-tabs button::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+  }
+  .qt-tabs button[aria-pressed=true]::after { transform: scaleX(1); }
+  .qt-count { margin-left: auto; font-size: 12px; color: var(--color-text-muted); }
+  .qt-queue {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .qt-empty {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 3px;
-  }
-  .qt-row-due {
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-  }
-  .qt-row-due-red {
-    color: var(--color-red);
-    font-weight: 600;
-  }
-  .qt-row-due-warning {
-    color: var(--color-warning);
-    font-weight: 600;
-  }
-  .qt-row-due-muted {
-    color: var(--color-text-faint);
-  }
-  .qt-row-assignee {
-    display: inline-flex;
-    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+    height: 100%;
+    min-height: 116px;
     gap: 5px;
+    padding: 16px;
     color: var(--color-text-muted);
   }
-  .qt-avatar-img,
-  .qt-avatar-fallback {
+  .qt-empty strong { font-weight: 580; font-size: 14px; color: var(--color-text); margin-top: 4px; }
+  .qt-queue ul { padding: 0 calc(var(--pad) - 10px); }
+  .qt-row { border-bottom: 1px solid var(--line); padding: 2px 0; }
+  .qt-row:last-child { border-bottom-color: transparent; }
+  .qt-done {
+    display: grid;
+    place-items: center;
+    width: 39px;
+    min-height: 44px;
+    flex: none;
+  }
+  .qt-done span {
+    display: grid;
+    place-items: center;
     width: 18px;
     height: 18px;
-    border-radius: 999px;
-    object-fit: cover;
-    flex-shrink: 0;
+    border: 1.5px solid var(--color-text-faint);
+    border-radius: 50%;
   }
-  .qt-avatar-fallback {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-style: italic;
-    font-size: 9.5px;
-    color: #fff;
-    background: linear-gradient(135deg, var(--color-red) 0%, var(--color-red-deep) 100%);
+  .qt-done :global(svg) { opacity: 0; }
+  .qt-row.complete .qt-done span {
+    background: var(--color-success);
+    border-color: var(--color-success);
+    color: var(--surface);
   }
-  .qt-row-assignee-name {
-    font-size: 11px;
-    color: var(--color-text-muted);
-  }
-  .qt-row-tag {
-    font-size: 10px;
-    padding: 1px 5px;
-    border: 1px solid var(--color-border-strong);
-    color: var(--color-text-muted);
-    border-radius: 3px;
-  }
-  .qt-advance {
-    width: 32px;
-    height: 32px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    transition:
-      color 0.18s var(--ease-brand),
-      border-color 0.18s var(--ease-brand),
-      background-color 0.18s var(--ease-brand),
-      transform 0.18s cubic-bezier(0.34, 1.5, 0.64, 1);
-    flex-shrink: 0;
-    cursor: pointer;
-  }
-  .qt-advance:hover:not(:disabled) {
-    color: var(--color-warning);
-    border-color: color-mix(in oklab, var(--color-warning) 50%, transparent);
-    background: color-mix(in oklab, var(--color-warning) 12%, transparent);
-    transform: scale(1.08);
-  }
-  .qt-advance:active:not(:disabled) {
-    transform: scale(0.92);
-    transition-duration: 0.08s;
-  }
-  .qt-advance:disabled {
-    cursor: not-allowed;
-  }
-
-  /* ───────── Footer ───────── */
-  .qt-footer {
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
-    padding: 12px 14px 14px;
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg-1);
-  }
-  :global([data-theme='dark']) .qt-footer,
-  :global(html:not([data-theme='light'])) .qt-footer {
-    background: rgba(255, 255, 255, 0.02);
-  }
-  .qt-panel.is-mobile .qt-footer {
-    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0));
-  }
-  .qt-footer-link {
+  .complete .qt-done :global(svg), .qt-done:focus-visible :global(svg) { opacity: 1; }
+  .qt-task {
     flex: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 36px;
-    font: 550 12px/1.35 var(--font-sans);
-    color: var(--color-text-muted);
-    text-decoration: none;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    transition:
-      color 0.18s var(--ease-brand),
-      border-color 0.18s var(--ease-brand),
-      background-color 0.18s var(--ease-brand),
-      transform 0.18s var(--ease-brand);
-  }
-  .qt-footer-link:hover {
+    min-width: 0;
+    padding-block: 10px;
+    border-radius: 5px;
     color: var(--color-text);
-    border-color: var(--color-border-strong);
-    background: color-mix(in oklab, var(--color-text) 4%, transparent);
   }
-  .qt-footer-link:active {
-    transform: scale(0.98);
+  .qt-task strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    font-weight: 540;
+    line-height: 1.4;
   }
-  .qt-footer-secondary {
-    color: var(--color-red);
-    border-color: color-mix(in oklab, var(--color-red) 35%, transparent);
-    background: color-mix(in oklab, var(--color-red) 6%, transparent);
+  .complete strong { text-decoration: line-through; color: var(--color-text-muted); }
+  .qt-meta {
+    margin-top: 3px;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    column-gap: 7px;
+    flex-wrap: wrap;
   }
-  .qt-footer-secondary:hover {
-    color: #fff;
-    background: var(--color-red);
-    border-color: var(--color-red);
+  .qt-meta span + span::before { content: '·'; margin-right: 7px; color: var(--color-text-faint); }
+  .qt-meta .late { color: var(--color-danger); }
+  .qt-state { flex: none; padding: 7px 8px 7px 6px; }
+  .qt-state span {
+    display: grid;
+    place-items: center;
+    height: 29px;
+    width: 72px;
+    font-size: 12px;
+    font-weight: 540;
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
   }
-
-  @media (max-width: 767px) {
-    .qt-panel.is-mobile .qt-header {
-      flex: none;
-      min-height: 80px;
-      padding: 24px 20px 16px;
-      border-bottom: 1px solid var(--color-border);
-    }
-    .qt-panel.is-mobile .qt-header h3 {
-      font-size: 21px;
-      letter-spacing: -0.02em;
-      text-transform: none;
-    }
-    .qt-panel.is-mobile .qt-close {
-      width: 44px;
-      height: 44px;
-    }
-    .qt-panel.is-mobile .qt-add {
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      padding: 14px;
-      gap: 16px;
-    }
-    .qt-panel.is-mobile .qt-input,
-    .qt-panel.is-mobile .qt-assignee {
-      min-width: 0;
-      height: 48px;
-      font-size: 16px;
-    }
-    .qt-panel.is-mobile :global(input) {
-      font-size: 16px;
-    }
-    .qt-panel.is-mobile .qt-form-row {
-      grid-template-columns: 66px minmax(0, 1fr);
-      gap: 8px;
-    }
-    .qt-panel.is-mobile .qt-form-label {
-      font-size: 11px;
-      letter-spacing: normal;
-    }
-    .qt-panel.is-mobile .qt-chips {
-      gap: 8px;
-    }
-    .qt-panel.is-mobile .qt-chip {
-      flex: 0 1 auto;
-      min-height: 44px;
-      justify-content: center;
-      padding: 8px;
-      font-family: var(--font-sans);
-      font-size: 13px;
-      letter-spacing: 0;
-      text-transform: none;
-    }
-    .qt-panel.is-mobile .qt-chips :global(.filter-choice) {
-      flex: 0 1 auto;
-    }
-    .qt-create {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      min-height: 48px;
-      border: 0;
-      border-radius: var(--radius-btn);
-      background: var(--color-red);
-      color: #fff;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .qt-create:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    .qt-panel.is-mobile .qt-footer {
-      flex: none;
-      padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px));
-    }
-    .qt-panel.is-mobile .qt-footer-link {
-      min-height: 44px;
-      font-size: 12px;
-      letter-spacing: 0;
-      text-transform: none;
-    }
+  .qt-state.active span {
+    color: var(--color-info);
+    border-color: transparent;
+    background: color-mix(in srgb, var(--color-info) 10%, transparent);
   }
-  @media (prefers-reduced-motion: reduce) {
-    .qt-panel.is-mobile,
-    .qt-backdrop {
-      transition: none !important;
+  .qt-footer {
+    justify-content: space-between;
+    padding: 8px calc(var(--pad) - 8px);
+    border-top: 1px solid var(--line);
+    background: var(--tint);
+  }
+  .qt-footer a:last-child { color: var(--color-text); }
+  @media (hover: hover) {
+    .qt-detail:hover, .qt-choices button:hover, .qt-footer a:hover, .qt-state:not(.active):hover span {
+      background: var(--color-bg-3);
+      color: var(--color-text);
     }
-    .qt-bubble,
-    .qt-chip,
-    .qt-row,
-    .qt-advance,
-    .qt-submit,
-    .qt-footer-link {
-      transition-duration: 0.1s !important;
+    .qt-state.active:hover span { border-color: currentColor; }
+    .qt-done:hover :global(svg) { opacity: 1; }
+    .qt-done:hover span { border-color: var(--color-text); }
+    .qt-task:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+  }
+  .is-mobile .qt-header { padding-top: 16px; }
+  .is-mobile .qt-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .is-mobile :is(.qt-detail, .qt-choices button, .qt-footer a) { min-height: 40px; }
+  .is-mobile .qt-state span { height: 32px; }
+  @media (max-width: 380px) {
+    .qt-detail { padding-inline: 5px; gap: 4px; }
+    .qt-detail, .qt-choices button { font-size: 12px; }
+    .qt-tabs { gap: 12px; }
+  }
+  .qt-panel { container-type: size; }
+  @container (height < 445px) {
+    .qt-queue { flex: none; overflow: visible; }
+    .qt-header { padding-block: 4px; }
+    .qt-footer { padding-block: 3px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .qt-bubble, .qt-bubble span, .qt-submit, .qt-detail, .qt-choices button, .qt-state span,
+    .qt-done span, .qt-done :global(svg), .qt-tabs button, .qt-footer a {
+      transition: transform 190ms var(--ease-brand), opacity 150ms, color 160ms, background-color 160ms,
+        border-color 160ms, box-shadow 160ms;
+    }
+    .qt-drawer { transition: grid-template-rows 205ms var(--ease-brand), opacity 150ms 35ms; }
+    .qt-drawer[inert] { transition-delay: 0ms; }
+    .qt-tabs button::after { transition: transform 180ms var(--ease-brand); }
+    .qt-bubble:active, .qt-submit:enabled:active, .qt-state:active span, .qt-done:active span {
+      transform: scale(.94);
     }
   }
 </style>

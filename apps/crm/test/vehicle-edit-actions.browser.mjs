@@ -2175,7 +2175,7 @@ test('sold vehicle keeps internal editing without showing publication controls',
       await brand.scrollIntoViewIfNeeded();
       await brand.press('ArrowDown');
       await brand.press('ArrowDown');
-      await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.clipPath === '');
+      await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.opacity === '');
       const field = await page.locator('.brand-control').boundingBox();
       const panel = await page.locator('.brand-list').boundingBox();
       const clip = {x:Math.max(0,Math.floor(field.x-8)),y:Math.max(0,Math.floor(field.y-28)),width:Math.ceil(field.width+16),

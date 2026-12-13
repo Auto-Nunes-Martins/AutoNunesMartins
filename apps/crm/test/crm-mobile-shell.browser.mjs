@@ -1398,6 +1398,25 @@ test(
       assert.notEqual(alertSurfaces.body, alertSurfaces.header);
       await page.keyboard.press('Escape');
       await expect(page.locator('.alerts-panel')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+test(
+  'real CRM desktop quick task launcher, panel transition and reduced motion',
+  { timeout: 90000 },
+  async () => {
+    const context = await openSession(1366);
+    try {
+      const page = await context.newPage();
+      await page.goto(origin + '/viaturas', { timeout: 60000 });
+      // Wait for hydration. The server-rendered button is visible before it can open the panel.
+      await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText('1', {
+        timeout: 30000,
+      });
+      const hoverBorder = await desktopHoverBorder(page);
       const quickTask = page.getByRole('button', { name: 'Tarefas rápidas', exact: true });
       await quickTask.hover();
       await expect(quickTask).toHaveCSS('border-top-color', hoverBorder);
@@ -1749,7 +1768,7 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
   }
 });
 
-test('real CRM sale shows full-width sticky documents during natural scrolling', {timeout:150000}, async () => {
+test('real CRM sale docks documents above the summary during natural scrolling', {timeout:150000}, async () => {
   reviewSaleLayout = true;
   try {
     for (const [width,height] of [[1366,800],[1920,1080],[390,844],[360,800]]) {
@@ -1771,8 +1790,8 @@ test('real CRM sale shows full-width sticky documents during natural scrolling',
         const measure=()=>page.evaluate(()=>{
           const box=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
           return {scroll:scrollY,overflow:document.documentElement.scrollWidth>innerWidth,
-            docs:box('.sale-documents'),summary:box('.sale-summary'),receipts:box('.receipts-panel'),
-            attach:box('.documents .attach'),customer:box('.customer-panel'),balance:box('.settlement-total'),print:box('.print-options')};
+            docs:box('.document-surface'),summary:box('.sale-summary'),receipts:box('.receipts-panel'),
+            attach:box('.documents .attach'),notes:box('.vehicle-review'),customer:box('.customer-panel'),balance:box('.settlement-total'),print:box('.print-options')};
         });
         for (const attachments of [0,2]) {
           const preview=async name=>{
@@ -1790,10 +1809,11 @@ test('real CRM sale shows full-width sticky documents during natural scrolling',
             })));
             await expect(documents.locator('.file')).toHaveCount(2);
           }
-          await page.waitForTimeout(500);
+          await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
+          await page.waitForTimeout(300);
           const top=await measure();
           assert.ok(!top.overflow);
-          assert.ok(top.docs.bottom<=top.customer.y && top.docs.bottom<=top.summary.y);
+          assert.ok(top.docs.bottom<=top.notes.y && top.notes.bottom<=top.customer.y && top.docs.bottom<=top.summary.y);
           assert.ok(top.attach.height>=36 && top.attach.height<=48);
           if (width>=1024) assert.ok(top.attach.right<=top.print.x);
           else assert.ok(top.attach.bottom<=top.print.y);
@@ -1801,20 +1821,77 @@ test('real CRM sale shows full-width sticky documents during natural scrolling',
           const printLink = documents.getByRole('link',{name:/Imprimir requerimento/});
           await expect(printLink).toBeVisible();
           await printLink.evaluate(link => {
-            const panel = link.closest('.sale-documents');
+            const panel = link.closest('.expanded');
             panel.scrollTop += Math.max(0, link.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 2);
           });
           await expect(printLink).toBeInViewport({ratio:1});
-          await documents.evaluate(panel => panel.scrollTop = 0);
+          await documents.locator('.expanded').evaluate(panel => panel.scrollTop = 0);
           await expect(page.locator('.documents .drop,.sale-summary .receipt-link')).toHaveCount(0);
           await preview('inicio');
           if (!attachments) {
+            if (width === 1366 || width === 390) {
+              const submit=page.getByRole('button',{name:'Registar venda',exact:true});
+              await page.evaluate(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+              await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
+              await submit.click();
+              await expect(confirmNotes).toBeFocused();
+              const frames=await page.evaluate(async () => {
+                const seen=new Set([scrollY]);
+                const stop=performance.now()+1400;
+                while (scrollY>0 && performance.now()<stop) {
+                  await new Promise(requestAnimationFrame);
+                  seen.add(scrollY);
+                }
+                return [...seen];
+              });
+              if (width===1366) assert.ok(frames.length>5,JSON.stringify(frames));
+              await expect(notes.locator('.crm-field-error')).toHaveText('Confirme a leitura.');
+              await expect(notes.locator('[data-section-error-count]')).toBeHidden();
+              await expect(confirmNotes).toBeInViewport({ratio:1});
+              await expect(notes.getByText('Confirme a leitura.')).toBeInViewport({ratio:1});
+              await preview('notas');
+            }
             await confirmNotes.press('Space');
+            await notes.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
             await expect(confirmNotes).toBeChecked();
+            await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+            await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
             assert.ok(Math.abs((await measure()).docs.y - top.docs.y) < 1);
+            Object.assign(top, await measure());
+          }
+          if (width === 1366 && !attachments) {
+            const motion = await page.evaluate(async y => {
+              const surface = document.querySelector('.document-surface');
+              const icons = Array.from(surface.querySelectorAll('.tool-icon'));
+              const snapshots = [];
+              const widths = new Set();
+              scrollTo({top:y,behavior:'instant'});
+              const until=performance.now()+760;
+              do {
+                await new Promise(requestAnimationFrame);
+                widths.add(Math.round(surface.getBoundingClientRect().width));
+                const progress = Number(surface.closest('.draft').style.getPropertyValue('--fold'));
+                if (progress>.05 && progress<.98)
+                  snapshots.push(icons.map(icon=>Math.round(icon.getBoundingClientRect().x)));
+              } while (performance.now()<until);
+              return {widths:[...widths],snapshots};
+            },top.docs.y+120);
+            const {widths,snapshots}=motion;
+            assert.ok(widths.length>4 && widths.every((n,i)=>i===0 || n<widths[i-1]),JSON.stringify(widths));
+            assert.ok(snapshots.length>=4 && snapshots.every(([files,print])=>files<print),JSON.stringify(snapshots));
+            assert.ok(snapshots.at(-1)[0]>snapshots[0][0]+120 && snapshots.at(-1)[1]>snapshots[0][1]+50,JSON.stringify(snapshots));
+          }
+          if (width>=1024 && attachments) {
+            await page.evaluate(y=>scrollTo({top:y,behavior:'instant'}),top.docs.y+8);
+            await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
+            const paused=await measure();
+            const gap=paused.summary.y-paused.docs.bottom;
+            assert.ok(gap>=10 && gap<=17 && Math.abs(paused.summary.x-paused.docs.x)<1,JSON.stringify(paused));
+            assert.ok(paused.notes.y <= paused.summary.y + 1, JSON.stringify(paused));
+            await preview('transicao');
           }
           await page.evaluate(y=>scrollTo({top:y,behavior:'instant'}),top.receipts.bottom-height+75);
-          await page.waitForTimeout(320);
+          await page.waitForTimeout(520);
           const arrival=await measure();
           assert.ok(arrival.receipts.y>=0 && arrival.receipts.bottom<=height);
           if (width>=1024) {
@@ -1828,12 +1905,154 @@ test('real CRM sale shows full-width sticky documents during natural scrolling',
           await preview('resumo');
           assert.ok(!bottom.overflow);
           assert.ok(bottom.docs.y >= 0 && bottom.docs.bottom < height / 2 + 72);
+          assert.ok(bottom.docs.height < top.docs.height);
+          assert.ok(bottom.docs.height >= 70 && bottom.docs.height < 80);
+          const filesButton=documents.getByRole('button',{name:/^Anexos/});
+          await expect(filesButton).toBeInViewport({ratio:1});
+          await expect(filesButton).toHaveAccessibleName(attachments ? 'Anexos 2' : 'Anexos');
+          await expect(documents.locator('.toolbar .tool-count')).toHaveCount(attachments ? 1 : 0);
+          for (const button of await documents.locator('.toolbar button').all()) {
+            const aligned = await button.evaluate(el => {
+              const {top, height} = el.getBoundingClientRect();
+              return [...el.querySelectorAll('.tool-icon, .tool-title, .tool-count')].every(part => {
+                const rect = part.getBoundingClientRect();
+                return Math.abs(rect.top + rect.height / 2 - top - height / 2) < 1;
+              });
+            });
+            assert.ok(aligned, 'Compact document actions should stay on one centred line');
+          }
+          await filesButton.click();
+          const tray=documents.locator('.dock-menu');
+          await expect(tray.getByRole('button',{name:'Anexar ficheiros'})).toBeInViewport({ratio:1});
+          await expect(tray.locator('.file')).toHaveCount(attachments);
+          await tray.evaluate(async el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+          await preview('anexos');
+          if (!attachments && width===1366) {
+            const [chooser]=await Promise.all([
+              page.waitForEvent('filechooser'),
+              tray.getByRole('button',{name:'Anexar ficheiros'}).click()
+            ]);
+            await chooser.setFiles({name:'Comprovativo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')});
+            const remove=tray.getByRole('button',{name:'Remover Comprovativo.pdf'});
+            await expect(remove).toBeVisible();
+            await page.waitForTimeout(380);
+            assert.ok(Math.abs((await measure()).receipts.y-bottom.receipts.y)<2);
+            await remove.click();
+            await expect(tray.getByRole('button',{name:'Anexar ficheiros'})).toBeFocused();
+            assert.equal(await page.locator('[name=documents]').evaluate(el=>el.files.length),0);
+          }
+          if (attachments) {
+            await tray.getByRole('button',{name:'Exemplo B.pdf',exact:true}).click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(tray).toBeVisible();
+          }
+          await page.keyboard.press('Escape');
+          await expect(filesButton).toBeFocused();
+          await documents.getByRole('button',{name:'Imprimir',exact:true}).click();
+          await expect(tray.getByRole('link',{name:/Imprimir requerimento/})).toBeInViewport({ratio:1});
+          await tray.evaluate(async el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+          await preview('imprimir');
+          await tray.getByRole('button',{name:/Imprimir garantia/}).click();
+          await expect(page.getByRole('dialog')).toBeVisible();
+          await page.keyboard.press('Escape');
+          await page.keyboard.press('Escape');
+          await expect(tray).toHaveCount(0);
           await page.evaluate(y=>scrollTo({top:y,behavior:'instant'}),top.summary.y + 40);
+          await page.waitForTimeout(500);
           const pinned = await measure();
-          if (width >= 1024) assert.ok(pinned.docs.bottom <= pinned.summary.y + 1, JSON.stringify(pinned));
-          assert.ok(Math.abs(bottom.docs.x-bottom.receipts.x)<1);
+          if (width >= 1024) {
+            assert.ok(bottom.summary.y >= bottom.docs.bottom + 10,JSON.stringify(bottom));
+            assert.ok(pinned.docs.bottom <= pinned.summary.y + 1, JSON.stringify(pinned));
+            assert.ok(Math.abs(bottom.docs.x-bottom.summary.x)<1,JSON.stringify(bottom));
+          } else assert.ok(Math.abs(bottom.docs.x-bottom.receipts.x)<1);
           assert.ok(Math.abs(bottom.docs.right-bottom.summary.right)<1);
         }
+        if (width >= 1024) {
+          const task = page.getByRole('button', { name: 'Tarefas rápidas', exact: true });
+          await expect(task).toBeInViewport({ratio:1});
+          const bubble = await task.boundingBox();
+          assert.equal(bubble.width, bubble.height);
+          await expect(task).toHaveCSS('border-radius', '50%');
+          assert.ok(bubble.x > (await measure()).summary.right);
+          await task.click();
+          const panel = page.getByRole('dialog', { name: 'Tarefas rápidas' });
+          await expect(panel).toBeInViewport({ratio:1});
+          await panel.getByRole('button', {name:/^Responsável:/}).click();
+          const assignee = panel.getByRole('combobox', {name:'Atribuir a'});
+          await assignee.click();
+          await expect(page.getByRole('listbox', {name:'Atribuir a'})).toBeInViewport({ratio:1});
+          await assignee.press('Escape');
+          await assignee.click();
+          await page.getByRole('listbox',{name:'Atribuir a'}).getByRole('option',{name:'Geral (todos)'}).click();
+          await expect(panel.getByRole('button',{name:'Responsável: Geral'})).toBeVisible();
+          await panel.getByRole('button', {name:'Fechar',exact:true}).click();
+          await expect(panel).toHaveCount(0);
+        }
+        const terms = page.locator('.terms-panel');
+        const conditions = terms.getByRole('group',{name:'Condições comerciais',exact:true});
+        const delivery = terms.getByRole('group',{name:'Entrega',exact:true});
+        await expect(page.locator('.delivery-panel,.delivery-balance')).toHaveCount(0);
+        await expect(delivery.getByRole('radiogroup',{name:'Estado da entrega'})).toHaveCount(1);
+        await expect(delivery.locator('[name=deliveryDate]')).toHaveCount(1);
+        await expect(conditions.locator('[name=salePrice],[name=saleDate],[name=commissionGross]')).toHaveCount(3);
+        const buyerBox = await conditions.locator('.buyer-type-field').boundingBox();
+        const deliveryBox = await delivery.boundingBox();
+        assert.ok(deliveryBox.y >= buyerBox.y + buyerBox.height);
+        if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+          await terms.evaluate(el=>scrollBy({top:el.getBoundingClientRect().top-135,behavior:'instant'}));
+          await page.waitForTimeout(500);
+          await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`detalhes-${width}.png`)});
+        }
+        if (width===1920 || width===390 || process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+          const trade = page.getByRole('checkbox',{name:/Cliente entrega carro/});
+          await trade.check();
+          await page.locator('.trade-fields').waitFor();
+          await page.locator('.trade-fields').evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+          await page.waitForFunction(()=>document.querySelector('.trade-prompt').offsetHeight===0);
+          const headers = await page.evaluate(() => ['customer','terms','trade','receipts'].map(name => {
+            const el = document.querySelector('.'+name+'-panel .panel-header');
+            const box = el.getBoundingClientRect();
+            const title = el.querySelector('.panel-heading-title').getBoundingClientRect();
+            const icon = el.querySelector('.panel-icon').getBoundingClientRect();
+            return { height:box.height, titleOffset:title.top-box.top, iconOffset:icon.top-box.top };
+          }));
+          for (const header of headers) assert.deepEqual(header,headers[0], JSON.stringify({width,headers}));
+          assert.equal((await trade.boundingBox()).height,headers[0].height);
+          if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await page.waitForTimeout(540);
+            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`retoma-aberta-${width}.png`)});
+          }
+          await page.evaluate(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+          await page.waitForTimeout(600);
+          const withTrade=await measure();
+          if (width>=1024) assert.ok(Math.abs(withTrade.docs.x-withTrade.summary.x)<1 && withTrade.docs.bottom<=withTrade.summary.y);
+          const pending = page.locator('.trade-documents');
+          await pending.evaluate(el=>scrollBy({top:el.getBoundingClientRect().bottom-innerHeight+120,behavior:'instant'}));
+          await expect(pending).toBeInViewport({ratio:1});
+          assert.ok(!(await measure()).overflow);
+          if (width < 768) {
+            const info = pending.getByRole('button', {name:/Informação/});
+            await info.tap();
+            await expect(pending.getByRole('tooltip')).toBeInViewport({ratio:1});
+            await info.tap();
+            await expect(pending.getByRole('tooltip')).toBeHidden();
+          }
+          if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            const option = pending.getByRole('checkbox', {name:'IMT'});
+            await option.check();
+            await pending.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished)));
+            await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`retoma-${width}.png`)});
+            await option.uncheck();
+          }
+          await trade.uncheck();
+          await page.locator('.trade-fields').waitFor({state:'detached'});
+        }
+        await expect(delivery.getByRole('radio',{name:'Pendente'})).toBeChecked();
+        await delivery.getByRole('radio',{name:'Pendente'}).press('ArrowRight');
+        await expect(delivery.getByRole('radio',{name:'Agendada'})).toBeChecked();
+        assert.equal(await delivery.evaluate(el=>new FormData(el.closest('form')).get('deliveryStatus')),'SCHEDULED');
+        await delivery.getByRole('radio',{name:'Agendada'}).press('ArrowLeft');
         const addPayment = page.getByRole('button',{name:'Adicionar recebimento',exact:true});
         const addFinance = page.getByRole('button',{name:'Adicionar financiamento',exact:true});
         await addPayment.evaluate(button => scrollBy({top:button.getBoundingClientRect().bottom - innerHeight + 112,behavior:'instant'}));
@@ -1882,10 +2101,14 @@ test('real CRM sale shows full-width sticky documents during natural scrolling',
             await page.locator('.receipt-editor').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'editor-crm.png')});
           }
           await page.getByRole('button',{name:'Adicionar à venda',exact:true}).click();
+          await delivery.getByRole('radio',{name:'Agendada'}).click();
+          await delivery.locator('[name=deliveryDate]').fill('14/03/2027');
           await page.getByRole('button',{name:'Registar venda',exact:true}).click();
           await expect.poll(()=>openingSalePayload?.receivables?.payments[0]?.amount).toBe('312.34');
           assert.equal(openingSalePayload.receivables.financeExpected,'12000');
           assert.equal(openingSalePayload.documents.length,2);
+          assert.equal(openingSalePayload.deliveryStatus,'SCHEDULED');
+          assert.match(openingSalePayload.deliveryDate,/^2027-03-14/);
           const editPage=await context.newPage();
           await editPage.goto(origin+'/viaturas/'+vehicleId+'/editar');
           const reference=editPage.locator('#vehicle-edit-actions');
@@ -2533,7 +2756,7 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
       await page.mouse.move(1,1);
       await brand.press('ArrowDown');
       await brand.press('ArrowDown');
-      await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.clipPath === '');
+      await page.waitForFunction(() => document.querySelector('.brand-list:popover-open')?.style.opacity === '');
       const field = await page.locator('.brand-control').boundingBox();
       const panel = await page.locator('.brand-list').boundingBox();
       const clip = {x:Math.max(0,Math.floor(field.x-14)),y:Math.max(0,Math.floor(field.y-36)),width:Math.ceil(field.width+28),

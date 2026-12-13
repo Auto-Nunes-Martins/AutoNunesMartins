@@ -1,16 +1,27 @@
 <script lang="ts">
+  import InfoTip from '$lib/components/common/InfoTip.svelte';
+  import CheckboxMark from '$lib/components/common/CheckboxMark.svelte';
+
   type Flags = Record<'financing' | 'imt' | 'registration' | 'docs', boolean>;
+  const headingId = $props.id();
+  const help = 'Assinale apenas o que falta regularizar nesta viatura.';
   let {
     flags = $bindable(),
     id,
     title = 'Documentos pendentes',
     prefix = 'pendingDocFlags',
-  }: { flags: Flags; id?: string; title?: string; prefix?: string } = $props();
+    tradeIn = false,
+  }: { flags: Flags; id?: string; title?: string; prefix?: string; tradeIn?: boolean } = $props();
 </script>
 
-<fieldset {id} class="document-checklist">
-  <legend>{title}</legend>
-  <p>Assinale apenas o que falta regularizar nesta viatura.</p>
+<fieldset {id} class="document-checklist" class:trade-in={tradeIn} aria-labelledby={headingId}>
+  <legend>
+    <span id={headingId}>{title}</span>
+    {#if tradeIn}
+      <InfoTip label="Informação sobre os documentos pendentes" text={help} />
+    {/if}
+  </legend>
+  {#if !tradeIn}<p>{help}</p>{/if}
   <div class="document-options">
     {#each [{ key: 'financing', label: 'Financiamento' }, { key: 'imt', label: 'IMT' }, { key: 'registration', label: 'Registo' }, { key: 'docs', label: 'Documentação' }] as flag (flag.key)}
       <label class="document-option">
@@ -20,11 +31,12 @@
           value="true"
           bind:checked={flags[flag.key as keyof typeof flags]}
         />
-        <span class="document-copy"
-          ><strong>{flag.label}</strong><span class="document-clear">Sem pendência</span><span
-            class="document-pending">Por regularizar</span
-          ></span
-        >
+        {#if tradeIn}<CheckboxMark />{/if}
+        <span class="document-copy">
+          <strong>{flag.label}</strong>
+          {#if !tradeIn}<span class="document-clear">Sem pendência</span>{/if}
+          <span class="document-pending">Por regularizar</span>
+        </span>
       </label>
     {/each}
   </div>
@@ -103,8 +115,58 @@
   .document-option:has(input:checked) .document-clear {
     display: none;
   }
-  .document-option:has(input:checked) .document-pending {
+  .document-checklist:not(.trade-in) .document-option:has(input:checked) .document-pending {
     display: block;
     color: var(--color-red);
+  }
+
+  .trade-in legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .trade-in .document-option {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    grid-template-rows: auto;
+    user-select: none;
+    transition: none;
+  }
+  .trade-in .document-option:has(input:checked) {
+    background: color-mix(in srgb, var(--color-danger) 7%, var(--color-bg-1));
+    border-color: color-mix(in srgb, var(--color-danger) 62%, var(--color-border));
+  }
+  .trade-in .document-copy strong {
+    /* Centre the title over both lines until a status is needed. */
+    translate: 0 calc(0.7 * 11px + 2px);
+  }
+  .trade-in .document-copy .document-pending {
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 5px;
+    font-weight: 500;
+    color: var(--color-danger);
+  }
+  .trade-in input:checked ~ .document-copy strong,
+  .trade-in input:checked ~ .document-copy .document-pending {
+    visibility: visible;
+    opacity: 1;
+    translate: 0 0;
+  }
+  .trade-in input { grid-area: 1 / 1; cursor: pointer; }
+  @media (forced-colors: none) {
+    .trade-in input { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .trade-in .document-option { transition: background-color 200ms, border-color 180ms; }
+    .trade-in .document-copy strong { transition: translate 230ms var(--ease-brand); }
+    .trade-in .document-copy .document-pending {
+      transition: translate 220ms var(--ease-brand), opacity 150ms, visibility 150ms;
+    }
   }
 </style>

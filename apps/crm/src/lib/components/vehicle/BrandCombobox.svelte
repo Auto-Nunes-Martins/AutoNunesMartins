@@ -222,22 +222,20 @@
     display: flex;
     align-items: center;
     height: var(--brand-height);
-    border: 1px solid var(--color-control-border, var(--color-border));
-    border-radius: var(--radius-btn);
+    border: 1px solid var(--crm-field-edge, var(--color-border));
+    border-radius: var(--crm-field-radius, var(--radius-btn));
     background: var(--color-control, var(--color-bg-0));
   }
-  .brand-control:has([aria-expanded='true']) {
+  .brand-control:hover { border-color: var(--crm-field-hover); }
+  .brand-control:focus-within, .brand-control:has([aria-expanded='true']) {
     border-color: var(--color-text-muted);
+    box-shadow: var(--crm-field-ring);
   }
   .brand-control:has(:global(.brand-query[aria-invalid='true'])) {
     border-color: var(--color-red);
   }
   @media (prefers-reduced-motion: no-preference) {
     .brand-control { transition: border-color var(--crm-validation-motion), box-shadow 140ms; }
-  }
-  .brand-control:has(.brand-query[aria-expanded='false']:focus-visible) {
-    outline: 2px solid var(--color-text-muted);
-    outline-offset: 3px;
   }
   .brand-query {
     flex: 1;

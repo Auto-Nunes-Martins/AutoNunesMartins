@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { crmPath } from '$lib/paths';
   import { sessionFetch } from '$lib/auth/session';
+  import SaleOriginIcon from './SaleOriginIcon.svelte';
   import {
     saleOriginLabels,
     saleOriginSchema,
@@ -83,24 +84,27 @@
 <input type="hidden" name="opportunityId" value={selected} />
 <input type="hidden" name="origin" value={chosenOrigin} />
 <div class="sale-opportunity">
-  <label>
+  <label class="origin">
     <span>Origem do negócio</span>
-    <select
-      value={displayOrigin}
-      onchange={(e) => (manualOrigin = saleOriginSchema.parse(e.currentTarget.value))}
-      {disabled}
-    >
-      {#each saleOriginSchema.options as value (value)}
-        <option {value}
-          >{saleOriginLabels[value]}{value === 'WEBSITE' &&
-          !chosenOrigin &&
-          selectedMatch?.websiteEnquiry
-            ? ' · pedido do site'
-            : ''}</option
-        >
-      {/each}
-      {#if !displayOrigin}<option value="" disabled>Usar origem da conversa</option>{/if}
-    </select>
+    <span class="origin-control" class:unknown={!displayOrigin || displayOrigin === 'UNKNOWN'}>
+      {#key displayOrigin}<SaleOriginIcon value={displayOrigin} />{/key}
+      <select
+        value={displayOrigin}
+        onchange={(e) => (manualOrigin = saleOriginSchema.parse(e.currentTarget.value))}
+        {disabled}
+      >
+        {#each saleOriginSchema.options as value (value)}
+          <option {value} data-sale-origin
+            >{saleOriginLabels[value]}{value === 'WEBSITE' &&
+            !chosenOrigin &&
+            selectedMatch?.websiteEnquiry
+              ? ' · pedido do site'
+              : ''}</option
+          >
+        {/each}
+        {#if !displayOrigin}<option value="" disabled>Usar origem da conversa</option>{/if}
+      </select>
+    </span>
   </label>
   {#if customerId && !alreadyLinked}
     {#if options.length}
@@ -138,6 +142,26 @@
     gap: 6px;
     min-width: 0;
     font: 550 14px/1.4 var(--font-sans);
+  }
+  .origin-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .origin-control.unknown { --crm-field-value-color: var(--color-text-muted); }
+  .origin-control :global(.origin-icon) {
+    position: absolute;
+    left: 13px;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .origin-control select { padding-inline-start: 40px !important; }
+  @media (prefers-reduced-motion: no-preference) {
+    .origin-control :global(.origin-icon) { animation: origin-in 220ms var(--ease-brand); }
+  }
+  @keyframes origin-in {
+    from { opacity: 0; transform: translateY(3px); }
   }
   select {
     width: 100%;

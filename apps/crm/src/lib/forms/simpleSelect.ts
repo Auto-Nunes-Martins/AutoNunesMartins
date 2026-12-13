@@ -56,14 +56,16 @@ export function installSimpleSelects() {
       if (index === undefined) return;
       const row = rows[index];
       if (!row || options[index]?.matches(':disabled')) return;
+      if (!scroll && index === active) return;
       rows[active]?.removeAttribute('data-active');
       active = index;
       row.dataset.active = '';
       select.setAttribute('aria-activedescendant', row.id);
       if (scroll) {
-        if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
-        else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
-          list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+        const pad = rows[0]!.offsetTop;
+        if (row.offsetTop - pad < list.scrollTop) list.scrollTop = row.offsetTop - pad;
+        else if (row.offsetTop + row.offsetHeight + pad > list.scrollTop + list.clientHeight)
+          list.scrollTop = row.offsetTop + row.offsetHeight + pad - list.clientHeight;
       }
     }
     function close() {
@@ -194,13 +196,18 @@ export function installSimpleSelects() {
     list.addEventListener(
       'pointermove',
       (event) => {
-        if (event.pointerType === 'mouse') {
+        if (event.pointerType === 'mouse' && (event.movementX || event.movementY)) {
           list.dataset.navigation = 'pointer';
           activate(indexOf(event), false);
         }
       },
       { signal },
     );
+    list.addEventListener('scroll', () => {
+      if (list.dataset.navigation !== 'pointer') return;
+      const hovered = rows.findIndex(row => row.matches(':hover'));
+      activate(hovered, false);
+    }, { signal, passive: true });
     list.addEventListener('mousedown', (event) => event.preventDefault(), { signal });
     list.addEventListener(
       'click',

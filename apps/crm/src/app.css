@@ -113,13 +113,6 @@
 [data-theme='light'] .topbar {
   background: color-mix(in srgb, var(--color-shell) 65%, var(--color-bg-0));
 }
-[data-theme='light'] .gs-input-shell {
-  border-color: var(--color-control-border);
-}
-[data-theme='light'] .gs-input-shell:focus-within {
-  border-color: var(--color-red);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-red) 12%, transparent);
-}
 [data-theme='light'] .crm-table:where(:not(.crm-list-table)) thead {
   background: var(--color-bg-2);
 }

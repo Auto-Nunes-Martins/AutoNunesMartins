@@ -4,6 +4,8 @@
 
 The owner prefers smooth transitions that make state changes easy to follow. When a selected item becomes a summary, keep its identity visible as it moves into place. When reopening a list or expanding a section, reveal content in its reading direction and let the surrounding layout adjust smoothly. Tailor motion to the action, keep keyboard focus predictable, and respect reduced-motion preferences.
 
+For each UI change, check the surrounding layout in both directions, including rapid reversals. Keep neighbouring values and actions stable where possible. When a selection changes the amount of visible content, animate the container and the elements it moves together. Check intermediate frames as well as the final layout on desktop and mobile.
+
 ## Public image delivery experiment
 
 For requests about the single-photo experiment or restoring responsive images (including “Desfaz a experiência de foto única”), first read `docs/photo-delivery-experiment.md`. It identifies the isolated image commit, durable remote tags and targeted rollback procedure. Preserve later changes, the WebP84 compression recipe, Storage masters and unrelated CRM fixes. This is operational context, not an additional approval policy.

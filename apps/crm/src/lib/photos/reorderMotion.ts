@@ -19,7 +19,7 @@ export function followDisclosure(
   start: HTMLElement,
   end: HTMLElement,
   inset: number | (() => number),
-  timing: number | 'feedback' = disclosureMotion().duration,
+  timing: number | 'feedback' | 'sale-feedback' = disclosureMotion().duration,
 ) {
   activeScroll?.abort();
   const from = window.scrollY;
@@ -31,11 +31,13 @@ export function followDisclosure(
     const max = Math.max(0, (document.scrollingElement?.scrollHeight ?? innerHeight) - innerHeight);
     return Math.max(0, Math.min(max, window.scrollY + row.top - desiredTop));
   };
-  const feedback = timing === 'feedback';
+  const feedback = typeof timing !== 'number';
   const distance = feedback ? Math.abs(position() - from) : 0;
   // Give an uphill trip through a form more time than a nearby correction.
-  const duration = timing === 'feedback'
-    ? disclosureMotion(Math.min(850, 390 + distance * 0.28)).duration
+  const duration = feedback
+    ? disclosureMotion(timing === 'sale-feedback'
+        ? Math.min(1080, 440 + distance * .36)
+        : Math.min(850, 390 + distance * .28)).duration
     : timing;
   const easing = feedback ? sineInOut : cubicInOut;
   if (feedback) window.dispatchEvent(new CustomEvent('crm:reveal', { detail: duration + 150 }));

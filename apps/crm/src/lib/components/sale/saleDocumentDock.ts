@@ -1,0 +1,139 @@
+/** The two columns follow the panel as it folds. Measure from the start
+ * of the document row, independently of its current animated height. */
+export function trackSaleDocuments(
+  root: HTMLElement,
+  expanded: HTMLElement,
+  column: HTMLElement,
+  reduced: boolean,
+  setCompact: (value: boolean) => void,
+) {
+  const form = column.closest('form')!;
+  const sticky = root.parentElement!;
+  const fields = form.querySelector<HTMLElement>('.sale-fields')!;
+  const toolbar = root.querySelector<HTMLElement>('.toolbar')!;
+  const identities = [
+    [expanded.querySelector<HTMLElement>('.attachments-head h2')!, toolbar.querySelector<HTMLElement>('.files-trigger')!],
+    [expanded.querySelector<HTMLElement>('.print-options h3')!, toolbar.querySelector<HTMLElement>('.print-trigger')!],
+  ] as const;
+  let compactHeight = 0;
+  let height = 0;
+  let velocity = 0;
+  let gap = 0;
+  let progress = 0;
+  let target = 0;
+  let frame = 0;
+  let lastTime = 0;
+  let settle = 0;
+  let lastTravel = -Infinity;
+
+  function paint(value: number) {
+    progress = value;
+    const visible = height + (compactHeight - height) * value;
+    root.style.setProperty('--fold', String(value));
+    root.style.setProperty('--surface-height', visible + 'px');
+    column.style.setProperty('--sale-documents-height', visible + 'px');
+    setCompact(value >= .6);
+  }
+
+  function animate(now: number) {
+    frame = 0;
+    const dt = Math.min(48, Math.max(1, now - lastTime));
+    lastTime = now;
+    // Critically damped motion keeps the velocity continuous on reversal.
+    const tau = 72;
+    const decay = Math.exp(-dt / tau);
+    const offset = progress - target;
+    const speed = velocity + offset / tau;
+    const next = target + (offset + dt * speed) * decay;
+    velocity = (velocity - dt * speed / tau) * decay;
+    if (Math.abs(next - target) < .003 && Math.abs(velocity) < .0001) {
+      velocity = 0;
+      paint(target);
+    } else paint(next);
+    if (progress !== target) frame = requestAnimationFrame(animate);
+  }
+
+  function move(to: number) {
+    target = to;
+    if (!frame && progress !== target) {
+      lastTime = performance.now();
+      frame = requestAnimationFrame(animate);
+    }
+  }
+
+  function follow() {
+    // Subtract the current row height so the threshold doesn't move with it.
+    const inset = parseFloat(getComputedStyle(sticky).top);
+    const travel = inset + gap + sticky.getBoundingClientRect().height - fields.getBoundingClientRect().top;
+    if (Math.abs(travel - lastTravel) < .1) return;
+    lastTravel = travel;
+    const pinned = travel > 0;
+    clearTimeout(settle);
+    if (reduced) {
+      if (progress !== Number(pinned)) paint(Number(pinned));
+      return;
+    }
+    // A trackpad can scrub the change. Finish even if a single wheel tick
+    // stops halfway through, so neither set of controls is left clipped.
+    const fraction = Math.max(0, Math.min(1, travel / 108));
+    if (pinned && target === 1) return;
+    move(fraction);
+    if (fraction > 0 && fraction < 1) settle = window.setTimeout(() => move(1), 80);
+  }
+
+  // Layout offsets are independent of any in-flight transforms. This also
+  // handles the print heading being on a second row on narrow screens.
+  function offset(node: HTMLElement, parent: HTMLElement) {
+    let x = 0;
+    let y = 0;
+    for (let item: HTMLElement | null = node; item && item !== parent; item = item.offsetParent as HTMLElement | null) {
+      x += item.offsetLeft;
+      y += item.offsetTop;
+    }
+    return { x, y };
+  }
+  function measureHeadings() {
+    for (const [heading, button] of identities) {
+      const start = offset(heading, expanded);
+      const end = offset(button.querySelector<HTMLElement>('.tool-icon')!, toolbar);
+      const dx = start.x - (expanded.offsetWidth - toolbar.offsetWidth) - end.x;
+      const dy = start.y + (heading.offsetHeight - 15) / 2 - expanded.scrollTop - end.y;
+      button.style.setProperty('--from-x', dx + 'px');
+      button.style.setProperty('--from-y', dy + 'px');
+    }
+  }
+
+  function measure() {
+    gap = parseFloat(getComputedStyle(form).rowGap);
+    const fullWidth = root.getBoundingClientRect().width;
+    const width = column.getBoundingClientRect().width;
+    height = expanded.offsetHeight + 2;
+    root.style.setProperty('--column-width', width + 'px');
+    root.style.setProperty('--shrink', String(1 - width / (fullWidth || width || 1)));
+    compactHeight = toolbar.offsetHeight + 2;
+    measureHeadings();
+    paint(progress);
+    follow();
+  }
+
+  const resize = new ResizeObserver(measure);
+  resize.observe(expanded);
+  for (const [heading] of identities) resize.observe(heading);
+  expanded.addEventListener('scroll', measureHeadings, { passive: true });
+  // Changes before the document row can move its threshold without scrolling.
+  const notices = new ResizeObserver(follow);
+  notices.observe(form);
+  window.addEventListener('resize', measure);
+  window.addEventListener('scroll', follow, { passive: true });
+  measure();
+  return () => {
+    clearTimeout(settle);
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    notices.disconnect();
+    expanded.removeEventListener('scroll', measureHeadings);
+    window.removeEventListener('resize', measure);
+    window.removeEventListener('scroll', follow);
+    column.style.removeProperty('--sale-documents-height');
+  };
+}

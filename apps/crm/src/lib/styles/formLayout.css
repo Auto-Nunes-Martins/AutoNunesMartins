@@ -1,5 +1,9 @@
 :root {
   --crm-field-text-size: 14px;
+  --crm-field-radius: 7px;
+  --crm-field-edge: var(--color-control-border, color-mix(in srgb, var(--color-text) 17%, transparent));
+  --crm-field-hover: color-mix(in srgb, var(--crm-field-edge) 74%, var(--color-text-muted));
+  --crm-field-ring: 0 0 0 3px color-mix(in srgb, var(--color-text) 7%, transparent);
 }
 @media (pointer: coarse) {
   :root {
@@ -179,12 +183,14 @@
   ):not([type='file']):not([type='range']):not([type='color']):not([type='submit']):not(
     [type='button']
   ):not([type='reset']):not([data-inline-edit], .brand-query) {
+  /* Inline field styles also reference the button radius. Scope it to the control. */
+  --radius-btn: var(--crm-field-radius);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--color-control-border, var(--color-border));
+  border: 1px solid var(--crm-field-edge);
   border-radius: var(--radius-btn);
   background-color: var(--color-control, var(--color-bg-0)) !important;
   color: var(--crm-field-value-color, var(--color-text));
@@ -195,10 +201,14 @@
   letter-spacing: normal;
   text-transform: none;
   outline: none;
-  transition:
-    border-color var(--crm-validation-motion, 210ms),
-    box-shadow 140ms,
-    background-color 140ms;
+  transition: border-color 160ms, box-shadow 160ms, background-color 140ms;
+  &:enabled:hover:not(:focus, [aria-invalid='true']) {
+    border-color: var(--crm-field-hover);
+  }
+  &:focus:not([aria-invalid='true']) {
+    border-color: var(--color-text-muted);
+    box-shadow: var(--crm-field-ring);
+  }
 }
 :is(.crm-form-layout, main, dialog)
   :is(input, select):not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
@@ -208,31 +218,11 @@
   ):not([type='reset']):not([data-inline-edit], .brand-query) {
   height: 44px;
 }
-:is(.crm-form-layout, main, dialog)
-  :is(input, textarea, select[multiple], select[size]):not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
-    [data-inline-edit], .brand-query
-  ):focus {
-  border-color: var(--color-red);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
-}
-:is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):focus {
-  border-color: var(--color-control-border, var(--color-border));
-  box-shadow: none;
-}
-:is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):focus-visible {
-  outline: 2px solid var(--color-text-muted);
-  outline-offset: 3px;
-}
-@supports selector(select:open) {
-  :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]):open {
-    border-color: var(--color-red);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-red) 12%, transparent);
+@media (forced-colors: active) {
+  :is(.crm-form-layout, main, dialog) :is(input, select, textarea):focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
   }
-}
-:is(.crm-form-layout, main, dialog) select:not([multiple]):not([size])[aria-expanded='true'] {
-  border-color: var(--color-border);
-  border-block-end-color: var(--color-border-strong);
-  box-shadow: none;
 }
 :is(.crm-form-layout, main, dialog) select:not([multiple]):not([size]) {
   padding-inline-end: 38px;
@@ -300,25 +290,18 @@ input[type='date']::-webkit-calendar-picker-indicator:hover {
 
 /* A search surface belongs to the whole compound control, not its inner text box. */
 :is(main, header, dialog) :is(div, label):has(> input[type='search']):has(> svg),
-.gs-input-shell {
+.gs-input-shell, .customer-search, .qt-input, :is(main, dialog) label:not(:has(> svg)) > input[type='search'] {
   box-sizing: border-box;
   height: 44px;
   min-height: 44px;
   background-color: var(--color-control, var(--color-bg-0)) !important;
-}
-html[data-theme='light']
-  :is(main, header, dialog)
-  :is(div, label):has(> input[type='search']):has(> svg) {
-  border-color: var(--color-control-border);
-}
-html[data-theme='light']
-  :is(main, header, dialog)
-  :is(div, label):has(> input[type='search']):has(> svg):focus-within {
-  border-color: var(--color-red);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-red) 12%, transparent);
-}
-.qt-input {
-  background-color: var(--color-control, var(--color-bg-0)) !important;
+  border-color: var(--crm-field-edge);
+  transition: border-color 160ms, box-shadow 160ms;
+  &:hover { border-color: var(--crm-field-hover); }
+  &:focus-within {
+    border-color: var(--color-text-muted);
+    box-shadow: var(--crm-field-ring);
+  }
 }
 :is(main, header, dialog)
   :is(div, label):has(> input[type='search']):has(> svg)
@@ -336,9 +319,6 @@ input.crm-search-inner[type='search'] {
   line-height: 1.5;
 }
 :is(main, dialog) label:not(:has(> svg)) > input[type='search'] {
-  box-sizing: border-box;
-  height: 44px;
-  min-height: 44px;
-  background-color: var(--color-control, var(--color-bg-0)) !important;
+  border-radius: var(--crm-field-radius);
   color: var(--color-text);
 }
