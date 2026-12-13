@@ -82,32 +82,30 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 24px;
-    padding: 7px clamp(14px, 2vw, 20px);
-    border: 1px solid var(--color-border);
+    padding: 6px clamp(15px, 2vw, 21px);
     border-radius: var(--radius-card);
-    background: var(--color-bg-1);
+    background-color: var(--color-bg-1);
   }
   .vehicle-review:not(.reviewed) {
-    border-color: color-mix(in srgb, var(--color-warning) 12%, var(--color-border));
-    background-color: color-mix(in srgb, var(--color-warning) 2.5%, var(--color-bg-1));
+    background-color: color-mix(in srgb, var(--color-warning) 1.5%, var(--color-bg-1));
   }
   .vehicle-review::before {
     content: '';
     position: absolute;
-    inset: 14px auto 14px -1px;
-    width: 3px;
+    inset: 14px auto 14px 0;
+    width: 2px;
     border-radius: 2px;
     background: color-mix(in srgb, var(--color-warning) 72%, var(--color-text-muted));
   }
-  .reviewed::before { opacity: .24; }
+  .reviewed::before { opacity: 0; }
   .vehicle-review h2 {
     letter-spacing: -.015em;
     color: var(--color-text-muted);
-    font: 600 15px/1.35 var(--font-sans);
+    font: 600 14px/1.35 var(--font-sans);
   }
-  .vehicle-review:not(.reviewed) h2 { color: var(--color-text); }
+  .vehicle-review:not(.reviewed) h2 { color: color-mix(in srgb, var(--color-warning) 40%, var(--color-text)); }
   .vehicle-review p {
-    margin: 0 0 11px;
+    margin: 0 0 9px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     text-wrap: pretty;
@@ -118,7 +116,7 @@
     position: relative;
     display: grid;
     --check-fill: var(--color-success);
-    --check-ink: var(--color-bg-0);
+    --check-ink: var(--color-success);
     grid-template-columns: 18px minmax(0, auto);
     justify-self: end;
     justify-content: center;
@@ -127,18 +125,17 @@
     min-height: 38px;
     padding-inline: 12px;
     white-space: nowrap;
-    border: 1px solid var(--color-border);
-    background: color-mix(in srgb, var(--color-bg-2) 54%, transparent);
+    border: 1px solid transparent;
+    background: transparent;
     border-radius: var(--crm-field-radius);
     cursor: pointer;
     user-select: none;
     font: 500 13px/1.4 var(--font-sans);
     color: var(--color-text);
   }
-  .reviewed label {
-    background: color-mix(in srgb, var(--color-success) 6%, var(--color-bg-1));
-    border-color: color-mix(in srgb, var(--color-success) 24%, var(--color-border));
-    color: var(--color-text-muted);
+  .reviewed label { color: var(--color-text-muted); }
+  .vehicle-review input:checked + :global(svg rect) {
+    fill: color-mix(in srgb, var(--color-success) 6%, var(--color-bg-1));
   }
   @media (hover: hover) {
     .vehicle-review:not(.reviewed) label:hover {
@@ -181,7 +178,7 @@
     .vehicle-review input { opacity: 0; }
   }
   .review-heading, .read-more { display: flex; align-items: center; }
-  .review-heading { gap: 6px; min-height: 38px; }
+  .review-heading { gap: 6px; min-height: 34px; }
   .read-more {
     gap: 1px;
     white-space: nowrap;
@@ -222,8 +219,8 @@
     .read-more :global(svg) { display: none; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .vehicle-review { transition: background-color 240ms ease, border-color 240ms ease; }
-    .vehicle-review::before { transition: opacity 220ms; }
+    .vehicle-review { transition: background-color 240ms ease; }
+    .vehicle-review::before { transition: opacity 240ms ease; }
     .vehicle-review h2 { transition: color 220ms; }
     .vehicle-review label {
       transition: color 180ms, background-color 240ms, border-color 240ms;

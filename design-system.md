@@ -1,4 +1,6 @@
-# Design Handoff — Auto Dealer Admin Panel
+# Historical design handoff — Auto Dealer Admin Panel
+
+> **Current CRM work** follows [the CRM design and interaction guide](docs/crm-design.md) and the implemented **Registar venda** workflow. The fidelity requirements, motifs and implementation priorities below describe the original prototypes only. Keep them for historical context.
 
 For the public Auto Nunes Martins storefront (distinct from this admin system), see
 [Auto Nunes Martins visual identity](docs/site-visual-identity.md), including the reusable

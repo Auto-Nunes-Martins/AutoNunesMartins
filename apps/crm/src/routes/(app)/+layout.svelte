@@ -112,15 +112,15 @@
     --sidebar-w-mobile: 280px;
     --crm-desktop-header-height: 89px;
     --crm-desktop-meta-offset: 28px;
-    --sidebar-duration: 220ms;
-    --drawer-duration: 260ms;
+    --sidebar-motion: 320ms cubic-bezier(.36, 0, .18, 1);
+    --drawer-motion: 300ms cubic-bezier(.26, .06, .16, 1);
   }
   .main-area {
     background: var(--color-bg-0);
     overflow-x: hidden;
     margin-left: var(--sidebar-w);
     min-height: 100vh;
-    transition: margin-left var(--sidebar-duration) var(--ease-brand);
+    transition: margin-left var(--sidebar-motion);
   }
   /* Overflow clipping keeps the document as the sticky save bar's scroll container. */
   .main-area:global(:has(.vehicle-edit-page, .sale-workflow)), :global(body:has(.vehicle-edit-page, .sale-workflow)) { overflow-x: clip; }
@@ -171,8 +171,8 @@
     visibility: hidden;
     pointer-events: none;
     transition:
-      opacity var(--drawer-duration) var(--ease-brand),
-      visibility var(--drawer-duration);
+      opacity var(--drawer-motion),
+      visibility var(--drawer-motion);
   }
   .drawer-backdrop {
     position: absolute;
@@ -207,7 +207,7 @@
     background: rgba(20, 20, 24, 0.45);
   }
   @media (prefers-reduced-motion: reduce) {
-    .drawer-overlay {
+    .drawer-overlay, .main-area {
       transition: none;
     }
   }

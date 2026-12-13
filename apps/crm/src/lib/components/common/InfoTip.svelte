@@ -6,6 +6,7 @@
   const id = $props.id();
   let trigger: HTMLButtonElement;
   let tip: HTMLSpanElement;
+  let opening: ReturnType<typeof setTimeout>;
   let closing: ReturnType<typeof setTimeout>;
 
   function position() {
@@ -16,12 +17,21 @@
   }
 
   function show() {
+    clearTimeout(opening);
     clearTimeout(closing);
+    if (!trigger.isConnected || trigger.closest('[inert]')) return;
     tip.showPopover();
     position();
   }
 
+  function hover(event: PointerEvent) {
+    if (event.pointerType === 'touch') return;
+    clearTimeout(closing);
+    opening = setTimeout(show, 140);
+  }
+
   function leave() {
+    clearTimeout(opening);
     clearTimeout(closing);
     closing = setTimeout(() => {
       if (!trigger.matches(':focus-visible')) tip.hidePopover();
@@ -37,6 +47,7 @@
   }
 
   function stopTracking() {
+    clearTimeout(opening);
     clearTimeout(closing);
     window.removeEventListener('scroll', position, true);
     window.removeEventListener('resize', position);
@@ -52,7 +63,8 @@
   aria-label={label}
   aria-describedby={id}
   popovertarget={id}
-  onpointerenter={(event) => { if (event.pointerType !== 'touch') show(); }}
+  onpointerenter={hover}
+  onpointerdown={() => clearTimeout(opening)}
   onpointerleave={(event) => { if (event.pointerType !== 'touch') leave(); }}
   onfocus={() => { if (trigger.matches(':focus-visible')) show(); }}
   onblur={() => tip.hidePopover()}
@@ -83,7 +95,8 @@
     width: 36px;
     height: 36px;
     margin: -6px -9px -6px 0;
-    border-radius: var(--radius-btn);
+    border-radius: 50%;
+    box-shadow: none;
     color: var(--color-text-muted);
     cursor: help;
   }
@@ -118,10 +131,18 @@
   }
   .tip-note :global(svg) { margin-top: 3px; }
   @media (prefers-reduced-motion: no-preference) {
-    button { transition: color 150ms, background-color 150ms; }
-    [popover]:popover-open { animation: reveal 150ms var(--ease-brand); }
-  }
-  @keyframes reveal {
-    from { opacity: 0; transform: translateY(3px); }
+    button { transition: color 200ms ease, background-color 220ms ease; }
+    [popover] {
+      opacity: 0;
+      translate: 0 3px;
+      transition: opacity 140ms ease, translate 160ms ease,
+        display 160ms allow-discrete, overlay 160ms allow-discrete;
+    }
+    [popover]:popover-open {
+      opacity: 1;
+      translate: 0 0;
+      transition-duration: 190ms, 220ms, 220ms, 220ms;
+      @starting-style { opacity: 0; translate: 0 4px; }
+    }
   }
 </style>

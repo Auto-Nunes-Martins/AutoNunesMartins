@@ -105,6 +105,7 @@ test('receipt guidance is available on hover, keyboard focus and touch without m
       assert.equal(await panel.locator('.opening').getByText(/Adicione um sinal/).count(),0);
       const before = await panel.boundingBox();
       const info = await button.boundingBox();
+      assert.equal(await button.evaluate(el=>getComputedStyle(el).borderRadius),'50%');
       assert.ok(before.x+before.width-info.x-info.width < 18);
       if (mobile) await button.tap(); else await page.mouse.move(info.x+info.width/2, info.y+info.height/2);
       await tip.waitFor();
@@ -236,6 +237,15 @@ test('opening receipts show the outstanding balance and submit only additional p
       await capture('expandido');
       await page.getByRole('button',{name:'Adicionar recebimento'}).click();
       const receipt = page.locator('.receipt-editor:not(:disabled)');
+      const amount = receipt.getByRole('textbox',{name:/^Montante/});
+      const meter = page.locator('.receipts-panel .meter');
+      await amount.pressSequentially('2999999999');
+      assert.equal(await balance(),'Revervalores');
+      assert.ok(await meter.evaluate(el => el.classList.contains('invalid')));
+      for (let i=0; i<6; i++) await amount.press('Backspace');
+      assert.equal(await balance(),'12001,00€');
+      assert.equal(await page.locator('.receipts-panel [role="alert"], .editor-footer .warning, .settlement-error').count(),0);
+      assert.ok(await meter.evaluate(el => !el.classList.contains('invalid') && parseFloat(el.firstElementChild.style.width) < 100));
       await receipt.getByRole('textbox',{name:/^Montante/}).fill('3000,01');
       assert.equal(await balance(),'Revervalores');
       await receipt.getByRole('textbox',{name:/^Montante/}).fill('2999,99');
@@ -291,15 +301,24 @@ test('opening payment shortcuts respect each payer, edits, cancellation and full
       const amount = editor.locator('input[name$=".amount"]');
       const due = () => panel.locator('.due strong').innerText().then(s => s.replace(/\s/g,''));
       const capture = async stage => {
-        const layout = await panel.evaluate(el => ({
-          left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right,
-          overflow: el.scrollWidth - el.clientWidth,
-        }));
+        const layout = await panel.evaluate(el => {
+          const totals = el.querySelector('.totals').getBoundingClientRect();
+          const [total, paid, due] = [...el.querySelectorAll('.totals > div')].map(node => node.getBoundingClientRect());
+          return {
+            left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right,
+            overflow: el.scrollWidth - el.clientWidth,
+            paidGap: paid.left - total.right, end: totals.right - due.right,
+            dueBelow: due.top >= total.bottom,
+          };
+        });
         if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
           await page.waitForTimeout(450);
           await panel.screenshot({path: path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR, stage + '-' + width + '.png')});
         }
         assert.ok(layout.left >= 0 && layout.right <= width && layout.overflow <= 1, JSON.stringify(layout));
+        assert.ok(Math.abs(layout.end) < 1, JSON.stringify(layout));
+        assert.equal(layout.dueBelow, width === 360);
+        if (width > 360) assert.ok(Math.abs(layout.paidGap - 20) < 1, JSON.stringify(layout));
       };
       await capture('initial');
       await button('Adicionar financiamento').click();
@@ -432,6 +451,60 @@ test('receipt disclosure keeps controls visible and returns focus on cancellatio
   }
 });
 
+test('draft summary keeps the estimate readable and only highlights a result with a buyer and known balance', async () => {
+  const data = fixture('normal');
+  data.vehicle.salePrice = data.vehicle.purchasePrice;
+  data.vehicle.description = 'Verificar a entrega da segunda chave e do livro de revisões. Confirmar a data da última manutenção e os acessórios que acompanham a viatura antes de concluir a venda.';
+  fixtureStates.set('draft-summary',data);
+  for (const width of [1680,360]) {
+    const page = await browser.newPage({viewport:{width,height:1100},extraHTTPHeaders:{'x-review-case':'draft-summary'}});
+    try {
+      await page.route('**/vender/oportunidades?*', route => route.fulfill({ json: { items: [] } }));
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      await page.evaluate(()=>document.fonts.ready);
+      const sheet = page.locator('.sale-sheet');
+      const loss = sheet.locator('.sale-result.loss');
+      const amount = sheet.locator('.result-total strong');
+      const balance = sheet.locator('.settlement-total');
+      const fontSize = el => parseFloat(getComputedStyle(el).fontSize);
+      const negative = await amount.innerText();
+      assert.match(negative,/-.*120,00/);
+      assert.equal(await loss.count(),0);
+      const amountFont = await balance.evaluate(fontSize);
+      const trade = page.getByRole('checkbox',{name:/Cliente entrega carro/});
+      await trade.evaluate(el=>el.click());
+      await page.locator('.trade-fields').waitFor();
+      assert.equal(await balance.innerText(),'Por apurar');
+      assert.ok(await balance.evaluate(fontSize)<amountFont);
+      const help = page.locator('.trade-in legend button');
+      await help.evaluate(el=>Promise.allSettled(el.closest('.trade-fields').getAnimations().map(a=>a.finished)));
+      const distance = await help.evaluate(el=>{
+        const title = el.previousElementSibling.getBoundingClientRect();
+        return el.querySelector('svg').getBoundingClientRect().left-title.right;
+      });
+      assert.ok(distance>=0 && distance<=14,JSON.stringify({width,distance}));
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+      await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
+      if (process.env.SALE_PREVIEW_DIR) {
+        await page.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'venda-inicial-'+width+'.png')});
+        await sheet.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'estimativa-'+width+'.png')});
+      }
+      await page.getByRole('button',{name:/Cliente teste/}).click();
+      await sheet.locator('.buyer-identification').waitFor();
+      assert.equal(await loss.count(),0);
+      const allowance = page.locator('[name="tradeIn.allowanceValue"]');
+      await allowance.fill('1500');
+      await loss.waitFor();
+      assert.equal(await amount.innerText(),negative);
+      assert.equal(await balance.evaluate(fontSize),amountFont);
+      await allowance.fill('');
+      assert.equal(await loss.count(),0);
+      assert.equal(await amount.innerText(),negative);
+    } finally { await page.close(); }
+  }
+});
+
 test('trade-in summary opens, reverses and closes without displacing the buyer', async () => {
   const data = fixture();
   data.suggestedCustomerId = data.customers[0].id;
@@ -442,6 +515,8 @@ test('trade-in summary opens, reverses and closes without displacing the buyer',
     const page = await browser.newPage({viewport:{width,height:780},
       reducedMotion:reduced?'reduce':'no-preference',extraHTTPHeaders:{'x-review-case':'trade-summary'}});
     try {
+      const errors = [];
+      page.on('pageerror',error=>errors.push(error.message));
       await page.goto(origin,{waitUntil:'commit',timeout:90000});
       await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
       const sheet = page.locator('.sale-sheet');
@@ -466,7 +541,7 @@ test('trade-in summary opens, reverses and closes without displacing the buyer',
             prompt:document.querySelector('.trade-prompt').getBoundingClientRect().height,
             promptOpacity:Number(getComputedStyle(document.querySelector('.trade-prompt')).opacity),
             arrow:new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.trade-intro .panel-icon svg')).transform).b,
-            labels:[...document.querySelectorAll('.trade-status span')].map(el=>Number(getComputedStyle(el).opacity)),
+            labels:[...document.querySelectorAll('.trade-status > span')].map(el=>Number(getComputedStyle(el).opacity)),
             fieldsOpacity:Number(getComputedStyle(document.querySelector('.trade-fields') ?? sheet).opacity),
           };
         };
@@ -521,9 +596,31 @@ test('trade-in summary opens, reverses and closes without displacing the buyer',
         };
       });
       assert.equal(new Set(panels.heights).size,1,JSON.stringify(panels));
-      assert.equal(panels.gap,32);
-      assert.ok(panels.otherGap > 0 && panels.gap >= 2 * panels.otherGap);
+      assert.equal(panels.gap,24);
+      assert.ok(panels.otherGap > 0 && panels.gap > panels.otherGap);
       assert.equal(await sheet.locator('.settlement-total').innerText(),'Por apurar');
+      const changes = await page.locator('.trade-choice').evaluate(async picker => {
+        const status = document.querySelector('.trade-destinations');
+        const [stock,scrap] = picker.querySelectorAll('button');
+        const samples = [];
+        for (const target of [scrap,stock]) {
+          target.click();
+          do {
+            await new Promise(requestAnimationFrame);
+            samples.push({
+              width:status.offsetWidth,
+              height:status.closest('.panel-header').offsetHeight,
+              labels:[...status.children].map(el=>Number(getComputedStyle(el).opacity)),
+            });
+          } while (status.getAnimations({subtree:true}).length);
+        }
+        return samples;
+      });
+      assert.equal(new Set(changes.map(f=>f.width)).size,1);
+      assert.equal(new Set(changes.map(f=>f.height)).size,1);
+      assert.ok(changes.every(f=>f.labels[0]*f.labels[1]===0));
+      assert.equal(changes.some(f=>f.labels[1]>0 && f.labels[1]<1),!reduced);
+      assert.deepEqual(changes.at(-1).labels,[1,0]);
       const model = page.locator('[name="tradeIn.model"]');
       await model.fill('Modelo de teste com uma designação muito comprida');
       await page.locator('[name="tradeIn.allowanceValue"]').fill('4000');
@@ -535,7 +632,10 @@ test('trade-in summary opens, reverses and closes without displacing the buyer',
         await sheet.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
         await sheet.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'retoma-resumo-'+width+'.png')});
       }
-      check(await toggle(),-1);
+      const closing = await toggle();
+      assert.deepEqual(errors,[]);
+      assert.equal(await trade.isChecked(),false);
+      check(closing,-1);
       assert.equal((await sheet.locator('.settlement-total').textContent()).replace(/\s/g,''),'19000,00€');
       assert.equal(await sheet.locator('.trade-slot').getAttribute('aria-hidden'),'true');
     } finally { await page.close(); }
@@ -645,6 +745,9 @@ test('buyer type slider follows keyboard selection and respects reduced motion',
       await page.goto(origin);
       await page.waitForFunction(() => window.reviewReady);
       const group = page.getByRole('radiogroup', {name:'Tipo de comprador'});
+      const fills = await page.locator('.terms-panel .sale-choice').evaluateAll(groups =>
+        groups.map(el => getComputedStyle(el, '::before').backgroundColor));
+      assert.deepEqual(fills, ['rgb(50, 51, 57)', 'rgb(50, 51, 57)']);
       const customer = group.getByRole('radio',{name:'Particular'});
       await customer.press('ArrowRight');
       const movement = await group.evaluate(async node => {
@@ -668,10 +771,42 @@ test('buyer type slider follows keyboard selection and respects reduced motion',
 
 test('sale attachment button supports keyboard selection and preserves attachments after a rejected upload', async () => {
   for (const width of [1366, 390]) {
-    const page = await browser.newPage({viewport: {width, height: 800}, reducedMotion: 'reduce'});
+    const page = await browser.newPage({viewport: {width, height: 800}, hasTouch: width===390, reducedMotion: 'reduce'});
     try {
-      await page.goto(origin);
-      await page.waitForFunction(() => window.reviewReady);
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(() => window.reviewReady,null,{timeout:60000});
+      await page.evaluate(()=>document.fonts.ready);
+      const help = page.getByRole('button',{name:'Formatos e limites dos anexos'});
+      const tip = page.getByRole('tooltip');
+      const surface = page.locator('.document-surface');
+      // Allow the dock's ResizeObserver to account for the final font metrics.
+      await page.waitForFunction(()=>{
+        const panel = document.querySelector('.document-surface');
+        return panel.clientHeight === panel.querySelector('.expanded').offsetHeight;
+      });
+      const checkAlignment = async () => {
+        const info = await help.boundingBox();
+        const attach = await page.getByRole('button',{name:'Anexar ficheiros',exact:true}).boundingBox();
+        assert.ok(Math.abs(info.x - attach.x - attach.width - 8)<1);
+        assert.ok(Math.abs(info.y + info.height/2 - attach.y - attach.height/2)<1);
+      };
+      await checkAlignment();
+      assert.equal(await tip.isVisible(),false);
+      if (process.env.SALE_PREVIEW_DIR) {
+        await surface.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'anexar-'+width+'.png')});
+      }
+      const initialHeight = (await surface.boundingBox()).height;
+      if (width===390) await help.tap();
+      else await help.hover();
+      await tip.waitFor();
+      assert.match(await tip.innerText(),/5 ficheiros.*PDF, JPG ou PNG.*4 MB por ficheiro.*8 MB no total/);
+      assert.equal((await surface.boundingBox()).height,initialHeight);
+      if (process.env.SALE_PREVIEW_DIR) {
+        await page.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'formatos-'+width+'.png')});
+      }
+      if (width===390) await help.tap();
+      else await page.mouse.move(1,1);
+      await tip.waitFor({state:'hidden'});
       const browse = page.getByRole('button', {name:'Anexar ficheiros', exact:true});
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), browse.press('Enter')]);
       assert.equal(chooser.isMultiple(), true);
@@ -689,6 +824,114 @@ test('sale attachment button supports keyboard selection and preserves attachmen
       assert.equal(await page.locator('[name=documents]').evaluate(el => el.files.length), 0);
       assert.equal(await files.getByRole('alert').count(), 0);
       assert.equal(await page.evaluate(() => document.activeElement.matches('.attach')), true);
+      await page.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+      await page.getByRole('button',{name:'Anexos',exact:true}).click();
+      await browse.focus();
+      await checkAlignment();
+      if (process.env.SALE_PREVIEW_DIR) {
+        await page.locator('.dock-menu').screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'menu-anexar-'+width+'.png')});
+      }
+      await page.keyboard.press('Tab');
+      await tip.waitFor();
+      assert.ok(await help.evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Escape');
+      await tip.waitFor({state:'hidden'});
+      assert.ok(await browse.isVisible());
+      await page.keyboard.press('Escape');
+      await page.locator('.dock-menu').waitFor({state:'detached'});
+    } finally { await page.close(); }
+  }
+});
+
+test('compact sale documents switch in place, including reversals and reduced motion', async () => {
+  for (const [width, reducedMotion] of [[1366,'no-preference'], [390,'reduce']]) {
+    const page = await browser.newPage({viewport:{width,height:800},reducedMotion});
+    try {
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      await page.evaluate(()=>document.fonts.ready);
+      await page.evaluate(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+      const documents = page.locator('.documents.draft');
+      await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
+      const files = documents.locator('.files-trigger');
+      const print = documents.locator('.print-trigger');
+      const settle = () => documents.evaluate(async el=>{
+        await new Promise(requestAnimationFrame);
+        await Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished));
+        await new Promise(requestAnimationFrame);
+      });
+      await files.click();
+      await settle();
+      const initial = await documents.locator('.dock-menu').boundingBox();
+      assert.ok(initial.height >= 144);
+      for (const [button, active] of [[print,'print'],[files,'files']]) {
+        await button.focus();
+        const frames = await button.evaluate(async trigger=>{
+          const root = trigger.closest('.documents');
+          const tray = root.querySelector('.dock-menu');
+          const samples = [];
+          const sample = () => {
+            const rect = tray.getBoundingClientRect();
+            samples.push({
+              height:rect.height,
+              gap:document.querySelector('.sale-summary').getBoundingClientRect().top-rect.bottom,
+              x:root.querySelector('.tool-selection').getBoundingClientRect().x,
+              files:+getComputedStyle(root.querySelector('.files-page')).opacity,
+              print:+getComputedStyle(root.querySelector('.print-page')).opacity,
+            });
+          };
+          // Measure after the dock's ResizeObserver has reserved space for
+          // the current frame. An animation frame callback runs before it.
+          const resize = new ResizeObserver(sample);
+          resize.observe(tray);
+          sample();
+          trigger.click();
+          await new Promise(requestAnimationFrame);
+          await Promise.allSettled(root.getAnimations({subtree:true}).map(a=>a.finished));
+          await new Promise(requestAnimationFrame);
+          resize.disconnect();
+          sample();
+          return samples;
+        });
+        assert.ok(frames.every(frame=>frame.height>=initial.height-1 && frame.gap>=9),JSON.stringify(frames));
+        assert.equal(frames.at(-1)[active],1);
+        assert.equal(frames.at(-1)[active==='files'?'print':'files'],0);
+        assert.equal(await button.getAttribute('aria-expanded'),'true');
+        if (reducedMotion==='reduce') {
+          assert.equal(frames[1][active],1);
+        } else {
+          assert.ok(frames.every(frame=>frame.files+frame.print>.42),JSON.stringify(frames));
+          assert.ok(frames.some(frame=>frame[active]>0 && frame[active]<1),JSON.stringify(frames));
+          assert.ok(new Set(frames.map(frame=>frame.x)).size>2);
+        }
+      }
+      await print.click();
+      await files.click();
+      await print.click();
+      await settle();
+      await page.keyboard.press('Tab');
+      assert.ok(await documents.locator('.print-page a').evaluate(el=>document.activeElement===el));
+      await page.keyboard.press('Escape');
+      await documents.locator('.dock-menu').waitFor({state:'detached'});
+      assert.ok(await print.evaluate(el=>document.activeElement===el));
+      await files.click();
+      await page.getByLabel('Anexar documentos da venda').setInputFiles(Array.from({length:5},(_,i)=>({
+        name:'Comprovativo de pagamento da viatura '+i+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4'),
+      })));
+      const archive = documents.locator('.files-page');
+      await archive.getByRole('button',{name:'Limite de 5 ficheiros'}).waitFor();
+      await settle();
+      const scroll = await archive.evaluate(el => {
+        el.scrollTop=el.scrollHeight;
+        return el.scrollTop;
+      });
+      assert.ok(scroll>0);
+      await print.click();
+      await settle();
+      await files.click();
+      await settle();
+      assert.equal(await archive.evaluate(el=>el.scrollTop),scroll);
+      assert.equal(await archive.locator('.file').count(),5);
     } finally { await page.close(); }
   }
 });
@@ -1518,6 +1761,8 @@ test('vehicle notes stay readable before the buyer and retain the complete text 
         await Promise.allSettled(animations.map(a => a.finished));
         return {
           surface:getComputedStyle(el).backgroundColor,
+          accent:getComputedStyle(el,'::before').opacity,
+          label:getComputedStyle(el.querySelector('label')).backgroundColor,
           title:getComputedStyle(el.querySelector('h2')).color,
           height:el.getBoundingClientRect().height,
           faded:animations.some(a=>a.transitionProperty==='background-color' && a.effect.getTiming().duration > 100),
@@ -1546,6 +1791,9 @@ test('vehicle notes stay readable before the buyer and retain the complete text 
       assert.equal(await checkbox.isChecked(),true);
       assert.ok(await checkbox.evaluate(el=>el===document.activeElement));
       const read = await readAppearance();
+      assert.equal(unread.accent,'1');
+      assert.equal(read.accent,'0');
+      assert.equal(read.label,unread.label);
       assert.notEqual(read.surface, unread.surface);
       assert.notEqual(read.title, unread.title);
       assert.equal(read.height,unread.height);
@@ -1558,7 +1806,9 @@ test('vehicle notes stay readable before the buyer and retain the complete text 
       assert.equal(await checkbox.isChecked(),true);
       await checkbox.press('Space');
       assert.equal(await checkbox.evaluate(el => el.validity.valueMissing),true);
-      assert.equal((await readAppearance()).surface,unread.surface);
+      const restored = await readAppearance();
+      assert.equal(restored.surface,unread.surface);
+      assert.equal(restored.accent,unread.accent);
       const samples = await review.evaluate(async el => {
         const points = [];
         function sample() {
@@ -1587,6 +1837,8 @@ test('vehicle notes stay readable before the buyer and retain the complete text 
       if (process.env.SALE_RECEIPTS_PREVIEW_DIR) {
         await page.waitForTimeout(300);
         await page.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`notas-${width}.png`),clip:{x:0,y:0,width,height:Math.ceil(layout.client)}});
+        await checkbox.evaluate(el=>el.blur());
+        await review.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,`nota-confirmada-${width}.png`)});
       }
     } finally {await page.close();}
   }
@@ -1783,6 +2035,44 @@ test('expenses, stock filters, publication and sale corrections use canonical qu
     assert.equal(posts.at(-1).independentPurchasePrice,'4295.80');
     assert.equal(posts.at(-1).independentAcquisitionDate,'2026-12-18');
   } finally { await page.close(); }
+});
+
+test('sale origin opens only from the control, not the caption or the gap beside it', async () => {
+  for (const width of [1440,390]) {
+    const mobile = width === 390;
+    const page = await browser.newPage({viewport:{width,height:900},hasTouch:mobile,reducedMotion:'reduce'});
+    try {
+      await page.goto(origin,{waitUntil:'commit',timeout:90000});
+      await page.waitForFunction(()=>window.reviewReady,null,{timeout:60000});
+      const field = page.getByRole('combobox',{name:'Origem do negócio'});
+      const caption = page.getByText('Origem do negócio',{exact:true});
+      const menu = page.getByRole('listbox',{name:'Origem do negócio'});
+      await page.evaluate(()=>document.fonts.ready);
+      await alignField(field,240);
+      await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
+      await alignField(field,240);
+      const label = await caption.boundingBox();
+      const box = await field.boundingBox();
+      const click = (x,y) => mobile ? page.touchscreen.tap(x,y) : page.mouse.click(x,y);
+      const clickTitle = () => click(label.x+30,label.y+label.height/2);
+      await clickTitle();
+      assert.notEqual(await field.getAttribute('aria-expanded'),'true');
+      if (mobile) await click(box.x+20,box.y-4);
+      else await click(box.x-20,box.y+box.height/2);
+      assert.notEqual(await field.getAttribute('aria-expanded'),'true');
+      const position = {x:20, y:box.height / 2};
+      if (mobile) await field.tap({position,timeout:4000});
+      else await field.click({position,timeout:4000});
+      assert.equal(await field.getAttribute('aria-expanded'),'true',String(width));
+      await menu.waitFor({timeout:4000});
+      await clickTitle();
+      assert.notEqual(await field.getAttribute('aria-expanded'),'true');
+      await field.press('Space');
+      await menu.waitFor({timeout:4000});
+      await page.keyboard.press('Escape');
+      assert.notEqual(await field.getAttribute('aria-expanded'),'true');
+    } finally {await page.close();}
+  }
 });
 
 test('simple select rows in the sale form', async () => {
@@ -2579,8 +2869,14 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         const print = page.getByRole('group', {name:'Imprimir documentos',exact:true});
         assert.ok(await print.isVisible());
         assert.match(await print.getByRole('link',{name:'Imprimir requerimento de registo automóvel'}).getAttribute('href'),/registo-automovel\.pdf/);
-        await page.getByRole('button',{name:'Imprimir garantia do stand'}).click();
+        const warranty = print.getByRole('button',{name:/garantia do stand/i});
+        assert.equal(await warranty.getAttribute('aria-haspopup'),'dialog');
+        const missingTemplate = await warranty.getByText('Por configurar').isVisible();
+        assert.equal(await warranty.getAttribute('aria-label'), missingTemplate
+          ? 'Garantia do stand, modelo por configurar' : 'Imprimir garantia do stand');
+        await warranty.click();
         await page.getByRole('dialog').waitFor();
+        if (missingTemplate) assert.match(await page.getByRole('dialog').innerText(),/aguarda o PDF/);
         await page.keyboard.press('Escape');
         await page.getByLabel('Anexar documentos da venda',{exact:true}).setInputFiles({name:'garantia-demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')});
         assert.equal((await badge.textContent()).trim(), '1 anexo');

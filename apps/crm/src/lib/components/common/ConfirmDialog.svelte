@@ -6,6 +6,7 @@
   interface Props {
     /** When true the dialog is shown. Two-way bound by the caller. */
     open: boolean;
+    layout?: 'default' | 'leave';
     title?: string;
     /** Body text. Use the message snippet for richer content. */
     message?: string;
@@ -23,6 +24,7 @@
 
   let {
     open = $bindable(),
+    layout = 'default',
     title = 'Confirmar',
     message,
     confirmLabel = 'Confirmar',
@@ -67,11 +69,12 @@
     handleCancel();
   }}
   class="confirm-dialog crm-dialog-motion"
+  class:leave={layout === 'leave'}
   data-tone={tone}
 >
   <div class="dialog-content">
     <div class="dialog-heading">
-      {#if tone === 'danger'}
+      {#if tone === 'danger' && layout !== 'leave'}
         <div class="dialog-icon" aria-hidden="true">
           <AlertTriangle size={18} />
         </div>
@@ -196,5 +199,53 @@
   .confirm-dialog::backdrop {
     background: rgba(0, 0, 0, 0.44);
     backdrop-filter: blur(1px);
+  }
+  .confirm-dialog.leave {
+    width: min(444px, calc(100vw - 32px));
+    background: var(--color-bg-1);
+    border-color: var(--color-border-strong);
+    box-shadow: 0 18px 64px #0008;
+  }
+  .leave::backdrop {
+    background: rgb(0 0 0 / 56%);
+    backdrop-filter: blur(3px);
+  }
+  .leave .dialog-content { padding: 0; }
+  .leave .dialog-heading {
+    display: block;
+    text-align: left;
+    padding: 25px 24px 23px;
+  }
+  .leave .dialog-title {
+    padding-right: 32px;
+    font-size: 21px;
+    letter-spacing: -.025em;
+  }
+  .leave .dialog-message {
+    margin: 9px 0 0;
+    max-width: 42ch;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .leave .dialog-actions {
+    max-width: none;
+    margin: 0;
+    padding: 15px 20px;
+    border-top: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--color-bg-2) 45%, transparent);
+    gap: 10px;
+  }
+  .leave .dialog-actions :global(button) { flex-basis: 145px; }
+  .leave .dialog-actions :global(.dialog-secondary) {
+    background: var(--color-bg-elevated);
+    border-color: var(--color-border-strong);
+  }
+  .confirm-dialog.leave[data-tone='danger'] :global(.dialog-confirm) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--color-red-soft);
+  }
+  .confirm-dialog.leave[data-tone='danger'] :global(.dialog-confirm:enabled:hover) {
+    background: color-mix(in srgb, var(--color-red) 12%, transparent);
   }
 </style>

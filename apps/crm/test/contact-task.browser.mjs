@@ -186,6 +186,17 @@ test(
             await dialog.screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'tarefas-'+width+'-'+suffix+'.png')});
           };
           await capture('lista');
+          const firstRow = dialog.getByRole('listitem').first();
+          const height = await firstRow.evaluate(el=>el.offsetHeight);
+          if (width>=768) {
+            const resting = await firstRow.evaluate(el=>getComputedStyle(el).backgroundColor);
+            await button(/^Iniciar: Confirmar/).hover();
+            await firstRow.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+            assert.notEqual(await firstRow.evaluate(el=>getComputedStyle(el).backgroundColor),resting);
+            await capture('hover');
+            await page.mouse.move(1,1);
+          }
+          assert.equal(await firstRow.evaluate(el=>el.offsetHeight),height);
           await button('Gerais').click();
           await expect(dialog.getByRole('listitem')).toHaveCount(1);
           await button(/^Voltar a fazer: Enviar/).click();
@@ -197,8 +208,11 @@ test(
           await expect(button(/^Concluir: Confirmar/)).toBeEnabled();
           await button(/^Iniciar: Confirmar/).click();
           await expect(button(/^Voltar a fazer: Confirmar/)).toBeEnabled();
+          assert.equal(await firstRow.evaluate(el=>el.offsetHeight),height);
+          await capture('em-curso');
           await button(/^Concluir: Confirmar/).click();
           await expect(dialog.getByRole('listitem')).toHaveCount(2);
+          await expect(button(/^Concluir: Preparar/)).toBeFocused();
           await button('Todas').click();
           await expect(dialog.getByRole('listitem')).toHaveCount(3);
           await title.fill('Confirmar inspeção');

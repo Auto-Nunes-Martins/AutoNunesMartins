@@ -65,6 +65,7 @@ Use `yarn test:service` to verify website and CRM integration with the gateway. 
 
 ## Documentation
 
+- [CRM design and interaction guide](docs/crm-design.md) · [Public website visual identity](docs/site-visual-identity.md)
 - [Render hosting and configuration](docs/render-single-service.md)
 - [Public website launch checklist](docs/publication-readiness.md)
 - [Main photo, image variants, and delivery policy](docs/photo-delivery-experiment.md)

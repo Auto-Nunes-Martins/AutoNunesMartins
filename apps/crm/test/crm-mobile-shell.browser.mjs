@@ -30,6 +30,7 @@ const galleryId = 'c000000000000000000000097';
 const singlePhotoId = 'c000000000000000000000098';
 const fullStripId = 'c000000000000000000000099';
 const photoCounts = new Map([
+  [openingSaleId, 2],
   [galleryId, 3],
   [singlePhotoId, 1],
   [fullStripId, 16],
@@ -217,12 +218,21 @@ before(async () => {
       if (delayVehicleHeader) await new Promise((resolve) => setTimeout(resolve, 270));
       return reply({ items: [{ id: vehicleId }] });
     }
+    if (url.pathname === '/api/vehicles/' + openingSaleId + '/photos/signed') {
+      const photos = photosFor(openingSaleId);
+      photos[1] = {
+        path:photos[1].path, url:'/fixture-sale-cover.webp', width:960, height:640,
+        variants:[{width:480,height:320,url:'/fixture-sale-thumb.webp'}],
+      };
+      return reply({photos});
+    }
     if (url.pathname.endsWith('/photos/signed')) {
       return reply({ photos: photosFor(url.pathname.split('/')[3]) });
     }
     if (url.pathname === '/api/vehicles/' + vehicleId) return reply(mobileEditVehicle ?? vehicle);
     if (url.pathname === '/api/vehicles/' + openingSaleId) return reply({
       ...vehicle,id:openingSaleId,model:'Série 3 Touring',description:'Confirmar a entrega da segunda chave antes de concluir a venda.',salePrice:'20000',purchasePrice:'15000',status:'RESERVED',
+      photos:photosFor(openingSaleId).map(photo=>photo.path).reverse(),
       reservation:{id:'93b1aabc-1122-4398-a242-37f78e03d67f',deposit:'1000.00',customer:openingBuyer},
     });
     if (reviewSaleLayout && url.pathname === '/api/customers') return reply({items:[openingBuyer],total:1});
@@ -1776,6 +1786,10 @@ test('real CRM sale docks documents above the summary during natural scrolling',
       try {
         const page=await context.newPage();
         await page.setViewportSize({width,height});
+        await page.route('**/fixture-sale-*.webp', route => route.fulfill({
+          path:path.resolve(crm, '../website/static/images/about', route.request().url().endsWith('thumb.webp')
+            ? 'showroom-demo-v1-480.webp' : 'showroom-demo-v1-960.webp'),
+        }));
         await page.goto(origin+'/viaturas/'+openingSaleId+'/vender',{waitUntil:'commit',timeout:90000});
         await page.locator('input[name="saleDate"][type="text"]').waitFor({timeout:60000});
         const receipt=page.locator('.receipts-panel');
@@ -1783,13 +1797,30 @@ test('real CRM sale docks documents above the summary during natural scrolling',
         await expect(receipt.getByText('Sinal da reserva')).toBeVisible({timeout:60000});
         await expect(page.locator('.trade-fields,.documents-dock,.section-list')).toHaveCount(0);
         await page.evaluate(()=>document.fonts.ready);
+        const heading = page.locator('.sale-heading');
+        await expect(heading.locator('.vehicle-cover > img')).toHaveAttribute('src','/fixture-sale-thumb.webp');
+        await expect(heading.locator('.vehicle-name span')).toHaveText('Série 3 Touring');
+        await expect(heading.locator('.vehicle-plate')).toBeInViewport({ratio:1});
+        const previewPhoto = heading.getByRole('button',{name:/Ampliar fotografia/});
+        await previewPhoto.click();
+        await expect(page.getByRole('dialog',{name:/Fotografia de BMW/}).locator('img')).toHaveAttribute('src','/fixture-sale-cover.webp');
+        await page.keyboard.press('Escape');
+        await expect(previewPhoto).toBeFocused();
+        await page.mouse.move(0,0);
         const notes = page.locator('.vehicle-review');
         const confirmNotes = notes.getByRole('checkbox');
         await expect(confirmNotes).not.toBeChecked();
         await expect(notes.getByText('Confirmar a entrega da segunda chave antes de concluir a venda.')).toBeInViewport({ratio:1});
         const measure=()=>page.evaluate(()=>{
           const box=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+          const documents=document.querySelector('.document-surface');
+          const surface=getComputedStyle(documents);
           return {scroll:scrollY,overflow:document.documentElement.scrollWidth>innerWidth,
+            frame:{radius:surface.borderRadius,left:surface.borderLeft,right:surface.borderRight,top:surface.borderTop},
+            expandedTint:getComputedStyle(documents,'::before').opacity,
+            documentBackground:surface.background,
+            accountBackground:getComputedStyle(document.querySelector('.sheet-accounts').closest('.panel-surface')).background,
+            panelRadius:getComputedStyle(document.querySelector('.customer-panel')).borderRadius,
             docs:box('.document-surface'),summary:box('.sale-summary'),receipts:box('.receipts-panel'),
             attach:box('.documents .attach'),notes:box('.vehicle-review'),customer:box('.customer-panel'),balance:box('.settlement-total'),print:box('.print-options')};
         });
@@ -1812,6 +1843,10 @@ test('real CRM sale docks documents above the summary during natural scrolling',
           await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
           await page.waitForTimeout(300);
           const top=await measure();
+          assert.equal(top.frame.radius,top.panelRadius);
+          assert.equal(top.frame.left,top.frame.top);
+          assert.equal(top.frame.right,top.frame.top);
+          assert.equal(top.expandedTint,'1');
           assert.ok(!top.overflow);
           assert.ok(top.docs.bottom<=top.notes.y && top.notes.bottom<=top.customer.y && top.docs.bottom<=top.summary.y);
           assert.ok(top.attach.height>=36 && top.attach.height<=48);
@@ -1828,6 +1863,9 @@ test('real CRM sale docks documents above the summary during natural scrolling',
           await documents.locator('.expanded').evaluate(panel => panel.scrollTop = 0);
           await expect(page.locator('.documents .drop,.sale-summary .receipt-link')).toHaveCount(0);
           await preview('inicio');
+          if (width===1366 && !attachments && process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await page.locator('.document-surface').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'documentos-expandidos.png')});
+          }
           if (!attachments) {
             if (width === 1366 || width === 390) {
               const submit=page.getByRole('button',{name:'Registar venda',exact:true});
@@ -1900,8 +1938,14 @@ test('real CRM sale docks documents above the summary during natural scrolling',
           }
           await preview('recebimentos');
           await page.evaluate(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
-          await page.waitForTimeout(420);
+          await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
           const bottom=await measure();
+          assert.deepEqual(bottom.frame,top.frame);
+          assert.equal(bottom.expandedTint,'0');
+          assert.equal(bottom.documentBackground,bottom.accountBackground);
+          if (width===1366 && !attachments && process.env.SALE_RECEIPTS_PREVIEW_DIR) {
+            await page.locator('.document-surface').screenshot({path:path.join(process.env.SALE_RECEIPTS_PREVIEW_DIR,'documentos-compactos.png')});
+          }
           await preview('resumo');
           assert.ok(!bottom.overflow);
           assert.ok(bottom.docs.y >= 0 && bottom.docs.bottom < height / 2 + 72);
@@ -1921,11 +1965,39 @@ test('real CRM sale docks documents above the summary during natural scrolling',
             });
             assert.ok(aligned, 'Compact document actions should stay on one centred line');
           }
+          const sampleMenu = () => documents.evaluate(async el => {
+            const tray=el.querySelector('.dock-reveal');
+            const sheet=document.querySelector('.sale-summary');
+            const frames=[];
+            do {
+              await new Promise(requestAnimationFrame);
+              const rect=tray.getBoundingClientRect();
+              frames.push({h:rect.height,gap:sheet.getBoundingClientRect().top-rect.bottom});
+            } while (frames.length<4 || (frames.length<80 && tray.getAnimations().length));
+            return frames;
+          });
           await filesButton.click();
+          if (width===1366 && !attachments) {
+            const frames=await sampleMenu();
+            assert.ok(new Set(frames.map(f=>f.h)).size>=3,JSON.stringify(frames));
+          }
           const tray=documents.locator('.dock-menu');
+          const checkTray = async () => {
+            await tray.evaluate(async el=>{
+              const reveal=el.parentElement;
+              await new Promise(requestAnimationFrame);
+              await Promise.allSettled(reveal.getAnimations({subtree:true}).map(a=>a.finished));
+              await new Promise(requestAnimationFrame);
+            });
+            const bounds=await tray.boundingBox();
+            const opened=await measure();
+            const gap=opened.summary.y-bounds.y-bounds.height;
+            assert.ok(gap>=10 && (width<1024 || gap<16),JSON.stringify({width,gap,bounds,summary:opened.summary}));
+            assert.ok(Math.abs(opened.receipts.y-bottom.receipts.y)<2);
+          };
           await expect(tray.getByRole('button',{name:'Anexar ficheiros'})).toBeInViewport({ratio:1});
           await expect(tray.locator('.file')).toHaveCount(attachments);
-          await tray.evaluate(async el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+          await checkTray();
           await preview('anexos');
           if (!attachments && width===1366) {
             const [chooser]=await Promise.all([
@@ -1949,11 +2021,16 @@ test('real CRM sale docks documents above the summary during natural scrolling',
           }
           await page.keyboard.press('Escape');
           await expect(filesButton).toBeFocused();
+          if (width===1366 && !attachments) {
+            const frames=await sampleMenu();
+            assert.equal(frames.at(-1).h,0);
+            assert.ok(new Set(frames.map(f=>f.h)).size>=3,JSON.stringify(frames));
+          }
           await documents.getByRole('button',{name:'Imprimir',exact:true}).click();
           await expect(tray.getByRole('link',{name:/Imprimir requerimento/})).toBeInViewport({ratio:1});
-          await tray.evaluate(async el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+          await checkTray();
           await preview('imprimir');
-          await tray.getByRole('button',{name:/Imprimir garantia/}).click();
+          await tray.getByRole('button',{name:/garantia do stand/i}).click();
           await expect(page.getByRole('dialog')).toBeVisible();
           await page.keyboard.press('Escape');
           await page.keyboard.press('Escape');

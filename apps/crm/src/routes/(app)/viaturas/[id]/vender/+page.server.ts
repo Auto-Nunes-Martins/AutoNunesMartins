@@ -2,6 +2,7 @@ import { crmPath } from '$lib/paths';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { customerCreateSchema, saleCreateSchema } from '@anm/types';
 import { vehiclesApi } from '$lib/server/vehicles';
+import { vehiclePrincipalPath } from '$lib/vehicles/vehiclePrincipal';
 import { customersApi } from '$lib/server/customers';
 import { salesApi } from '$lib/server/sales';
 import { opportunitiesApi } from '$lib/server/opportunities';
@@ -38,8 +39,15 @@ export const load: PageServerLoad = async (event) => {
         if (!(err instanceof ApiError && err.status === 404)) throw err;
       }
     }
+    // Stream only the chosen cover. Storage availability must not block a sale.
+    const principal = vehiclePrincipalPath(vehicle) ?? vehicle.photos[0];
+    const coverPhoto = principal
+      ? vehiclesApi.signedPhotos(event, vehicle.id)
+          .then(({ photos }) => photos.find(photo => photo.path === principal) ?? null)
+          .catch(() => null)
+      : null;
     return {
-      vehicle, customers: customers.items, hasFullCustomerList,
+      vehicle, coverPhoto, customers: customers.items, hasFullCustomerList,
       opportunityContext: opportunity ? {
         id: opportunity.id, subject: opportunity.subject, stage: opportunity.stage,
         lastActivity: opportunity.lastActivity,

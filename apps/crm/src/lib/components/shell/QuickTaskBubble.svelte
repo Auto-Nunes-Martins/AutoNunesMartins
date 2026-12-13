@@ -10,7 +10,7 @@
   import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import { taskSavedToast } from '$lib/components/task/taskSavedToast';
-  import { ArrowUp, ArrowUpRight, CalendarDays, Check, Flag, ListChecks, Plus, UserRound, X } from 'lucide-svelte';
+  import { ArrowUp, ArrowUpRight, CalendarDays, Check, Flag, ListChecks, Play, Plus, UserRound, X } from 'lucide-svelte';
   import { mobileDrawer } from '$lib/stores/sidebar';
   import { quickTask } from '$lib/stores/quickTask';
   import { formatDate } from '$lib/utils/format';
@@ -581,10 +581,12 @@
       </form>
 
       <div class="qt-tabs" role="group" aria-label="Filtrar tarefas">
-        {#each SCOPES as filter (filter.value)}
-          <button type="button" aria-pressed={scope === filter.value}
-            onclick={() => (scope = filter.value)}>{filter.label}</button>
-        {/each}
+        <div class="qt-scopes" style:--index={SCOPES.findIndex(item => item.value === scope)}>
+          {#each SCOPES as filter (filter.value)}
+            <button type="button" aria-pressed={scope === filter.value}
+              onclick={() => (scope = filter.value)}>{filter.label}</button>
+          {/each}
+        </div>
         <span class="qt-count" aria-live="polite">
           {#if loadedScope === scope && !loadError}
             {items.length} {items.length === 1 ? 'aberta' : 'abertas'}
@@ -597,7 +599,7 @@
             <span>{loadError}</span>
             <button type="button" onclick={() => load()}>Tentar novamente</button>
           </div>
-        {:else if loadedScope !== scope || (loading && !items.length)}
+        {:else if !loadedScope || (loading && !items.length)}
           <div class="qt-empty" role="status">A carregar tarefas…</div>
         {:else if !items.length}
           <div class="qt-empty" role="status">
@@ -606,18 +608,20 @@
             <span>{scope === 'all' ? 'Escreva acima para criar a primeira.' : 'Não há tarefas pendentes neste filtro.'}</span>
           </div>
         {:else}
-          <ul aria-label="Tarefas em aberto">
+          <ul aria-label="Tarefas em aberto" inert={loadedScope !== scope}>
             {#each items as task (task.id)}
               {@const status = pending[task.id] ?? task.status}
               {@const active = status === 'IN_PROGRESS' || (status === 'DONE' && task.status === 'IN_PROGRESS')}
               {@const person = task.assigneeId === currentUserId && currentUserId
                 ? 'Eu' : task.assignee ? shortName(task.assignee.name) : 'Geral'}
               <li class="qt-row" class:complete={status === 'DONE'}
-                transition:slide={{ duration: $reducedMotion ? 0 : 180, easing: cubicOut }}>
+                aria-busy={!!pending[task.id]}
+                in:slide={{ duration: $reducedMotion ? 0 : 240, easing: cubicOut }}
+                out:slide={{ duration: $reducedMotion ? 0 : 220, delay: $reducedMotion || status !== 'DONE' ? 0 : 150, easing: cubicOut }}>
                 <button type="button" class="qt-done" aria-disabled={!!pending[task.id]}
                   title="Concluir tarefa" aria-label={'Concluir: ' + task.title}
                   onclick={() => setStatus(task, 'DONE')}>
-                  <span><Check size={13} strokeWidth={2.5} /></span>
+                  <span><Check size={13} strokeWidth={2.5} aria-hidden="true" /></span>
                 </button>
                 <a class="qt-task" href={crmPath('/tarefas/' + task.id + '/editar')} onclick={close}
                   title={task.title}>
@@ -625,12 +629,13 @@
                   <span class="qt-meta">
                     {#if task.dueDate}
                       <span class:late={isOverdue(task)} title={formatDate(task.dueDate)}>
+                        <CalendarDays size={12} aria-hidden="true" />
                         {isOverdue(task) ? 'Em atraso' : dueText(task.dueDate)}
                       </span>
                     {/if}
-                    <span>{person}</span>
+                    <span title={task.assignee?.name}>{person}</span>
                     {#if task.priority !== 'MEDIUM'}
-                      <span style:color={taskPriority(task.priority).color}>{taskPriority(task.priority).label}</span>
+                      <span><i style:background={taskPriority(task.priority).color}></i>{taskPriority(task.priority).label}</span>
                     {/if}
                   </span>
                 </a>
@@ -638,7 +643,12 @@
                   class:active title={active ? 'Voltar a fazer' : 'Marcar em curso'}
                   aria-label={(active ? 'Voltar a fazer: ' : 'Iniciar: ') + task.title}
                   onclick={() => setStatus(task, active ? 'TODO' : 'IN_PROGRESS')}>
-                  <span>{active ? 'Em curso' : 'Iniciar'}</span>
+                  {#key active}
+                    <span>
+                      {#if active}<i aria-hidden="true"></i>Em curso
+                      {:else}<Play size={12} strokeWidth={2} aria-hidden="true" />Iniciar{/if}
+                    </span>
+                  {/key}
                 </button>
               </li>
             {/each}
@@ -648,7 +658,7 @@
     </div>
     <footer class="qt-footer">
       <a href={crmPath('/tarefas/nova')} onclick={close}>
-        <Plus size={15} />Tarefa completa
+        <Plus size={15} />Criar com detalhes
       </a>
       <a href={crmPath('/tarefas')} onclick={close}>
         Abrir quadro<ArrowUpRight size={15} />
@@ -865,28 +875,45 @@
   .qt-date-wrap.is-active :global(.qt-date-input) { border-color: var(--crm-field-hover); }
   .qt-tabs {
     flex: none;
-    padding: 5px var(--pad) 0;
-    gap: 18px;
-    border-bottom: 1px solid var(--line);
+    padding: 12px var(--pad) 8px;
+    gap: 10px;
+    background: var(--queue);
+  }
+  .qt-workspace {
+    --queue: color-mix(in srgb, var(--color-bg-0) 72%, var(--surface));
+  }
+  .qt-scopes {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    width: min(212px, 71%);
+    padding: 2px;
+    background: var(--color-bg-2);
+    border-radius: 9px;
   }
   .qt-tabs button {
-    position: relative;
     font-weight: 560;
-    min-height: 40px;
+    min-height: 31px;
     padding-inline: 0;
   }
+  /* The row and its action supply their own hover feedback. */
+  .qt-row button, .qt-tabs button { box-shadow: none; }
   .qt-tabs button[aria-pressed=true], .qt-tabs button:hover { color: var(--color-text); }
-  .qt-tabs button::after {
+  .qt-scopes::before {
     content: '';
     position: absolute;
-    inset: auto 0 -1px;
-    height: 2px;
-    background: currentColor;
-    transform: scaleX(0);
+    inset: 2px auto 2px 2px;
+    width: calc((100% - 4px) / 3);
+    z-index: -1;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--color-text) 10%, var(--color-bg-2));
+    box-shadow: inset 0 0 0 1px var(--line), 0 1px 3px #0001;
+    transform: translateX(calc(var(--index) * 100%));
   }
-  .qt-tabs button[aria-pressed=true]::after { transform: scaleX(1); }
-  .qt-count { margin-left: auto; font-size: 12px; color: var(--color-text-muted); }
+  .qt-count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
   .qt-queue {
+    background: var(--queue);
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -906,35 +933,49 @@
     color: var(--color-text-muted);
   }
   .qt-empty strong { font-weight: 580; font-size: 14px; color: var(--color-text); margin-top: 4px; }
-  .qt-queue ul { padding: 0 calc(var(--pad) - 10px); }
-  .qt-row { border-bottom: 1px solid var(--line); padding: 2px 0; }
-  .qt-row:last-child { border-bottom-color: transparent; }
+  .qt-queue ul { padding: 0 calc(var(--pad) - 11px) 8px; }
+  .qt-queue ul[inert] { opacity: .58; }
+  .qt-row {
+    position: relative;
+    border-radius: 9px;
+    padding: 0 3px 0 0;
+  }
+  .qt-row + .qt-row::before {
+    content: '';
+    position: absolute;
+    inset: 0 11px auto 44px;
+    height: 1px;
+    background: var(--line);
+  }
+  .qt-row:has(:focus-visible) { background: var(--color-bg-2); }
+  .qt-row:has(:focus-visible)::before, .qt-row:has(:focus-visible) + .qt-row::before { opacity: 0; }
   .qt-done {
     display: grid;
     place-items: center;
-    width: 39px;
+    width: 44px;
     min-height: 44px;
     flex: none;
   }
   .qt-done span {
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
-    border: 1.5px solid var(--color-text-faint);
+    width: 20px;
+    height: 20px;
+    border: 1.5px solid color-mix(in srgb, var(--color-text-muted) 75%, transparent);
+    color: var(--color-success);
     border-radius: 50%;
   }
-  .qt-done :global(svg) { opacity: 0; }
+  .qt-done :global(svg) { opacity: 0; transform: scale(.68); }
   .qt-row.complete .qt-done span {
     background: var(--color-success);
     border-color: var(--color-success);
     color: var(--surface);
   }
-  .complete .qt-done :global(svg), .qt-done:focus-visible :global(svg) { opacity: 1; }
+  .complete .qt-done :global(svg), .qt-done:focus-visible :global(svg) { opacity: 1; transform: none; }
   .qt-task {
     flex: 1;
     min-width: 0;
-    padding-block: 10px;
+    padding: 14px 6px 14px 0;
     border-radius: 5px;
     color: var(--color-text);
   }
@@ -946,41 +987,45 @@
     overflow: hidden;
     overflow-wrap: anywhere;
     font-size: 14px;
-    font-weight: 540;
-    line-height: 1.4;
+    font-weight: 520;
+    line-height: 1.42;
+    letter-spacing: -.012em;
   }
   .complete strong { text-decoration: line-through; color: var(--color-text-muted); }
   .qt-meta {
-    margin-top: 3px;
+    margin-top: 5px;
     color: var(--color-text-muted);
     font-size: 12px;
-    column-gap: 7px;
+    gap: 3px 9px;
     flex-wrap: wrap;
   }
-  .qt-meta span + span::before { content: '·'; margin-right: 7px; color: var(--color-text-faint); }
+  .qt-meta span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+  .qt-meta span + span::before { content: ''; width: 1px; height: 10px; background: var(--color-border-strong); margin-right: 4px; }
+  .qt-meta i { width: 6px; height: 6px; border-radius: 50%; }
   .qt-meta .late { color: var(--color-danger); }
-  .qt-state { flex: none; padding: 7px 8px 7px 6px; }
+  .qt-state { flex: none; min-height: 44px; padding: 5px 2px; border-radius: 8px; }
   .qt-state span {
-    display: grid;
-    place-items: center;
-    height: 29px;
-    width: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    width: 78px;
     font-size: 12px;
     font-weight: 540;
     color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
+    border-radius: 7px;
   }
   .qt-state.active span {
     color: var(--color-info);
-    border-color: transparent;
-    background: color-mix(in srgb, var(--color-info) 10%, transparent);
+    background: color-mix(in srgb, var(--color-info) 9%, transparent);
   }
+  .qt-state i { height: 7px; width: 7px; border-radius: 50%; background: currentColor; }
   .qt-footer {
     justify-content: space-between;
     padding: 8px calc(var(--pad) - 8px);
     border-top: 1px solid var(--line);
-    background: var(--tint);
+    background: var(--surface);
   }
   .qt-footer a:last-child { color: var(--color-text); }
   @media (hover: hover) {
@@ -988,19 +1033,24 @@
       background: var(--color-bg-3);
       color: var(--color-text);
     }
-    .qt-state.active:hover span { border-color: currentColor; }
-    .qt-done:hover :global(svg) { opacity: 1; }
-    .qt-done:hover span { border-color: var(--color-text); }
-    .qt-task:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+    .qt-row:hover { background: var(--color-bg-2); }
+    .qt-row:hover::before, .qt-row:hover + .qt-row::before { opacity: 0; }
+    .qt-row:hover .qt-state:not(.active) span { color: var(--color-text); }
+    .qt-state.active:hover span { background: color-mix(in srgb, var(--color-info) 17%, transparent); }
+    .qt-done:hover :global(svg) { opacity: 1; transform: none; }
+    .qt-done:hover span { border-color: var(--color-success); }
   }
   .is-mobile .qt-header { padding-top: 16px; }
   .is-mobile .qt-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .is-mobile :is(.qt-detail, .qt-choices button, .qt-footer a) { min-height: 40px; }
-  .is-mobile .qt-state span { height: 32px; }
+  .is-mobile .qt-tabs button { min-height: 36px; }
+  .qt-row:active { background: var(--color-interaction-active); }
   @media (max-width: 380px) {
     .qt-detail { padding-inline: 5px; gap: 4px; }
     .qt-detail, .qt-choices button { font-size: 12px; }
-    .qt-tabs { gap: 12px; }
+    .qt-tabs { gap: 8px; }
+    .qt-state span { width: 68px; gap: 4px; }
+    .qt-meta { column-gap: 6px; }
   }
   .qt-panel { container-type: size; }
   @container (height < 445px) {
@@ -1016,7 +1066,15 @@
     }
     .qt-drawer { transition: grid-template-rows 205ms var(--ease-brand), opacity 150ms 35ms; }
     .qt-drawer[inert] { transition-delay: 0ms; }
-    .qt-tabs button::after { transition: transform 180ms var(--ease-brand); }
+    .qt-row { transition: background-color 175ms ease; }
+    .qt-row::before, .qt-queue ul { transition: opacity 160ms ease; }
+    .qt-task strong { transition: color 190ms; }
+    .qt-scopes::before { transition: transform 290ms cubic-bezier(.22,.75,.2,1); }
+    .qt-state span { animation: state-in 210ms var(--ease-brand); }
+    @keyframes state-in {
+      from { opacity: .35; translate: 0 3px; }
+      to { opacity: 1; translate: 0 0; }
+    }
     .qt-bubble:active, .qt-submit:enabled:active, .qt-state:active span, .qt-done:active span {
       transform: scale(.94);
     }

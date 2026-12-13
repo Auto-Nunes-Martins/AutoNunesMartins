@@ -32,6 +32,8 @@
     alreadyLinked?: boolean;
   } = $props();
 
+  const originLabel = 'Origem do negócio';
+
   const initial = untrack(() => (customerId && customerId === preferredCustomerId ? origin : null));
   let options = $state<OpportunitySaleMatch[]>(initial ? [initial] : []);
   let selected = $state(initial?.id ?? '');
@@ -84,11 +86,12 @@
 <input type="hidden" name="opportunityId" value={selected} />
 <input type="hidden" name="origin" value={chosenOrigin} />
 <div class="sale-opportunity">
-  <label class="origin">
-    <span>Origem do negócio</span>
+  <div class="picker-row origin">
+    <span>{originLabel}</span>
     <span class="origin-control" class:unknown={!displayOrigin || displayOrigin === 'UNKNOWN'}>
       {#key displayOrigin}<SaleOriginIcon value={displayOrigin} />{/key}
       <select
+        aria-label={originLabel}
         value={displayOrigin}
         onchange={(e) => (manualOrigin = saleOriginSchema.parse(e.currentTarget.value))}
         {disabled}
@@ -105,10 +108,10 @@
         {#if !displayOrigin}<option value="" disabled>Usar origem da conversa</option>{/if}
       </select>
     </span>
-  </label>
+  </div>
   {#if customerId && !alreadyLinked}
     {#if options.length}
-      <label>
+      <label class="picker-row">
         <span>Oportunidade associada</span>
         <select bind:value={selected} {disabled} data-error-field="opportunityId">
           <option value="">Sem oportunidade associada</option>
@@ -137,7 +140,7 @@
     gap: 12px;
     min-width: 0;
   }
-  label {
+  .picker-row {
     display: grid;
     gap: 6px;
     min-width: 0;

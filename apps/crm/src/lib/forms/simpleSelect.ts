@@ -238,6 +238,26 @@ export function installSimpleSelects() {
 
   const controller = new AbortController();
   const capture = { capture: true, signal: controller.signal };
+  // A searchable combobox includes its arrow and icon in the same hit area.
+  function controlFor(target: Element | null) {
+    return field(target) ?? target?.closest<HTMLElement>('[data-select-control]');
+  }
+  // A phone may redirect a near miss to the closest control and even move
+  // the synthetic click. Check the original touch while it is still available.
+  document.addEventListener(
+    'touchend',
+    (event) => {
+      const control = event.target instanceof Element && controlFor(event.target);
+      if (!control || !event.cancelable || event.touches?.length) return;
+      const point = event.changedTouches?.[0];
+      if (!point) return;
+      if (control.contains(document.elementFromPoint(point.clientX, point.clientY))) return;
+      event.preventDefault();
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && control.contains(focused)) focused.blur();
+    },
+    { ...capture, passive: false },
+  );
   document.addEventListener(
     'mousedown',
     (event) => {
@@ -248,6 +268,16 @@ export function installSimpleSelects() {
   document.addEventListener(
     'click',
     (event) => {
+      // Keep the label as the accessible name, without forwarding clicks
+      // from its caption or grid whitespace to the dropdown.
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const label = target.closest('label');
+      const control = label && controlFor(label.control);
+      if (control && !control.contains(target) && !target.closest('a, button, input, select, textarea')) {
+        event.preventDefault();
+        return;
+      }
       const select = field(event.target);
       if (select) {
         event.preventDefault();

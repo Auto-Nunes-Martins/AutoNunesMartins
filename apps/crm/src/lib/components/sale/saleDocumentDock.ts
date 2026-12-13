@@ -117,6 +117,20 @@ export function trackSaleDocuments(
   }
 
   const resize = new ResizeObserver(measure);
+  // On a single column the title may already sit behind the sticky toolbar.
+  // Make room for that overlap as the tray opens, without moving the form.
+  const stacked = window.matchMedia('(max-width: 1023px)');
+  const menuResize = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const height = entry.contentRect.height;
+    let space = height;
+    if (height && stacked.matches) {
+      const overlap = entry.target.getBoundingClientRect().top + 12 - column.getBoundingClientRect().top;
+      space = Math.max(0, height + overlap * Math.min(1, height / compactHeight));
+    }
+    column.style.setProperty('--sale-menu-height', space + 'px');
+  });
+  menuResize.observe(root.querySelector('.dock-reveal')!);
   resize.observe(expanded);
   for (const [heading] of identities) resize.observe(heading);
   expanded.addEventListener('scroll', measureHeadings, { passive: true });
@@ -130,10 +144,12 @@ export function trackSaleDocuments(
     clearTimeout(settle);
     cancelAnimationFrame(frame);
     resize.disconnect();
+    menuResize.disconnect();
     notices.disconnect();
     expanded.removeEventListener('scroll', measureHeadings);
     window.removeEventListener('resize', measure);
     window.removeEventListener('scroll', follow);
     column.style.removeProperty('--sale-documents-height');
+    column.style.removeProperty('--sale-menu-height');
   };
 }

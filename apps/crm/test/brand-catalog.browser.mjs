@@ -49,7 +49,7 @@ before(async () => {
   await write('review.css', "@import '../../src/app.css';\n@source '../../src';");
   await write(
     'client.js',
-    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
+    `import './review.css';import {installSimpleSelects} from '$lib/forms/simpleSelect';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});installSimpleSelects();window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -111,6 +111,110 @@ after(async () => {
   await vite?.close();
   if (server) await new Promise((resolve) => server.close(resolve));
   // Retain the isolated fixture for inspection.
+});
+
+test('brand field transforms in both directions and accepts typing during a reversal', async () => {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, reducedMotion: 'no-preference' });
+  try {
+    await page.goto(origin, { timeout: 60000 });
+    await page.waitForFunction(() => window.reviewReady);
+    const combo = page.getByRole('combobox', { name: 'Marca', exact: true });
+    await combo.focus();
+    const frames = await combo.evaluate(async input => {
+      const field = input.closest('.brand-control');
+      const icon = field.querySelector('.search-icon');
+      const brand = field.querySelector('.brand-display');
+      const prompt = field.querySelector('.search-prompt');
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const sample = () => ({
+        lens: Number(getComputedStyle(icon).opacity),
+        label: Number(getComputedStyle(brand).opacity),
+        height: field.offsetHeight,
+        fits: prompt.scrollWidth <= prompt.clientWidth,
+      });
+      const trace = async () => {
+        const values = [];
+        const start = performance.now();
+        do {
+          await frame();
+          values.push(sample());
+        } while (performance.now() - start < 300);
+        return values;
+      };
+      await document.fonts.ready;
+      await Promise.all(field.getAnimations({ subtree: true }).map(animation => animation.finished));
+      const initial = sample();
+      input.click();
+      const opening = await trace();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const closing = await trace();
+      return { initial, opening, closing };
+    });
+    for (const sequence of [frames.opening, frames.closing]) {
+      assert.ok(sequence.some(f => f.lens > 0 && f.lens < 1));
+      assert.ok(sequence.some(f => f.label > 0 && f.label < 1));
+      assert.ok(sequence.every(f => f.height === frames.initial.height && f.fits));
+    }
+    assert.equal(frames.opening.at(-1).lens, 1);
+    assert.equal(frames.closing.at(-1).label, 1);
+    assert.equal(await combo.inputValue(), 'Dacia');
+    await combo.press('ArrowDown');
+    await combo.press('Escape');
+    await combo.press('ArrowDown');
+    await combo.pressSequentially('bmw');
+    assert.equal(await page.locator('.search-prompt').evaluate(el => getComputedStyle(el).opacity), '0');
+    await combo.press('Enter');
+    assert.equal(await combo.inputValue(), 'BMW');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await combo.press('ArrowDown');
+    assert.equal(await page.locator('.search-icon').evaluate(el => getComputedStyle(el).opacity), '1');
+    await combo.press('Escape');
+    assert.equal(await page.locator('.brand-display').evaluate(el => getComputedStyle(el).opacity), '1');
+    await combo.fill('Aixam');
+    await combo.press('Enter');
+    assert.equal(await combo.inputValue(), 'Aixam');
+    assert.equal(await combo.evaluate(el => el.spellcheck), false);
+    assert.equal(await combo.evaluate(el => getComputedStyle(el).opacity), '0');
+    assert.equal(await page.locator('.brand-display').innerText(), 'Aixam');
+  } finally { await page.close(); }
+});
+
+for (const width of [390, 1366]) test('only the brand and fuel controls open their menus at ' + width + 'px', async () => {
+  const mobile = width === 390;
+  const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: mobile, reducedMotion: 'reduce' });
+  try {
+    await page.goto(origin, { timeout: 75000 });
+    await page.waitForFunction(() => window.reviewReady);
+    await page.evaluate(() => document.fonts.ready);
+    const click = (x, y) => mobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+    for (const selector of ['.brand-query', 'select[name="fuel"]']) {
+      const field = page.locator(selector);
+      const area = selector === '.brand-query' ? page.locator('.brand-control') : field;
+      await field.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const caption = await field.evaluate(el => el.labels[0].querySelector('span').getBoundingClientRect().toJSON());
+      const title = () => click(caption.left + 18, caption.top + caption.height / 2);
+      const box = await area.boundingBox();
+      const closed = async () => assert.notEqual(await field.getAttribute('aria-expanded'), 'true', selector);
+      await title();
+      await closed();
+      await click(box.x + 20, box.y - 4);
+      await closed();
+      await click(box.x + 20, box.y + box.height / 2);
+      assert.equal(await field.getAttribute('aria-expanded'), 'true', selector);
+      await title();
+      await closed();
+      await click(box.x + box.width - 18, box.y + box.height / 2);
+      assert.equal(await field.getAttribute('aria-expanded'), 'true', selector);
+      await field.press('Escape');
+      await closed();
+      await field.press('ArrowDown');
+      assert.equal(await field.getAttribute('aria-expanded'), 'true', selector);
+      await field.press('Escape');
+    }
+    const model = page.locator('input[name="model"]');
+    await model.evaluate(el => el.labels[0].click());
+    assert.ok(await model.evaluate(el => el === document.activeElement));
+  } finally { await page.close(); }
 });
 
 for (const width of [390,1366]) test('catalogue selection, keyboard and retained edit at '+width+'px', {timeout:60000}, async()=>{

@@ -241,7 +241,7 @@
       <strong>{balanceText}</strong>
     </div>
   </div>
-  <div class="meter" aria-hidden="true"><div style:width={progress + '%'}></div></div>
+  <div class="meter" class:invalid={!!balanceError} aria-hidden="true"><div style:width={progress + '%'}></div></div>
   {#if balanceError}
     <p role="alert">{balanceError}</p>
   {:else if !balanceKnown}
@@ -455,6 +455,7 @@
     overflow: hidden;
   }
   .meter div { height: 100%; background: var(--color-success); border-radius: inherit; }
+  .meter.invalid div { background: var(--color-red-soft); }
   .split { font-size: 13px; color: var(--color-text-muted); margin-bottom: 12px; }
   b { font-weight: 600; color: var(--color-text); margin-left: 4px; }
   .warning, p[role="alert"] { color: var(--color-red-soft); }

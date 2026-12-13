@@ -258,6 +258,37 @@
   });
   const collapsed = $derived(desktop && $sidebar === 'collapsed');
   const mobileOpen = $derived($mobileDrawer);
+  let navigation: HTMLElement;
+  let previousLink: HTMLElement | null = null;
+  let travel: Animation | undefined;
+
+  // Follow the committed route, including Back/Forward and cancelled navigation.
+  $effect(() => {
+    const active = desktop && $page.url.pathname
+      ? navigation.querySelector<HTMLElement>('[aria-current="page"]') : null;
+    if (active === previousLink) return;
+    const start = previousLink?.querySelector('.nav-mark')?.getBoundingClientRect();
+    previousLink = active;
+    travel?.cancel();
+    if (!active || !start || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const mark = active.querySelector('.nav-mark');
+    if (!mark) return;
+    const end = mark.getBoundingClientRect();
+    const bounds = navigation.getBoundingClientRect();
+    if (Math.min(start.top, end.top) < bounds.top || Math.max(start.bottom, end.bottom) > bounds.bottom) return;
+    const distance = start.top - end.top;
+    const rows = Math.abs(distance) / end.height;
+    // Keep the whole selection together. Soften it across distant groups
+    // so the links in between never look selected.
+    travel = mark.animate([
+      { transform: `translateY(${distance}px)`, opacity: 1 },
+      { transform: `translateY(${distance * .5}px)`, opacity: rows > 3 ? .28 : .84, offset: .5 },
+      { transform: 'translateY(0)', opacity: 1 },
+    ], {
+      duration: Math.min(360, 250 + rows * 17),
+      easing: 'cubic-bezier(.32,0,.16,1)',
+    });
+  });
 </script>
 
 <!--
@@ -326,22 +357,25 @@
     </div>
 
     <!-- Nav -->
-    <nav class="nav-scroll">
+    <nav class="nav-scroll" bind:this={navigation}>
       {#each sections as section (section.heading)}
         <div class="nav-section" role="group" aria-label={section.heading}>
-          <div class="nav-heading">{section.heading}</div>
+          <div class="nav-heading"><span class="heading-text">{section.heading}</span></div>
           {#each section.items as item (item.href)}
             {@const active = isActive(item.href, $page.url.pathname)}
             {@const badge = item.badge?.() ?? null}
             {@const tone = item.badgeTone ?? 'dim'}
+            {@const pending = tone === 'alert' && badge !== null && badge > 0}
             <a
               href={item.href}
               class="nav-item"
               class:nav-item-active={active}
               aria-current={active ? 'page' : undefined}
-              use:navHint={{ enabled: collapsed, label: item.label }}
+              use:navHint={{ enabled: collapsed, label: pending ? item.label + ' · ' + badge : item.label }}
             >
+              <span class="nav-mark" aria-hidden="true"></span>
               <item.icon class="nav-icon h-[18px] w-[18px] flex-shrink-0" />
+              {#if pending}<span class="pending-dot" aria-hidden="true"></span>{/if}
               <span class="nav-label">{item.label}</span>
               {#if badge !== null && badge > 0}
                 <span
@@ -372,7 +406,6 @@
           {:else}
             <span class="user-avatar-initials">{initials || 'A'}</span>
           {/if}
-          <span class="user-presence"></span>
         </div>
         <div class="user-meta">
           <div class="user-name">{userName}</div>
@@ -391,16 +424,17 @@
 <style>
   /* ─── Container ─────────────────────────────────────────────────────── */
   .sidebar {
+    --nav-feedback: 170ms ease-out;
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
     width: var(--sidebar-w, 240px);
-    background: linear-gradient(180deg, #0a0a0b 0%, #0e0e10 100%);
+    background: linear-gradient(180deg, var(--color-bg-0) 0%, #0c0c0e 100%);
     border-right: 1px solid var(--color-border);
     z-index: 5;
     overflow: hidden; /* clip the inner expanded box when collapsed */
-    transition: width var(--sidebar-duration) var(--ease-brand);
+    transition: width var(--sidebar-motion), box-shadow var(--sidebar-motion);
   }
   .sidebar.collapsed {
     width: var(--sidebar-w-collapsed, 68px);
@@ -423,10 +457,10 @@
       transform: translateX(-100%);
       visibility: hidden;
       transition:
-        transform var(--drawer-duration) var(--ease-brand),
-        visibility var(--drawer-duration);
+        transform var(--drawer-motion),
+        visibility var(--drawer-motion);
       z-index: 40;
-      box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+      box-shadow: 3px 0 8px rgb(0 0 0 / 18%), 14px 0 38px -8px rgb(0 0 0 / 38%);
     }
     .sidebar.mobile-open,
     .sidebar.collapsed.mobile-open {
@@ -495,9 +529,6 @@
     outline: 2px solid var(--color-red);
     outline-offset: 4px;
   }
-  .brand-content {
-    transition: opacity 0.15s ease;
-  }
   .brand-content :global(img) {
     /* Match the public footer's compensation for 33px of padding in the 360px logo. */
     transform: translateX(-9.166667%);
@@ -533,10 +564,10 @@
     border-radius: 50%;
     cursor: pointer;
     transition:
-      left var(--sidebar-duration) var(--ease-brand),
-      color 0.12s,
-      border-color 0.12s,
-      background 0.12s;
+      left var(--sidebar-motion),
+      color var(--nav-feedback),
+      border-color var(--nav-feedback),
+      background-color var(--nav-feedback);
   }
   .sidebar.collapsed .sidebar-toggle {
     left: var(--sidebar-toggle-inset);
@@ -581,7 +612,7 @@
   .sidebar-toggle :global(.toggle-icon) {
     transform: rotate(0deg);
     transform-origin: center;
-    transition: transform var(--sidebar-duration) var(--ease-brand);
+    transition: transform var(--sidebar-motion);
   }
   .sidebar.collapsed .sidebar-toggle :global(.toggle-icon) {
     /* Flip the chevron so it points right (= "expand") when collapsed. */
@@ -610,56 +641,113 @@
     .nav-scroll {
       padding-block-start: var(--crm-desktop-meta-offset);
     }
-    .nav-section + .nav-section {
-      margin-top: 22px;
-    }
     .nav-section:first-child .nav-heading {
       line-height: 19.5px;
     }
   }
   .nav-heading {
+    position: relative;
     padding: 0 26px;
     margin-bottom: 6px;
-    font: 400 9.5px/1.45 var(--font-mono);
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
+    font: 600 14px/1 var(--font-display);
+    letter-spacing: -0.01em;
     color: var(--color-text-muted);
     white-space: nowrap;
-    transition: opacity 0.15s ease;
   }
-  .sidebar.collapsed .nav-heading {
+  .heading-text { display: block; }
+  .sidebar.collapsed .heading-text {
     opacity: 0;
     pointer-events: none;
+  }
+  .nav-section + .nav-section .nav-heading::before {
+    content: '';
+    position: absolute;
+    left: 22px;
+    top: 50%;
+    width: 24px;
+    height: 1px;
+    background: var(--color-border-strong);
+    opacity: 0;
+    transform: scaleX(.4);
+    transition: opacity 95ms ease, transform var(--nav-feedback);
+  }
+  .sidebar.collapsed .nav-heading::before {
+    opacity: 1;
+    transform: none;
+  }
+  .pending-dot {
+    position: absolute;
+    top: 7px;
+    left: 42px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-red);
+    opacity: 0;
+    transition: opacity 95ms ease;
+  }
+  .sidebar.collapsed .pending-dot { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .sidebar.collapsed .nav-heading::before, .sidebar.collapsed .pending-dot {
+      transition-delay: 105ms;
+    }
   }
 
   .nav-item {
     position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 19px 10px 25px;
+    padding: 9px 19px 9px 25px;
     color: var(--color-text-muted);
-    font-size: 13.5px;
+    font: 500 14px/20px var(--font-sans);
     white-space: nowrap;
-    transition:
-      color 0.12s,
-      background-color 0.12s;
+    transition: color var(--nav-feedback), font-weight 220ms var(--ease-brand);
   }
-  .nav-item:hover {
+  @media (max-width: 767px) {
+    .nav-item {
+      padding-block: 10px;
+      line-height: 20.25px;
+    }
+  }
+  .nav-item::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    /* Keep the light centred on the icon in both sidebar widths. */
+    background:
+      radial-gradient(ellipse 104px 46px at 34px 50%, var(--color-interaction-hover), transparent),
+      color-mix(in srgb, var(--color-interaction-hover) 38%, transparent);
+    opacity: 0;
+    transition: opacity var(--nav-feedback);
+  }
+  .nav-item:is(:hover, :focus-visible) {
     color: var(--color-text);
-    background: var(--color-interaction-hover);
+  }
+  .nav-item:not(.nav-item-active):is(:hover, :focus-visible)::after {
+    opacity: 1;
   }
   .nav-item-active,
   .nav-item-active:hover {
     color: var(--color-text);
     font-weight: 600;
+  }
+  .nav-mark {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
     background: linear-gradient(
       90deg,
       color-mix(in oklab, var(--color-red) 15%, transparent),
       color-mix(in oklab, var(--color-red) 5%, transparent)
     );
   }
-  .nav-item-active::before {
+  .nav-mark::before {
     content: '';
     position: absolute;
     inset: 0 auto 0 0;
@@ -667,14 +755,12 @@
     border-radius: 2px;
     background: var(--color-red);
   }
+  .nav-item-active .nav-mark { opacity: 1; }
   .nav-item:focus-visible {
     outline: 2px solid var(--color-red);
     outline-offset: -2px;
   }
 
-  .nav-label {
-    transition: opacity 0.15s ease;
-  }
   .sidebar.collapsed .nav-label {
     opacity: 0;
     pointer-events: none;
@@ -683,10 +769,7 @@
   /* Inventory counts and pending tasks use the same badge geometry. */
   .nav-badge {
     margin-left: auto;
-    font-family: var(--font-sans);
-    font-size: 10px;
-    font-weight: 500;
-    line-height: 1;
+    font: 600 11px/10px var(--font-sans);
     padding: 2px 6px;
     background-color: rgba(255, 255, 255, 0.06);
     color: var(--color-text-muted);
@@ -739,8 +822,10 @@
     gap: 12px;
     flex-shrink: 0;
   }
+  :global(:root:not([data-theme='light'])) .user-footer {
+    background-color: var(--color-bg-1);
+  }
   .user-avatar {
-    position: relative;
     height: 40px;
     width: 40px;
     flex-shrink: 0;
@@ -749,12 +834,16 @@
     justify-content: center;
     border-radius: 50%;
     overflow: hidden;
-    /* Red gradient acts as the fallback background behind the initials when
-       no Clerk photo is available; the <img> overlays it edge-to-edge when
-       one is. */
-    background: linear-gradient(135deg, var(--color-red) 0%, var(--color-red-deep) 100%);
     /* Subtle ring so the photo doesn't melt into the dark footer background. */
     box-shadow: 0 0 0 1px var(--color-border);
+    transition: box-shadow var(--nav-feedback);
+  }
+  .user-avatar:has(.user-avatar-initials) {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-red) 80%, #252527),
+      color-mix(in srgb, var(--color-red-deep) 85%, #252527)
+    );
   }
   .user-profile-link {
     display: flex;
@@ -762,19 +851,30 @@
     gap: 12px;
     flex: 1;
     min-width: 0;
-    min-height: 44px;
-    border-radius: var(--radius-btn);
+    /* Expand the hit area into the footer padding without moving the avatar. */
+    margin: -5px -8px;
+    padding: 5px 8px;
+    min-height: 54px;
+    border-radius: 7px;
     color: inherit;
     text-decoration: none;
     cursor: pointer;
-    transition: background-color 140ms;
+    clip-path: inset(0 round 7px);
+    transition: background-color var(--nav-feedback), clip-path var(--sidebar-motion), translate var(--sidebar-motion);
   }
-  .user-profile-link:hover {
-    background: var(--color-interaction-hover);
+  .sidebar.collapsed .user-profile-link {
+    translate: -2px 0;
+    clip-path: inset(0 calc(100% - 56px) 0 0 round 7px);
+  }
+  .user-profile-link:is(:hover, :focus-visible) {
+    background-color: color-mix(in srgb, var(--color-text) 7%, transparent);
+  }
+  .user-profile-link:is(:hover, :focus-visible) .user-avatar {
+    box-shadow: 0 0 0 1px var(--color-border-strong);
   }
   .user-profile-link:focus-visible {
     outline: 2px solid var(--color-red);
-    outline-offset: 4px;
+    outline-offset: -2px;
   }
   .user-avatar img {
     width: 100%;
@@ -791,20 +891,9 @@
     /* tiny optical balance — italic shifts characters right of center */
     letter-spacing: -0.02em;
   }
-  .user-presence {
-    position: absolute;
-    bottom: 5px;
-    right: 5px;
-    height: 8px;
-    width: 8px;
-    border-radius: 50%;
-    background: var(--color-success);
-    border: 2px solid var(--color-bg-0);
-  }
   .user-meta {
     min-width: 0;
     flex: 1;
-    transition: opacity 0.15s ease;
   }
   .sidebar.collapsed .user-meta {
     opacity: 0;
@@ -812,7 +901,7 @@
   }
   .user-name {
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--color-text);
     white-space: nowrap;
     overflow: hidden;
@@ -832,8 +921,8 @@
     box-shadow: none;
     color: var(--color-text-muted);
     transition:
-      background-color 140ms,
-      color 140ms,
+      background-color var(--nav-feedback),
+      color var(--nav-feedback),
       opacity 150ms ease,
       visibility 0s;
     flex-shrink: 0;
@@ -847,7 +936,35 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition-delay: 0s, 0s, 0s, 150ms;
+  }
+
+  /* Keep the icons anchored. Reveal the text once there is room for it,
+     then the elements closest to the moving edge. Hide those first on return. */
+  @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+    .heading-text, .nav-label, .user-meta, .brand-content {
+      transition: opacity 165ms ease-out 90ms, translate 205ms var(--ease-brand) 80ms;
+    }
+    .brand-content {
+      transition-delay: 140ms, 125ms;
+    }
+    .sidebar.collapsed :is(.heading-text, .nav-label, .user-meta, .brand-content) {
+      translate: -5px 0;
+      transition: opacity 95ms ease-in, translate 140ms ease-in;
+    }
+    .nav-badge {
+      transition-delay: 155ms, 0s, 0s, 0s;
+    }
+    .sidebar.collapsed .nav-badge {
+      transition-delay: 0s;
+      transition-duration: 65ms, 120ms, 140ms, 180ms;
+    }
+    .user-footer :global(.sign-out) {
+      transition-delay: 0s, 0s, 145ms, 0s;
+    }
+    .sidebar.collapsed :global(.sign-out) {
+      transition-duration: 170ms, 170ms, 65ms, 0s;
+      transition-delay: 0s, 0s, 0s, 65ms;
+    }
   }
 
   @media (min-width: 768px) {
@@ -862,7 +979,7 @@
     @media (hover: hover) {
       .sidebar-toggle:hover {
         color: var(--color-text);
-        border-color: var(--color-border);
+        border-color: var(--color-border-strong);
         background: var(--color-interaction-hover);
       }
     }
@@ -870,10 +987,16 @@
       background: var(--color-interaction-active);
     }
     .sidebar {
-      box-shadow: 8px 0 18px -12px rgba(0, 0, 0, 0.7);
+      --edge: rgb(0 0 0 / 34%);
+      --ambient: rgb(0 0 0 / 32%);
+      box-shadow: 3px 0 8px -4px var(--edge), 12px 0 30px -12px var(--ambient);
+    }
+    .sidebar.collapsed {
+      box-shadow: 2px 0 6px -4px var(--edge), 6px 0 16px -10px var(--ambient);
     }
     :global([data-theme='light']) .sidebar {
-      box-shadow: 7px 0 16px -12px rgba(37, 45, 45, 0.28);
+      --edge: rgb(37 45 45 / 16%);
+      --ambient: rgb(37 45 45 / 14%);
     }
   }
 

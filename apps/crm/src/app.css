@@ -150,6 +150,17 @@
     transition: opacity 210ms ease, display 210ms allow-discrete, overlay 210ms allow-discrete;
   }
   .crm-dialog-motion[open]::backdrop { opacity: 1; }
+  .crm-dialog-motion:is(.sale-photo-viewer, .customer-dialog, .confirm-dialog.leave) {
+    transition: opacity 210ms ease-in-out, transform 250ms cubic-bezier(.4,0,.4,1),
+      display 250ms allow-discrete, overlay 250ms allow-discrete;
+  }
+  .crm-dialog-motion:is(.sale-photo-viewer, .customer-dialog, .confirm-dialog.leave)[open] {
+    transition-duration: 270ms, 340ms, 340ms, 340ms;
+    transition-timing-function: ease-out, cubic-bezier(.2,.72,.24,1), linear, linear;
+  }
+  .crm-dialog-motion:is(.sale-photo-viewer, .customer-dialog, .confirm-dialog.leave)::backdrop {
+    transition-duration: 250ms;
+  }
   @starting-style {
     .crm-dialog-motion[open] { opacity: 0; transform: translateY(8px); }
     .crm-dialog-motion[open]::backdrop { opacity: 0; }

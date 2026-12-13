@@ -6,10 +6,11 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { slide } from 'svelte/transition';
   import Panel from '$lib/components/common/Panel.svelte';
-  import { FileText, ShieldCheck, Printer, Eye, X, Paperclip, Plus, ChevronDown } from 'lucide-svelte';
+  import { FileText, ShieldCheck, Printer, Eye, X, Paperclip, Plus, Upload, ChevronDown } from 'lucide-svelte';
   import { trackSaleDocuments } from '$lib/components/sale/saleDocumentDock';
   import SaleToolbarMenu from '$lib/components/sale/SaleToolbarMenu.svelte';
   import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
+  import InfoTip from '$lib/components/common/InfoTip.svelte';
 
   let {
     scope,
@@ -28,10 +29,34 @@
   let toolbar = $state<HTMLDivElement>(null!);
   let compact = $state(false);
   let menu = $state<'files' | 'print' | null>(null);
+  let visibleMenu = $state<'files' | 'print' | null>(null);
+  let tray = $state<HTMLDivElement>(null!);
+  let filesHeight = $state(0);
+  let printHeight = $state(0);
+  const menuHeight = $derived(menu === 'files' ? filesHeight : menu === 'print' ? printHeight : 0);
   const menuId = $props.id();
+
+  // Keep the content in place while the tray closes, including quick reversals.
+  $effect(() => {
+    if (menu || !compact) {
+      visibleMenu = menu;
+      return;
+    }
+    let cancelled = false;
+    void tick().then(async () => {
+      if (cancelled || !tray) return;
+      await Promise.allSettled(tray.getAnimations().map(motion => motion.finished));
+      if (!cancelled) {
+        visibleMenu = null;
+        filesHeight = printHeight = 0;
+      }
+    });
+    return () => { cancelled = true; };
+  });
 
   function setCompact(value: boolean) {
     if (compact === value) return;
+    draftRoot.querySelector<HTMLElement>('.attachments :popover-open')?.hidePopover();
     const focused = document.activeElement;
     const transfer = focused instanceof HTMLElement && draftRoot.contains(focused);
     const print = focused?.closest('.print-options, .print-trigger');
@@ -58,6 +83,7 @@
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || dialog.open || !menu) return;
+      if (draftRoot.querySelector('.dock-menu :popover-open')) return;
       event.preventDefault();
       toolbar.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus({ preventScroll: true });
       menu = null;
@@ -226,7 +252,8 @@
 
 {#snippet attach()}
   <button class="attach" type="button" disabled={uploading || (draft && count === 5)} onclick={() => picker.click()}>
-    <Plus size={16} aria-hidden="true" />{uploading ? 'A anexar…' : draft && count === 5 ? 'Limite de 5 ficheiros' : 'Anexar ficheiros'}
+    {#if draft}<Upload size={16} aria-hidden="true" />{:else}<Plus size={16} aria-hidden="true" />{/if}
+    {uploading ? 'A anexar…' : draft && count === 5 ? 'Limite de 5 ficheiros' : 'Anexar ficheiros'}
   </button>
 {/snippet}
 
@@ -266,12 +293,14 @@
   />
   {#if draft}<input hidden type="file" multiple name="documents" bind:this={submission} bind:files={submitted} />{/if}
 {/if}
-{#snippet attachments()}
+{#snippet attachments(inTray = false)}
         <div class="attachments">
           <div class="attachments-head">
-            <h2><Paperclip size={15} aria-hidden="true" />Documentos da venda</h2>
+            <h2>{#if !inTray}<Paperclip size={15} aria-hidden="true" />{/if}Documentos da venda</h2>
             <div class="capacity" role="status" aria-atomic="true">
-              {#if count}
+              {#if inTray}
+                <span>{count} de 5 ficheiros</span>
+              {:else if count}
                 <span class="count">{count} {count === 1 ? 'anexo' : 'anexos'}</span>
                 <span>{fileSize(pendingBytes)} de 8 MB</span>
               {/if}
@@ -279,16 +308,19 @@
           </div>
           <div class="attachment-tools">
             {@render attach()}
-            <p class="limits">
-              <span>PDF, JPG ou PNG · Até 5 ficheiros</span>
-              <span>4 MB por ficheiro · 8 MB no total</span>
-            </p>
+            <InfoTip label="Formatos e limites dos anexos"
+              text="Pode anexar até 5 ficheiros em PDF, JPG ou PNG. O limite é de 4 MB por ficheiro e 8 MB no total." />
           </div>
           {@render list()}
           {#if count}
-            <div class="usage" aria-hidden="true">
-              <span style:--usage={pendingBytes / maxBytes}></span>
+            <div class:tray-usage={inTray}>
+              <div class="usage" aria-hidden="true">
+                <span style:--usage={pendingBytes / maxBytes}></span>
+              </div>
+              {#if inTray}<small>{fileSize(pendingBytes)} de 8 MB</small>{/if}
             </div>
+          {/if}
+          {#if count || inTray}
             <p class="save-hint">Os anexos ficam guardados ao registar a venda.</p>
           {/if}
         </div>
@@ -304,6 +336,9 @@
         </div>
       </div>
       <div class="toolbar" bind:this={toolbar} inert={!compact} aria-hidden={!compact}>
+        {#if visibleMenu}
+          <span class="tool-selection" class:printing={visibleMenu === 'print'} class:open={!!menu} aria-hidden="true"></span>
+        {/if}
         <button type="button" class="files-trigger" aria-expanded={menu === 'files'} aria-controls={menu === 'files' ? menuId : undefined}
           onclick={() => menu = menu === 'files' ? null : 'files'}>
           <span class="tool-icon"><Paperclip size={15} aria-hidden="true" /></span>
@@ -329,15 +364,20 @@
         </button>
       </div>
     </Panel>
-    {#if menu}
-      <div class="dock-menu" id={menuId}>
-        {#if menu === 'files'}
-          {@render attachments()}
-        {:else}
-          <SaleToolbarMenu {printWarranty} />
-        {/if}
-      </div>
-    {/if}
+    <div class="dock-reveal" bind:this={tray} inert={!menu} style:height={menuHeight ? `calc(${menuHeight}px + var(--tray-gap) + 2px)` : '0px'}>
+      {#if visibleMenu}
+        <div class="dock-menu" id={menuId}>
+          <!-- Keep both views mounted during a switch so the outgoing view can
+               slide away and each view retains its own scroll position. -->
+          <div class="dock-page files-page" inert={visibleMenu !== 'files'} bind:offsetHeight={filesHeight}>
+            {@render attachments(true)}
+          </div>
+          <div class="dock-page print-page" inert={visibleMenu !== 'print'} bind:offsetHeight={printHeight}>
+            <SaleToolbarMenu {printWarranty} compact />
+          </div>
+        </div>
+      {/if}
+    </div>
   </section>
 {:else}
   <section class="documents saved" aria-label="Documentos">
@@ -391,6 +431,15 @@
       margin-left: calc((100% - var(--column-width, 100%)) * var(--fold, 0));
       height: var(--surface-height, auto);
       overflow: clip;
+    }
+    /* Reveal the same Panel surface as the summary accounts as the toolbar docks. */
+    .draft :global(.document-surface)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: color-mix(in srgb, var(--color-bg-0) 58%, var(--color-bg-1));
+      opacity: calc(1 - var(--fold));
+      pointer-events: none;
     }
     .expanded {
       position: relative;
@@ -461,7 +510,21 @@
       color: var(--color-text-muted);
       opacity: var(--compact-detail);
     }
-    .toolbar button[aria-expanded='true'] { background: var(--color-bg-2); }
+    .tool-selection {
+      position: absolute;
+      inset: 7px auto 7px 7px;
+      width: calc((100% - 15px) / 2);
+      border-radius: var(--radius-btn);
+      background: var(--color-bg-3);
+      box-shadow: inset 0 0 0 1px var(--color-border);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .tool-selection.open { opacity: 1; }
+    .tool-selection.printing { translate: calc(100% + 1px) 0; }
+    .toolbar button { box-shadow: none; }
+    .toolbar button[aria-expanded='true'] { background: transparent; }
+    .toolbar button[aria-expanded='true'] .tool-icon { color: inherit; }
     .toolbar button > :global(svg) { opacity: var(--compact-detail); color: var(--color-text-muted); }
     .toolbar button[aria-expanded='true'] > :global(svg) { rotate: 180deg; }
     .toolbar .issue { color: var(--color-red); }
@@ -472,38 +535,84 @@
       .toolbar button > :global(svg) { display: none; }
       .toolbar button { padding-inline: 3px; }
     }
-    .dock-menu {
-      pointer-events: auto;
+    .dock-reveal {
+      --tray-gap: 8px;
       position: absolute;
-      inset: calc(100% + 6px) 0 auto auto;
+      inset: 100% 0 auto auto;
       width: var(--column-width);
+      overflow: clip;
+    }
+    .dock-menu {
+      position: absolute;
+      inset: var(--tray-gap) 0 0;
+      pointer-events: auto;
       container-type: inline-size;
-      padding: 15px;
-      background: var(--color-bg-elevated);
+      background: color-mix(in srgb, var(--color-bg-0) 48%, var(--color-bg-1));
       border: 1px solid var(--color-border);
       border-radius: var(--radius-card);
-      max-height: calc(100dvh - var(--crm-sticky-offset, 12px) - 116px);
+      overflow: clip;
+    }
+    .dock-page {
+      position: absolute;
+      inset: 0 0 auto;
+      padding: 18px clamp(14px, 5cqw, 20px);
+      max-height: min(45dvh, calc(100dvh - var(--crm-sticky-offset, 12px) - 116px));
       overflow-y: auto;
       overscroll-behavior: contain;
-      box-shadow: 0 12px 32px #0002;
+      scrollbar-width: thin;
     }
-    .dock-menu :global(.print-options) {
-      grid-template-columns: 1fr;
-      padding: 0;
-      border: none;
+    .dock-page[inert] { opacity: 0; visibility: hidden; pointer-events: none; }
+    .dock-reveal[inert] .dock-menu { opacity: 0; }
+    @media (max-width: 1023px) {
+      .dock-menu { border-color: var(--color-border-strong); }
     }
-    .dock-menu .attachment-tools { display: grid; gap: 8px; }
-    .dock-menu .limits { text-align: center; }
+    .print-page { padding-bottom: 10px; }
+    .dock-page .attachments-head { gap: 4px 10px; }
+    .dock-page .attachments-head h2 {
+      color: var(--color-text);
+      font: 600 14px/20px var(--font-sans);
+    }
+    .dock-page .attachment-tools { margin-top: 16px; min-height: 0; }
+    .dock-page .attachment-tools .attach { flex: 1; min-height: 46px; }
+    .dock-page .archive:has(> *) { margin-top: 12px; }
+    .dock-page .file button { font-size: 13px; }
+    .tray-usage { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+    .tray-usage .usage { flex: 1; margin: 0; }
+    .tray-usage small { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .dock-page .save-hint { margin-top: 14px; font: 400 12px/1.5 var(--font-sans); text-wrap: pretty; }
+    @media (prefers-reduced-motion: reduce) {
+      /* Even the global 0.01ms transition can defer a resize by a frame. */
+      .dock-reveal, .dock-menu, .dock-page, .tool-selection { transition-property: none; }
+    }
     @media (prefers-reduced-motion: no-preference) {
-      .toolbar button > :global(svg) { transition: rotate 180ms ease; }
-      .dock-menu { animation: open-menu 180ms var(--ease-brand); }
+      .tool-selection { transition: translate 300ms var(--ease-brand), opacity 180ms ease; }
+      @starting-style { .tool-selection.open { opacity: 0; } }
+      .tool-icon { transition: color 200ms ease; }
+      .toolbar button > :global(svg) { transition: rotate 240ms var(--ease-brand); }
+      .dock-reveal { transition: height 320ms cubic-bezier(.24,.74,.24,1); }
+      .dock-reveal[inert] { transition: height 245ms cubic-bezier(.4,0,.25,1); }
+      .dock-menu { transition: opacity 180ms ease; }
+      .dock-page {
+        transition: translate 265ms var(--ease-brand) 30ms, opacity 190ms ease-out 48ms, visibility 0s;
+      }
+      .dock-page[inert] {
+        translate: -14px 0;
+        transition: translate 165ms ease-in, opacity 150ms linear, visibility 0s 165ms;
+      }
+      .print-page[inert] { translate: 14px 0; }
+      .dock-page > :is(.attachments, :global(.print-options)) {
+        transition: opacity 190ms ease 45ms, translate 280ms var(--ease-brand) 30ms;
+      }
+      .dock-reveal[inert] .dock-page > :is(.attachments, :global(.print-options)) {
+        opacity: 0; translate: 0 -6px; transition: opacity 135ms ease, translate 210ms ease;
+      }
+      @starting-style {
+        .dock-menu { opacity: 0; }
+        .dock-page > :is(.attachments, :global(.print-options)) { opacity: 0; translate: 0 -6px; }
+      }
     }
   }
-  @media print { .toolbar, .dock-menu { display: none; } }
-  @keyframes open-menu {
-    from { clip-path: inset(0 0 100% round var(--radius-card)); transform: translateY(-4px); }
-    to { clip-path: inset(0 round var(--radius-card)); transform: translateY(0); }
-  }
+  @media print { .toolbar, .dock-reveal { display: none; } }
   .archive-head, .archive-intro, .file, dialog header, button, .capacity {
     display: flex;
     align-items: center;
@@ -511,10 +620,10 @@
   }
   .document-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 46%);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 48%);
     gap: 20px;
     align-items: start;
-    padding: 16px 20px;
+    padding: 14px 20px;
   }
   .attachments { min-width: 0; container-type: inline-size; }
   .attachments-head, .attachments-head h2, .attachment-tools {
@@ -532,9 +641,7 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
   }
-  .attachment-tools { margin-top: 8px; min-height: 55px; gap: 16px; }
-  .limits { color: var(--color-text-muted); font: 400 12px/1.55 var(--font-sans); }
-  .limits span { display: block; }
+  .attachment-tools { margin-top: 6px; min-height: 52px; gap: 8px; }
   .save-hint { font-size: 13px; color: var(--color-text-muted); margin-top: 8px; }
   .usage {
     height: 3px;
@@ -583,21 +690,25 @@
     white-space: nowrap;
   }
   .draft .attach {
-    min-height: 44px;
+    min-height: 42px;
     padding-inline: 16px;
+    gap: 10px;
     justify-content: center;
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
-    border-color: color-mix(in srgb, var(--color-text) 22%, transparent);
-    font-weight: 550;
+    background: var(--color-bg-3);
+    border-color: var(--color-border);
+    border-radius: var(--crm-field-radius);
+    box-shadow: inset 0 1px 0 #ffffff08, 0 1px 2px #0001;
+    font: 550 13px/1.45 var(--font-sans);
   }
   button:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
   .draft .attach:enabled:is(:hover, :focus-visible) {
-    background: color-mix(in srgb, var(--color-text) 10%, transparent);
-    border-color: var(--color-text-muted);
+    background: color-mix(in srgb, var(--color-text) 6%, var(--color-bg-3));
+    border-color: var(--color-border-strong);
   }
+  .draft .attach:enabled:active { background: var(--color-interaction-active); }
   .draft .attach:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
   .attach:disabled { opacity: .6; cursor: default; }
-  .draft .archive:not(:empty) { margin-top: 6px; }
+  .draft .archive:has(> *) { margin-top: 6px; }
   .draft .file button:first-child { padding-inline-start: 0; }
   .action { width: auto; gap: 12px; min-height: 46px; }
   .missing-template { padding: 0 18px 20px; }
@@ -612,11 +723,13 @@
   @container (max-width: 680px) {
     .document-body { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
   }
-  @container (max-width: 380px) {
-    .attachment-tools { display: grid; gap: 8px; }
-    .limits { text-align: center; }
+  @container (max-width: 392px) {
+    .attachment-tools .attach { flex: 1; }
   }
   @media (prefers-reduced-motion: no-preference) {
+    .draft .attach :global(svg) { transition: translate 180ms var(--ease-brand); }
+    .draft .attach:enabled:hover :global(svg) { translate: 0 -2px; }
+    .draft .attach:enabled:active :global(svg) { translate: 0 0; }
     button, .action { transition: background-color 200ms ease, border-color 200ms ease, opacity 200ms ease; }
     .usage span { transition: transform 430ms var(--ease-brand); }
     @starting-style { .usage span { transform: scaleX(0); } }

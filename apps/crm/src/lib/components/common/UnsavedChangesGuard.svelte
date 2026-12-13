@@ -119,6 +119,7 @@
 </script>
 
 <ConfirmDialog
+  layout="leave"
   bind:open
   title={automaticFailure ? 'Não foi possível guardar o rascunho' : 'Sair desta página?'}
   message={activeDraftGuard()?.discardMessage ??

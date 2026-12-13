@@ -20,7 +20,10 @@
   let root: HTMLDivElement;
   let broken = $state<string[]>([]);
   const selected = $derived(registeredBrand(value));
+  const label = $derived(selected?.name ?? value);
+  const logo = $derived(selected?.logo && !broken.includes(selected.logo) ? selected.logo : null);
   const results = $derived(searchVehicleBrands(query));
+
   $effect(() => {
     if (!rendered) query = selected?.name ?? value;
   });
@@ -115,14 +118,17 @@
   }}
 >
   <input type="hidden" {name} value={selected?.name ?? ''} />
-  <div class="brand-control" bind:this={control}>
-    {#if open}<span class="search-icon"><Search size={16} aria-hidden="true" /></span>{:else if selected?.logo && brandLogo(selected.logo) && !broken.includes(selected.logo)}
-      <img
-        src={brandLogo(selected.logo)}
-        alt=""
-        onerror={() => (broken = [...broken, selected!.logo!])}
-      />
-    {/if}
+  <div class="brand-control" data-select-control class:searching={open} class:typing={open && !!query} bind:this={control}>
+    <!-- Keep the input focused and editable while the visual layers trade places. -->
+    <span class="brand-display" aria-hidden="true">
+      {#if logo && brandLogo(logo)}
+        {@const slug = logo}
+        <img src={brandLogo(slug)} alt="" onerror={() => (broken = [...broken, slug])} />
+      {/if}
+      <span>{label}</span>
+    </span>
+    <span class="search-icon" aria-hidden="true"><Search size={16} /></span>
+    <span class="search-prompt" class:shown={!label || open} aria-hidden="true">Pesquisar<span>&nbsp;marca</span>…</span>
     <input
       bind:this={input}
       {id}
@@ -136,9 +142,10 @@
       aria-autocomplete="list"
       aria-activedescendant={open && results[active] ? id + '-' + results[active]!.key : undefined}
       autocomplete="off"
+      autocorrect="off"
+      spellcheck={false}
       required
-      value={open ? query : selected?.name ?? value}
-      placeholder={open ? 'Pesquisar…' : 'Pesquisar marca…'}
+      value={open ? query : label}
       onkeydown={keydown}
       oninput={(e) => {
         value = '';
@@ -199,6 +206,8 @@
             >{#if brand.logo && brandLogo(brand.logo) && !broken.includes(brand.logo)}<img
                 src={brandLogo(brand.logo)}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 onerror={() => (broken = [...broken, brand.logo!])}
               />{:else}<span aria-hidden="true">{brand.name.slice(0, 2).toUpperCase()}</span
               >{/if}</span
@@ -219,6 +228,9 @@
     font-size: 14px;
   }
   .brand-control {
+    position: relative;
+    container-type: inline-size;
+    --query-start: 40px;
     display: flex;
     align-items: center;
     height: var(--brand-height);
@@ -244,12 +256,13 @@
     background: transparent;
     border: 0;
     outline: 0;
-    padding: 10px 12px;
+    padding: 10px 12px 10px var(--query-start);
     color: var(--color-text);
     font: inherit;
   }
   .brand-query[aria-expanded='false'] {
-    caret-color: transparent;
+    /* Only the label should paint here, including when the form is disabled. */
+    opacity: 0 !important;
   }
   .brand-toggle {
     display: grid;
@@ -277,9 +290,6 @@
   .brand-toggle:focus-visible {
     outline-offset: -3px;
   }
-  @media (pointer: coarse) {
-    .brand-query { font-size: 16px; }
-  }
   img {
     width: 30px;
     height: 26px;
@@ -287,17 +297,74 @@
     filter: grayscale(1);
     flex-shrink: 0;
   }
-  .brand-control > img {
-    margin-left: 10px;
-  }
   :global(:root:not([data-theme='light'])) img {
     filter: grayscale(1) invert(1);
   }
+  .brand-display, .search-icon, .search-prompt {
+    position: absolute;
+    left: 12px;
+    pointer-events: none;
+    user-select: none;
+    transition-property: none;
+  }
+  .brand-display, .search-prompt {
+    right: 50px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .brand-display {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 1;
+  }
+  .brand-display > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .searching .brand-display {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
   .search-icon {
-    margin-inline-start: 12px;
     display: grid;
     place-items: center;
     color: var(--color-text-muted);
+    opacity: 0;
+    transform: translateX(-5px) rotate(-24deg) scale(.8);
+  }
+  .searching .search-icon {
+    opacity: 1;
+    transform: none;
+  }
+  .search-prompt {
+    left: var(--query-start);
+    transform: translateX(calc(12px - var(--query-start)));
+    opacity: 0;
+    color: var(--color-text-faint);
+  }
+  .search-prompt.shown { opacity: 1; }
+  .searching .search-prompt { transform: none; }
+  @container (max-width: 236px) {
+    .search-prompt > span { display: none; }
+  }
+  @media (pointer: coarse) {
+    .brand-query, .brand-display, .search-prompt { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .brand-display, .search-icon, .search-prompt {
+      transition: opacity 95ms ease-out, transform 180ms var(--ease-brand);
+    }
+    .brand-control:not(.searching) .brand-display, .searching .search-icon, .search-prompt.shown {
+      transition-duration: 145ms, 220ms;
+      transition-delay: 55ms, 0ms;
+    }
+  }
+  /* The first keystroke must always be visible, even during a quick reversal. */
+  .typing .search-prompt, .typing .brand-display {
+    opacity: 0;
+    transition-property: none;
   }
   .brand-list { z-index: 40; }
   .brand-list button {
