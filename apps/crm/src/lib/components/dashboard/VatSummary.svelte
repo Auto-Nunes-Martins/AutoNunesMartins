@@ -4,7 +4,8 @@
   let {
     data,
     monthKeys,
-  }: { data: NonNullable<DashboardPayload['fiscalVat']>; monthKeys: string[] } = $props();
+    selectedMonths,
+  }: { data: NonNullable<DashboardPayload['fiscalVat']>; monthKeys: string[]; selectedMonths?: string[] } = $props();
   let period = $state('year');
   const headingId = $props.id();
   const monthFormat = new Intl.DateTimeFormat('pt-PT', {
@@ -14,7 +15,7 @@
   const rows = $derived(
     data.months.filter(
       (r) =>
-        period === 'all' || (period === 'year' ? r.month.startsWith(year) : r.month === period),
+        selectedMonths ? selectedMonths.includes(r.month) : period === 'all' || (period === 'year' ? r.month.startsWith(year) : r.month === period),
     ),
   );
   const payable = $derived(rows.reduce((n, r) => n + Math.round(Number(r.payable) * 100), 0) / 100);
@@ -25,15 +26,15 @@
 </script>
 
 <section class="vat-content" aria-labelledby={headingId}>
-  <div class="vat-heading">
+  <div class="vat-heading" class:linked={!!selectedMonths}>
     <h3 id={headingId}>IVA estimado por período</h3>
-    <select aria-label="Período do IVA" bind:value={period}>
+    {#if !selectedMonths}<select aria-label="Período do IVA" bind:value={period}>
       <option value="year">Ano atual</option>
       <option value="all">Últimos 12 meses</option>
       {#each monthKeys as month (month)}
         <option value={month}>{monthFormat.format(new Date(`${month}-01T00:00:00Z`))}</option>
       {/each}
-    </select>
+    </select>{/if}
   </div>
   <dl class="vat-figures" aria-live="polite" aria-atomic="true">
     <div class="vat-total">
@@ -79,6 +80,7 @@
     margin: 0;
     font: 650 16px/1.35 var(--font-sans);
   }
+  .vat-heading.linked { display:block; }
   .vat-heading select {
     min-height: 36px;
     min-width: 0;
@@ -119,7 +121,7 @@
     border-bottom: 1px solid var(--color-border);
   }
   .vat-total dd {
-    color: var(--color-info);
+    color: var(--color-text);
     font-size: clamp(25px, 3vw, 34px);
     letter-spacing: -0.035em;
   }

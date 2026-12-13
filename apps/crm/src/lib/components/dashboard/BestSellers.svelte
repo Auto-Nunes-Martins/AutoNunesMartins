@@ -1,106 +1,145 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
-  import { ChevronRight, Trophy } from 'lucide-svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
-  import DashboardPanelFooter from './DashboardPanelFooter.svelte';
-  import type { BestSeller } from '$lib/server/dashboard';
-
-  interface Props {
-    items: BestSeller[];
-  }
-
-  let { items }: Props = $props();
-
-  // Highest count drives the radial progress fill on each ai-score circle.
-  const maxCount = $derived(items.reduce((m, r) => Math.max(m, r.count), 0));
-
-  function pctFor(count: number): number {
-    if (maxCount <= 0) return 0;
-    return Math.max(8, Math.round((count / maxCount) * 100));
-  }
+  import { ArrowUpRight } from 'lucide-svelte';
+  import BrandLogo from '../vehicle/BrandLogo.svelte';
+  import type { Performance } from './performance';
+  let { report }: { report: Performance } = $props();
 </script>
 
-<Panel>
-  <PanelHeader
-    variant="dashboard"
-    icon={Trophy}
-    title="Mais Vendidos · 12M"
-    meta={`${items.length} ${items.length === 1 ? 'modelo' : 'modelos'}`}
-    iconClass="text-[var(--color-warning)]"
-  />
-
-  {#if items.length === 0}
-    <div
-      class="best-sellers-body p-8 text-center crm-field-caption"
-    >
-      Sem dados suficientes
-    </div>
-  {:else}
-    <div class="best-sellers-body">
-      {#each items as item (item.rank)}
-        {@const pct = pctFor(item.count)}
-        <!-- .ai-row layout from the prototype: [circular score] · [name+detail] · [arrow] -->
-        <a
-          href={crmPath(`/viaturas?brand=${encodeURIComponent(item.brand)}`)}
-          aria-label={`${item.rank}. ${item.brand} ${item.model}: ${item.count} vendidos nos últimos 12 meses`}
-          class="ranking-link grid items-center gap-3.5 px-5 py-3 border-b border-[var(--color-border)] last:border-b-0"
-          style="grid-template-columns: 40px 1fr auto;"
-        >
-          <!-- ai-score: conic-gradient ring with the rank inside, exactly like prototype -->
-          <span
-            class="relative inline-flex items-center justify-center h-[38px] w-[38px] rounded-full"
-            style="background: conic-gradient(from -90deg, var(--color-red) {pct}%, var(--color-border) {pct}%);"
-            aria-hidden="true"
+<section class="ranking">
+  <header>
+    <h3>Mais vendidos</h3>
+    <span>Quota das vendas</span>
+  </header>
+  <div class="leaders">
+    {#each report.sellers ?? [] as item (item.rank)}
+      {@const share = report.current.count ? (100 * item.count) / report.current.count : 0}
+      <a
+        href={crmPath(
+          '/viaturas?brand=' +
+            encodeURIComponent(item.brand) +
+            '&model=' +
+            encodeURIComponent(item.model) +
+            '&status=ALL',
+        )}
+        aria-label={item.brand + ' ' + item.model + ' · ' + item.count + ' vendas · Ver viaturas'}
+      >
+        <BrandLogo name={item.brand} size={26} />
+        <div class="name">
+          <strong>{item.brand} {item.model}</strong>
+          <div class="rail"><i style:width={share + '%'}></i></div>
+        </div>
+        <div class="number">
+          <strong>{item.count}</strong><span
+            >{share.toLocaleString('pt-PT', { maximumFractionDigits: 1 })}%</span
           >
-            <span class="absolute inset-[3px] rounded-full bg-[var(--color-bg-1)]" aria-hidden="true"
-            ></span>
-            <span class="num-value relative z-[1] text-[12px] text-[var(--color-text)]">
-              {String(item.rank).padStart(2, '0')}
-            </span>
-          </span>
-
-          <div class="min-w-0">
-            <div
-              class="font-display font-semibold text-[14px] tracking-[-0.005em]"
-            >
-              {item.brand}
-              {item.model}
-            </div>
-            <div class="font-mono text-[11px] text-[var(--color-text-faint)] mt-[2px]">
-              <span class="num-value text-[11px]">{item.count}</span> vendidos · 12M
-            </div>
-          </div>
-
-          <ChevronRight
-            class="ranking-arrow h-4 w-4 text-[var(--color-red)] flex-shrink-0"
-          />
-        </a>
-      {/each}
-    </div>
-
-    <DashboardPanelFooter
-      href={crmPath('/vendas?sortBy=realProfit&sortDir=desc')}
-      label="Ver detalhes"
-      summary={`Top ${items.length} · últimos 12 meses`}
-    />
-  {/if}
-</Panel>
+        </div>
+      </a>
+    {:else}
+      <p>
+        {report.current.count
+          ? 'Classificação indisponível neste período.'
+          : 'Ainda não há vendas neste período.'}
+      </p>
+    {/each}
+  </div>
+  <a class="link" href={crmPath('/vendas' + report.query)}
+    >Ver vendas do período <ArrowUpRight size={16} /></a
+  >
+</section>
 
 <style>
-  .best-sellers-body {
-    background: var(--color-control, var(--color-bg-0));
+  .ranking {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: linear-gradient(140deg, var(--color-bg-1), var(--color-bg-0));
   }
-  .ranking-link:is(:hover, :focus-visible) {
+  header,
+  a,
+  p {
+    padding-inline: 20px;
+  }
+  header {
+    padding-block: 18px 10px;
+  }
+  h3 {
+    font: 650 16px/1.35 var(--font-sans);
+    letter-spacing: -0.025em;
+  }
+  span,
+  p {
+    font: 500 12px/1.5 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .leaders {
+    flex: 1;
+    display: grid;
+    align-content: center;
+  }
+  a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-block: 10px;
+    font-size: 13px;
+  }
+  a:is(:hover, :focus-visible) {
     background-color: var(--color-interaction-hover);
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .ranking-link { transition: background-color 150ms ease-out; }
-    .ranking-link :global(.ranking-arrow) { transition: translate 150ms ease-out; }
-    .ranking-link:is(:hover, :focus-visible) :global(.ranking-arrow) { translate: 2px 0; }
+  .name {
+    flex: 1;
+    min-width: 0;
   }
-  a:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: -3px;
+  strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+  }
+  .rail {
+    height: 4px;
+    margin-top: 8px;
+    background: var(--color-border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  i {
+    display: block;
+    height: 100%;
+    background: var(--color-text-muted);
+    border-radius: inherit;
+  }
+  a:first-child i {
+    background: var(--color-red-soft);
+  }
+  .number {
+    min-width: 52px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .number strong {
+    font-size: 15px;
+  }
+  .link {
+    min-height: 51px;
+    justify-content: space-between;
+    border-top: 1px solid var(--color-border);
+    font-weight: 550;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    a {
+      transition: background-color 170ms;
+    }
+    i {
+      transition: width 340ms var(--ease-brand);
+    }
+    .link :global(svg) {
+      transition: translate 200ms var(--ease-brand);
+    }
+    .link:hover :global(svg) {
+      translate: 2px -2px;
+    }
   }
 </style>

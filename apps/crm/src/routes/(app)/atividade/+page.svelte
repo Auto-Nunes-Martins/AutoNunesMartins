@@ -23,6 +23,7 @@
     Wallet,
   } from 'lucide-svelte';
   import ListHeading from '$lib/components/common/ListHeading.svelte';
+  import DatePresets from '$lib/components/common/DatePresets.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -171,13 +172,14 @@
     onBlur={applyFilters}
     onClear={hasAnyFilter ? clearFilters : undefined}
     active={[
-      data.users.find((user) => user.id === actorId)?.name,
-      entities.find((entity) => entity.value === entityType)?.label,
-      from && 'Desde ' + formatDate(from),
-      to && 'Até ' + formatDate(to),
-      ...Array.from(selectedTypes, (type) => styleFor(type).label),
+      [data.users.find((user) => user.id === actorId)?.name, () => {actorId = ''; applyFilters();}],
+      [entities.find((entity) => entity.value === entityType)?.label, () => {entityType = ''; applyFilters();}],
+      [from && 'Desde ' + formatDate(from), () => {from = ''; applyFilters();}],
+      [to && 'Até ' + formatDate(to), () => {to = ''; applyFilters();}],
+      ...Array.from(selectedTypes, (type): [string, () => void] => [styleFor(type).label, () => {toggleType(type); applyFilters();}]),
     ]}
   >
+    <DatePresets {from} {to} onChange={(start, end) => { from = start; to = end; applyFilters(); }} />
     <div class="list-filter-fields">
       <label class:applied={!!actorId}>
         <span class="crm-field-caption">Utilizador</span>

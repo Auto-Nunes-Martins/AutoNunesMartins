@@ -51,19 +51,22 @@
     gap: 6px;
     min-height: 34px;
     max-width: 100%;
-    padding: 5px 13px;
-    border: 1px solid var(--color-border);
+    padding: 5px 16px;
+    border: 1px solid transparent;
     border-radius: var(--radius-btn);
-    background-color: var(--color-control, var(--color-bg-0));
+    background-color: transparent;
     color: var(--color-text-muted);
-    font: 550 12px/1.4 var(--font-sans);
+    font: 550 13px/1.4 var(--font-sans);
     text-align: left;
-    transition: background-color 200ms, border-color 200ms, color 180ms;
+    transition:
+      background-color 200ms,
+      border-color 200ms,
+      color 180ms;
   }
   @media (hover: hover) {
-    .filter-choice:enabled:hover {
+    .filter-choice:enabled:not([aria-pressed='true']):hover {
       background-color: var(--color-bg-2);
-      border-color: var(--color-border-strong);
+      border-color: var(--color-border);
       color: var(--color-text);
     }
   }
@@ -99,19 +102,42 @@
   }
   .choice-check {
     position: absolute;
-    right: 4px;
+    right: 5px;
     width: 12px;
     height: 12px;
     opacity: 0;
     stroke-dasharray: 14;
     stroke-dashoffset: 14;
   }
-  [aria-pressed='true'] .choice-check { opacity: 1; stroke-dashoffset: 0; }
-  [aria-pressed='true'] :is(.choice-label, .choice-marker) { transform: translateX(-6px); }
+  [aria-pressed='true'] .choice-check {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  [aria-pressed='true'] :is(.choice-label, .choice-marker) {
+    transform: translateX(-6px);
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .choice-label, .choice-marker { transition: transform 230ms var(--ease-brand); }
-    .choice-check { transition: opacity 160ms ease, stroke-dashoffset 280ms var(--ease-brand); }
-    .filter-choice:enabled:active .choice-label { scale: .97; }
+    .choice-label,
+    .choice-marker {
+      transition: transform 230ms var(--ease-brand);
+    }
+    .choice-check {
+      transition:
+        opacity 160ms ease,
+        stroke-dashoffset 280ms var(--ease-brand);
+    }
+    .filter-choice:enabled:active .choice-label {
+      scale: 0.97;
+    }
+  }
+  @container list-controls (max-width: 510px) {
+    .filter-choice {
+      font-size: 12px;
+      padding-inline: 12px;
+    }
+    .choice-check {
+      right: 2px;
+    }
   }
   @media (pointer: coarse) {
     .filter-choice,

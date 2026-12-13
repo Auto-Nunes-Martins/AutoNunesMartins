@@ -453,11 +453,11 @@
     onClear={hasFilters ? clearFilters : undefined}
     disabled={locked || Boolean(dragStart)}
     active={[
-      data.filters.attention === 'due' && 'Hoje ou em atraso',
-      data.filters.attention === 'reminders' && 'Lembretes de hoje',
-      data.filters.priority && 'Prioridade ' + taskPriority(data.filters.priority).label.toLowerCase(),
-      currentScope !== 'all' && (currentScope === 'mine' ? 'Minhas' : 'Gerais'),
-      showScheduledActive && 'Agendadas',
+      [data.filters.attention === 'due' && 'Hoje ou em atraso', () => navigation.set('attention', undefined)],
+      [data.filters.attention === 'reminders' && 'Lembretes de hoje', () => navigation.set('attention', undefined)],
+      [data.filters.priority && 'Prioridade ' + taskPriority(data.filters.priority).label.toLowerCase(), () => setPriority(undefined)],
+      [currentScope !== 'all' && (currentScope === 'mine' ? 'Minhas' : 'Gerais'), () => setScope('all')],
+      [showScheduledActive && 'Agendadas', () => toggleShowScheduled()],
     ]}
   >
     <div class="task-filters">

@@ -1,15 +1,27 @@
 /** The curve passes through each month and stays within adjacent values. */
-export function salesChartGeometry(values: readonly number[]) {
-  const maximum = Math.max(0, ...values);
-  const intervals = maximum === 1 || maximum === 2 ? maximum + 1 : 4;
-  const step = Math.max(1, Math.ceil(maximum / intervals));
-  const ceiling = step * intervals;
+export function salesChartGeometry(values: readonly number[], reference: readonly number[] = []) {
+  const maximum = Math.max(0, ...values, ...reference);
+  const minimum = Math.min(0, ...values, ...reference);
+  const span = maximum - minimum;
+  const raw = span / 4;
+  const unit = 10 ** Math.floor(Math.log10(raw || 1));
+  const step =
+    span && (span >= 100 || span < 1)
+      ? ([1, 2, 2.5, 5, 7.5, 10].find((n) => n * unit >= raw) ?? 10) * unit
+      : Math.max(1, Math.ceil(raw));
+  const floor = Math.floor(minimum / step) * step;
+  const intervals =
+    minimum === 0 && (maximum === 1 || maximum === 2)
+      ? maximum + 1
+      : Math.max(span >= 100 ? 2 : 4, Math.ceil((maximum - floor) / step));
+  const ceiling = floor + step * intervals;
+  const baseline = (ceiling / (ceiling - floor)) * 176;
   const points = values.map((value, index) => ({
     value,
     // Month columns are centred, including when the series has a single month.
     x: ((index + 0.5) / values.length) * 1000,
-    y: (1 - value / ceiling) * 176,
-    percent: (value / ceiling) * 100,
+    y: (1 - (value - floor) / (ceiling - floor)) * 176,
+    percent: ((value - floor) / (ceiling - floor)) * 100,
   }));
   const first = points[0];
   const last = points[points.length - 1];
@@ -37,7 +49,7 @@ export function salesChartGeometry(values: readonly number[]) {
     line,
     area:
       first && last && points.length > 1
-        ? `${line} L${last.x.toFixed(2)},176 L${first.x.toFixed(2)},176 Z`
+        ? `${line} L${last.x.toFixed(2)},${baseline} L${first.x.toFixed(2)},${baseline} Z`
         : '',
   };
 }

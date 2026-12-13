@@ -16,6 +16,7 @@
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
   import ListCount from '$lib/components/common/ListCount.svelte';
+  import DatePresets from '$lib/components/common/DatePresets.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import RowActions from '$lib/components/common/RowActions.svelte';
   import SortHeading from '$lib/components/common/SortHeading.svelte';
@@ -111,12 +112,14 @@
     onSearch={(value) => setParam('q', value || undefined)}
     onCommit={navigation.flush}
     active={[
-      CATEGORIES.find((option) => option.value === filters.category)?.label,
-      filters.dateFrom && 'Desde ' + formatDate(filters.dateFrom),
-      filters.dateTo && 'Até ' + formatDate(filters.dateTo),
+      [CATEGORIES.find((option) => option.value === filters.category)?.label, () => navigation.set('category', undefined)],
+      [filters.dateFrom && 'Desde ' + formatDate(filters.dateFrom), () => navigation.set('dateFrom', undefined)],
+      [filters.dateTo && 'Até ' + formatDate(filters.dateTo), () => navigation.set('dateTo', undefined)],
     ]}
     onClear={hasFilters ? () => navigation.clear() : undefined}
   >
+    <DatePresets from={filters.dateFrom} to={filters.dateTo}
+      onChange={(dateFrom, dateTo) => navigation.setMany({dateFrom,dateTo})} />
     <div class="list-filter-fields">
       <label class:applied={Boolean(filters.category)}>
         <span

@@ -125,19 +125,32 @@ export function descriptionText(value: string | null | undefined): string {
   return parseDocument(descriptionHtml(value)).children.map(text).join('').trim();
 }
 
+const previewTags = ['p', 'br', 'strong', 'em', 'ul', 'ol', 'li'] as const;
+export type DescriptionPreviewNode =
+  | string
+  | { tag: (typeof previewTags)[number]; children: DescriptionPreviewNode[] };
+
 /** Compact summaries keep basic structure, never links, headings, styles or attributes. */
-export function descriptionPreviewHtml(value: string | null | undefined): string {
-  if (!descriptionText(value)) return '';
-  const previewTags = new Set(['p', 'br', 'strong', 'em', 'ul', 'ol', 'li']);
-  function render(node: Node): string {
-    if (node.type === 'text') return escapeDescriptionText(node.data);
-    if (!('children' in node) || !('name' in node)) return '';
-    const children = node.children.map(render).join('');
+export function descriptionPreviewNodes(value: string | null | undefined): DescriptionPreviewNode[] {
+  if (!descriptionText(value)) return [];
+  function project(node: Node): DescriptionPreviewNode[] {
+    if (node.type === 'text') return [node.data];
+    if (!('children' in node) || !('name' in node)) return [];
+    const children = node.children.flatMap(project);
     const name = ['h3', 'h4', 'blockquote'].includes(node.name) ? 'p' : node.name;
-    if (!previewTags.has(name)) return children;
-    return name === 'br' ? '<br>' : `<${name}>${children}</${name}>`;
+    const tag = previewTags.find((candidate) => candidate === name);
+    return tag ? [{ tag, children }] : children;
   }
-  return parseDocument(descriptionHtml(value)).children.map(render).join('');
+  return parseDocument(descriptionHtml(value)).children.flatMap(project);
+}
+
+export function descriptionPreviewHtml(value: string | null | undefined): string {
+  function render(node: DescriptionPreviewNode): string {
+    if (typeof node === 'string') return escapeDescriptionText(node);
+    if (node.tag === 'br') return '<br>';
+    return `<${node.tag}>${node.children.map(render).join('')}</${node.tag}>`;
+  }
+  return descriptionPreviewNodes(value).map(render).join('');
 }
 
 export function encodeDescription(html: string): string {

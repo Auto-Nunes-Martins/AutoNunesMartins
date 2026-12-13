@@ -1,6 +1,7 @@
 <script lang="ts">
   import ListFreshness from '$lib/components/common/ListFreshness.svelte';
   import ListCount from '$lib/components/common/ListCount.svelte';
+  import DatePresets from '$lib/components/common/DatePresets.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
@@ -107,13 +108,15 @@
     onCommit={navigation.flush}
     onClear={hasFilters ? clearFilters : undefined}
     active={[
-      data.filters.origin && saleOriginLabels[data.filters.origin],
-      DELIVERY_OPTIONS.find((option) => option.value === data.filters.deliveryStatus)?.label,
-      data.filters.dateFrom && 'Desde ' + formatDate(data.filters.dateFrom),
-      data.filters.dateTo && 'Até ' + formatDate(data.filters.dateTo),
-      data.filters.websiteContact === '1' && 'Com pedido pelo website',
+      [data.filters.origin && saleOriginLabels[data.filters.origin], () => navigation.set('origin', undefined)],
+      [DELIVERY_OPTIONS.find((option) => option.value === data.filters.deliveryStatus)?.label, () => navigation.set('deliveryStatus', undefined)],
+      [data.filters.dateFrom && 'Desde ' + formatDate(data.filters.dateFrom), () => navigation.set('dateFrom', undefined)],
+      [data.filters.dateTo && 'Até ' + formatDate(data.filters.dateTo), () => navigation.set('dateTo', undefined)],
+      [data.filters.websiteContact === '1' && 'Com pedido pelo website', () => navigation.set('websiteContact', undefined)],
     ]}
   >
+    <DatePresets from={data.filters.dateFrom} to={data.filters.dateTo}
+      onChange={(dateFrom, dateTo) => navigation.setMany({dateFrom,dateTo})} />
     <div class="list-filter-fields">
       <label class:applied={Boolean(data.filters.origin)}>
         <span class="crm-field-caption mb-1">Origem do negócio</span>

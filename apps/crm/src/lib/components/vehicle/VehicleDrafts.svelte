@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ArrowRight, ChevronDown, Clock3, FilePenLine } from 'lucide-svelte';
+  import { ArrowRight, ChevronDown, FilePenLine } from 'lucide-svelte';
+  import { photoFallback } from '$lib/photos/vehicleImage';
   import { linkedRow } from '$lib/lists/linkedRow';
   import { crmPath } from '$lib/paths';
   import { formatDate, formatKm } from '$lib/utils/format';
@@ -11,7 +12,12 @@
   import TradeInBadge from './TradeInBadge.svelte';
   import DraftDeleteButton from './DraftDeleteButton.svelte';
 
-  let { items, total, canCreate, busy }: {
+  let {
+    items,
+    total,
+    canCreate,
+    busy,
+  }: {
     items: VehicleListItem[];
     total: number;
     canCreate: boolean;
@@ -20,10 +26,13 @@
 
   const uid = $props.id();
   let open = $state(true);
-  const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' });
-  const today = Date.parse(localDate.format(new Date()));
-  function daysSince(iso: string) {
-    return Math.max(0, (today - Date.parse(iso.slice(0, 10))) / 86400000);
+  function details(v: VehicleListItem) {
+    const priced = Number(v.salePrice) > 0;
+    const photos = v.photos?.length || !!v.thumbnailUrl;
+    if (!priced && !photos) return 'Sem preço nem fotos';
+    if (!priced) return 'Preço por definir';
+    if (!photos) return 'Sem fotografias';
+    return 'Ficha por concluir';
   }
 </script>
 
@@ -33,10 +42,19 @@
       <span class="symbol"><FilePenLine size={17} aria-hidden="true" /></span>
       <h2>Rascunhos</h2>
       <span class="count">{total} por completar</span>
-      <InfoTip label="Sobre os rascunhos" text="Completa a ficha para disponibilizar a viatura em stock."
-        note="A publicação no site é uma ação separada." />
-      <button type="button" class="fold crm-secondary" aria-expanded={open} aria-controls={uid}
-        aria-label={open ? 'Recolher rascunhos' : 'Mostrar rascunhos'} onclick={() => open = !open}>
+      <InfoTip
+        label="Sobre os rascunhos"
+        text="Completa a ficha para disponibilizar a viatura em stock."
+        note="A publicação no site é uma ação separada."
+      />
+      <button
+        type="button"
+        class="fold crm-secondary"
+        aria-expanded={open}
+        aria-controls={uid}
+        aria-label={open ? 'Recolher rascunhos' : 'Mostrar rascunhos'}
+        onclick={() => (open = !open)}
+      >
         <ChevronDown size={18} aria-hidden="true" />
       </button>
     </header>
@@ -44,24 +62,39 @@
       <div>
         <ul>
           {#each items as v (v.id)}
-            {@const age = daysSince(v.acquisitionDate)}
-            {@const href = crmPath(canCreate ? `/viaturas/nova?viatura=${v.id}` : `/viaturas/${v.id}/editar`)}
+            {@const href = crmPath(
+              canCreate ? `/viaturas/nova?viatura=${v.id}` : `/viaturas/${v.id}/editar`,
+            )}
             <li class="linked-row" use:linkedRow>
               <a {href} class="row-link">
-                <BrandLogo name={v.brand} size={32} />
+                <div class="thumbnail">
+                  {#if v.thumbnailUrl}
+                    <img
+                      src={v.thumbnailUrl}
+                      alt=""
+                      loading="lazy"
+                      use:photoFallback={v.thumbnailOriginalUrl ?? v.thumbnailUrl}
+                    />
+                  {:else}
+                    <BrandLogo name={v.brand} size={32} />
+                  {/if}
+                </div>
                 <div class="record">
                   <strong>{v.brand} {v.model}</strong>
                   <div class="specs">
                     {#if v.licensePlate}<VehiclePlate plate={v.licensePlate} />{/if}
-                    <span>{v.year}{#if v.mileage != null} &nbsp;·&nbsp; {formatKm(v.mileage)}{/if}</span>
+                    <span
+                      >{v.year}{#if v.mileage != null}
+                        &nbsp;·&nbsp; {formatKm(v.mileage)}{/if}</span
+                    >
                     {#if v.isTradeIn}<TradeInBadge />{/if}
                   </div>
                 </div>
               </a>
-              <span class="age" class:urgent={age > 5} title={'Adquirida em ' + formatDate(v.acquisitionDate)}>
-                <Clock3 size={14} aria-hidden="true" />
-                {age === 0 ? 'Hoje' : age === 1 ? 'Há 1 dia' : `Há ${age} dias`}
-              </span>
+              <div class="progress">
+                <span>{details(v)}</span>
+                <time datetime={v.updatedAt}>Editada a {formatDate(v.updatedAt)}</time>
+              </div>
               <div class="actions">
                 <a {href} class="complete crm-secondary crm-action">
                   Completar ficha <ArrowRight size={15} aria-hidden="true" />
@@ -83,28 +116,75 @@
 </Panel>
 
 <style>
-  .drafts { container: drafts / inline-size; --pad: 20px; }
-  header, .row-link, .actions, .specs, .age, .complete { display: flex; align-items: center; }
+  .drafts {
+    container: drafts / inline-size;
+    --pad: 20px;
+  }
+  header,
+  .row-link,
+  .actions,
+  .specs,
+  .complete {
+    display: flex;
+    align-items: center;
+  }
   header {
     gap: 10px;
     padding: 8px 12px 8px var(--pad);
-    background: linear-gradient(110deg, color-mix(in srgb, var(--color-warning) 6%, transparent), transparent 55%);
+    background: linear-gradient(
+      110deg,
+      color-mix(in srgb, var(--color-warning) 6%, transparent),
+      transparent 55%
+    );
   }
-  .symbol, .fold { display: grid; place-items: center; border-radius: var(--radius-card); }
+  .symbol,
+  .fold {
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-card);
+  }
   .symbol {
     width: 32px;
     height: 32px;
     color: var(--color-warning);
     background: color-mix(in srgb, currentColor 9%, transparent);
   }
-  h2 { font: 700 17px/1.2 var(--font-display); letter-spacing: -.025em; }
-  .count, .age, footer, .specs { font: 500 12px/1.4 var(--font-sans); color: var(--color-text-muted); }
-  .count { margin-left: 3px; font-variant-numeric: tabular-nums; }
-  .fold { width: 40px; height: 40px; margin-left: auto; color: var(--color-text-muted); }
-  .fold[aria-expanded=true] :global(svg) { transform: rotate(180deg); }
-  .content { display: grid; grid-template-rows: 0fr; opacity: 0; }
-  .content.open { grid-template-rows: 1fr; opacity: 1; }
-  .content > div { min-height: 0; overflow: clip; }
+  h2 {
+    font: 650 17px/1.2 var(--font-sans);
+    letter-spacing: -0.025em;
+  }
+  .count,
+  footer,
+  .specs {
+    font: 500 12px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .count {
+    margin-left: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fold {
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+    color: var(--color-text-muted);
+  }
+  .fold[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
+  }
+  .content {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .content.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .content > div {
+    min-height: 0;
+    overflow: clip;
+  }
   li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -114,14 +194,57 @@
     align-items: center;
     transition: background-color 200ms;
   }
-  .row-link { gap: 16px; }
-  .record { min-width: 0; }
-  strong { display: block; overflow-wrap: anywhere; font: 650 15px/1.4 var(--font-sans); }
-  .specs { flex-wrap: wrap; gap: 6px 9px; margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .specs :global(.trade-in-badge) { min-height: 22px; padding: 3px 5px; }
-  .age { gap: 6px; font-variant-numeric: tabular-nums; }
-  .age.urgent { color: var(--color-warning); }
-  .actions { gap: 8px; }
+  .row-link {
+    gap: 16px;
+  }
+  .record {
+    min-width: 0;
+  }
+  strong {
+    display: block;
+    overflow-wrap: anywhere;
+    font: 650 15px/1.4 var(--font-sans);
+  }
+  .specs {
+    flex-wrap: wrap;
+    gap: 6px 9px;
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .specs :global(.trade-in-badge) {
+    min-height: 22px;
+    padding: 3px 5px;
+  }
+  .thumbnail {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 76px;
+    height: 56px;
+    background: var(--color-control, var(--color-bg-0));
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .thumbnail img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .progress {
+    display: grid;
+    gap: 4px;
+    font: 550 13px/1.4 var(--font-sans);
+  }
+  .progress span {
+    color: var(--color-warning);
+  }
+  time {
+    color: var(--color-text-muted);
+    font: 500 12px/1.4 var(--font-sans);
+  }
+  .actions {
+    gap: 8px;
+  }
   .complete {
     min-height: 38px;
     justify-content: center;
@@ -132,29 +255,119 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-btn);
   }
-  .complete :global(svg) { color: var(--color-text-muted); }
-  footer { padding: 14px var(--pad); border-top: 1px solid var(--color-border); }
-  footer a { margin-left: 6px; color: var(--color-text); text-decoration: underline; }
+  .complete :global(svg) {
+    color: var(--color-text-muted);
+  }
+  footer {
+    padding: 14px var(--pad);
+    border-top: 1px solid var(--color-border);
+  }
+  footer a {
+    margin-left: 6px;
+    color: var(--color-text);
+    text-decoration: underline;
+  }
+  li:focus-within {
+    background: var(--color-interaction-hover);
+  }
   @media (hover: hover) {
-    li:hover { background: color-mix(in srgb, var(--color-text) 3%, transparent); }
-    li:has(a:hover) .complete { border-color: var(--color-border-strong); }
+    li:hover {
+      background: color-mix(in srgb, var(--color-text) 3%, transparent);
+    }
+    li:has(a:hover) .complete {
+      border-color: var(--color-border-strong);
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .content { transition: grid-template-rows 310ms var(--ease-brand), opacity 210ms ease; }
-    .fold :global(svg) { transition: transform 280ms var(--ease-brand); }
-    .complete :global(svg) { transition: transform 200ms var(--ease-brand), color 180ms; }
-    li:has(a:hover, a:focus-visible) .complete :global(svg) { transform: translateX(3px); color: var(--color-text); }
+    .content {
+      transition:
+        grid-template-rows 310ms var(--ease-brand),
+        opacity 210ms ease;
+    }
+    .fold :global(svg) {
+      transition: transform 280ms var(--ease-brand);
+    }
+    .complete :global(svg) {
+      transition:
+        transform 200ms var(--ease-brand),
+        color 180ms;
+    }
+    li:has(a:hover, a:focus-visible) .complete :global(svg) {
+      transform: translateX(3px);
+      color: var(--color-text);
+    }
   }
-  @container drafts (max-width: 670px) {
-    li { grid-template-columns: 1fr auto; column-gap: 6px; padding: 14px; }
-    .row-link { grid-column: 1 / -1; gap: 10px; align-items: start; }
-    .complete { min-height: 44px; padding: 0 10px; gap: 5px; }
-    header { gap: 6px; padding: 6px 8px 6px 14px; }
-    .fold { width: 44px; height: 44px; }
-    .actions { gap: 5px; }
+  @container drafts (max-width: 820px) {
+    li {
+      grid-template-columns: 1fr auto;
+      column-gap: 6px;
+      padding: 14px;
+    }
+    .row-link {
+      grid-column: 1 / -1;
+      gap: 10px;
+      align-items: start;
+    }
+    .complete {
+      min-height: 44px;
+      padding: 0 10px;
+      gap: 5px;
+    }
+    header {
+      gap: 6px;
+      padding: 6px 8px 6px 14px;
+    }
+    .fold {
+      width: 44px;
+      height: 44px;
+    }
+    .thumbnail {
+      width: 52px;
+      height: 48px;
+    }
+    .actions {
+      gap: 5px;
+    }
+    .progress {
+      font-size: 12px;
+    }
+    time {
+      font-size: 11px;
+    }
+  }
+  @container drafts (max-width: 440px) {
+    li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .progress {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .actions {
+      gap: 10px;
+    }
+    .complete {
+      flex: 1;
+    }
+    .specs {
+      margin-left: -62px;
+      margin-top: 12px;
+    }
+    strong {
+      min-height: 43px;
+      display: flex;
+      align-items: center;
+    }
   }
   @container drafts (max-width: 345px) {
-    .symbol, .age :global(svg), .complete :global(svg) { display: none; }
-    .count { font-size: 11px; }
+    .symbol,
+    .complete :global(svg) {
+      display: none;
+    }
+    .count {
+      font-size: 11px;
+    }
   }
 </style>

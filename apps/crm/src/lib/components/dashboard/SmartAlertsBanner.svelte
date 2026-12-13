@@ -31,7 +31,7 @@
       // for the owner to decide on a price before publication.
       alerts.draftVehicles > 0 && {
         icon: Tag,
-        label: `${alerts.draftVehicles} viatura${alerts.draftVehicles === 1 ? '' : 's'} em rascunho — preço por definir`,
+        label: `${alerts.draftVehicles} ${alerts.draftVehicles === 1 ? 'rascunho' : 'rascunhos'} por completar`,
         href: crmPath('/viaturas?status=DRAFT'),
       },
     ].filter((x): x is { icon: typeof Car; label: string; href: string } => Boolean(x)),
@@ -41,7 +41,7 @@
 </script>
 
 {#if hasAny}
-  <section class="grid grid-cols-1 md:grid-cols-3 gap-3" aria-label="Alertas do painel">
+  <section class="alerts" aria-label="Alertas do painel">
     {#each items as item (item.href)}
       <a href={item.href} class="alert-card status-surface" data-tone="warning">
         <span class="symbol" aria-hidden="true"><item.icon size={17} /></span>
@@ -53,6 +53,7 @@
 {/if}
 
 <style>
+  .alerts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}
   .alert-card {
     --status-fade-strength: 8%;
     display: flex;

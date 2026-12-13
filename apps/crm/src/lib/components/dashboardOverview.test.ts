@@ -1,5 +1,5 @@
-import { descriptionPreviewHtml } from '@anm/types/richDescription';
-import { framingStyle } from '@anm/types';
+import { descriptionPreviewNodes } from '@anm/types/richDescription';
+import { framingStyle, licensePlatePtSchema } from '@anm/types';
 import { dashboardPhotoFraming } from '$lib/highlights/dashboardPhotoFraming';
 import { photoAttrs } from '$lib/photos/vehicleImage';
 import { readFileSync } from 'node:fs';
@@ -22,8 +22,9 @@ import { publicVehicleUrl } from '$lib/utils/publicVehicleUrl';
 
 // Render the actual overview components. Icons are decorative; panel snippets
 // and all operational text/links are rendered by their real components.
-const cache = new Map<string, any>();
-function fromSource(source: string, file: string): any {
+type OverviewComponent = svelte.Component<Record<string, unknown>>;
+const cache = new Map<string, OverviewComponent>();
+function fromSource(source: string, file: string): OverviewComponent {
   let code = compile(source, { generate: 'server', filename: file }).js.code;
   const imports: unknown[] = [];
   const ast = ts.createSourceFile(file + '.js', code, ts.ScriptTarget.Latest, true);
@@ -31,7 +32,7 @@ function fromSource(source: string, file: string): any {
   for (const node of ast.statements) {
     if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
     const specifier = node.moduleSpecifier.text;
-    let value: any;
+    let value: unknown;
     if (specifier === 'svelte/internal/server') value = runtime;
     else if (specifier === 'svelte') value = svelte;
     else if (['svelte/animate', 'svelte/transition', 'svelte/easing'].includes(specifier)) value = {};
@@ -44,8 +45,8 @@ function fromSource(source: string, file: string): any {
         PUBLIC_BACKEND_URL: 'https://backend.example',
         PUBLIC_WEBSITE_URL: 'https://website.example',
       };
-    else if (specifier === '@anm/types/richDescription') value = { descriptionPreviewHtml };
-    else if (specifier === '@anm/types') value = { framingStyle };
+    else if (specifier === '@anm/types/richDescription') value = { descriptionPreviewNodes };
+    else if (specifier === '@anm/types') value = { framingStyle, licensePlatePtSchema };
     else if (specifier === '$lib/highlights/dashboardPhotoFraming') value = { dashboardPhotoFraming };
     else if (specifier === '$lib/photos/publicVehiclePhoto') value = { publicVehiclePhotoUrl };
     else if (specifier === '$lib/utils/publicVehicleUrl') value = { publicVehicleUrl };
@@ -98,9 +99,9 @@ function fromSource(source: string, file: string): any {
 }
 const lib = fileURLToPath(new URL('../', import.meta.url));
 const icon = fromSource('<svg aria-hidden="true"></svg>', 'OverviewIcon.svelte');
-function load(file: string): any {
+function load(file: string): OverviewComponent {
   if (!cache.has(file)) cache.set(file, fromSource(readFileSync(file, 'utf8'), file));
-  return cache.get(file);
+  return cache.get(file)!;
 }
 const component = (name: string) => load(resolve(lib, 'components/dashboard', name + '.svelte'));
 const text = (html: string) =>
@@ -130,7 +131,9 @@ describe('dashboard operational overview', () => {
                 fuel: 'GASOLINE',
                 mileage: 1000,
                 price: '15000',
-                description: null,
+                description: versioned
+                  ? '<p><strong style="color:lime">Revisão</strong> <a href="https://invalid.example/">feita</a></p>'
+                  : null,
                 availability: 'AVAILABLE',
                 photos: [path + (versioned ? `?v=${version}` : '')],
                 galleryFraming: [
@@ -142,6 +145,15 @@ describe('dashboard operational overview', () => {
         },
       }).body.replaceAll('&amp;', '&');
       const src = html.match(/<img[^>]+src="([^"]+)"/)?.[1];
+      if (versioned) {
+        expect(html.replace(/<!--.*?-->/g, '')).toMatch(
+          /<strong(?: class="svelte-[\w-]+")?>Revisão<\/strong> feita/,
+        );
+        expect(html).not.toContain('invalid.example');
+        expect(html).not.toContain('color:lime');
+      } else {
+        expect(html).toContain('Viatura em destaque na homepage.');
+      }
       expect(html).toContain('--photo-desktop:24% 62%;--photo-mobile:41% 70%');
       const srcset = html.match(/<img[^>]+srcset="([^"]+)"/)?.[1];
       expect(srcset).toBeDefined();

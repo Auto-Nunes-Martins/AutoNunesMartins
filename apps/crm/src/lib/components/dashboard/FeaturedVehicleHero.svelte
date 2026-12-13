@@ -1,12 +1,13 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
-  import { descriptionPreviewHtml } from '@anm/types/richDescription';
+  import { descriptionPreviewNodes, type DescriptionPreviewNode } from '@anm/types/richDescription';
   import { PUBLIC_BACKEND_URL, PUBLIC_WEBSITE_URL } from '$env/static/public';
   import { publicVehiclePhotoUrl } from '$lib/photos/publicVehiclePhoto';
   import { publicVehicleUrl } from '$lib/utils/publicVehicleUrl';
   import { framingStyle } from '@anm/types';
   import { dashboardPhotoFraming } from '$lib/highlights/dashboardPhotoFraming';
   import Button from '$lib/components/common/Button.svelte';
+  import VehiclePlate from '$lib/components/vehicle/VehiclePlate.svelte';
   import PublicVehicleLink from '$lib/components/vehicle/PublicVehicleLink.svelte';
   import {
     ArrowLeft,
@@ -35,7 +36,7 @@
   let failedImages = $state<Record<string, boolean>>({});
   const current = $derived(highlights[index] ?? highlights[0]);
   const vehicle = $derived(current?.vehicle);
-  const preview = $derived(descriptionPreviewHtml(vehicle?.description));
+  const preview = $derived(descriptionPreviewNodes(vehicle?.description));
   const fuelLabels: Record<string, string> = {
     GASOLINE: 'Gasolina',
     DIESEL: 'Gasóleo',
@@ -61,12 +62,22 @@
   }
 </script>
 
+{#snippet summary(nodes: DescriptionPreviewNode[])}
+  {#each nodes as node}
+    {#if typeof node === 'string'}{node}
+    {:else if node.tag === 'br'}<br />
+    {:else}<svelte:element this={node.tag}>{@render summary(node.children)}</svelte:element>{/if}
+  {/each}
+{/snippet}
+
 <section class="hero-block" class:without-highlight={!current} aria-label="Destaques da homepage" aria-roledescription={current ? 'carrossel' : undefined}>
   <div class="hero-copy">
     <p class="eyebrow"><span class="eyebrow-mark"></span><span>Montra <span class="eyebrow-separator">·</span> Site público</span></p>
     {#if current && vehicle}
       <h2>{vehicle.brand}<br /><span>{vehicle.model}</span></h2>
-      <div class="description">{@html preview || 'Viatura em destaque na homepage.'}</div>
+      <div class="description">
+        {#if preview.length}{@render summary(preview)}{:else}Viatura em destaque na homepage.{/if}
+      </div>
       <dl class="specs">
         <div><dt>Ano</dt><dd>{vehicle.year}</dd></div>
         <div><dt>Quilometragem</dt><dd>{formatKm(vehicle.mileage)}</dd></div>
@@ -146,19 +157,11 @@
       </div>
     </div>
     {#if current && vehicle}<div class="photo-bottom">
-        <span
-          class="registration-plate"
-          aria-label={current.licensePlate
-            ? `Matrícula ${current.licensePlate}`
-            : 'Matrícula não registada'}
-        >
-          <span class="plate-country" aria-hidden="true"
-            ><span class="eu-stars"></span><span>P</span></span
-          >
-          <span class="plate-number" class:unregistered={!current.licensePlate}
-            >{current.licensePlate ?? 'POR REGISTAR'}</span
-          >
-        </span>
+        {#if current.licensePlate}
+          <VehiclePlate plate={current.licensePlate}/>
+        {:else}
+          <span class="unregistered">Sem matrícula</span>
+        {/if}
         <div class="carousel-controls">
           <button
             type="button"
@@ -232,15 +235,13 @@
   h2 {
     font-family: var(--font-display);
     font-size: clamp(30px, 3.3vw, 52px);
-    font-style: italic;
-    font-weight: 900;
-    text-transform: uppercase;
+    font-weight: 800;
     line-height: 0.96;
     letter-spacing: -0.025em;
     overflow-wrap: anywhere;
   }
   h2 > span {
-    color: var(--color-red);
+    color: var(--color-red-soft);
   }
   .description {
     font-size: 14px;
@@ -416,6 +417,7 @@
     display: flex;
     gap: 22px;
     text-align: right;
+    text-shadow: 0 1px 5px #000b;
   }
   .stats :global(strong) {
     font-family: var(--font-display);
@@ -427,61 +429,13 @@
     display: block;
     line-height: 1.5;
     margin-top: 3px;
-    color: #fffb;
-    text-transform: uppercase;
-    font-family: var(--font-mono);
-    font-size: 8px;
-    letter-spacing: 0.12em;
+    color: #fffe;
+    font: 550 11px/1.35 var(--font-sans);
   }
   .photo-bottom {
     bottom: 24px;
   }
-  .registration-plate {
-    display: inline-flex;
-    align-items: stretch;
-    overflow: hidden;
-    background: #f5f5f0;
-    border: 2px solid #252527;
-    border-radius: 5px;
-    box-shadow:
-      0 2px 5px #0004,
-      inset 0 0 0 1px white;
-    flex-shrink: 0;
-  }
-  .plate-country {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    width: 23px;
-    padding: 4px 0;
-    background: #003399;
-    color: white;
-    font: 700 10px/1 sans-serif;
-  }
-  .eu-stars {
-    width: 10px;
-    height: 10px;
-    border: 2px dotted #ffdc32;
-    border-radius: 50%;
-  }
-  .plate-number {
-    display: flex;
-    align-items: center;
-    padding: 6px 12px;
-    font-family: var(--font-mono);
-    font-size: 18px;
-    line-height: 1;
-    font-weight: 800;
-    letter-spacing: 0.07em;
-    color: #151517;
-    white-space: nowrap;
-  }
-  .plate-number.unregistered {
-    font-size: 10px;
-    letter-spacing: 0.08em;
-  }
+  .unregistered {color:white;font-size:12px}
   .carousel-controls {
     display: flex;
     align-items: center;
@@ -558,10 +512,7 @@
     .stats {
       gap: 16px;
     }
-    .plate-number {
-      font-size: 16px;
-      padding-inline: 9px;
-    }
+
     .carousel-controls {
       gap: 7px;
     }
@@ -574,6 +525,16 @@
       gap: 16px 10px;
     }
     .specs dd { font-size: 19px; line-height: 22px; }
+  }
+  @media (max-width: 370px) {
+    .photo-bottom {left:10px;right:10px;flex-wrap:wrap;gap:6px}
+    .carousel-controls {gap:3px}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .carousel-controls button {transition:background-color 170ms}
+    .carousel-controls button :global(svg) {transition:translate 220ms var(--ease-brand)}
+    .carousel-controls button:first-child:enabled:hover :global(svg) {translate:-2px}
+    .carousel-controls button:last-child:enabled:hover :global(svg) {translate:2px}
   }
   @media (prefers-reduced-motion: reduce) {
     .hero-photo > img {

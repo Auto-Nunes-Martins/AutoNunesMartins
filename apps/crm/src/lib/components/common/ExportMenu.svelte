@@ -30,9 +30,10 @@
     size?: 'sm' | 'md';
     /** Additional classes applied to the button. */
     class?: string;
+    label?: string;
   }
 
-  let { baseHref, extraQuery = '', size = 'md', class: className = '' }: Props = $props();
+  let { baseHref, label = 'Exportar', extraQuery = '', size = 'md', class: className = '' }: Props = $props();
 
   let isOpen = $state(false);
   let menuEl = $state<HTMLDivElement | null>(null);
@@ -115,12 +116,12 @@
     aria-haspopup="menu"
     aria-expanded={isOpen}
     aria-controls={menuId}
-    aria-label="Exportar"
+    aria-label={label}
     class="crm-secondary inline-flex items-center justify-center gap-2 border border-[var(--color-border)] text-[var(--color-text)] text-xs font-semibold transition-colors {sizeClass} {className}"
     style="border-radius: var(--radius-btn);"
   >
     <Download class="h-4 w-4" />
-    Exportar
+    {label}
     <ChevronDown
       class="h-3.5 w-3.5 motion-safe:transition-transform motion-safe:duration-200"
       style={isOpen ? 'transform: rotate(180deg);' : ''}

@@ -28,6 +28,7 @@ before(async () => {
     );
   await write('styles.css', '@import "../../src/app.css";\n@source "../../src";');
   await write('paths.js', "export const base='';");
+  await write('environment.js', 'export const browser=true; export const dev=true;');
   await write('enhance.js', 'export function enhance(){return {destroy(){}};}');
   await write(
     'public.js',
@@ -53,7 +54,7 @@ before(async () => {
     const list={items:[],total:0,page:1,pageSize:25,totalPages:0};const clientData={filters:{q:''},list:Promise.resolve(list),listView:writable({value:list,updating:false})};
     onMount(()=>{window.fixtureSet=async value=>{scenario=value;await tick();};window.fixtureReady=true;});
   </script><main class="fixture-content">
-    {#if mode==='guide'}<Guide/>{:else if mode==='guide-before'}<GuideBefore/>{:else if mode==='clients'}<Clients data={clientData}/>{:else if mode==='hero-before'}<Before {highlights} salesThisMonth={4} revenueYtd="123900"/>{:else}<Hero {highlights} salesThisMonth={4} revenueYtd="123900"/>{/if}
+    {#if mode==='guide'}<Guide/>{:else if mode==='guide-before'}<GuideBefore/>{:else if mode==='clients'}<Clients data={clientData}/>{:else if mode==='hero-before'}<Before {highlights} canManage salesThisMonth={4} revenueYtd="123900"/>{:else}<Hero {highlights} canManage salesThisMonth={4} revenueYtd="123900"/>{/if}
   </main><style>.fixture-content{margin-left:240px;padding:24px;min-width:0;max-width:1768px}@media(max-width:767px){.fixture-content{margin-left:0;padding:16px}}</style>`,
   );
   await write(
@@ -109,6 +110,7 @@ before(async () => {
         },
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
+        { find: '$app/environment', replacement: path.join(directory, 'environment.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
         { find: '$app/stores', replacement: path.join(directory, 'stores.js') },
         { find: '$env/static/public', replacement: path.join(directory, 'public.js') },
@@ -196,11 +198,16 @@ test(
           await page.locator('.hero-photo img.is-active').evaluate((img) => img.decode());
           await page.waitForTimeout(500);
           const hash = (b) => createHash('sha256').update(b).digest('hex');
+          // Check the raster independently of live statistics and the shared plate.
+          // Keep the complete hero visible in the before/after captures below.
+          const imageOnly = '.photo-top, .photo-bottom {visibility:hidden!important}';
           const photoBeforeBuffer = await page
             .locator('.hero-photo')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-photo-before.png') });
+            .screenshot({ style: imageOnly, path: path.join(directory, theme + '-' + width + '-photo-before.png') });
           const photoBefore = hash(photoBeforeBuffer);
+          const actionBackdrop = '.hero-copy {background-image:none!important}';
           const actionsBeforeBuffer = await page.locator('.links').screenshot({
+            style: actionBackdrop,
             path: path.join(directory, theme + '-' + width + '-actions-before.png'),
           });
           const actionsBefore = hash(actionsBeforeBuffer);
@@ -244,19 +251,25 @@ test(
             p.style.color = 'var(--color-red)';
             document.body.append(p);
             const expected = getComputedStyle(p).color;
+            p.style.color = 'var(--color-red-soft)';
+            const model = getComputedStyle(p).color;
             p.remove();
             return {
               expected,
+              model,
               actual: getComputedStyle(document.querySelector('.hero-copy h2 > span')).color,
               separator: getComputedStyle(document.querySelector('.eyebrow-separator')).color,
             };
           });
-          assert.equal(colors.actual, colors.expected);
+          assert.equal(colors.actual, colors.model);
+          await expect(page.locator('.photo-bottom .vehicle-plate')).toContainText('AA-00-AA');
+          await expect(page.locator('.stats')).toContainText('Vendas');
+          await expect(page.locator('.stats')).toContainText('Faturação');
           assert.equal(colors.separator, colors.expected);
           console.log(JSON.stringify({ kind: 'brand-red', width, theme, ...colors }));
           const photoAfterBuffer = await page
             .locator('.hero-photo')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-photo-after.png') });
+            .screenshot({ style: imageOnly, path: path.join(directory, theme + '-' + width + '-photo-after.png') });
           if (hash(photoAfterBuffer) !== photoBefore) {
             const { default: sharp } = await import('sharp');
             const a = await sharp(photoBeforeBuffer).ensureAlpha().raw().toBuffer(),
@@ -278,17 +291,9 @@ test(
             // retain a small per-channel/mean tolerance alongside exact geometry checks.
             assert.ok(max <= 16 && mean < 0.2, 'Photo rendering stays visually equivalent');
           }
-          // Compare controls against the same backing surface. The new, intentionally
-          // different card reflection otherwise changes transparent pixels around them.
-          await page.locator('.hero-copy').evaluate((node) => {
-            node.style.backgroundImage = 'none';
-          });
           const actionsAfterBuffer = await page
             .locator('.links')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-actions-after.png') });
-          await page.locator('.hero-copy').evaluate((node) => {
-            node.style.removeProperty('background-image');
-          });
+            .screenshot({ style: actionBackdrop, path: path.join(directory, theme + '-' + width + '-actions-after.png') });
           if (hash(actionsAfterBuffer) !== actionsBefore) {
             const { default: sharp } = await import('sharp');
             const a = await sharp(actionsBeforeBuffer).ensureAlpha().raw().toBuffer(),
@@ -335,7 +340,19 @@ test(
           await page.locator('.hero-photo img.is-active').evaluate((img) => img.decode());
           await page.waitForTimeout(500);
           const longAfter = await geometry(page);
-          assert.deepEqual(longAfter.photo, longBefore.photo);
+          if (width < 768) {
+            // Mixed-case model names wrap into fewer lines above the mobile photo.
+            // Keep the frame size and require no extra displacement on slide change.
+            for (const key of ['x', 'width', 'height'])
+              assert.equal(longAfter.photo[key], longBefore.photo[key]);
+            assert.ok(longAfter.photo.top >= longAfter.copy.bottom);
+            assert.ok(
+              Math.abs(longAfter.photo.top - after.photo.top) <=
+                Math.abs(longBefore.photo.top - before.photo.top),
+            );
+          } else {
+            assert.deepEqual(longAfter.photo, longBefore.photo);
+          }
           assert.deepEqual(longAfter.buttons, longBefore.buttons);
           await expect(page.getByRole('link', { name: 'Ver ficha pública' })).toHaveCount(0);
           assert.equal((await geometry(page)).overflow, false);

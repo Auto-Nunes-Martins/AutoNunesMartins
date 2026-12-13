@@ -126,7 +126,30 @@ export interface SmartAlerts {
   draftVehicles: number;
 }
 
+export interface DashboardBucket {
+  key: string;
+  count: number;
+  revenue: number;
+  profit: number;
+  commission: number;
+  operatingExpenses: number;
+}
+
+export interface DashboardAnalytics {
+  asOf: string;
+  days: DashboardBucket[];
+  previous: DashboardBucket[];
+  rankings: Record<'month' | 'last' | 'six' | 'year', BestSeller[]>;
+  stock: {
+    status: 'AVAILABLE' | 'RESERVED' | 'DOCS_PENDING';
+    count: number;
+    priced: number;
+    value: string;
+  }[];
+}
+
 export interface DashboardPayload {
+  analytics?: DashboardAnalytics;
   fiscalVat?: {
     months: { month: string; payable: string; deductible: string; balance: string }[];
     pendingDocuments: number;
@@ -181,74 +204,79 @@ interface MonthlyBucket {
   operatingExpenses: number;
 }
 
-/**
- * Sale and operating-expense aggregates for the last 12 months.
- * Replaces what used to be ~18 separate Prisma queries (12 for the chart,
- * 6 for sparklines, 2 KPI period queries).
- */
-async function loadMonthlyBuckets(now: Date): Promise<MonthlyBucket[]> {
-  const earliestMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
-  const endMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-
-  interface Row {
-    month: Date;
-    sold: bigint;
-    revenue: Prisma.Decimal | null;
-    profit: Prisma.Decimal | null;
-    commission: Prisma.Decimal | null;
-    vat: Prisma.Decimal | null;
-  }
-
+// Sale and expense dates are stored as calendar dates. Keep two years for comparisons,
+// with day-level resolution only for the three months the operator can drill into.
+async function loadBuckets(now: Date) {
+  const monthStart = (offset: number) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+  const start = monthStart(-23);
+  const end = monthStart(1);
+  const split = monthStart(-2);
+  type Row = {
+    bucket: Date;
+    count: number;
+    revenue: Prisma.Decimal;
+    profit: Prisma.Decimal;
+    commission: Prisma.Decimal;
+    expenses: Prisma.Decimal;
+  };
   const rows = await prisma.$queryRaw<Row[]>`
-    SELECT
-      date_trunc('month', "saleDate")::timestamp AS month,
-      COUNT(*)::bigint                            AS sold,
-      SUM("salePrice")                            AS revenue,
-      SUM("realProfit")                           AS profit,
-      SUM("commission")                           AS commission,
-      SUM("vatAmount")                            AS vat
-    FROM "Sale"
-    WHERE "saleDate" >= ${earliestMonth} AND "saleDate" < ${endMonth} AND "cancelledAt" IS NULL
-    GROUP BY date_trunc('month', "saleDate")
-    ORDER BY month ASC
+    SELECT CASE WHEN stamp >= ${split} THEN date_trunc('day', stamp)
+                ELSE date_trunc('month', stamp) END AS bucket,
+           SUM(units)::int AS count, SUM(revenue) AS revenue, SUM(profit) AS profit,
+           SUM(commission) AS commission, SUM(expenses) AS expenses
+    FROM (
+      SELECT "saleDate" AS stamp, 1 AS units, "salePrice" AS revenue, "realProfit" AS profit,
+             COALESCE("commission", 0) AS commission, 0 AS expenses
+        FROM "Sale" WHERE "saleDate" >= ${start} AND "saleDate" < ${end} AND "cancelledAt" IS NULL
+      UNION ALL
+      SELECT "date", 0, 0, 0, 0, "amount" FROM "OperationalExpense"
+        WHERE "date" >= ${start} AND "date" < ${end}
+    ) AS ledger GROUP BY 1 ORDER BY 1
   `;
-
-  const expenses = await prisma.$queryRaw<
-    { month: Date; amount: Prisma.Decimal }[]
-  >`SELECT date_trunc('month', "date")::timestamp AS month, SUM("amount") AS amount FROM "OperationalExpense" WHERE "date" >= ${earliestMonth} AND "date" < ${endMonth} GROUP BY date_trunc('month', "date")`;
-  const expenseByKey = new Map(
-    expenses.map((row) => [row.month.toISOString().slice(0, 7), Number(row.amount.toString())]),
-  );
-  const byKey = new Map<string, MonthlyBucket>();
-  for (const r of rows) {
-    const k = r.month.toISOString().slice(0, 7);
-    byKey.set(k, {
-      count: Number(r.sold),
-      revenue: r.revenue ? Number(r.revenue.toString()) : 0,
-      profit: r.profit ? Number(r.profit.toString()) : 0,
-      commission: r.commission ? Number(r.commission.toString()) : 0,
-      vat: r.vat ? Number(r.vat.toString()) : 0,
-      operatingExpenses: expenseByKey.get(k) ?? 0,
-    });
+  const months = Array.from({ length: 24 }, (_, index) => ({
+    key: monthStart(index - 23)
+      .toISOString()
+      .slice(0, 7),
+    count: 0,
+    revenue: 0,
+    profit: 0,
+    commission: 0,
+    operatingExpenses: 0,
+  }));
+  const byKey = new Map(months.map((month) => [month.key, month]));
+  const days: DashboardBucket[] = [];
+  for (const row of rows) {
+    const key = row.bucket.toISOString().slice(0, 10);
+    const month = byKey.get(key.slice(0, 7))!;
+    const point = {
+      key,
+      count: row.count,
+      revenue: Number(row.revenue),
+      profit: Number(row.profit),
+      commission: Number(row.commission),
+      operatingExpenses: Number(row.expenses),
+    };
+    if (row.bucket >= split) days.push(point);
+    month.count += point.count;
+    for (const field of ['revenue', 'profit', 'commission', 'operatingExpenses'] as const) {
+      month[field] = new Decimal(month[field]).plus(point[field]).toNumber();
+    }
   }
+  return {
+    buckets: months.slice(12).map((month) => ({ ...month, vat: 0 })),
+    previous: months.slice(0, 12),
+    days,
+  };
+}
 
-  // Materialise 12 contiguous months with zeros where no rows existed
-  const buckets: MonthlyBucket[] = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    const k = d.toISOString().slice(0, 7);
-    buckets.push(
-      byKey.get(k) ?? {
-        count: 0,
-        revenue: 0,
-        profit: 0,
-        commission: 0,
-        vat: 0,
-        operatingExpenses: expenseByKey.get(k) ?? 0,
-      },
-    );
-  }
-  return buckets;
+async function currentStock() {
+  return prisma.$queryRaw<DashboardAnalytics['stock']>`
+    SELECT "status", COUNT(*)::int AS count, COUNT("salePrice")::int AS priced,
+           COALESCE(SUM("salePrice"), 0)::text AS value
+    FROM "Vehicle" WHERE "status" IN ('AVAILABLE', 'RESERVED', 'DOCS_PENDING')
+    GROUP BY "status"
+  `;
 }
 
 function buildKpis(buckets: MonthlyBucket[]): DashboardKpis {
@@ -366,33 +394,33 @@ function buildSalesChart(buckets: MonthlyBucket[], now: Date): SalesChartData {
   };
 }
 
-async function loadBestSellers(now: Date): Promise<BestSeller[]> {
-  const twelveMonthsAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
-  const endMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-
-  interface Row {
-    brand: string;
-    model: string;
-    count: bigint;
-  }
-
-  // Single SQL groupBy — replaces the previous fetch-all-then-tally pattern.
-  const rows = await prisma.$queryRaw<Row[]>`
-    SELECT v."brand", v."model", COUNT(*)::bigint AS count
-    FROM "Sale" s
-    JOIN "Vehicle" v ON v."id" = s."originalVehicleId"
-    WHERE s."saleDate" >= ${twelveMonthsAgo} AND s."saleDate" < ${endMonth} AND s."cancelledAt" IS NULL
-    GROUP BY v."brand", v."model"
-    ORDER BY count DESC
-    LIMIT 4
+async function loadBestSellers(now: Date) {
+  const start = (offset: number) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+  const rows = await prisma.$queryRaw<
+    (BestSeller & { period: keyof DashboardAnalytics['rankings'] | 'all' })[]
+  >`
+    WITH periods(period, since, until) AS (VALUES
+      ('month', ${start(0)}::timestamp, ${start(1)}::timestamp),
+      ('last', ${start(-1)}::timestamp, ${start(0)}::timestamp),
+      ('six', ${start(-5)}::timestamp, ${start(1)}::timestamp),
+      ('year', ${start(-now.getUTCMonth())}::timestamp, ${start(1)}::timestamp),
+      ('all', ${start(-11)}::timestamp, ${start(1)}::timestamp)
+    ), ranked AS (
+      SELECT p.period, v.brand, v.model, COUNT(*)::int AS count,
+             ROW_NUMBER() OVER (PARTITION BY p.period ORDER BY COUNT(*) DESC, v.brand, v.model)::int AS rank
+      FROM "Sale" s JOIN "Vehicle" v ON v.id = s."originalVehicleId"
+      JOIN periods p ON s."saleDate" >= p.since AND s."saleDate" < p.until
+      WHERE s."cancelledAt" IS NULL
+      GROUP BY p.period, v.brand, v.model
+    ) SELECT * FROM ranked WHERE rank <= 4 ORDER BY rank
   `;
-
-  return rows.map((r, i) => ({
-    rank: i + 1,
-    brand: r.brand,
-    model: r.model,
-    count: Number(r.count),
-  }));
+  const rankings: DashboardAnalytics['rankings'] = { month: [], last: [], six: [], year: [] };
+  const bestSellers: BestSeller[] = [];
+  for (const { period, ...row } of rows) {
+    (period === 'all' ? bestSellers : rankings[period]).push(row);
+  }
+  return { rankings, bestSellers };
 }
 
 async function loadStockAged(now: Date): Promise<StockAgedRow[]> {
@@ -511,7 +539,9 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
   }));
 }
 
-async function loadRecentActivity(where?: Prisma.ActivityLogWhereInput): Promise<RecentActivityRow[]> {
+async function loadRecentActivity(
+  where?: Prisma.ActivityLogWhereInput,
+): Promise<RecentActivityRow[]> {
   const rows = await prisma.activityLog.findMany({
     where,
     orderBy: { createdAt: 'desc' },
@@ -533,15 +563,23 @@ async function loadRecentActivity(where?: Prisma.ActivityLogWhereInput): Promise
 
 export async function managerActivityScope(actorId: string): Promise<Prisma.ActivityLogWhereInput> {
   const [tasks, { access }] = await Promise.all([
-    prisma.task.findMany({ where: { OR: [{ assigneeId: actorId }, { assigneeId: null }] }, select: { id: true } }),
+    prisma.task.findMany({
+      where: { OR: [{ assigneeId: actorId }, { assigneeId: null }] },
+      select: { id: true },
+    }),
     readPolicy('MANAGER'),
   ]);
-  return { OR: [
-    { entityType: { in: ['sale', 'customer', 'contact'] } },
-    { entityType: 'vehicle', ...(access.editCatalog ? {} : {entityId:{notIn:[campaignKey,highlightsKey,'-']}}) },
-    { entityType: 'expense', NOT: { entityId: 'stockAgingDays' } },
-    { entityType: 'task', entityId: { in: tasks.map(t => t.id) } },
-  ] };
+  return {
+    OR: [
+      { entityType: { in: ['sale', 'customer', 'contact'] } },
+      {
+        entityType: 'vehicle',
+        ...(access.editCatalog ? {} : { entityId: { notIn: [campaignKey, highlightsKey, '-'] } }),
+      },
+      { entityType: 'expense', NOT: { entityId: 'stockAgingDays' } },
+      { entityType: 'task', entityId: { in: tasks.map((t) => t.id) } },
+    ],
+  };
 }
 
 export async function loadPersonalDashboard(actorId: string, now = new Date()) {
@@ -591,30 +629,36 @@ async function loadAlerts(actorId: string, now: Date): Promise<SmartAlerts> {
 }
 
 export async function loadDashboard(actorId: string, now = new Date()): Promise<DashboardPayload> {
-  // Parallel fan-out — about 6 queries total instead of the previous ~25.
-  const [buckets, bestSellers, stockAged, todayTasks, recentActivity, alerts] = await Promise.all([
-    loadMonthlyBuckets(now),
-    loadBestSellers(now),
-    loadStockAged(now),
-    loadTodayTasks(actorId),
-    loadRecentActivity(),
-    loadAlerts(actorId, now),
-  ]);
+  const asOf = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' }).format(now);
+  const calendar = new Date(asOf + 'T00:00:00Z');
+  const [history, leaders, stockAged, todayTasks, recentActivity, alerts, stock] =
+    await Promise.all([
+      loadBuckets(calendar),
+      loadBestSellers(calendar),
+      loadStockAged(now),
+      loadTodayTasks(actorId),
+      loadRecentActivity(),
+      loadAlerts(actorId, now),
+      currentStock(),
+    ]);
 
+  const { buckets, previous, days } = history;
+  const { rankings, bestSellers } = leaders;
   const fiscalVat = await loadVatSummary(
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)),
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
+    new Date(Date.UTC(calendar.getUTCFullYear(), calendar.getUTCMonth() - 11, 1)),
+    new Date(Date.UTC(calendar.getUTCFullYear(), calendar.getUTCMonth() + 1, 1)),
   );
   for (let i = 0; i < buckets.length; i++) {
-    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + i, 1))
+    const month = new Date(Date.UTC(calendar.getUTCFullYear(), calendar.getUTCMonth() - 11 + i, 1))
       .toISOString()
       .slice(0, 7);
     buckets[i]!.vat = Number(fiscalVat.months.find((r) => r.month === month)?.payable ?? 0);
   }
   const kpis = buildKpis(buckets);
-  const salesChart = buildSalesChart(buckets, now);
+  const salesChart = buildSalesChart(buckets, calendar);
 
   return {
+    analytics: { asOf, days, previous, rankings, stock },
     fiscalVat,
     kpis,
     salesChart,

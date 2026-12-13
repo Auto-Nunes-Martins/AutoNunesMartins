@@ -43,6 +43,38 @@ const photosFor = (id) =>
     height: 72,
   }));
 const fixtureToken = 'local-crm-fixture-token';
+
+function dashboardFixture() {
+  const monthKeys = Array.from({length: 12}, (_, i) => '2026-' + String(i + 1).padStart(2, '0'));
+  const sold = [5, 8, 6, 12, 7, 9, 14, 8, 6, 10, 12, 8];
+  const revenue = sold.map(n => n * 18000);
+  const profit = sold.map(n => n * 2100);
+  const operatingExpenses = sold.map((_, i) => i === 8 ? 15600 : 5400);
+  const commission = sold.map(n => n * 90);
+  const resultAfterExpenses = profit.map((n, i) => n - operatingExpenses[i]);
+  const amount = {current: '144000', previous: '216000', deltaPct: -33};
+  const bestSellers = ['BMW', 'Audi', 'Renault', 'Volvo'].map((brand, i) => ({
+    rank: i + 1, brand, model: ['Série 3', 'A3 Sportback', 'Clio', 'XC40'][i], count: [3, 2, 1, 1][i],
+  }));
+  const days = [1, 4, 6, 7, 8, 10, 12, 13].map(day => ({
+    key: '2026-12-' + String(day).padStart(2, '0'), count: 1, revenue: 18000,
+    profit: 2100, commission: 90, operatingExpenses: day === 7 ? 4000 : 200,
+  }));
+  return {
+    kpis: {vendasMes: {count: 8, previousCount: 12}, faturacaoMes: amount, lucroMes: amount,
+      comissoesMes: amount, margemMedia: {current: 11.67}, resultadoAposDespesasMes: amount,
+      despesasOperacionaisMes: amount, sparklines: {vendas: sold, faturacao: revenue, lucro: profit, comissoes: commission, margem: sold}},
+    salesChart: {monthKeys, months: 'Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez'.split(' '), sold,
+      profit, revenue, commission, operatingExpenses, resultAfterExpenses, vat: sold, ytdRevenue: '1890000', ytdSold:105,
+      ytdAvgMarginPct: 11.67, totals12m: {sold:105}},
+    fiscalVat: {months:monthKeys.map(month => ({month, payable:'3820', deductible:'1460', balance:'2360'})), pendingDocuments:2},
+    analytics: {asOf:"2026-12-13",days, previous: [], rankings: {month:bestSellers, last:[], six:bestSellers, year:bestSellers},
+      stock: [{status:'AVAILABLE', count:19, priced:19, value:'428700'}, {status:'RESERVED', count:4, priced:4, value:'92000'},
+        {status:'DOCS_PENDING', count:2, priced:2, value:'37000'}]},
+    alerts: {stockAged:2, stockAgingDays:60, draftVehicles:1, tasksDueOrOverdue:0, remindersToday:0},
+    stockAged:[{...vehicle,daysInStock:72,thumbnailUrl:null}], bestSellers, todayTasks:[], recentActivity:[],
+  };
+}
 let stockAgingDays = 30;
 const vehicle = {
   id: vehicleId,
@@ -99,6 +131,7 @@ before(async () => {
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
     if (req.headers.authorization !== 'Bearer ' + fixtureToken)
       return reply({ error: 'Fixture auth required' }, 401);
+    if (url.pathname === '/api/dashboard') return reply(dashboardFixture());
     if (url.pathname === '/api/me')
       return reply({
         access: {createVehicle:true,editCatalog:true,socialPublishing:true,dashboard:'full'},
@@ -228,7 +261,7 @@ before(async () => {
       });
     if (url.pathname === '/api/homepage-highlights/showcase') {
       if (delayVehicleHeader) await new Promise((resolve) => setTimeout(resolve, 270));
-      return reply({ items: [{ id: vehicleId }] });
+      return reply({ items: [{ id: vehicleId, vehicle: {...vehicle, model:'Série 3 Touring', price:vehicle.salePrice, photos:[]},photoIndex:0,licensePlate:vehicle.licensePlate }] });
     }
     if (url.pathname === '/api/vehicles/' + openingSaleId + '/photos/signed') {
       const photos = photosFor(openingSaleId);
@@ -2736,6 +2769,53 @@ for (const [width, reduced] of [
   });
 }
 
+test('dashboard periods coordinate the chart, finances and sales link while stock stays live', {timeout: 180000}, async () => {
+  for (const width of [1440,390,320]) {
+    const context = await openSession(width, width === 320 ? 'reduce' : 'no-preference');
+    try {
+      const page = await context.newPage();
+      await page.goto(origin + '/dashboard', { timeout: 90000 });
+      await expect(page.locator('.topbar').getByRole('button',{name:'Alertas',exact:true})).toContainText('1',{timeout:45000});
+      const periods = page.getByRole('group',{name:'Período da dashboard'});
+      const month = periods.getByText('Este mês',{exact:true});
+      const overview = page.locator('.measures');
+      const chart = page.getByRole('slider');
+      await expect(overview).toContainText('58');
+      await month.click();
+      await expect(chart).toHaveAttribute('aria-valuemax','13');
+      await expect(page.locator('.vat-total')).toContainText(/2360,00/);
+      await expect(page.locator('.ranking .link')).toHaveAttribute('href','/vendas?dateFrom=2026-12-01&dateTo=2026-12-31');
+      await overview.getByText('Resultado',{exact:true}).click();
+      await page.getByRole('button',{name:'Barras',exact:true}).click();
+      await chart.focus();
+      await chart.press('Home');
+      await chart.press('ArrowRight');
+      await expect(chart).toHaveAttribute('aria-valuenow','2');
+      await expect.poll(() => page.locator('.chart').evaluate(chart => {
+        const zero = chart.querySelector('.baseline').getBoundingClientRect().top;
+        const loss = chart.querySelectorAll('.column')[6].getBoundingClientRect();
+        return Math.abs(loss.top - zero) < 1 && loss.bottom > zero + 5;
+      })).toBe(true);
+      await periods.getByText('Mês passado').click();
+      await expect(chart).toHaveAttribute('aria-valuemax','30');
+      await expect(page.locator('.ranking')).toContainText('Classificação indisponível');
+      await periods.getByText('12 meses').click();
+      await expect(chart).toHaveAttribute('aria-valuemax','12');
+      await periods.evaluate(async el => {
+        const buttons=el.querySelectorAll('button');
+        buttons[0].click();
+        await new Promise(resolve => setTimeout(resolve, 75));
+        buttons[1].click();
+        await new Promise(requestAnimationFrame);
+        buttons[2].click();
+      });
+      await expect(chart).toHaveAttribute('aria-valuemax','6');
+      await expect(page.locator('.stock')).toContainText('25 viaturas em stock');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    } finally {await context.close();}
+  }
+});
+
 test('list controls preserve selections, focus and draft access across layouts', { timeout: 180000 }, async () => {
   const context = await openSession(390, 'reduce');
   try {
@@ -2758,8 +2838,18 @@ test('list controls preserve selections, focus and draft access across layouts',
     await diesel.click();
     await expect(diesel).toHaveAttribute('aria-pressed', 'true');
     await toggle.press('Enter');
-    await expect(summary).toHaveText('Disponível · Gasóleo');
+    await expect(summary.getByRole('button')).toHaveText(['Disponível', 'Gasóleo']);
     await expect(diesel).toHaveCount(0);
+    await summary.getByRole('button',{name:'Retirar filtro Gasóleo'}).click();
+    await expect(summary).toHaveText('Disponível');
+    await expect(toggle).toBeFocused();
+    await toggle.click();
+    const ranges = page.locator('.range-toggle');
+    await ranges.click();
+    await page.getByRole('textbox',{name:'Ano mínimo'}).fill('2020');
+    await expect(page).toHaveURL(/yearMin=2020/);
+    await ranges.click();
+    await expect(ranges).toContainText('1 limite');
     await page.locator('.filter-bar .clear-filters').click();
     await expect(page).toHaveURL(origin + '/viaturas?status=ALL');
     await expect(page.locator('.filter-bar input[type=search]')).toBeFocused();

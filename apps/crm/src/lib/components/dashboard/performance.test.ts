@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import type { DashboardPayload } from '$lib/server/dashboard';
+import { performanceFor, totals } from './performance';
+import { salesChartGeometry } from './salesChartGeometry';
+
+const bucket = {
+  count: 1,
+  revenue: 15.15,
+  profit: 1.53,
+  commission: 0.13,
+  operatingExpenses: 0.25,
+};
+const keys = Array.from({ length: 24 }, (_, i) =>
+  new Date(Date.UTC(2024, 2 - i, 1)).toISOString().slice(0, 7),
+).reverse();
+const fill = (n: number) => keys.slice(12).map(() => n);
+const data = {
+  salesChart: {
+    monthKeys: keys.slice(12),
+    sold: fill(1),
+    profit: fill(bucket.profit),
+    revenue: fill(bucket.revenue),
+    commission: fill(bucket.commission),
+    operatingExpenses: fill(bucket.operatingExpenses),
+  },
+  analytics: {
+    asOf: '2024-03-03',
+    previous: keys.slice(0, 12).map((key) => ({ ...bucket, key })),
+    days: ['2024-01-31', '2024-02-29', '2024-03-01'].map((key) => ({ ...bucket, key })),
+    stock: [],
+    rankings: { month: [], last: [], six: [], year: [] },
+  },
+  bestSellers: [],
+} as unknown as DashboardPayload;
+
+describe('dashboard analysis', () => {
+  it('uses the equivalent calendar months for this year and contiguous rolling ranges otherwise', () => {
+    const year = performanceFor(data, 'year');
+    expect(year.months).toEqual(['2024-01', '2024-02', '2024-03']);
+    expect(year.previousLabel).toBe('Jan – Mar 2023');
+    expect(year.previous?.count).toBe(3);
+    const six = performanceFor(data, 'six');
+    expect(six.query).toBe('?dateFrom=2023-10-01&dateTo=2024-03-31');
+    expect(six.current).toMatchObject({ count: 6, revenue: 90.9, result: 7.68, commission: 0.78 });
+    expect(performanceFor(data, 'all').previous?.count).toBe(12);
+  });
+  it('stops at today, fills missing days and handles leap days', () => {
+    const month = performanceFor(data, 'month');
+    expect(month.series.map((p) => p.count)).toEqual([1, 0, 0]);
+    const last = performanceFor(data, 'last');
+    expect(last.series).toHaveLength(29);
+    expect(last.series.at(-1)?.result).toBe(1.28);
+    expect(last.query).toContain('dateTo=2024-02-29');
+  });
+  it('distinguishes no sales from zero money and computes a weighted margin', () => {
+    expect(totals([])).toMatchObject({ ticket: null, margin: null, unitProfit: null, revenue: 0 });
+    const result = totals([
+      { ...bucket, key: 'a' },
+      { ...bucket, key: 'b', revenue: 84.85, profit: -3.53 },
+    ]);
+    expect(result).toMatchObject({ margin: -2, unitProfit: -1, ticket: 50, result: -2.5 });
+  });
+  it('plots losses below zero and gives both series the same scale', () => {
+    const a = salesChartGeometry([-12.55, 0, 1], [500]);
+    const b = salesChartGeometry([500], [-12.55, 0, 1]);
+    expect(a.ticks).toEqual(b.ticks);
+    expect(a.ticks).toContain(0);
+    expect(a.points[0]!.y).toBeGreaterThan(a.points[1]!.y);
+    expect(a.points[1]!.y).toBeGreaterThan(a.points[2]!.y);
+  });
+});

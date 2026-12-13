@@ -417,6 +417,16 @@ describe('real financial services → isolated PostgreSQL → dashboard, lists, 
     );
     let data = await chart();
     expect(data.salesChart.ytdRevenue).toBe('5000.00');
+    expect(data.analytics?.days).toMatchObject([
+      { key: '2025-12-15', count: 1, revenue: 16000 },
+      { key: '2026-01-01', count: 1, revenue: 5000 },
+      { key: '2026-01-05', count: 0, operatingExpenses: 200 },
+    ]);
+    expect(data.analytics?.rankings.last[0]?.brand).toBe('BMW');
+    expect(data.analytics?.rankings.year.map(row => row.brand)).toEqual(['Ford']);
+    expect(data.analytics?.rankings.six).toHaveLength(2);
+    expect(data.analytics?.stock).toEqual([]);
+    expect(data.analytics?.previous[11]?.key).toBe('2025-01');
     expect(data.salesChart.totals12m.revenue).toBe('21000.00');
     expect(data.salesChart.profit).toHaveLength(12);
     expect(data.salesChart.ytdProfit).toBe('3000.00');

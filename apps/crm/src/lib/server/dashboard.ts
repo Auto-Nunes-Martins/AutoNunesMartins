@@ -104,7 +104,30 @@ export interface SmartAlerts {
   draftVehicles: number;
 }
 
+export interface DashboardBucket {
+  key: string;
+  count: number;
+  revenue: number;
+  profit: number;
+  commission: number;
+  operatingExpenses: number;
+}
+
+export interface DashboardAnalytics {
+  asOf: string;
+  days: DashboardBucket[];
+  previous: DashboardBucket[];
+  rankings: Record<'month' | 'last' | 'six' | 'year', BestSeller[]>;
+  stock: {
+    status: 'AVAILABLE' | 'RESERVED' | 'DOCS_PENDING';
+    count: number;
+    priced: number;
+    value: string;
+  }[];
+}
+
 export interface DashboardPayload {
+  analytics?: DashboardAnalytics;
   fiscalVat?: {
     months: { month: string; payable: string; deductible: string; balance: string }[];
     pendingDocuments: number;
