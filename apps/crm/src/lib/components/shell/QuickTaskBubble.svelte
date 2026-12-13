@@ -4,13 +4,14 @@
   import { crmPath, crmRoute } from '$lib/paths';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { panelTiming, panelTransition } from './panelTransition';
+  import { swipeReveal } from './swipeReveal';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { page } from '$app/stores';
   import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import { taskSavedToast } from '$lib/components/task/taskSavedToast';
-  import { ArrowUp, ArrowUpRight, CalendarDays, Check, Flag, ListChecks, Play, Plus, UserRound, X } from 'lucide-svelte';
+  import { ArrowUp, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Flag, ListChecks, Pencil, Plus, UserRound, X } from 'lucide-svelte';
   import { mobileDrawer } from '$lib/stores/sidebar';
   import { quickTask } from '$lib/stores/quickTask';
   import { formatDate } from '$lib/utils/format';
@@ -92,6 +93,7 @@
   let scope = $state<Scope>('all');
   let loadedScope = $state<Scope>();
   let pending = $state<Record<string, TaskDto['status']>>({});
+  let openTask = $state('');
   let queue = $state<HTMLDivElement>();
 
   function showDetail(next: Detail) {
@@ -123,6 +125,7 @@
 
   $effect(() => {
     const filter = scope;
+    openTask = '';
     if (isOpen && shouldRender) untrack(() => void load(filter));
     return () => loadController?.abort();
   });
@@ -328,6 +331,7 @@
           const fallback = isMobile ? panelEl : titleInput;
           (neighbour?.querySelector<HTMLButtonElement>('.qt-done') ?? fallback)?.focus({ preventScroll: true });
         }
+        if (openTask === task.id) openTask = '';
         items = items.filter(t => t.id !== task.id);
       } else {
         items = items.map(t => t.id === task.id ? { ...t, status } : t);
@@ -480,8 +484,16 @@
       aria-expanded={isOpen}
       aria-haspopup="dialog"
     >
-      <span class="qt-glyph"><ListChecks size={23} strokeWidth={1.85} /></span>
-      <span class="qt-dismiss"><X size={21} /></span>
+      <span class="qt-hint" aria-hidden="true">Tarefas rápidas</span>
+      <span class="qt-glyph" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m2.8 7.3 2 2 3.8-4.1M12 7.4h9M12 16.6h7" />
+          <circle class="qt-dot" cx="5.6" cy="16.6" r="2" />
+          <path class="qt-tick" d="m2.8 16.4 2 2 3.8-4.1" />
+        </svg>
+      </span>
+      <span class="qt-dismiss" aria-hidden="true"><ChevronDown size={23} /></span>
     </button>
   {/if}
 
@@ -613,43 +625,72 @@
               {@const status = pending[task.id] ?? task.status}
               {@const active = status === 'IN_PROGRESS' || (status === 'DONE' && task.status === 'IN_PROGRESS')}
               {@const person = task.assigneeId === currentUserId && currentUserId
-                ? 'Eu' : task.assignee ? shortName(task.assignee.name) : 'Geral'}
-              <li class="qt-row" class:complete={status === 'DONE'}
+                ? 'Para mim' : task.assignee ? shortName(task.assignee.name) : 'Geral'}
+              {@const open = openTask === task.id}
+              {@const overdue = isOverdue(task)}
+              {@const href = crmPath('/tarefas/' + task.id + '/editar')}
+              <li class="qt-row swipe-row" class:active class:open class:complete={status === 'DONE'}
+                use:swipeReveal={{ open, disabled: !!pending[task.id], toggle: (show) => openTask = show ? task.id : '' }}
                 aria-busy={!!pending[task.id]}
                 in:slide={{ duration: $reducedMotion ? 0 : 240, easing: cubicOut }}
                 out:slide={{ duration: $reducedMotion ? 0 : 220, delay: $reducedMotion || status !== 'DONE' ? 0 : 150, easing: cubicOut }}>
-                <button type="button" class="qt-done" aria-disabled={!!pending[task.id]}
-                  title="Concluir tarefa" aria-label={'Concluir: ' + task.title}
-                  onclick={() => setStatus(task, 'DONE')}>
-                  <span><Check size={13} strokeWidth={2.5} aria-hidden="true" /></span>
-                </button>
-                <a class="qt-task" href={crmPath('/tarefas/' + task.id + '/editar')} onclick={close}
-                  title={task.title}>
-                  <strong>{task.title}</strong>
-                  <span class="qt-meta">
-                    {#if task.dueDate}
-                      <span class:late={isOverdue(task)} title={formatDate(task.dueDate)}>
-                        <CalendarDays size={12} aria-hidden="true" />
-                        {isOverdue(task) ? 'Em atraso' : dueText(task.dueDate)}
+                <div class="swipe-front">
+                  <div class="qt-content" inert={open} aria-hidden={open}>
+                    <button type="button" class="qt-done" aria-disabled={!!pending[task.id]}
+                      title="Concluir tarefa" aria-label={'Concluir: ' + task.title}
+                      onclick={() => setStatus(task, 'DONE')}>
+                      <span><Check size={13} strokeWidth={2.5} aria-hidden="true" /></span>
+                    </button>
+                    <a class="qt-task swipe-copy" {href} onclick={close} draggable="false" title={task.title}
+                      data-swipe-return>
+                      <strong>{task.title}</strong>
+                      <span class="qt-meta" class:detailed={!!task.dueDate && task.priority !== 'MEDIUM'}>
+                        {#if task.dueDate}
+                          <span class:late={overdue} title={formatDate(task.dueDate)}>
+                            <Clock3 size={13} strokeWidth={1.7} aria-hidden="true" />
+                            {overdue ? 'Em atraso' : dueText(task.dueDate)}
+                          </span>
+                        {/if}
+                        <span class="qt-owner">
+                          <span class="qt-person" title={task.assignee?.name}>{person}</span>
+                          <span class="qt-progress" aria-hidden={!active}>Em curso</span>
+                        </span>
+                        {#if task.priority !== 'MEDIUM'}
+                          {@const level = taskPriority(task.priority)}
+                          <span class="qt-priority" title={'Prioridade ' + level.label.toLowerCase()}>
+                            <Flag size={13} color={level.color} strokeWidth={1.8} aria-hidden="true" />
+                            <span>{level.label}</span>
+                          </span>
+                        {/if}
                       </span>
-                    {/if}
-                    <span title={task.assignee?.name}>{person}</span>
-                    {#if task.priority !== 'MEDIUM'}
-                      <span><i style:background={taskPriority(task.priority).color}></i>{taskPriority(task.priority).label}</span>
-                    {/if}
-                  </span>
-                </a>
-                <button type="button" class="qt-state" aria-disabled={!!pending[task.id]}
-                  class:active title={active ? 'Voltar a fazer' : 'Marcar em curso'}
-                  aria-label={(active ? 'Voltar a fazer: ' : 'Iniciar: ') + task.title}
-                  onclick={() => setStatus(task, active ? 'TODO' : 'IN_PROGRESS')}>
-                  {#key active}
-                    <span>
-                      {#if active}<i aria-hidden="true"></i>Em curso
-                      {:else}<Play size={12} strokeWidth={2} aria-hidden="true" />Iniciar{/if}
-                    </span>
-                  {/key}
-                </button>
+                    </a>
+                    <button type="button" class="qt-state swipe-copy swipe-fade" aria-disabled={!!pending[task.id]}
+                      title={active ? 'Em curso · Voltar a fazer' : 'Iniciar tarefa'}
+                      aria-pressed={active}
+                      aria-label={(active ? 'Voltar a fazer: ' : 'Iniciar: ') + task.title}
+                      onclick={() => setStatus(task, active ? 'TODO' : 'IN_PROGRESS')}>
+                      <span aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+                          <path class="qt-start" stroke-width="1.7" d="M6 4.7a.7.7 0 0 1 1.04-.6l12 7.3a.7.7 0 0 1 0 1.2l-12 7.3A.7.7 0 0 1 6 19.3Z" />
+                          <path class="qt-running" stroke-width="2.6" d="M8 5v14M16 5v14" />
+                        </svg>
+                      </span>
+                    </button>
+                  </div>
+                  {#if open}
+                    <button type="button" class="qt-fold" aria-label={'Fechar ações de ' + task.title}
+                      onclick={() => openTask = ''}></button>
+                  {/if}
+                </div>
+                <div class="swipe-tray" inert={!open} aria-hidden={!open}>
+                  <a {href} draggable="false" onclick={close} title="Editar tarefa" aria-label={'Editar: ' + task.title}>
+                    <Pencil size={17} aria-hidden="true" />
+                  </a>
+                  <button type="button" title="Concluir tarefa" aria-disabled={!!pending[task.id]} aria-label={'Concluir: ' + task.title}
+                    onclick={() => setStatus(task, 'DONE')}>
+                    <Check size={19} aria-hidden="true" />
+                  </button>
+                </div>
               </li>
             {/each}
           </ul>
@@ -715,16 +756,37 @@
     border-radius: 50%;
     border: 1px solid var(--color-border);
     color: var(--color-text);
-    background: linear-gradient(155deg, var(--color-bg-3), var(--color-bg-1));
-    box-shadow: inset 0 1px 0 #ffffff08, 0 4px 14px #0002;
+    background: linear-gradient(155deg, var(--color-bg-3), var(--color-bg-2));
+    box-shadow: inset 0 1px 0 #ffffff0f, 0 3px 6px #0001, 0 8px 22px #0003;
     cursor: pointer;
   }
-  .qt-bubble:hover, .qt-bubble.is-open {
+  .qt-bubble:is(:hover, :focus-visible, .is-open) {
     border-color: var(--color-border-strong);
-    box-shadow: inset 0 1px 0 #ffffff10, 0 5px 16px #0003;
+    box-shadow: inset 0 1px 0 #ffffff16, 0 4px 10px #0002, 0 10px 24px #0004;
   }
-  .qt-bubble span { grid-area: 1 / 1; }
-  .qt-dismiss, .is-open .qt-glyph { opacity: 0; transform: scale(.8) rotate(-30deg); }
+  .qt-bubble span { grid-area: 1 / 1; pointer-events: none; }
+  .qt-hint {
+    position: absolute;
+    right: calc(100% + 10px);
+    padding: 8px 11px;
+    background: var(--color-bg-2);
+    border-radius: 7px;
+    border: 1px solid var(--color-border);
+    box-shadow: 0 3px 12px #0002;
+    font: 500 12.5px/1.35 var(--font-sans);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(5px);
+  }
+  .qt-tick { stroke-dasharray: 10; stroke-dashoffset: 10; opacity: 0; }
+  .qt-bubble:not(.is-open):is(:hover, :focus-visible) :is(.qt-hint, .qt-tick) {
+    opacity: 1;
+    transform: none;
+    stroke-dashoffset: 0;
+  }
+  .qt-bubble:is(:hover, :focus-visible) .qt-dot { opacity: 0; }
+  .qt-dismiss, .is-open .qt-glyph { opacity: 0; transform: translateY(4px) scale(.9); }
+  .is-open .qt-glyph { transform: translateY(-4px) scale(.9); }
   .is-open .qt-dismiss { transform: none; opacity: 1; }
   .qt-backdrop { position: fixed; inset: 0; z-index: 45; background: #000; }
   .is-fully-closed { visibility: hidden; pointer-events: none; }
@@ -767,7 +829,7 @@
     outline: 2px solid var(--color-text-muted);
     outline-offset: -2px;
   }
-  .qt-header, .qt-footer, .qt-options, .qt-tabs, .qt-meta, .qt-row {
+  .qt-header, .qt-footer, .qt-options, .qt-tabs, .qt-meta, .qt-content {
     display: flex;
     align-items: center;
   }
@@ -850,7 +912,7 @@
   }
   .qt-detail { min-width: 0; }
   .qt-detail :global(svg) { flex-shrink: 0; }
-  .qt-detail span, .qt-meta span {
+  .qt-detail span, .qt-meta .qt-person {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -880,8 +942,9 @@
     background: var(--queue);
   }
   .qt-workspace {
-    --queue: color-mix(in srgb, var(--color-bg-0) 72%, var(--surface));
+    --queue: color-mix(in srgb, var(--color-bg-0) 95%, var(--color-text));
   }
+  :global([data-theme='light']) .qt-workspace { --queue: var(--surface); }
   .qt-scopes {
     position: relative;
     isolation: isolate;
@@ -933,51 +996,76 @@
     color: var(--color-text-muted);
   }
   .qt-empty strong { font-weight: 580; font-size: 14px; color: var(--color-text); margin-top: 4px; }
-  .qt-queue ul { padding: 0 calc(var(--pad) - 11px) 8px; }
+  .qt-queue ul {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
   .qt-queue ul[inert] { opacity: .58; }
   .qt-row {
-    position: relative;
-    border-radius: 9px;
-    padding: 0 3px 0 0;
+    --leading: 36px;
+    --tray: 90px;
+    --face: var(--queue);
+    background: var(--face);
   }
-  .qt-row + .qt-row::before {
+  .qt-row::after {
     content: '';
     position: absolute;
-    inset: 0 11px auto 44px;
+    z-index: 2;
+    inset: 0 var(--pad) auto;
     height: 1px;
     background: var(--line);
+    pointer-events: none;
   }
-  .qt-row:has(:focus-visible) { background: var(--color-bg-2); }
-  .qt-row:has(:focus-visible)::before, .qt-row:has(:focus-visible) + .qt-row::before { opacity: 0; }
+  .qt-row .swipe-front { background: inherit; }
+  .qt-content { padding-right: calc(var(--pad) - 12px); }
+  .qt-fold { position: absolute; inset: 0; width: 100%; }
+  .qt-row .swipe-tray a { color: var(--color-text); background: var(--color-bg-3); }
+  .qt-row .swipe-tray button {
+    background: color-mix(in srgb, var(--color-success) 12%, var(--face));
+    color: var(--color-success);
+  }
   .qt-done {
     display: grid;
     place-items: center;
-    width: 44px;
-    min-height: 44px;
+    width: max(44px, calc(2 * var(--pad) + 17px));
+    height: 52px;
     flex: none;
+    align-self: flex-start;
   }
   .qt-done span {
     display: grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
-    border: 1.5px solid color-mix(in srgb, var(--color-text-muted) 75%, transparent);
+    width: 17px;
+    height: 17px;
+    border: 1px solid color-mix(in srgb, var(--color-text-muted) 65%, transparent);
     color: var(--color-success);
-    border-radius: 50%;
+    border-radius: var(--radius-btn);
   }
-  .qt-done :global(svg) { opacity: 0; transform: scale(.68); }
+  .qt-done :global(svg) { opacity: 0; stroke-dasharray: 24; stroke-dashoffset: 24; }
   .qt-row.complete .qt-done span {
     background: var(--color-success);
     border-color: var(--color-success);
     color: var(--surface);
   }
-  .complete .qt-done :global(svg), .qt-done:focus-visible :global(svg) { opacity: 1; transform: none; }
+  .complete .qt-done :global(svg), .qt-done:focus-visible :global(svg) { opacity: 1; stroke-dashoffset: 0; }
   .qt-task {
+    position: relative;
     flex: 1;
     min-width: 0;
-    padding: 14px 6px 14px 0;
+    padding: 16px 6px 16px 0;
     border-radius: 5px;
     color: var(--color-text);
+  }
+  .qt-panel .qt-task:focus-visible { outline: none; }
+  .qt-task:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 6px 2px 6px -6px;
+    border-radius: 6px;
+    outline: 2px solid var(--color-text-muted);
+    outline-offset: -2px;
+    pointer-events: none;
   }
   .qt-task strong {
     display: -webkit-box;
@@ -987,40 +1075,58 @@
     overflow: hidden;
     overflow-wrap: anywhere;
     font-size: 14px;
-    font-weight: 520;
+    font-weight: 560;
     line-height: 1.42;
-    letter-spacing: -.012em;
+    letter-spacing: -.013em;
   }
   .complete strong { text-decoration: line-through; color: var(--color-text-muted); }
   .qt-meta {
+    --meta-gap: 12px;
+    gap: 4px var(--meta-gap);
     margin-top: 5px;
     color: var(--color-text-muted);
     font-size: 12px;
-    gap: 3px 9px;
-    flex-wrap: wrap;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
-  .qt-meta span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
-  .qt-meta span + span::before { content: ''; width: 1px; height: 10px; background: var(--color-border-strong); margin-right: 4px; }
-  .qt-meta i { width: 6px; height: 6px; border-radius: 50%; }
+  .qt-meta > span, .qt-progress { display: flex; align-items: center; }
+  .qt-meta > span:not(.qt-owner) { flex: none; gap: 5px; }
+  .qt-owner { min-width: 0; }
   .qt-meta .late { color: var(--color-danger); }
-  .qt-state { flex: none; min-height: 44px; padding: 5px 2px; border-radius: 8px; }
-  .qt-state span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 32px;
-    width: 78px;
-    font-size: 12px;
-    font-weight: 540;
+  .qt-meta .qt-progress {
+    max-width: 0;
+    flex: none;
+    overflow: hidden;
+    opacity: 0;
+    color: var(--color-text);
+  }
+  .qt-progress::before {
+    content: '';
+    width: 1px;
+    height: 11px;
+    flex: none;
+    margin-inline: var(--meta-gap);
+    background: var(--color-border);
+  }
+  .active .qt-progress { max-width: 7em; opacity: 1; }
+  .qt-state {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    min-height: 46px;
+    border-radius: var(--radius-btn);
     color: var(--color-text-muted);
-    border-radius: 7px;
   }
-  .qt-state.active span {
-    color: var(--color-info);
-    background: color-mix(in srgb, var(--color-info) 9%, transparent);
+  .qt-state span {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: inherit;
   }
-  .qt-state i { height: 7px; width: 7px; border-radius: 50%; background: currentColor; }
+  .active .qt-state span { color: var(--color-text); }
+  .qt-row:not(.active) .qt-running, .active .qt-start { opacity: 0; }
   .qt-footer {
     justify-content: space-between;
     padding: 8px calc(var(--pad) - 8px);
@@ -1029,30 +1135,42 @@
   }
   .qt-footer a:last-child { color: var(--color-text); }
   @media (hover: hover) {
-    .qt-detail:hover, .qt-choices button:hover, .qt-footer a:hover, .qt-state:not(.active):hover span {
+    .qt-detail:hover, .qt-choices button:hover, .qt-footer a:hover {
       background: var(--color-bg-3);
       color: var(--color-text);
     }
-    .qt-row:hover { background: var(--color-bg-2); }
-    .qt-row:hover::before, .qt-row:hover + .qt-row::before { opacity: 0; }
-    .qt-row:hover .qt-state:not(.active) span { color: var(--color-text); }
-    .qt-state.active:hover span { background: color-mix(in srgb, var(--color-info) 17%, transparent); }
-    .qt-done:hover :global(svg) { opacity: 1; transform: none; }
+    .qt-row:not(.open):hover {
+      background: color-mix(in srgb, var(--face) 96%, var(--color-text));
+    }
+    .qt-row .swipe-tray a:hover { background: color-mix(in srgb, var(--color-text) 7%, var(--color-bg-3)); }
+    .qt-row .swipe-tray button:hover { background: color-mix(in srgb, currentColor 18%, var(--face)); }
+    .qt-state:hover span { color: var(--color-text); background: var(--color-interaction-hover); }
+    .qt-done:hover :global(svg) { opacity: 1; stroke-dashoffset: 0; }
     .qt-done:hover span { border-color: var(--color-success); }
   }
   .is-mobile .qt-header { padding-top: 16px; }
   .is-mobile .qt-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .is-mobile :is(.qt-detail, .qt-choices button, .qt-footer a) { min-height: 40px; }
   .is-mobile .qt-tabs button { min-height: 36px; }
-  .qt-row:active { background: var(--color-interaction-active); }
   @media (max-width: 380px) {
     .qt-detail { padding-inline: 5px; gap: 4px; }
     .qt-detail, .qt-choices button { font-size: 12px; }
     .qt-tabs { gap: 8px; }
-    .qt-state span { width: 68px; gap: 4px; }
-    .qt-meta { column-gap: 6px; }
   }
   .qt-panel { container-type: size; }
+  @container (width < 400px) {
+    .qt-meta { --meta-gap: 9px; }
+  }
+  @container (width < 380px) {
+    /* Keep the same line breaks before and after starting a task. */
+    .qt-meta.detailed { flex-wrap: wrap; }
+    .qt-meta.detailed .qt-owner { order: 1; flex-basis: 100%; }
+  }
+  @container (width < 345px) {
+    .qt-task { padding-block: 13px; }
+    .qt-done { height: 46px; }
+    .qt-meta { --meta-gap: 7px; }
+  }
   @container (height < 445px) {
     .qt-queue { flex: none; overflow: visible; }
     .qt-header { padding-block: 4px; }
@@ -1060,21 +1178,29 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .qt-bubble, .qt-bubble span, .qt-submit, .qt-detail, .qt-choices button, .qt-state span,
-    .qt-done span, .qt-done :global(svg), .qt-tabs button, .qt-footer a {
+    .qt-done span, .qt-tabs button, .qt-footer a {
       transition: transform 190ms var(--ease-brand), opacity 150ms, color 160ms, background-color 160ms,
         border-color 160ms, box-shadow 160ms;
     }
     .qt-drawer { transition: grid-template-rows 205ms var(--ease-brand), opacity 150ms 35ms; }
     .qt-drawer[inert] { transition-delay: 0ms; }
-    .qt-row { transition: background-color 175ms ease; }
-    .qt-row::before, .qt-queue ul { transition: opacity 160ms ease; }
+    .qt-row { transition: background-color 185ms ease; }
+    .qt-progress { transition: max-width 210ms var(--ease-brand), opacity 120ms ease; }
+    .active .qt-progress { transition-delay: 0ms, 75ms; }
+    .qt-done :global(svg) { transition: opacity 120ms ease, stroke-dashoffset 240ms var(--ease-brand); }
+    .qt-row .swipe-tray :is(button, a) { transition: background-color 160ms ease; }
+    .qt-queue ul { transition: opacity 160ms ease; }
     .qt-task strong { transition: color 190ms; }
     .qt-scopes::before { transition: transform 290ms cubic-bezier(.22,.75,.2,1); }
-    .qt-state span { animation: state-in 210ms var(--ease-brand); }
-    @keyframes state-in {
-      from { opacity: .35; translate: 0 3px; }
-      to { opacity: 1; translate: 0 0; }
+    .qt-bubble .qt-hint { transition: opacity 140ms ease, transform 180ms var(--ease-brand); }
+    .qt-bubble:not(.is-open):is(:hover, :focus-visible) .qt-hint { transition-delay: 320ms; }
+    .qt-dot { transition: opacity 130ms; }
+    .qt-tick { transition: opacity 120ms, stroke-dashoffset 235ms var(--ease-brand); }
+    .qt-start, .qt-running {
+      transform-origin: center;
+      transition: opacity 130ms, transform 220ms var(--ease-brand);
     }
+    .qt-row:not(.active) .qt-running, .qt-row.active .qt-start { transform: scale(.65); }
     .qt-bubble:active, .qt-submit:enabled:active, .qt-state:active span, .qt-done:active span {
       transform: scale(.94);
     }

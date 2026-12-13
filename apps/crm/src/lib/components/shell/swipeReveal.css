@@ -1,0 +1,49 @@
+/* Keep the title inside the viewport as its leading icon slides out. */
+.swipe-row {
+  --reveal: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.swipe-row.open { --reveal: 1; }
+.swipe-row[data-dragging], .swipe-row[data-dragging] * { cursor: grabbing; }
+.swipe-front {
+  position: relative;
+  z-index: 1;
+  overflow: clip;
+  background: var(--face);
+  transform: translateX(calc(-1 * var(--tray) * var(--reveal)));
+}
+.swipe-copy {
+  transform: translateX(calc((var(--tray) - var(--leading)) * var(--reveal)));
+}
+.swipe-fade { opacity: calc(1 - var(--reveal)); }
+.swipe-tray {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--tray);
+  display: flex;
+  transform: translateX(calc(24% * (1 - var(--reveal))));
+  opacity: var(--reveal);
+}
+.swipe-tray :is(button, a) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  text-align: center;
+  font: 560 12px/1.3 var(--font-sans);
+}
+.swipe-row [inert] { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .swipe-row:not([data-dragging]) :is(.swipe-front, .swipe-copy, .swipe-fade, .swipe-tray) {
+    transition: transform 255ms var(--ease-brand), opacity 180ms ease,
+      color 160ms ease, background-color 160ms ease;
+  }
+}

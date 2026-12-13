@@ -5,7 +5,8 @@ import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { AuthedRequest } from '../middleware/clerk.js';
 
-const mocks = vi.hoisted(() => ({ tasks: vi.fn(), vehicles: vi.fn(), customers: vi.fn() }));
+const mocks = vi.hoisted(() => ({ tasks: vi.fn(), vehicles: vi.fn(), customers: vi.fn(), thumbnails: vi.fn() }));
+vi.mock('../lib/data/storage.js', () => ({ signedThumbnails: mocks.thumbnails }));
 vi.mock('../db.js', () => ({
   prisma: {
     saleInvoice: { findMany: vi.fn().mockResolvedValue([]) },
@@ -135,4 +136,29 @@ it('preserves validation and avoids database work for blank terms', async () => 
   ).toBe(400);
   expect((await search('alice', '   ')).total).toBe(0);
   expect(mocks.tasks).not.toHaveBeenCalled();
+});
+
+it('serves text before storage and signs only matching vehicle covers in a second batch', async () => {
+  const car = { id: 'one', brand: 'BMW', model: '320d', year: 2022, status: 'AVAILABLE', vin: 'ABC' };
+  mocks.vehicles.mockResolvedValue([
+    { ...car, photos: ['one/first.webp', 'one/second.webp'] },
+    { ...car, id: 'two', photos: [] },
+  ]);
+  const found = await search('alice', 'BMW');
+  expect(found.vehicles[0]).toMatchObject({ brand: 'BMW', hasPhoto: true });
+  expect(found.vehicles[1].hasPhoto).toBe(false);
+  expect(JSON.stringify(found)).not.toContain('first.webp');
+  expect(mocks.thumbnails).not.toHaveBeenCalled();
+  mocks.thumbnails.mockResolvedValue({
+    thumbnails: new Map([['one/first.webp', 'thumb']]),
+    originals: new Map([['one/first.webp', 'original']]),
+  });
+  const url = base + '?q=BMW&thumbnails=1';
+  expect((await fetch(url)).status).toBe(401);
+  const images = await fetch(url, { headers: { 'x-fixture-user': 'alice' } });
+  expect(await images.json()).toEqual({
+    thumbnails: [{ id: 'one', thumbnailUrl: 'thumb', thumbnailOriginalUrl: 'original' }],
+  });
+  expect(mocks.thumbnails).toHaveBeenCalledWith(['one/first.webp']);
+  expect(mocks.vehicles).toHaveBeenCalledTimes(1);
 });

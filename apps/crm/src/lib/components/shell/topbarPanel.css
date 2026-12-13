@@ -1,0 +1,37 @@
+.topbar-panel {
+  --panel-well: color-mix(in srgb, var(--color-bg-1) 52%, var(--color-bg-0));
+  --panel-highlight: color-mix(in srgb, var(--color-text) 7%, transparent);
+  --panel-rule: color-mix(in srgb, var(--color-border) 72%, transparent);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-bg-1);
+  color: var(--color-text);
+  box-shadow: var(--shadow-floating, 0 16px 44px -12px #000b, 0 4px 10px #0004);
+  overflow: clip;
+  isolation: isolate;
+}
+.topbar-panel :is(a, button):focus-visible {
+  outline: 2px solid var(--color-text-muted);
+  outline-offset: -2px;
+}
+.topbar-panel :is(a, button) {
+  text-decoration: none;
+  box-shadow: none;
+}
+.topbar-panel :is(.alerts-body, .gs-scroll) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .topbar-panel :is(a, button) {
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The global duration reset otherwise starts a frame of transition: all. */
+  .topbar-panel, .topbar-panel * {
+    transition-property: none !important;
+  }
+}

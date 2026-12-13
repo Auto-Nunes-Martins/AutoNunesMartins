@@ -5,6 +5,7 @@
   import { afterNavigate } from '$app/navigation';
   import { Menu, X } from 'lucide-svelte';
   import ContextBack from './ContextBack.svelte';
+  import { transitionLocation } from './locationTransition';
   import { contextualParent, listContext } from '$lib/lists/navigationContext';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import BrandSearch from '$lib/components/brand/icons/BrandSearch.svelte';
@@ -24,7 +25,11 @@
   }
 
   let { crumbs, showAddVehicle = true, hasAlerts = false, userKey = '' }: Props = $props();
-  const route = $derived(crmRoute($page.url.pathname).replace(/\/$/, ''));
+  const currentPath = $derived(crmRoute($page.url.pathname).replace(/\/$/, ''));
+  // Kit publishes the destination after the leave guards, before page data arrives.
+  // Keep the same trail through the commit, even when the new page takes a while.
+  const destination = $derived($navigating?.to?.route.id ? $navigating.to : null);
+  const route = $derived(destination ? crmRoute(destination.url.pathname).replace(/\/$/, '') : currentPath);
   let lists = $state<Record<string, string>>({});
   let fromCancelledSales = $state(false);
   $effect(() => {
@@ -33,7 +38,10 @@
   });
   const parent = $derived.by(() => {
     const target = contextualParent(route);
-    if (fromCancelledSales && target?.href === '/vendas' && route !== '/vendas/anuladas')
+    const fromCancelled = destination && $navigating?.from && $navigating.from.url.pathname !== destination.url.pathname
+      ? crmRoute($navigating.from.url.pathname) === '/vendas/anuladas'
+      : fromCancelledSales;
+    if (fromCancelled && target?.href === '/vendas' && route !== '/vendas/anuladas')
       return { ...target, href: '/vendas/anuladas', label: 'Vendas anuladas', compact: 'Anuladas' };
     return target;
   });
@@ -72,6 +80,13 @@
   let searchLayer: HTMLDivElement;
   let compactSearch: ReturnType<typeof GlobalSearch>;
   let header: HTMLElement;
+  let lastRoute = '';
+  $effect.pre(() => {
+    const previous = lastRoute;
+    lastRoute = route;
+    if (previous && header && route !== previous)
+      return transitionLocation(header, previous.startsWith(route + '/'));
+  });
   let scrollAnchor = 0;
   let ignoreScrollUntil = 0;
   let restoringNavigation = $state(false);
@@ -129,7 +144,7 @@
     fromCancelledSales = previousPath === '/vendas/anuladas';
     const previous = from && listContext(crmRoute(from.url.pathname), from.url.search);
     if (previous) lists[previous.section] = previous.href;
-    const current = listContext(route, $page.url.search);
+    const current = listContext(currentPath, $page.url.search);
     if (current) lists[current.section] = current.href;
     searchScroll = undefined;
     scrollAnchor = Math.max(0, window.scrollY);
@@ -288,9 +303,10 @@
           <div class="crumb-trail flex items-center gap-2 text-[13px]">
             {#each resolvedCrumbs as crumb, i (i)}
               {#if i > 0}
-                <span class="crumb-divider" aria-hidden="true">›</span>
+                <span class="crumb-divider" data-location-divider aria-hidden="true">›</span>
               {/if}
               <span
+                data-location-label
                 aria-current={i === resolvedCrumbs.length - 1 ? 'page' : undefined}
                 class={i === resolvedCrumbs.length - 1
                   ? 'text-[var(--color-text)] font-semibold'
@@ -305,7 +321,7 @@
         <!-- Compact headers show the current page title. -->
         <div class="tb-page-title items-center gap-2 flex-1 min-w-0">
           <span
-            class="text-[15px] text-[var(--color-text)] font-semibold truncate"
+            data-location-label class="text-[15px] text-[var(--color-text)] font-semibold truncate"
           >
             {pageTitle}
           </span>
@@ -337,7 +353,7 @@
 
         <NotificationBell bind:isOpen={notificationsOpen} />
 
-        {#if showAddVehicle && route !== '/viaturas/nova' && $page.data?.access?.createVehicle}
+        {#if showAddVehicle && currentPath !== '/viaturas/nova' && $page.data?.access?.createVehicle}
           <Button href={crmPath('/viaturas/nova')} class="tb-add-label" variant="outline">
             <BrandPlus class="h-4 w-4" />
             Adicionar viatura
@@ -470,6 +486,10 @@
   }
   .tb-search-expanded :global(.gs-scroll) {
     max-height: min(var(--gs-list-max-height), max(64px, calc(var(--tb-visible-height, 100dvh) - 150px)));
+  }
+  .tb-search-expanded :global(.gs-dropdown) {
+    /* Include the close button's column so long results have room on phones. */
+    inset-inline-end: calc(-44px - 0.5rem);
   }
   @media (min-width: 768px) {
     .tb-search-expanded {

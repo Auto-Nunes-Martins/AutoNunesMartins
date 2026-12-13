@@ -5,13 +5,16 @@ import { prisma } from '../db.js';
 import { cache } from '../lib/data/cache.js';
 import { taskVisibilityWhere } from '../lib/data/task.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
+import { vehiclePrincipalPath } from '../../../shared/vehiclePhotoPrincipal.mjs';
+import { signedThumbnails } from '../lib/data/storage.js';
 
 const router = Router();
 
 const querySchema = z.object({
   q: z.string().min(1).max(80),
-  /** Hits-per-group cap (1-10). The total result count is at most 3 × limit. */
+  /** Hits-per-group cap (1-10). */
   limit: z.coerce.number().int().min(1).max(10).default(5),
+  thumbnails: z.literal('1').optional(),
 });
 
 interface SearchHit {
@@ -19,6 +22,8 @@ interface SearchHit {
   primary: string;
   secondary: string | null;
   href: string;
+  hasPhoto?: boolean;
+  brand?: string;
 }
 
 interface SearchPayload {
@@ -56,13 +61,21 @@ router.get(
     const { q, limit } = parsed.data;
     const needle = q.trim();
     if (needle.length === 0) {
+      if (parsed.data.thumbnails) {
+        res.json({ thumbnails: [] });
+        return;
+      }
       res.json({ q, vehicles: [], customers: [], tasks: [], invoices: [], total: 0 } satisfies SearchPayload);
       return;
     }
 
     const actorId = req.user.id;
     const cacheKey = `search:${JSON.stringify([actorId, needle.toLowerCase(), limit])}`;
-    const payload = await cache.wrap<SearchPayload>(cacheKey, SEARCH_TTL_MS, async () => {
+    // Both phases share the same actor-scoped result. Only the server keeps
+    // the storage paths. Typing never waits for manifests or URL signing.
+    const { covers, ...payload } = await cache.wrap<SearchPayload & {
+      covers: { id: string; path: string }[];
+    }>(cacheKey, SEARCH_TTL_MS, async () => {
       const [invoices, vehicles, customers, tasks] = await Promise.all([
         prisma.saleInvoice.findMany({
           where: { numberKey: { contains: needle.toUpperCase().replace(/\s+/g, ' ') } },
@@ -105,6 +118,10 @@ router.get(
             vin: true,
             licensePlate: true,
             status: true,
+            photos: true,
+            webPublished: true,
+            soldDate: true,
+            sale: { select: { id: true } },
           },
         }),
         prisma.customer.findMany({
@@ -138,8 +155,14 @@ router.get(
         }),
       ]);
 
+      const covers = vehicles.flatMap(v => {
+        const path = vehiclePrincipalPath(v);
+        return path ? [{ id: v.id, path }] : [];
+      });
       const vHits: SearchHit[] = vehicles.map((v) => ({
         id: v.id,
+        brand: v.brand,
+        hasPhoto: covers.some(cover => cover.id === v.id),
         primary: `${v.brand} ${v.model}`,
         // Prefer the license plate when set; staff use it to identify cars daily.
         // VIN stays as a secondary fact when no plate is registered yet.
@@ -160,6 +183,7 @@ router.get(
       }));
 
       return {
+        covers,
         q: needle,
         vehicles: vHits,
         customers: cHits,
@@ -172,6 +196,21 @@ router.get(
     });
 
     res.set('Cache-Control', 'private, max-age=4, stale-while-revalidate=10');
+    if (parsed.data.thumbnails) {
+      if (!covers.length) {
+        res.json({ thumbnails: [] });
+        return;
+      }
+      const urls = await signedThumbnails(covers.map(cover => cover.path));
+      res.json({
+        thumbnails: covers.map(({ id, path }) => ({
+          id,
+          thumbnailUrl: urls.thumbnails.get(path) ?? null,
+          thumbnailOriginalUrl: urls.originals.get(path) ?? null,
+        })),
+      });
+      return;
+    }
     res.json(payload);
   }),
 );

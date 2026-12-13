@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlarmClock, CarFront, ChevronRight, FilePenLine } from 'lucide-svelte';
+  import { ChevronRight } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   import { formatDate } from '$lib/utils/format';
   import { TASK_STATUS_LABELS, taskPriority } from '$lib/components/task/presentation';
@@ -14,18 +14,10 @@
   const id = $derived(encodeURIComponent(item.id));
   const href = $derived(crmPath(group === 'stock' ? '/viaturas/' + id :
     group === 'drafts' ? '/viaturas/' + id + '/editar' : '/tarefas/' + id + '/editar'));
-  const vehicleRow = $derived(group === 'stock' || group === 'drafts');
   const context = $derived([item.vehicle, item.assignee].filter(Boolean).join(' · '));
 </script>
 
-<a {href} onclick={onNavigate} class="entry" class:task={group === 'due'} class:vehicle={vehicleRow} class:reminder={group === 'reminders'}>
-  {#if group === 'reminders'}
-    <span class="symbol"><AlarmClock size={17} aria-hidden="true" /></span>
-  {:else if vehicleRow}
-    <span class="symbol">
-      {#if group === 'drafts'}<FilePenLine size={16} aria-hidden="true" />{:else}<CarFront size={17} aria-hidden="true" />{/if}
-    </span>
-  {/if}
+<a {href} onclick={onNavigate} class="entry">
   <span class="body">
     <strong>{item.label}</strong>
     {#if group === 'due'}
@@ -50,27 +42,45 @@
       {#if group === 'drafts' && item.updatedAt}<span class="detail">Editado a {formatDate(item.updatedAt)}</span>{/if}
     {/if}
   </span>
-  {#if group === 'stock' && item.daysInStock != null}<span class="age">{item.daysInStock} dias</span>{/if}
+  {#if group === 'stock' && item.daysInStock != null}<span class="age">{item.daysInStock} {item.daysInStock === 1 ? 'dia' : 'dias'}</span>{/if}
   <ChevronRight size={14} class="arrow" aria-hidden="true" />
 </a>
 
 <style>
-  .entry { display: flex; gap: .6rem; align-items: center; min-height: 44px; padding: .6rem; color: var(--color-text); border-radius: var(--radius-btn); line-height: 1.4; }
-  .task { padding: .7rem .8rem; border: 1px solid var(--color-border); background: var(--color-bg-elevated); }
-  .body { display: grid; gap: .15rem; min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  strong { font-size: .83rem; font-weight: 650; }
-  .detail, .facts, .plate { font-size: .73rem; color: var(--color-text-muted); }
-  .facts { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .65rem; }
-  .facts:not(:empty) { margin-top: .18rem; }
-  .deadline, .age { color: var(--color-warning); font-weight: 600; }
-  .late { color: var(--color-danger, var(--color-red)); }
+  .entry {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 48px;
+    padding: 12px 10px 12px 18px;
+    color: var(--color-text);
+    border-radius: var(--radius-btn);
+    line-height: 1.4;
+    position: relative;
+  }
+  .entry:not(:first-child)::before {
+    content: '';
+    position: absolute;
+    inset: 0 10px auto 18px;
+    height: 1px;
+    background: var(--panel-rule);
+  }
+  .body { display: grid; gap: 3px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  strong { font-size: 13px; font-weight: 600; }
+  .detail, .facts, .plate { font-size: 12px; color: var(--color-text-muted); }
+  .facts { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; }
+  .facts:not(:empty) { margin-top: 2px; }
+  .deadline { color: var(--color-text); font-weight: 500; }
+  .late { color: var(--color-warning); }
   .priority { color: var(--priority); }
   .age, .plate { font-variant-numeric: tabular-nums; }
-  .age { font-size: .73rem; white-space: nowrap; }
-  .symbol { display: grid; place-items: center; flex: none; width: 1.95rem; height: 1.95rem; border-radius: .45rem; background: var(--color-bg-elevated); color: var(--color-text-muted); }
-  .reminder .symbol { color: var(--color-info); background: color-mix(in srgb, var(--color-info) 10%, transparent); }
-  .vehicle { border-bottom: 1px solid var(--color-border); }
+  .age { font-size: 12px; font-weight: 550; white-space: nowrap; }
   .entry :global(.arrow) { color: var(--color-text-muted); flex: none; }
-  @media (hover: hover) { .entry:hover { background: color-mix(in srgb, var(--color-text) 6%, var(--color-bg-elevated)); } }
-  .entry:focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: -2px; }
+  @media (hover: hover) {
+    .entry:hover { background: var(--panel-highlight); }
+    .entry:hover :global(.arrow) { color: var(--color-text); transform: translateX(2px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .entry :global(.arrow) { transition: transform 170ms var(--ease-brand), color 170ms ease; }
+  }
 </style>

@@ -2,6 +2,7 @@
   import '$lib/styles/vehicleStateTags.css';
   import type { VehicleStatus, Priority, DeliveryStatus } from '@anm/types';
   import { taskPriority } from '$lib/components/task/presentation';
+  import { VEHICLE_LABELS } from './vehicleLabels';
 
   type StatusKind = VehicleStatus | Priority | DeliveryStatus;
 
@@ -11,16 +12,6 @@
   }
 
   let { status, label }: Props = $props();
-
-  const VEHICLE_LABELS: Record<VehicleStatus, string> = {
-    AVAILABLE: 'Disponível',
-    RESERVED: 'Reservado',
-    SOLD: 'Vendido',
-    DELIVERED: 'Entregue',
-    DOCS_PENDING: 'Docs Pendentes',
-    DRAFT: 'Rascunho',
-    RETURNED: 'Devolvida ao cliente',
-  };
 
   const PRIORITY_LABELS: Record<Priority, string> = {
     LOW: 'Baixa',

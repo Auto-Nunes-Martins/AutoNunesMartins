@@ -188,6 +188,44 @@ test(
           await capture('lista');
           const firstRow = dialog.getByRole('listitem').first();
           const height = await firstRow.evaluate(el=>el.offsetHeight);
+          const slideRow = async (delta) => {
+            const box = await firstRow.boundingBox();
+            const x = box.x + (delta < 0 ? box.width * .55 : 35);
+            const y = box.y + 23;
+            if (width >= 768) {
+              await page.mouse.move(x, y);
+              await page.mouse.down();
+              await page.mouse.move(x + delta, y + 3, { steps: 8 });
+              await page.mouse.up();
+            } else {
+              const session = await page.context().newCDPSession(page);
+              for (let i = 0; i <= 8; i++) {
+                await session.send('Input.dispatchTouchEvent', {
+                  type: i ? 'touchMove' : 'touchStart', touchPoints: [{x: x + delta*i/8, y}],
+                });
+              }
+              await session.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+              await session.detach();
+            }
+            await firstRow.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+          };
+          const edit = firstRow.getByRole('link', {name:/^Editar: Confirmar/});
+          await expect(edit).toHaveCount(0);
+          await slideRow(-100);
+          await expect(edit).toHaveAttribute('href','/crm/tarefas/first/editar');
+          await expect(edit).toBeInViewport({ratio:1});
+          await capture('acoes');
+          assert.equal(await firstRow.evaluate(el=>el.offsetHeight),height);
+          await slideRow(100);
+          await expect(edit).toHaveCount(0);
+          assert.equal(await page.evaluate(()=>window.tasks[0].status), 'TODO');
+          await slideRow(-110);
+          await expect(edit).toBeInViewport();
+          await page.keyboard.press('Escape');
+          await expect(firstRow.getByRole('link',{name:/Confirmar entrega/})).toBeFocused();
+          await expect(dialog).toBeVisible();
+          await page.mouse.move(1,1);
+          await firstRow.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
           if (width>=768) {
             const resting = await firstRow.evaluate(el=>getComputedStyle(el).backgroundColor);
             await button(/^Iniciar: Confirmar/).hover();
@@ -208,8 +246,18 @@ test(
           await expect(button(/^Concluir: Confirmar/)).toBeEnabled();
           await button(/^Iniciar: Confirmar/).click();
           await expect(button(/^Voltar a fazer: Confirmar/)).toBeEnabled();
+            await firstRow.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+            await expect(firstRow.getByText('Em curso', { exact: true })).toBeVisible();
+            await expect(firstRow.getByText('Para mim', { exact: true })).toBeVisible();
+            assert.ok(await firstRow.evaluate(el =>
+              [...el.querySelectorAll('.qt-meta, .qt-person, .qt-progress')].every(item =>
+                item.scrollWidth <= item.clientWidth + 1
+              )
+            ), 'the status should fit alongside the assignee and due date');
           assert.equal(await firstRow.evaluate(el=>el.offsetHeight),height);
           await capture('em-curso');
+          await slideRow(-100);
+          await expect(edit).toBeInViewport();
           await button(/^Concluir: Confirmar/).click();
           await expect(dialog.getByRole('listitem')).toHaveCount(2);
           await expect(button(/^Concluir: Preparar/)).toBeFocused();

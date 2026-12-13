@@ -11,11 +11,11 @@
 
 <a class="context-back" href={crmPath(href)} aria-label={accessibleName} title={accessibleName}>
   <ArrowLeft size={16} aria-hidden="true" />
-  <span class:full={!!parent.compact}>{parent.label}</span>
-  {#if parent.compact}<span class="short">{parent.compact}</span>{/if}
+  <span data-location-label class:full={!!parent.compact}>{parent.label}</span>
+  {#if parent.compact}<span data-location-label class="short">{parent.compact}</span>{/if}
 </a>
-<span class="divider" aria-hidden="true">›</span>
-<span aria-current="page">{parent.title}</span>
+<span class="divider" data-location-divider aria-hidden="true">›</span>
+<span data-location-label aria-current="page">{parent.title}</span>
 
 <style>
   .context-back {

@@ -3,11 +3,12 @@
   import { crmPath } from '$lib/paths';
   import { activityHref as hrefFor } from '$lib/activity/activityNavigation';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import { panelTransition } from './panelTransition';
+  import { topbarTransition } from './panelTransition';
+  import './topbarPanel.css';
   import { page } from '$app/stores';
   import { activeCreationDraftId } from '$lib/forms/activeCreationDraft';
   import { draftNotificationsRevision } from '$lib/components/vehicle/creationLifecycle';
-  import { Car, Check, ChevronRight, Clock, FileEdit, ListChecks, X } from 'lucide-svelte';
+  import { ArrowUpRight, Check, X } from 'lucide-svelte';
   import ContactNotificationList from './ContactNotificationList.svelte';
   import BrandBell from '$lib/components/brand/icons/BrandBell.svelte';
   import { activityStyle as styleForType } from '$lib/activity/activityPresentation';
@@ -38,6 +39,7 @@
   const uid = $props.id();
   const panelId = uid + '-alerts';
   let panelEl = $state<HTMLDivElement | null>(null);
+  let bodyEl = $state<HTMLDivElement>();
   let buttonEl = $state<HTMLButtonElement | null>(null);
 
   async function load(context = activeDraft) {
@@ -62,8 +64,10 @@
     }
   }
 
-  async function updateContact(id: string, seen = false) {
+  async function updateContact(id: string, currentItem: HTMLLIElement, seen = false) {
     if (contactDeleting) return;
+    const restoreFocus = currentItem.contains(document.activeElement);
+    const nextItem = currentItem.nextElementSibling ?? currentItem.previousElementSibling;
     contactDeleting = id;
     try {
       const res = await sessionFetch(
@@ -75,6 +79,14 @@
         res.status === 404 &&
         (await res.json().catch(() => ({}))).error === 'Notification not found';
       if (!res.ok && !alreadyRemoved) throw new Error('Notification deletion failed');
+      if (isOpen && currentItem.isConnected && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        currentItem.dataset.done = seen ? 'seen' : 'removed';
+        const exit = currentItem.animate([
+          { opacity: 1, transform: 'none', offset: seen ? .45 : 0 },
+          { opacity: 0, transform: seen ? 'translateY(-5px)' : 'translateX(-16px)' },
+        ], { duration: seen ? 270 : 170, easing: 'ease-in', fill: 'forwards' });
+        await exit.finished.catch(() => {});
+      }
       // Do not restore a removed preview from an earlier poll or failed refresh.
       controller?.abort();
       if (data?.contacts?.items.some((item) => item.id === id)) {
@@ -87,6 +99,11 @@
           },
         };
       }
+      await tick();
+      if (isOpen && restoreFocus && !currentItem.isConnected && document.activeElement === document.body) {
+        const next = nextItem?.querySelector<HTMLElement>('a') ?? panelEl?.querySelector<HTMLElement>('.alerts-close');
+        next?.focus({ preventScroll: true });
+      }
       await load();
     } catch {
       loadError = seen ? 'Não foi possível marcar o aviso como visto.' : 'Não foi possível eliminar o aviso.';
@@ -96,36 +113,98 @@
   }
 
 
-  let openGroup = $state<AlertGroup | null>(null);
+  let chosen = $state<number | null>(null);
+  let tabBar = $state<HTMLDivElement>();
+  let panelHeight = $state(0);
+  let backward = $state(false);
+  const tasks = $derived((data?.alerts.tasksDueOrOverdue ?? 0) + (data?.alerts.remindersToday ?? 0));
+  const stock = $derived((data?.alerts.stockAged ?? 0) + (data?.alerts.draftVehicles ?? 0));
+  const overdue = $derived(data?.alerts.dueItems?.filter(item => item.overdue).length ?? 0);
+  const tabs = $derived([
+    { title: 'Contactos', count: data?.contacts?.unread ?? 0, empty: 'Sem contactos por ler' },
+    { title: 'Tarefas', count: tasks, empty: 'Sem tarefas em atraso ou para hoje' },
+    { title: 'Stock', count: stock, empty: 'Sem viaturas a rever' },
+    { title: 'Atividade', count: 0, empty: 'Sem atividade recente' },
+  ]);
+  const active = $derived(chosen ?? 0);
 
-  async function toggleGroup(group: AlertGroup, button: HTMLButtonElement) {
-    openGroup = openGroup === group ? null : group;
-    if (openGroup === group) {
-      await tick();
-      button.nextElementSibling?.firstElementChild?.scrollIntoView({ block: 'nearest' });
+  // Pick a useful first view once. A poll must never switch tabs mid-read.
+  $effect(() => {
+    if (isOpen && data && chosen === null) {
+      chosen = data.contacts?.items.length ? 0 : tasks ? 1 : stock ? 2 : 0;
     }
+  });
+
+  function selectTab(index: number) {
+    if (index === active) return;
+    backward = index < active;
+    chosen = index;
+    if (bodyEl) bodyEl.scrollTop = 0;
+  }
+
+  // Chromium can suppress the click immediately after a quick horizontal
+  // swipe. Only accept a primary touch released inside the original tab.
+  function tapTab(event: PointerEvent, index: number) {
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    if ((event.currentTarget as HTMLElement).contains(target)) selectTab(index);
+  }
+  function switchTab(event: KeyboardEvent) {
+    const next = {
+      ArrowLeft: (active + tabs.length - 1) % tabs.length,
+      ArrowRight: (active + 1) % tabs.length,
+      Home: 0, End: tabs.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectTab(next);
+    tabBar?.querySelectorAll('button')[next]?.focus({ preventScroll: true });
+  }
+  function followTab(indicator: HTMLElement, index: number) {
+    const buttons = indicator.parentElement!.querySelectorAll('button');
+    function align() {
+      const current = buttons[index];
+      if (!current) return;
+      indicator.style.transform = 'translateX(' + current.offsetLeft + 'px)';
+      indicator.style.width = current.offsetWidth + 'px';
+    }
+    const observer = new ResizeObserver(align);
+    buttons.forEach(button => observer.observe(button));
+    align();
+    return {
+      update(value: number) { index = value; align(); },
+      destroy: () => observer.disconnect(),
+    };
+  }
+  function dismiss() {
+    close();
+    buttonEl?.focus({ preventScroll: true });
   }
 
   function toggle() {
-    openGroup = null;
     isOpen = !isOpen;
-    if (isOpen) void load();
+    if (isOpen) {
+      chosen = null;
+      panelHeight = 0;
+      backward = false;
+      void load();
+    }
   }
 
   function close() {
-    openGroup = null;
     isOpen = false;
   }
 
-  function onDocClick(e: MouseEvent) {
+  function onDocClick(e: Event) {
     if (!isOpen) return;
-    const target = e.target as Node;
-    if (panelEl?.contains(target) || buttonEl?.contains(target)) return;
+    // A click can replace the icon under the pointer before it reaches document.
+    const path = e.composedPath();
+    if ((panelEl && path.includes(panelEl)) || (buttonEl && path.includes(buttonEl))) return;
     close();
   }
 
   function onKey(e: KeyboardEvent) {
-    if (isOpen && e.key === 'Escape') {
+    if (isOpen && e.key === 'Escape' && !e.defaultPrevented) {
       e.preventDefault();
       close();
       buttonEl?.focus({ preventScroll: true });
@@ -155,6 +234,7 @@
       if (document.visibilityState === 'visible' && !loading) void load();
     }, 60_000);
     document.addEventListener('click', onDocClick);
+    document.addEventListener('focusin', onDocClick);
     document.addEventListener('keydown', onKey);
   });
 
@@ -163,6 +243,7 @@
     if (refreshTimer) clearInterval(refreshTimer);
     if (typeof document !== 'undefined') {
       document.removeEventListener('click', onDocClick);
+      document.removeEventListener('focusin', onDocClick);
       document.removeEventListener('keydown', onKey);
     }
   });
@@ -194,249 +275,303 @@
   </button>
 
   {#if isOpen}
-    <!--
-      Mobile (< md): the dropdown becomes a `position: fixed` sheet anchored
-      below the topbar with 8px side margins — the 360px desktop popover
-      anchored to the bell's right edge would otherwise extend off-screen
-      on a narrow viewport.
-
-      Desktop (md+): original behaviour — `position: absolute` relative to
-      the bell wrapper, 360px wide, anchored to the bell's right edge.
-    -->
     <div
       bind:this={panelEl}
       id={panelId}
-      class="alerts-panel fixed left-2 right-2 top-[76px] w-auto md:absolute md:left-auto md:right-0 md:top-[calc(100%+8px)] md:w-[390px] border border-[var(--color-border)] shadow-xl z-50 panel-surface"
-      style="border-radius: var(--radius-card);"
+      class="alerts-panel topbar-panel"
       role="dialog"
       aria-labelledby={uid + '-title'}
-      transition:panelTransition
+      transition:topbarTransition
     >
       <header class="alerts-header">
-        <span class="alerts-header-icon" aria-hidden="true">
-          <BrandBell class="h-[18px] w-[18px]" />
-        </span>
-        <div class="alerts-header-copy">
-          <h3 id={uid + '-title'}>Alertas</h3>
-          {#if badge > 0}
-            <span class="pending-count">{badge} pendente{badge === 1 ? '' : 's'}</span>
-          {/if}
-        </div>
-        <button
-          type="button"
-          aria-label="Fechar alertas"
-          class="alerts-close"
-          onclick={() => {
-            close();
-            buttonEl?.focus({ preventScroll: true });
-          }}><X size={17} aria-hidden="true" /></button
-        >
+        <h3 id={uid + '-title'}>Alertas</h3>
+        {#if badge > 0}
+          <span class="pending-count">{badge} pendente{badge === 1 ? '' : 's'}</span>
+        {/if}
+        <button type="button" aria-label="Fechar alertas" class="alerts-close" onclick={dismiss}>
+          <X size={18} aria-hidden="true" />
+        </button>
       </header>
 
-      <div class="alerts-body">
-      {#if loadError}<div class="px-4 pt-3 pb-2">
-          <InlineNotice title={loadError} tone="warning">
-            {#snippet actions()}
-              <Button variant="outline" size="sm" onclick={() => void load()} loading={loading}>Tentar novamente</Button>
-            {/snippet}
-          </InlineNotice>
-        </div>{/if}
-
-      {#if loading && !data}
-        <div class="px-4 py-5 text-center text-[13px] text-[var(--color-text-muted)]" role="status">
-          A carregar…
-        </div>
-      {:else if data}
-        {#if badge === 0}
-          <p class="empty-alerts"><Check size={16} /> Sem alertas pendentes</p>
-        {/if}
-        {#if data.contacts?.items.length}
-          <ContactNotificationList items={data.contacts.items} onDelete={(id) => updateContact(id)} onSeen={(id) => updateContact(id, true)} deletingId={contactDeleting} onNavigate={closeOnNavigation} />
-        {/if}
-        {#snippet alertRow(group: AlertGroup, label: string, count: number, items: AlertItem[] | undefined, listPath: string, Icon: typeof Car)}
-          <button type="button" class="alert-row" aria-expanded={openGroup === group} aria-controls={uid + group} onclick={(e) => toggleGroup(group, e.currentTarget)}>
-            <Icon size={16} aria-hidden="true" /><span>{label}</span><b>{count}</b><ChevronRight size={14} aria-hidden="true" />
+      <div class="tabs" role="tablist" aria-label="Tipos de alerta" bind:this={tabBar}>
+        {#each tabs as tab, index}
+          <button type="button" role="tab" id={uid + '-tab-' + index}
+            aria-selected={active === index} tabindex={active === index ? 0 : -1}
+            aria-controls={uid + '-content'} onpointerup={(e) => tapTab(e, index)}
+            onclick={() => selectTab(index)} onkeydown={switchTab}>
+            {tab.title}
+            {#if tab.count}
+              <span class:urgent={index === 1 && overdue > 0}>{tab.count > 99 ? '99+' : tab.count}</span>
+            {/if}
           </button>
-          <div id={uid + group} hidden={openGroup !== group} class="group-items">
-            {#if openGroup === group}
-              {#each items ?? [] as item (item.id)}
-                <AlertItemLink {group} {item} onNavigate={closeOnNavigation} />
-              {/each}
-              {#if count > 1 || !items?.length}
-                <a class="group-all" href={crmPath(listPath)} onclick={closeOnNavigation}>{group === 'due' ? 'Ver tarefas' : group === 'reminders' ? 'Ver lembretes' : 'Ver viaturas'}</a>
-              {/if}
-            {/if}
-          </div>
-        {/snippet}
-        {#if data.alerts.tasksDueOrOverdue || data.alerts.remindersToday}
-          <section class="alert-section deadlines" aria-label="Prazos e lembretes">
-            <h4>Prazos e lembretes</h4>
-            {#if data.alerts.tasksDueOrOverdue}
-              {@render alertRow('due', 'Tarefas para hoje ou em atraso', data.alerts.tasksDueOrOverdue, data.alerts.dueItems, '/tarefas?attention=due', ListChecks)}
-            {/if}
-            {#if data.alerts.remindersToday}
-              {@render alertRow('reminders', 'Lembretes de hoje', data.alerts.remindersToday, data.alerts.reminderItems, '/tarefas?attention=reminders', Clock)}
-            {/if}
-          </section>
-        {/if}
-        {#if data.alerts.stockAged || data.alerts.draftVehicles}
-          <section class="alert-section stock" aria-label="Stock a rever">
-            <h4>Stock a rever</h4>
-            {#if data.alerts.stockAged}
-              {@render alertRow('stock', data.alerts.stockAgingDays ? 'Em stock há mais de ' + data.alerts.stockAgingDays + ' dias' : 'Em stock acima do prazo', data.alerts.stockAged, data.alerts.stockItems, '/viaturas?agedStock=true', Car)}
-            {/if}
-            {#if data.alerts.draftVehicles}
-              {@render alertRow('drafts', 'Viaturas em rascunho', data.alerts.draftVehicles, data.alerts.draftItems, '/viaturas?status=DRAFT', FileEdit)}
-            {/if}
-          </section>
-        {/if}
+        {/each}
+        <span class="indicator" aria-hidden="true" use:followTab={active}></span>
+      </div>
 
-        {#if data.recent.length}
-        <section class="recent-section" aria-label="Atividade recente">
-          <h4>Atividade recente</h4>
-          <ul>
-            {#each data.recent.slice(0, 3) as item (item.id)}
-              {@const href = hrefFor(item)}
-              {@const style = styleForType(item.type)}
-              {@const Icon = style.icon}
-              {#snippet entry()}
-                <Icon size={15} style="color: {style.color};" aria-hidden="true" />
-                <span>{item.message}{#if item.type === 'CONTACT_NOTICE_REMOVED' && item.actor}<small class="activity-actor">{item.actor.name}</small>{/if}</span>
-                <time datetime={item.createdAt}>{relTime(item.createdAt)}</time>
-              {/snippet}
-              <li>
-                {#if href}
-                  <a class="activity-row" {href} onclick={closeOnNavigation}>{@render entry()}</a>
-                {:else}
-                  <div class="activity-row">{@render entry()}</div>
+      <div class="alerts-body" role="tabpanel" id={uid + '-content'}
+        aria-labelledby={uid + '-tab-' + active} bind:this={bodyEl}
+        style:height={panelHeight ? panelHeight + 'px' : 'auto'}>
+        <div bind:offsetHeight={panelHeight}>
+          {#if loadError}
+            <div class="px-4 pt-3 pb-2">
+              <InlineNotice title={loadError} tone="warning">
+                {#snippet actions()}
+                  <Button variant="outline" size="sm" onclick={() => void load()} loading={loading}>Tentar novamente</Button>
+                {/snippet}
+              </InlineNotice>
+            </div>
+          {/if}
+          {#if loading && !data}
+            <p class="empty-alerts" role="status">A carregar alertas…</p>
+          {:else if data}
+            {#snippet section(group: AlertGroup, label: string, count: number, items: AlertItem[] | undefined, listPath: string, link: string)}
+              {#if count}
+                <section class="inbox-group" aria-label={label}>
+                  <div class="group-heading">
+                    <h4>{label}</h4>
+                    <a href={crmPath(listPath)} onclick={closeOnNavigation}>
+                      {link} <ArrowUpRight size={14} aria-hidden="true" />
+                    </a>
+                  </div>
+                  {#each items ?? [] as item (item.id)}
+                    <AlertItemLink {group} {item} onNavigate={closeOnNavigation} />
+                  {/each}
+                </section>
+              {/if}
+            {/snippet}
+            {#key active}
+              <div class="inbox-view" class:backward>
+                {#if active === 0 && data.contacts?.items.length}
+                  <ContactNotificationList items={data.contacts.items}
+                    onDelete={updateContact} onSeen={(id, row) => updateContact(id, row, true)}
+                    deletingId={contactDeleting} onNavigate={closeOnNavigation} />
+                {:else if active === 1 && tasks}
+                  {@render section('due', overdue ? 'Hoje e em atraso' : 'Para hoje', data.alerts.tasksDueOrOverdue, data.alerts.dueItems, '/tarefas?attention=due', 'Ver tarefas')}
+                  {@render section('reminders', 'Lembretes de hoje', data.alerts.remindersToday, data.alerts.reminderItems, '/tarefas?attention=reminders', 'Ver lembretes')}
+                {:else if active === 2 && stock}
+                  {@render section('stock', data.alerts.stockAgingDays ? 'Em stock há mais de ' + data.alerts.stockAgingDays + ' dias' : 'Em stock acima do prazo', data.alerts.stockAged, data.alerts.stockItems, '/viaturas?agedStock=true', 'Ver viaturas')}
+                  {@render section('drafts', 'Viaturas em rascunho', data.alerts.draftVehicles, data.alerts.draftItems, '/viaturas?status=DRAFT', 'Ver rascunhos')}
+                {:else if active === 3 && data.recent.length}
+                  <section class="recent-section" aria-label="Atividade recente">
+                    <ul>
+                      {#each data.recent.slice(0, 3) as item (item.id)}
+                        {@const href = hrefFor(item)}
+                        {@const style = styleForType(item.type)}
+                        {@const Icon = style.icon}
+                        {#snippet entry()}
+                          <span class="event-icon"><Icon size={16} aria-hidden="true" /></span>
+                          <span>{item.message}{#if item.type === 'CONTACT_NOTICE_REMOVED' && item.actor}<small class="activity-actor">{item.actor.name}</small>{/if}</span>
+                          <time datetime={item.createdAt} title={new Date(item.createdAt).toLocaleString('pt-PT')}>{relTime(item.createdAt)}</time>
+                        {/snippet}
+                        <li>
+                          {#if href}
+                            <a class="activity-row" {href} onclick={closeOnNavigation}>{@render entry()}</a>
+                          {:else}
+                            <div class="activity-row">{@render entry()}</div>
+                          {/if}
+                        </li>
+                      {/each}
+                    </ul>
+                  </section>
+                {:else if !loadError}
+                  <p class="empty-alerts" role="status"><Check size={18} aria-hidden="true" />{tabs[active]?.empty}</p>
                 {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
-        {/if}
-      {/if}
+              </div>
+            {/key}
+          {/if}
+        </div>
       </div>
     </div>
   {/if}
 </div>
 
 <style>
-  .alert-section { --accent: var(--color-text-muted); padding: .85rem 1rem .65rem; border-bottom: 1px solid var(--color-border); }
-  .deadlines { --accent: var(--color-warning); }
-  .alert-section h4, .recent-section h4 { font-size: .85rem; font-weight: 650; margin: 0 0 .35rem; }
-  .recent-section { padding: .75rem .9rem; }
-  .recent-section h4 { color: var(--color-text-muted); }
-  .recent-section ul { list-style: none; margin: 0; padding: 0; }
-  .activity-row { display: grid; grid-template-columns: 1rem 1fr auto; align-items: center; gap: .6rem; min-height: 40px; padding: .4rem .45rem; border-radius: .45rem; color: var(--color-text-muted); font-size: .8rem; line-height: 1.4; }
-  .activity-row span { overflow-wrap: anywhere; }
-  .activity-row time { font-size: .68rem; font-variant-numeric: tabular-nums; }
-  .activity-row:is(a):hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
-  .alerts-panel :is(a,button):focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: -2px; }
+  .alerts-panel {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 456px;
+    max-height: min(660px, calc(100dvh - 100px - env(safe-area-inset-bottom, 0px)));
+    background: linear-gradient(115deg, var(--color-bg-2), var(--color-bg-1) 60%);
+  }
   .alerts-header {
-    display: grid;
-    grid-template-columns: 38px minmax(0, 1fr) 44px;
+    display: flex;
+    flex: none;
     align-items: center;
     gap: 12px;
-    padding: 12px 10px 12px 16px;
-    border-block-end: 1px solid var(--color-border);
+    min-height: 56px;
+    padding: 8px 8px 4px 20px;
   }
-  .alerts-header-icon {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-2);
-    color: var(--color-text-muted);
-  }
-  .alerts-header-copy {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px 10px;
-  }
-  .alerts-header-copy h3 {
-    color: var(--color-text);
-    font: 650 16px/1.2 var(--font-sans);
-    letter-spacing: -0.015em;
-  }
+  h3 { font: 650 18px/1.3 var(--font-sans); letter-spacing: -.025em; }
   .pending-count {
-    margin-inline-start: auto;
-    color: var(--color-warning);
-    font: 550 12px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+    border-left: 1px solid var(--color-border-strong);
+    padding-left: 12px;
+    font: 500 12px/1.35 var(--font-sans);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
   .alerts-close {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-btn);
-    background: transparent;
-    box-shadow: none;
+    margin-left: auto;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-card);
     color: var(--color-text-muted);
   }
-  .alerts-close:focus-visible { color: var(--color-text); }
-  @media (hover: hover) {
-    .alerts-close:hover {
-      color: var(--color-text);
-      background: var(--color-interaction-hover);
-    }
-  }
-  .activity-actor { display: block; margin-top: .15rem; font-size: .74rem; color: var(--color-text-muted); }
-  .group-items { padding: .25rem .25rem .3rem; }
-  .group-items:not([hidden]) { display: grid; gap: .35rem; }
-  .group-items a { display:block; padding:.55rem .35rem; overflow-wrap:anywhere; font-size:.8rem; }
-  .group-items a:hover { text-decoration:underline; }
-  .group-all { color:var(--color-text-muted); }
-  .alert-row[aria-expanded='true'] :global(svg:last-child) { transform:rotate(90deg); }
-  .alert-row { width:100%; text-align:left; box-shadow:none; display: grid; align-items: center; grid-template-columns: 1rem 1fr auto .875rem; gap: .65rem; min-height: 42px; padding: .35rem .4rem; border-radius: var(--radius-btn); font-size: .8rem; }
-  .alert-row :global(svg:first-child) { color: var(--accent); }
-  .alert-row :global(svg:last-child) { color: var(--color-text-muted); }
-  .alert-row b { font-variant-numeric: tabular-nums; font-size: .75rem; padding: .1rem .45rem; background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: .35rem; }
-  .alert-row:hover, .alert-row:focus-visible { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
-  @media (prefers-reduced-motion: no-preference) {
-    .alert-row { transition: background-color 160ms ease; }
-    .alert-row :global(svg:last-child) { transition: transform 190ms var(--ease-brand); }
-  }
-  .empty-alerts { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1.1rem; color: var(--color-text-muted); font-size: .85rem; }
-
-  .alerts-panel {
+  .tabs {
     display: flex;
-    flex-direction: column;
-    max-height: min(38rem, calc(100dvh - 6rem - env(safe-area-inset-bottom, 0px)));
-    overflow: hidden;
+    flex: none;
+    position: relative;
+    align-items: stretch;
+    justify-content: space-between;
+    padding-inline: 14px;
+    border-bottom: 1px solid var(--color-border);
   }
-  .alerts-panel > header { flex: none; }
+  .tabs button {
+    display: flex;
+    touch-action: manipulation;
+    padding: 0 6px;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    font: 550 13px/1 var(--font-sans);
+    letter-spacing: -.01em;
+    color: var(--color-text-muted);
+  }
+  .tabs button[aria-selected='true'], .tabs button:hover { color: var(--color-text); }
+  .tabs button span {
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    min-width: 20px;
+    min-height: 18px;
+    padding-inline: 4px;
+    font-variant-numeric: tabular-nums;
+    background: var(--panel-highlight);
+    border-radius: 5px;
+  }
+  .tabs .urgent { color: var(--color-warning); }
+  .indicator {
+    position: absolute;
+    inset: auto auto -1px 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--color-text);
+    pointer-events: none;
+  }
   .alerts-body {
     min-height: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-padding-block: .5rem;
-    background: var(--color-control, var(--color-bg-0));
+    overflow-x: hidden;
+    background: var(--panel-well);
+    scroll-padding-block: 8px;
+  }
+  .inbox-group, .recent-section { padding: 6px 8px 10px; }
+  .inbox-group + .inbox-group { border-top: 1px solid var(--color-border); }
+  .group-heading, .group-heading a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .group-heading {
+    padding: 0 4px 0 12px;
+    justify-content: space-between;
+    font: 600 13px/1.35 var(--font-sans);
+  }
+  .group-heading a {
+    color: var(--color-text-muted);
+    padding-inline: 8px;
+    border-radius: 5px;
+    white-space: nowrap;
+    min-height: 36px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .recent-section ul { padding: 0; margin: 0; list-style: none; }
+  .recent-section li { position: relative; }
+  .recent-section li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    width: 1px;
+    left: 28px;
+    top: calc(50% + 16px);
+    height: calc(100% - 32px);
+    background: var(--color-border-strong);
+  }
+  .activity-row {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 12px;
+    border-radius: var(--radius-card);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .event-icon {
+    display: grid;
+    place-items: center;
+    background: var(--color-bg-2);
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    aspect-ratio: 1;
+    color: var(--color-text-muted);
+  }
+  .activity-row span { overflow-wrap: anywhere; }
+  .activity-row time, .activity-actor {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .activity-actor { display: block; margin-top: 2px; }
+  .empty-alerts {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--color-text-muted);
+    font-size: 13px;
+    padding: 44px 20px;
+  }
+  .empty-alerts :global(svg) { color: var(--color-success); }
+  @media (hover: hover) {
+    .alerts-close:hover, .group-heading a:hover, a.activity-row:hover {
+      background-color: var(--panel-highlight);
+      color: var(--color-text);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .indicator { transition: transform 275ms var(--ease-brand), width 275ms var(--ease-brand); }
+    .alerts-body { transition: height 245ms var(--ease-brand); }
+    .inbox-view { animation: inbox-enter 225ms var(--ease-brand); }
+    .inbox-view.backward { --direction: -1; }
+  }
+  @keyframes inbox-enter {
+    from { opacity: .25; transform: translateX(calc(var(--direction, 1) * 12px)); }
+    to { opacity: 1; transform: translateX(0); }
   }
   @media (max-width: 767px) {
-    .alerts-panel { max-height: min(70dvh, calc(100dvh - 5.5rem - env(safe-area-inset-bottom, 0px))); }
-    :global(.topbar) .alert-anchor {
-      position: static;
+    .alerts-panel {
+      position: fixed;
+      width: auto;
+      inset: 76px 10px auto;
+      max-height: min(76dvh, calc(100dvh - 90px - env(safe-area-inset-bottom, 0px)));
     }
-    :global(.topbar) .alerts-panel {
-      position: absolute;
-      top: calc(100% + 7px);
-    }
+    :global(.topbar) .alert-anchor { position: static; }
+    :global(.topbar) .alerts-panel { position: absolute; top: calc(100% + 7px); }
+    .alerts-close, .group-heading a { min-height: 44px; }
+    .tabs { padding: 0 10px; }
+    .tabs button { padding: 0 3px; gap: 4px; font-size: 12px; }
+    .tabs button span { min-width: 16px; padding: 0 2px; font-size: 10px; }
   }
-  :global([data-theme='dark']) .panel-surface,
-  :global(html:not([data-theme='light'])) .panel-surface {
-    background: linear-gradient(180deg, #131316 0%, #101012 100%);
-  }
-  :global([data-theme='light']) .panel-surface {
-    background: var(--color-bg-elevated);
-    box-shadow: var(--shadow-floating);
+  @media (max-width: 369px) {
+    .tabs { padding: 0 6px; }
+    .tabs button { font-size: 11.5px; padding: 0 2px; gap: 3px; }
+    .tabs button span { background: none; min-width: 0; padding: 0; }
   }
 </style>

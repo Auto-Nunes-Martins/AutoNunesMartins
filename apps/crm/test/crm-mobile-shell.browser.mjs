@@ -200,19 +200,31 @@ before(async () => {
         contacts: { unread: 0, items: [] },
         recent: [],
       });
+    if (url.pathname === '/api/search' && url.searchParams.get('thumbnails') === '1')
+      return reply({ thumbnails: [{ id: vehicleId, thumbnailUrl: '/fixture-vehicle.svg' }] });
     if (url.pathname === '/api/search')
       return reply({
         vehicles: [
           {
             id: vehicleId,
             primary: vehicle.brand + ' ' + vehicle.model,
-            secondary: vehicle.licensePlate,
+            secondary: '2022 · Matrícula ' + vehicle.licensePlate + ' · AVAILABLE',
+            brand: vehicle.brand,
+            hasPhoto: true,
             href: '/viaturas/' + vehicleId,
+          },
+          {
+            id: 'alternate',
+            primary: 'BMW X1',
+            secondary: '2020 · VIN WBA12345678901234 · RESERVED',
+            brand: 'BMW',
+            hasPhoto: false,
+            href: '/viaturas/alternate',
           },
         ],
         customers: [],
         tasks: [],
-        total: 1,
+        total: 2,
       });
     if (url.pathname === '/api/homepage-highlights/showcase') {
       if (delayVehicleHeader) await new Promise((resolve) => setTimeout(resolve, 270));
@@ -846,7 +858,7 @@ async function searchFlow(page) {
       const start = performance.now();
       const record = (now) => {
         const close = layer.querySelector('button[aria-label="Fechar pesquisa"]');
-        const title = node.querySelector('.tb-page-title');
+        const title = node.querySelector('.tb-page-title, .tb-return');
         const box = close.getBoundingClientRect();
         window.searchFrames.push({
           opacity: Number(getComputedStyle(layer).opacity),
@@ -867,6 +879,16 @@ async function searchFlow(page) {
   await expect(closeSearch).toBeInViewport();
   await input.fill('BMW');
   await expect(topbar.getByRole('option', { name: /BMW Série 3/ })).toBeVisible();
+  const menu = layer.locator('.gs-dropdown');
+  await expect(menu).toHaveCSS('opacity', '1');
+  await expect(menu.locator('.gs-photo')).toHaveCSS('opacity', '1');
+  await expect(menu.locator('.vehicle-status')).toHaveCount(2);
+  assert.equal(await menu.locator('.vehicle-status').evaluateAll(rows => rows.some(node => node.scrollWidth > node.clientWidth)), false);
+  assert.deepEqual(await menu.locator('.is-vehicle').evaluateAll(rows => rows.map(row => row.offsetHeight)), [60, 60]);
+  const menuBox = await menu.boundingBox();
+  const closeBox = await closeSearch.boundingBox();
+  assert.ok(Math.abs(menuBox.x + menuBox.width - closeBox.x - closeBox.width) < 1);
+  assert.equal(await menu.evaluate(el => el.scrollWidth > el.clientWidth), false);
   await expect.poll(() => page.evaluate(() => window.searchFrames.at(-1)?.opacity)).toBe(1);
   const searchMotion = await page.evaluate(() => ({
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -1339,7 +1361,7 @@ test(
     const context = await openSession(1366);
     try {
       const page = await context.newPage();
-      await page.goto(origin + '/viaturas');
+      await page.goto(origin + '/viaturas', { timeout: 60000 });
       await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText('1', {
         timeout: 30000,
       });
@@ -1379,15 +1401,15 @@ test(
         page,
         '.tb-search-inline .gs-dropdown',
         () => field.focus(),
-        [0, 30, 75, 145],
+        [0, 45, 115, 220],
       );
-      assert.deepEqual(opening.durations, [145]);
-      assert.ok(Math.abs(opening.frames[0].y + 4) < 0.1 && opening.frames[0].opacity < 0.02);
+      assert.deepEqual(opening.durations, [220]);
+      assert.ok(Math.abs(opening.frames[0].y + 6) < 0.1 && opening.frames[0].opacity < 0.02);
       assert.ok(Math.abs(opening.frames[0].gap - 2) < 0.1);
       assert.ok(opening.frames[1].y > -4 && opening.frames[1].opacity > 0.25);
       assert.ok(opening.frames[2].y > -1 && opening.frames[2].opacity > 0.7);
       assert.ok(Math.abs(opening.frames[3].y) < 0.01 && opening.frames[3].opacity === 1);
-      assert.ok(Math.abs(opening.frames[3].gap - 6) < 0.1);
+      assert.ok(Math.abs(opening.frames[3].gap - 8) < 0.1);
       assert.ok(opening.frames.every((frame) => frame.height === opening.frames[0].height));
       await expect(dropdown).toHaveCSS('opacity', '1');
       await field.press('Escape');
@@ -1398,7 +1420,7 @@ test(
       await bell.hover();
       const hoverBorder = await desktopHoverBorder(page);
       await expect(bell).toHaveCSS('border-top-color', hoverBorder);
-      assert.deepEqual(await captureOpening(page, '.alerts-panel', () => bell.click()), [195]);
+      assert.deepEqual(await captureOpening(page, '.alerts-panel', () => bell.click()), [220]);
       const alerts = page.locator('.alerts-panel');
       const alertSurfaces = await alerts.evaluate((node) => ({
         header: getComputedStyle(node.querySelector('header')).backgroundColor,
@@ -1449,6 +1471,194 @@ test(
     }
   },
 );
+
+test('location transition carries the vehicle label between parent and title', { timeout: 150000 }, async () => {
+  const context = await openSession(1440);
+  try {
+    const page = await context.newPage();
+    const vehicle = origin + '/viaturas/' + vehicleId;
+    await page.goto(vehicle + '/editar', { timeout: 90000 });
+    await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText('1', { timeout: 30000 });
+    const bar = page.locator('.topbar');
+    const back = bar.locator('.context-back');
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.trailMotion = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (this.matches('[data-location-label]')) {
+          window.trailMotion.push({ label: this.textContent.trim(), from: frames[0].transform });
+        }
+        return animate.call(this, frames, options);
+      };
+    });
+    const search = await bar.locator('.tb-search-inline').boundingBox();
+    const readMotion = () => page.evaluate(() => window.trailMotion.splice(0));
+    const shift = async () => (await readMotion()).find(item => item.label === 'Ficha da viatura')?.from;
+    // Hold page data to distinguish immediate feedback from an animation on load.
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const request = '**/viaturas/' + vehicleId + '/__data.json*';
+    await page.route(request, async route => {
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest(request), back.click({ noWaitAfter: true })]);
+      await expect(bar.locator('[aria-current=page]:visible')).toHaveText('Ficha da viatura');
+      await expect(back).toHaveText('Viaturas');
+      assert.equal(page.url(), vehicle + '/editar');
+      assert.match(await shift(), /^translateX\(-[\d.]+px\)$/);
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL(vehicle);
+    await expect(page.getByRole('link', { name: 'Editar', exact: true }).first()).toBeVisible();
+    assert.deepEqual(await readMotion(), [], 'loading the page must not replay the movement');
+    assert.deepEqual(await bar.locator('.tb-search-inline').boundingBox(), search);
+    await page.getByRole('link', { name: 'Editar', exact: true }).first().click();
+    await expect(page).toHaveURL(vehicle + '/editar');
+    assert.match(await shift(), /^translateX\([1-9][\d.]*px\)$/);
+    await page.setViewportSize({ width: 390, height: 785 });
+    await back.click();
+    await expect(page).toHaveURL(vehicle);
+    await expect(back).toHaveText('Viaturas');
+    assert.deepEqual((await readMotion()).map(item => item.label), ['Viaturas']);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await back.click();
+    await expect(page).toHaveURL(/viaturas$/);
+    assert.deepEqual(await readMotion(), []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('topbar search keeps its size while waiting and ignores obsolete results', { timeout: 120000 }, async () => {
+  const context = await openSession(1366);
+  try {
+    const page = await context.newPage();
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    let waiting = false, fail = true, bmwRequests = 0;
+    await page.route('**/missing-photo.webp', route => route.fulfill({ status: 404 }));
+    await page.route('**/api/search?**', async route => {
+      const q = new URL(route.request().url()).searchParams.get('q');
+      if (new URL(route.request().url()).searchParams.has('thumbnails')) {
+        return route.fulfill({ json: { thumbnails: [
+          { id: vehicleId, thumbnailUrl: '/missing-photo.webp', thumbnailOriginalUrl: '/fixture-vehicle.svg' },
+        ] } });
+      }
+      if (q === 'BMW') bmwRequests++;
+      if (q === 'slow') { waiting = true; await held; }
+      if (q === 'retry' && fail) {
+        fail = false;
+        return route.fulfill({ status: 503 });
+      }
+      const vehicles = q === 'empty' ? [] : [{
+        id: vehicleId, primary: q + ' Touring', secondary: '2022 · Matrícula 52-PA-15 · AVAILABLE',
+        href: '/viaturas/' + vehicleId, brand: 'BMW', hasPhoto: true,
+      }];
+      if (q === 'VIN') {
+        vehicles.push({
+          id: 'vin', primary: 'BMW Touring com uma designação de teste muito comprida',
+          secondary: '2021 · VIN WBA12345678901234 · RESERVED', brand: 'BMW', hasPhoto: false,
+          href: '/viaturas/vin',
+        });
+      }
+      return route.fulfill({ json: { vehicles, customers: [], tasks: [], invoices: [], total: vehicles.length } });
+    });
+    await page.goto(origin + '/viaturas', { timeout: 85000 });
+    const bar = page.locator('.topbar');
+    await expect(bar.getByRole('button', { name: 'Alertas', exact: true })).toContainText('1', { timeout: 40000 });
+    const field = bar.locator('.tb-search-inline input');
+    const menu = bar.locator('.tb-search-inline .gs-dropdown');
+    await page.keyboard.press('Control+k');
+    await expect(field).toBeFocused();
+    await expect(menu.getByRole('group', {name:'Acesso rápido'})).toBeVisible();
+    await expect(menu).toHaveCSS('opacity', '1');
+    const start = await menu.boundingBox();
+    await field.fill('slow');
+    await expect.poll(() => waiting).toBe(true);
+    await expect(menu.locator('.gs-scroll')).toHaveAttribute('inert', '');
+    assert.equal((await menu.boundingBox()).height, start.height);
+    await field.press('ArrowDown');
+    assert.equal(await field.getAttribute('aria-activedescendant'), null);
+    await menu.evaluate(node => {
+      window.searchResize = new Promise(resolve => {
+        const samples = [];
+        const watch = new ResizeObserver(() => samples.push(node.offsetHeight));
+        watch.observe(node);
+        node.addEventListener('transitionend', event => {
+          if (event.target === node && event.propertyName === 'height') {
+            watch.disconnect();
+            resolve(samples);
+          }
+        });
+      });
+    });
+    await field.fill('BMW');
+    await expect(menu.getByRole('option', {name:/BMW Touring/})).toContainText('Disponível');
+    await expect(menu.locator('.gs-plate')).toContainText('52-PA-15');
+    const photo = menu.locator('.gs-photo');
+    await expect(photo).toHaveCSS('opacity', '1');
+    await expect(photo).toHaveAttribute('src', '/fixture-vehicle.svg');
+    const frame = menu.locator('.gs-item-icon:has(.gs-photo)');
+    const square = await frame.boundingBox();
+    assert.equal(square.height, square.width);
+    release();
+    const samples = await page.evaluate(() => Promise.race([window.searchResize, new Promise(r=>setTimeout(()=>r([]),1500))]));
+    const end = await menu.boundingBox();
+    assert.ok(samples.some(height => height > end.height && height < start.height), JSON.stringify(samples));
+    assert.equal(start.y, end.y);
+    await expect(menu.getByRole('option', {name:/slow Touring/})).toHaveCount(0);
+    const row = menu.getByRole('option', {name:/BMW Touring/});
+    const plate = await menu.locator('.gs-plate').boundingBox();
+    const geometry = () => row.evaluate(el => {
+      const img = el.querySelector('img.gs-photo');
+      return [el.offsetHeight, img.offsetWidth, img.offsetHeight, getComputedStyle(img).transform];
+    });
+    const initial = await geometry();
+    assert.equal(initial[0], 60);
+    assert.equal(initial[3], 'none');
+    await row.hover();
+    await expect.poll(async () => (await frame.boundingBox()).width).toBe(initial[1]);
+    assert.ok(initial[1] > square.width * 1.4);
+    assert.deepEqual(await geometry(), initial);
+    assert.deepEqual(await menu.locator('.gs-plate').boundingBox(), plate);
+    await field.hover();
+    await expect.poll(async () => (await frame.boundingBox()).width).toBe(square.width);
+    await field.press('ArrowDown');
+    await expect(menu.getByRole('option', {selected:true})).toContainText('BMW');
+    await expect.poll(async () => (await frame.boundingBox()).width).toBe(initial[1]);
+    await field.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await field.click();
+    await expect(menu.getByRole('option', { name: /BMW Touring/ })).toBeVisible();
+    await expect(bar.locator('.gs-lens.waiting')).toHaveCount(0);
+    await expect(menu).toHaveCSS('opacity', '1');
+    assert.equal(bmwRequests, 1);
+    await field.fill('VIN');
+    await expect(menu.locator('.gs-vin')).toContainText('WBA12345678901234');
+    const rows = menu.getByRole('option');
+    assert.equal((await rows.first().boundingBox()).height, (await rows.last().boundingBox()).height);
+    await rows.last().hover();
+    await expect(rows.last()).toHaveAttribute('aria-selected', 'true');
+    await expect(rows.last().locator('.gs-item-icon')).toHaveCSS('width', square.width + 'px');
+    await field.hover();
+    await expect(rows.last()).toHaveAttribute('aria-selected', 'false');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await field.fill('empty');
+    await expect(menu.getByText('Sem resultados', {exact:true})).toBeVisible();
+    await field.fill('retry');
+    await menu.getByRole('button', {name:'Tentar novamente'}).click();
+    await expect(menu.getByRole('option')).toContainText('retry Touring');
+    await expect(field).toBeFocused();
+    await bar.getByRole('button',{name:'Limpar pesquisa'}).click();
+    await expect(menu.getByRole('group', {name:'Acesso rápido'})).toBeVisible();
+    await field.press('Escape');
+    await expect(menu).toHaveCount(0);
+  } finally { await context.close(); }
+});
 
 test('real CRM desktop photo rail and thumbnails stay in sync', { timeout: 90000 }, async () => {
   const context = await openSession(1366);
@@ -2421,7 +2631,8 @@ for (const [width, reduced] of [
         opacities.some((value) => value > 0.03 && value < 0.97),
         !reduced,
       );
-      await alerts.getByRole('button', { name: /Em stock acima do prazo/ }).tap();
+      await expect(alerts.getByRole('tab', { name: /^Stock/, selected: true })).toBeVisible();
+      await expect(alerts.getByRole('heading', { name: /Em stock acima do prazo/ })).toBeVisible();
       await expect(alerts.getByRole('link', { name: 'Ver viaturas' })).toHaveAttribute('href', '/viaturas?agedStock=true');
       await alerts.getByRole('button', { name: 'Fechar alertas' }).tap();
       await expect(bell).toBeFocused();
@@ -2590,7 +2801,7 @@ test(
                 height: document.scrollingElement.scrollHeight,
                 editorPresent: !!document.querySelector('.vehicle-edit-page'),
                 highlight: document.querySelector('.vehicle-actions a[href*="site/destaques"]')?.textContent?.trim(),
-                channels: [...document.querySelectorAll('.vehicle-heading .published-channels [role="img"]')]
+                channels: [...document.querySelectorAll('.vehicle-heading .published-channels :is(a, [role="img"])')]
                   .map((icon) => icon.getAttribute('aria-label')),
               });
             }
@@ -2601,12 +2812,13 @@ test(
         });
         await expect(page).toHaveURL(origin + detail);
         await expect(heading).toBeVisible();
+        await expect(page.locator('.topbar .context-back')).toHaveAttribute('href', '/viaturas');
         await page.waitForFunction(() => window.detailReturnY.length === 18);
         const samples = await page.evaluate(() => window.detailReturnY);
         assert.ok(samples.every(({ editorPresent }) => !editorPresent));
         for (const sample of samples) {
           assert.equal(sample.highlight, 'Ver destaque');
-          assert.deepEqual(sample.channels, ['Website', 'Facebook']);
+          assert.deepEqual(sample.channels, ['Ver ficha pública no Website (abre num novo separador)', 'Facebook']);
         }
         delayVehicleHeader = false;
         const height = samples.at(-1).height;
@@ -2615,6 +2827,7 @@ test(
         await page.evaluate(() => history.forward());
         await expect(page).toHaveURL(origin + edit);
         await expect(mileage).toHaveValue('84\u00a0250');
+        await expect(page.locator('.topbar .context-back')).toHaveAttribute('href', detail);
         await expect
           .poll(async () => Math.abs((await position()) - savedEditY))
           .toBeLessThanOrEqual(2);
@@ -2622,6 +2835,7 @@ test(
           await mileage.fill('91234');
           await page.evaluate(() => history.back());
           await expect(page.getByRole('heading', { name: 'Sair desta página?' })).toBeVisible();
+          await expect(page.locator('.topbar .context-back')).toHaveAttribute('href', detail);
           await page.getByRole('button', { name: 'Ficar na página' }).click();
           await expect(page).toHaveURL(origin + edit);
           await expect(mileage).toHaveValue('91\u00a0234');
