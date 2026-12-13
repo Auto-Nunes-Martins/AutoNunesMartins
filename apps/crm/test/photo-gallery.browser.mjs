@@ -198,7 +198,7 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
       assert.equal(await savedToast.getAttribute('data-tone'), 'success');
       assert.equal(await savedToast.locator('.copy p').evaluate(label => getComputedStyle(label).fontWeight), '700');
       const statusColors = await savedToast.locator('strong, .copy p, .copy small, .status-surface-icon').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
-      assert.equal(new Set(statusColors).size, 1);
+      assert.equal(new Set(statusColors).size, 3, 'confirmation, vehicle and supporting text have distinct emphasis');
       const bounds=await page.locator('.vehicle-success').evaluate(root=>{
         const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
         return {root:box(root),frame:box(root.querySelector('.vehicle-image')),image:box(root.querySelector('img')),badge:box(root.querySelector('.status-surface-icon')),copy:box(root.querySelector('.copy')),title:box(root.querySelector('.saved-title')),titleCopy:box(root.querySelector('.vehicle-link > span:first-child'))};
@@ -207,8 +207,8 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
       assert.ok(bounds.image.right<=bounds.frame.right+1&&bounds.image.bottom<=bounds.frame.bottom+1,'image stays in thumbnail frame');
       assert.ok(bounds.frame.right < bounds.copy.x, 'vehicle details sit beside the thumbnail');
       assert.ok(bounds.title.bottom < bounds.frame.y && bounds.title.x === bounds.frame.x, 'the toast title sits above the thumbnail');
-      assert.ok(bounds.titleCopy.right < bounds.badge.x &&
-        bounds.badge.bottom < bounds.frame.y, 'the success badge follows the heading above the thumbnail');
+      assert.ok(bounds.badge.right < bounds.titleCopy.x &&
+        bounds.badge.bottom < bounds.frame.y, 'the success badge precedes the heading above the thumbnail');
       const cardLink = savedToast.getByRole('link', { name: /Abrir ficha da viatura no CRM/ });
       assert.equal(await cardLink.getAttribute('href'), '/viaturas/test-vehicle');
       assert.ok(await cardLink.evaluate(link => {
@@ -219,7 +219,7 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
       assert.equal(bounds.root.width, width === 1366 ? 488 : width - 32, 'the larger toast uses the available width');
       await page.screenshot({path:path.join(appRoot,'.svelte-kit',`vehicle-toast-${width}-${theme}.png`)});
       if(width===1366&&theme==='light'&&dimensions[0]===700){await page.mouse.move(0,0);await page.locator('.vehicle-success').waitFor({state:'detached',timeout:8500});}
-      else{await page.evaluate(()=>window.dismissSaved());await page.locator('.vehicle-success').waitFor({state:'detached'});}
+      else{await savedToast.getByRole('button',{name:'Fechar notificação'}).click();await page.locator('.vehicle-success').waitFor({state:'detached'});}
     }
     assert.deepEqual(errors,[]);
   }catch(error){await page.screenshot({path:path.join(appRoot,'.svelte-kit',`photo-failure-${width}-${theme}.png`)});throw error;}

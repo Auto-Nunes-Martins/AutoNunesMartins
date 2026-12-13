@@ -613,12 +613,18 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) {
   --edit-color-transition: 180ms ease;
 }
 body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='dirty']) { --edit-accent: var(--color-warning); }
-body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='saving']) { --edit-accent: var(--color-info); }
-body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='success']) {
+body:has(.sale-workflow[data-edit-tone='saving']) { --edit-accent: var(--color-info); }
+body:has(.sale-workflow[data-edit-tone='success']) {
   --edit-accent: var(--color-success);
   --edit-color-transition: 440ms cubic-bezier(.22, .62, .28, 1);
 }
 body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='error']) { --edit-accent: var(--color-danger); }
+body:has(.vehicle-edit-page[data-edit-tone]) {
+  --edit-color-transition: 380ms cubic-bezier(.22, .62, .28, 1);
+}
+body:has(.vehicle-edit-page[data-edit-tone='dirty']) {
+  --edit-accent: color-mix(in srgb, var(--color-warning) 68%, var(--color-text-faint));
+}
 body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .app-wedge {
   background: var(--edit-accent);
   opacity: .78;

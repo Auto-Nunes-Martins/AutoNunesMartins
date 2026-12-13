@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicationFormats, type PublicationFormat } from './publicationFormats';
   import { ChevronLeft, ChevronRight, Images } from 'lucide-svelte';
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
@@ -11,7 +12,7 @@
     price,
     description,
   }: {
-    channel: 'instagram' | 'olx';
+    channel: PublicationFormat;
     photos: SignedVariantPhoto[];
     title: string;
     facts: string[];
@@ -27,7 +28,7 @@
 <section
   class="format"
   class:listing={!instagram}
-  aria-label={'Pré-visualização de ' + (instagram ? 'Instagram' : 'OLX')}
+  aria-label={'Pré-visualização de ' + publicationFormats[channel]}
 >
   <div class="media">
     {#if photo?.url}<img
@@ -54,7 +55,7 @@
     {/if}
   </div>
   <div class="copy">
-    <span>{instagram ? 'Carrossel · Instagram' : 'Anúncio · OLX'}</span>
+    <span>{instagram ? 'Carrossel' : 'Anúncio'} · {publicationFormats[channel]}</span>
     <strong>{title}</strong>
     {#if !instagram}<b>{price}</b>
       <p>{facts.filter(Boolean).join(' · ')}</p>{/if}

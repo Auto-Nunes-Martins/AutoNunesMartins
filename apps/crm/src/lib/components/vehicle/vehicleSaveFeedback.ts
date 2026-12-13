@@ -16,9 +16,10 @@ export function vehicleSavedFeedback(value: {
   const localFile = value.photo?.preparedFile ?? value.photo?.file;
   const ownedUrl = !!localFile;
   const imageUrl = localFile ? URL.createObjectURL(localFile) : value.photo?.url;
-  return toast.custom(VehicleSavedToast as unknown as ComponentType, {
+  const id = toast.custom(VehicleSavedToast as unknown as ComponentType, {
     componentProps: {
       title: value.title,
+      onclose: () => toast.dismiss(id),
       label: `${value.brand} ${value.model} · ${value.year}`,
       detail: value.detail,
       imageUrl,
@@ -28,4 +29,5 @@ export function vehicleSavedFeedback(value: {
     },
     duration: value.onlineUrl ? 10000 : 6500,
   });
+  return id;
 }

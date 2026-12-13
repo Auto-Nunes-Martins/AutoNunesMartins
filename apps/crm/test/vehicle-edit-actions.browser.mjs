@@ -185,7 +185,8 @@ for (const width of [390, 1366])
         assert.equal(await fb.isChecked(), false);
         assert.deepEqual(calls, []);
         const header = page.locator('.edit-heading');
-        await expect(header.getByRole('heading', {name:/Editar Dacia Jogger/})).toBeVisible();
+        await expect(header.getByRole('heading', {name:/Editar viatura Dacia Jogger/})).toBeVisible();
+        await expect(header.locator('.vehicle-plate')).toHaveCount(0);
         if (width === 1366) {
           const title = await header.getByRole('heading').boundingBox();
           const channels = await header.locator('.published-channels').boundingBox();
@@ -200,7 +201,7 @@ for (const width of [390, 1366])
         const site = panel.getByRole('button', { name: 'Website · detalhes de publicação' });
         const social = panel.getByRole('button', { name: 'Facebook · detalhes de publicação' });
         const destinations = panel.locator('.channel[aria-expanded]');
-        await expect(destinations).toHaveCount(4);
+        await expect(destinations).toHaveCount(6);
         await expect(panel.locator('.channel[aria-expanded="true"]')).toHaveCount(0);
         await site.click();
         await expect(site).toHaveAttribute('aria-expanded', 'true');
@@ -272,7 +273,7 @@ for (const width of [390, 1366])
             assert.ok(Math.abs(directions[0]-directions[1])<80,name+' has comparable opening and closing motion');
           }
         }
-        for (const channel of ['Instagram', 'OLX']) {
+        for (const channel of ['Instagram', 'OLX', 'Standvirtual', 'PiscaPisca']) {
           const previewSwitch = panel.getByRole('checkbox', { name: 'Publicar no ' + channel });
           await expect(previewSwitch).toBeDisabled();
           await expect(previewSwitch).not.toBeChecked();
@@ -289,10 +290,15 @@ for (const width of [390, 1366])
         await expect(fb).not.toBeChecked();
         assert.deepEqual(calls, []);
         failLookup = true;
-        await fb.focus();
         const heading = panel.locator(':scope > header');
         const headingHeight = (await heading.boundingBox()).height;
-        await fb.press('Space');
+        await expect(panel.getByText('O que quer publicar?')).toBeVisible();
+        await expect(panel.locator('.post-image img')).toHaveCount(4);
+        assert.deepEqual(calls, []);
+        await panel.getByRole('checkbox', { name: 'Anúncio de chegada' }).check();
+        await expect(fb).toBeChecked();
+        await expect(panel.getByRole('checkbox', { name: 'Galeria da viatura' })).not.toBeChecked();
+        await panel.getByRole('checkbox', { name: 'Galeria da viatura' }).check();
         await expect(panel.getByText('Não foi possível confirmar a Página.')).toBeVisible();
         await expect(social).toHaveAccessibleDescription('Ligação por confirmar');
         assert.equal((await heading.boundingBox()).height, headingHeight);
@@ -475,15 +481,15 @@ for (const width of [390, 1366])
         assert.equal(await galleryText.inputValue(), 'Texto escolhido');
         await arrival.uncheck();
         await expect(social).toHaveAccessibleDescription('Publicar galeria ao guardar');
-        assert.equal(await page.locator('.timing').innerText(), 'Agora, ao confirmar');
+        await expect(page.locator('.timing')).toHaveText(['Agora, ao confirmar']);
         await gallery.uncheck();
         await expect(panel.getByRole('textbox')).toHaveCount(0);
-        await page.getByText('Escolha um post ou desmarque Facebook.').waitFor();
-        await send.click();
-        await expect(page.locator('.edit-errors')).toContainText('Reveja os posts do Facebook');
+        await expect(fb).not.toBeChecked();
+        await expect(panel.getByText('O que quer publicar?')).toBeVisible();
+        await expect(send).toBeDisabled();
         assert.equal(saves, 0);
         await arrival.check();
-        assert.equal(await page.locator('.timing').innerText(), 'Agora, ao confirmar');
+        await expect(page.locator('.timing')).toHaveText(['Agora, ao confirmar']);
         await gallery.check();
         await reviewGallery.click();
         assert.equal(await galleryText.inputValue(), 'Texto escolhido');
@@ -621,7 +627,9 @@ for (const width of [390, 1366]) test(`Facebook post-management preview is rever
     await expect(originalHistory.getByText(/Agendada para/)).toBeVisible();
     await page.locator('#publicacao-facebook').screenshot({ path: path.join(appRoot, '.svelte-kit', `facebook-gestao-atual-${width}.png`), animations: 'disabled', style: '.edit-save-top {visibility:hidden!important}' });
     await historyToggle.click();
-    await page.getByRole('button', { name: 'Experimentar gestão por post' }).click();
+    await expect(page.getByRole('button', { name: 'Experimentar gestão por post' })).toHaveCount(0);
+    await page.goto(origin + '/?facebook=cards');
+    await page.waitForFunction(() => window.reviewReady);
     const management = page.getByRole('region', { name: 'Pré-visualização da gestão de posts' });
     const arrival = management.getByRole('region', { name: 'Anúncio de chegada' });
     const gallery = management.getByRole('region', { name: 'Galeria da viatura' });
@@ -796,6 +804,9 @@ for (const websiteAction of ['publish', 'update', 'unchanged', 'private']) test(
     assert.deepEqual(facebookWrites, []);
     const report = page.locator('[data-save-progress]');
     const actions = report.getByRole('group', { name: 'Ações de publicação' });
+    const details = page.locator('.edit-progress-toggle');
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await details.click();
     await expect(actions.getByText('A pedir publicação no Facebook', { exact: true })).toBeVisible();
     await expect(actions.locator('svg.lucide-facebook')).toHaveCount(1);
     if (websiteAction === 'publish') await expect(actions).toContainText('A publicar no Website');
@@ -815,7 +826,7 @@ for (const websiteAction of ['publish', 'update', 'unchanged', 'private']) test(
       await expect(disclosure).toHaveCSS('opacity', '1');
       await toolbar.screenshot({ path: path.join(appRoot, '.svelte-kit', 'save-destination-actions-desktop.png'), animations: 'disabled' });
       await page.setViewportSize({ width: 390, height: 900 });
-      await page.getByRole('button', { name: 'Etapas', exact: true }).click();
+      await expect(details).toHaveAccessibleName('Minimizar');
       await expect(actions).toContainText('Website atualizado');
       assert.equal(await report.evaluate((panel) => panel.scrollWidth > panel.clientWidth), false);
       await expect(disclosure).toHaveCSS('opacity', '1');
@@ -1114,7 +1125,7 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
       getComputedStyle(document.querySelector('.header-ambient'), '::before').backgroundColor,
       getComputedStyle(document.querySelector('#vehicle-edit-actions .edit-save')).borderInlineStartColor,
       getComputedStyle(document.querySelector('.edit-progress-clip'), '::after').borderInlineStartColor,
-      getComputedStyle(document.querySelector('[data-save-progress] .save-icon')).color,
+      getComputedStyle(document.querySelector('.edit-state .state-icon')).color,
     ]);
     await expect(toolbar).toHaveAttribute('data-tone','saved');
     const website = page.getByRole('button', { name: 'Website · detalhes de publicação' });
@@ -1151,10 +1162,17 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     await expect(toolbar).toHaveAttribute('data-tone','saving');
     const savingScroll = await page.evaluate(() => scrollY);
     assert.ok(Math.abs(savingScroll - beforeSaveScroll) <= 5, `Starting the save changed scroll from ${beforeSaveScroll} to ${savingScroll}.`);
-    if (width === 390) {
-      const bounds = await toolbar.getByRole('button', { name: 'Etapas', exact: true }).boundingBox();
-      await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    }
+    const details = toolbar.getByRole('button', { name: 'Detalhes', exact: true });
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await expect(toolbar.locator('.edit-progress-disclosure')).toHaveCSS('opacity', '0');
+    await expect(toolbar.locator('.edit-state [role=status]')).toHaveText('A guardar as alterações…');
+    await expect(toolbar.locator('.edit-progress-line')).toBeVisible();
+    await expect(toolbar.locator('.edit-actions')).toBeHidden();
+    await expect(toolbar.locator('.edit-actions .primary')).toBeDisabled();
+    assert.ok(buttonBounds.height >= 44 && (await toolbar.boundingBox()).height >= (width === 390 ? 116 : 86));
+    // Click at the visible position. Locator.click scrolls the sticky element back to its flow position in Chromium.
+    const bounds = await details.boundingBox();
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await expect(progress).toBeInViewport();
     const disclosure = toolbar.locator('.edit-progress-disclosure');
     await expect(disclosure).toHaveCSS('position', 'absolute');
@@ -1162,15 +1180,12 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     release();
     await expect(toolbar).toHaveAttribute('data-tone','success');
     const confirmedAt = Date.now();
-    const green = await token('--color-success');
-    assert.equal(await accent(),green);
-    if (width === 1366) {
-      await expect(progress).toHaveCSS('transition-duration', '0.44s, 0.44s, 0.44s');
-      await expect(page.locator('.app-wedge')).toHaveCSS('transition-duration', '0.44s');
-      await expect(progress.locator('.save-icon svg')).toHaveCSS('animation-duration', '0.44s');
-    }
+    assert.equal(await accent(), await token('--color-text-faint'));
     const greenColor = await colorToken('--color-success');
-    await expect.poll(feedbackColors).toEqual(Array(5).fill(greenColor));
+    const pageGray = await colorToken('--color-text-faint');
+    const toolbarGray = await colorToken('--color-text-muted');
+    const edge = await colorToken('--color-border-strong');
+    await expect.poll(feedbackColors).toEqual([pageGray, pageGray, edge, edge, greenColor]);
     await expect(progress).toContainText('Gravação concluída');
     await expect(progress).toBeInViewport();
     await expect(website).toHaveAttribute('aria-expanded', String(width !== 390));
@@ -1191,9 +1206,7 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     assert.equal(await page.evaluate(()=>window.reviewNavigation),undefined);
     await expect(toolbar).toHaveAttribute('data-tone','saved');
     assert.equal(await accent(),await token('--color-text-faint'));
-    const pageGray = await colorToken('--color-text-faint');
-    const toolbarGray = await colorToken('--color-text-muted');
-    await expect.poll(feedbackColors).toEqual([pageGray, pageGray, toolbarGray, greenColor, greenColor]);
+    await expect.poll(feedbackColors).toEqual([pageGray, pageGray, edge, edge, toolbarGray]);
     const toggle = toolbar.locator('.edit-progress-toggle');
     const frame = toolbar.locator('.edit-progress-clip');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -1201,7 +1214,8 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     assert.ok(Date.now() - confirmedAt >= 9_500, 'the completed stages stay open for ten seconds');
     await expect(toggle).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
     await expect(toggle).not.toHaveCSS('color', greenColor);
-    await expect(toggle.locator('.lucide-list-checks')).toHaveCSS('color', greenColor);
+    await expect(toggle).toHaveAccessibleName('Detalhes');
+    await expect(toggle.locator('.lucide-chevron-down')).toBeVisible();
     await expect(toggle).toHaveAccessibleDescription('Gravação concluída');
     if (width === 1366) {
       await expect(disclosure).toHaveCSS('transition-duration', '0.74s, 0.74s, 0.54s');
@@ -1229,7 +1243,7 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(progress).toContainText('Gravação concluída');
-    await expect.poll(() => frame.evaluate((panel) => getComputedStyle(panel, '::after').borderInlineStartColor)).toBe(greenColor);
+    await expect.poll(() => frame.evaluate((panel) => getComputedStyle(panel, '::after').borderInlineStartColor)).toBe(edge);
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(disclosure).toHaveCSS('position', 'static');
     await expect.poll(() => progress.evaluate((panel) => {
@@ -1241,7 +1255,7 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
     const fullSize = await progress.boundingBox();
     for (const target of [800, 0]) {
       const frames = await progress.evaluate(async (panel, target) => {
-        const icon = panel.querySelector('.save-icon');
+        const icon = panel.querySelector('.save-heading');
         const marker = panel.querySelector('.step-marker');
         window.scrollTo({ top: target, behavior: 'instant' });
         const samples = [];
@@ -1254,13 +1268,13 @@ for (const width of [1366,390]) test(`confirmed save stays at the progress panel
       }, target);
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       await expect(progress.locator('.step-marker').first()).toHaveCSS('width', target ? '28px' : '34px');
-      await expect(heading.locator('.save-detail')).toHaveCSS('opacity', target ? '0' : '1');
+      await expect(heading.locator('.save-detail')).toHaveCSS('opacity', '1');
       const resized = await progress.boundingBox();
       if (target) assert.ok(resized.height < fullSize.height - 20, 'the sticky confirmation uses less height');
       else assert.ok(Math.abs(resized.height - fullSize.height) <= 1, 'the full size returns at the top');
       if (width === 1366) assert.ok(frames.some(([height, icon, marker]) =>
-        height < fullSize.height && icon > 32 && icon < 42 && marker > 28 && marker < 34,
-      ), 'the panel, confirmation icon and markers change size together while scrolling');
+        height < fullSize.height && icon > 0 && marker > 28 && marker < 34,
+      ), 'the panel and markers change size together while the description stays readable');
     }
     assert.equal(await page.evaluate(()=>window.reviewHasUnsavedForms()),false);
     await expect(page.getByRole('link',{name:'Ver online',exact:true})).toHaveCount(0);
@@ -1349,10 +1363,16 @@ for (const width of [390, 1366]) test(`photo removal progress follows the editor
     await page.getByRole('button', { name: 'Confirmar e guardar alterações', exact: true }).click();
 
     const toggle = toolbar.locator('.edit-progress-toggle');
-    await expect(toggle).toHaveAttribute('aria-expanded', String(width !== 390));
-    await page.evaluate(() => window.scrollBy(0, 450));
-    await expect(toggle).toHaveAttribute('aria-expanded', String(width !== 390));
-    if (width === 390) await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // Let the last-photo collapse finish before measuring the fully docked toolbar.
+    await page.locator('.photo-draft').evaluate(node =>
+      Promise.all(node.getAnimations().map(animation => animation.finished)),
+    );
+    await page.evaluate(() => window.scrollTo({ top: 650, behavior: 'instant' }));
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toolbar).toHaveCSS('--vehicle-edit-dock', '1');
+    const bounds = await toggle.boundingBox();
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await expect(report.locator('[aria-current=step]')).toHaveText(/Atualizar galeria/);
     await expect(report.locator('[aria-current=step] svg.lucide-images')).toHaveCount(1);
     await expect(report).toContainText('A retirar uma fotografia da ficha.');
@@ -1362,13 +1382,13 @@ for (const width of [390, 1366]) test(`photo removal progress follows the editor
       getComputedStyle(step, '::before').content !== 'none',
     ));
     await expect(report.getByRole('progressbar')).toHaveCount(0);
-    await expect(toggle).toHaveAccessibleName('Esconder etapas');
+    await expect(toggle).toHaveAccessibleName('Minimizar');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const compactStatus = toolbar.locator('.edit-state').getByRole('status');
     await expect(compactStatus).toHaveText('A atualizar a galeria…');
     await expect(compactStatus).toBeVisible();
-    assert.ok(await compactStatus.evaluate(status => getComputedStyle(status.parentElement, '::before').content !== 'none'));
+    await expect(toolbar.locator('.state-icon .lucide-loader-circle')).toBeVisible();
     const line = toolbar.locator('.edit-progress-line');
     await expect(line).toBeVisible();
     await expect(line).toHaveCSS('height', '2px');
@@ -1390,7 +1410,7 @@ for (const width of [390, 1366]) test(`photo removal progress follows the editor
         edge.bottom <= frame.bottom - parseFloat(outer.borderBottomWidth) + .1 &&
         inner.overflow === 'hidden' &&
         Math.abs(startRadius[0] - (radius - parseFloat(outer.borderLeftWidth))) < .1 &&
-        Math.abs(startRadius[1] - (radius - parseFloat(outer.borderBottomWidth))) < .1;
+        Math.abs((startRadius[1] ?? startRadius[0]) - (radius - parseFloat(outer.borderBottomWidth))) < .1;
     }), 'the compact progress is clipped to the rounded interior and clears the borders');
     await expect(toggle).toBeInViewport();
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1421,8 +1441,8 @@ for (const width of [390, 1366]) test(`photo removal progress follows the editor
     await toggle.click();
     await expect(line).toHaveCount(0);
     await expect.poll(() => toolbar.locator('.edit-progress-clip').evaluate((panel) =>
-      getComputedStyle(panel, '::after').borderInlineStartColor,
-    )).toBe(accent);
+      getComputedStyle(panel, '::after').borderInlineStartColor === getComputedStyle(panel.closest('#vehicle-edit-actions').querySelector('.edit-save')).borderInlineStartColor,
+    )).toBe(true);
     await expect(report.locator('[aria-current=step]')).toBeInViewport();
     await expect(report.locator('[aria-current=step]')).toHaveText(/Confirmar gravação/);
     await expect(report).toContainText('A conferir os dados guardados na ficha.');
@@ -1472,7 +1492,7 @@ for (const applied of [true, false]) test(`interrupted photo removal can be chec
     const confirm = page.getByRole('button', { name: 'Confirmar e guardar alterações', exact: true });
     const gallery = page.locator('.photo-draft');
     await expect(gallery.getByRole('button', { name: 'Escolher fotografias' })).toBeVisible();
-    await expect.poll(() => gallery.locator('.cover-image img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect.poll(() => gallery.locator('.photo-card.is-cover img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Eliminar fotografia 1', exact: true }).click();
     await save.click();
     await confirm.click();
@@ -1488,8 +1508,8 @@ for (const applied of [true, false]) test(`interrupted photo removal can be chec
     await page.getByRole('button', { name: 'Rever alterações', exact: true }).click();
     if (applied) await expect(save).toBeDisabled();
     else await expect(save).toBeEnabled();
-    await expect(gallery.getByText('A foto principal aparece aqui')).toBeVisible();
-    await expect(gallery.getByRole('button', { name: 'Escolher fotografias' })).toBeEnabled();
+    await expect(gallery.getByText(/A primeira será a foto principal/)).toBeVisible();
+    await expect(gallery.getByRole('button')).toHaveCount(1);
     await expect(gallery.getByRole('button', { name: 'Adicionar fotografias' })).toBeEnabled();
     assert.equal(submissions, 1);
     assert.equal(saved.vehicle.photos.length, applied ? 0 : 1);
@@ -1618,6 +1638,11 @@ test('failed or unconfirmed saves retain edits and never return', {timeout:12000
       await expect(page.locator('[name=model]'), `the draft survives the ${failure} failure`).toHaveValue('Rascunho protegido');
       assert.equal(await page.locator('.vehicle-edit-page').isVisible(),true);
       if(failure==='validation'||failure==='atomic')await page.locator('.edit-errors').waitFor();
+      if (['validation','description','upload'].includes(failure)) {
+        const toggle = page.locator('.edit-progress-toggle');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
+      }
       if (failure === 'validation') {
         const label = page.locator('.edit-errors small').filter({ hasText: /^Identificação da viatura$/ });
         const color = (name) => label.evaluate((node, name) => {
@@ -1629,9 +1654,7 @@ test('failed or unconfirmed saves retain edits and never return', {timeout:12000
         await expect(label).toHaveCSS('color', errorRed);
         await expect(page.locator('.edit-errors button svg.lucide-arrow-up-right')).toHaveCSS('color', errorRed);
         const toolbar = page.locator('#vehicle-edit-actions');
-        await expect.poll(() => toolbar.locator('.edit-state').evaluate((state) =>
-          getComputedStyle(state, '::before').backgroundColor,
-        )).toBe(errorRed);
+        await expect(toolbar.locator('.state-icon .lucide-triangle-alert')).toHaveCSS('color', errorRed);
         await expect(toolbar.locator('.edit-progress-disclosure')).toHaveCSS('opacity', '1');
         await page.locator('.edit-errors').screenshot({
           path: path.join(appRoot, '.svelte-kit', 'save-validation-error.png'),
@@ -1681,7 +1704,7 @@ test('failed or unconfirmed saves retain edits and never return', {timeout:12000
         await expect(page.locator('[name=description]:visible')).toHaveValue('Nota guardada noutro separador');
         const gallery = page.locator('.photo-draft');
         await expect(gallery.getByRole('button', { name: 'Escolher fotografias' })).toBeEnabled();
-        await expect.poll(() => gallery.locator('.cover-image img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+        await expect.poll(() => gallery.locator('.photo-card.is-cover img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
         if (failure === 'stale') {
           const draftImage = gallery.locator('.photo-card[data-photo-path^="draft:"] img');
           await expect.poll(() => draftImage.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
@@ -1757,7 +1780,11 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`direct p
     await expect(page.getByRole('link',{name:/Escolher destinos|Voltar às ações do topo/})).toHaveCount(0);
     await toolbar.screenshot({path:path.join(appRoot,`.svelte-kit/guardar-top-${width}-${theme}.png`)});
     assert.equal(await save().isDisabled(),true);assert.equal(await action().isDisabled(),false);await action().check();assert.equal(posts.length,0);await save().click();await page.waitForFunction(()=>!!document.querySelector('[name="salePrice"][aria-invalid=true]'));assert.equal(posts.length,1);await expect(status).toHaveCount(0);
-    await expect(toolbar.getByRole('button', { name: '1 ponto a rever' })).toHaveAttribute('aria-expanded', 'true');
+    const review = toolbar.getByRole('button', { name: '1 ponto a rever' });
+    await expect(review).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[name="salePrice"]')).toBeFocused();
+    await review.click();
+    await expect(review).toHaveAttribute('aria-expanded', 'true');
     await page.locator('.edit-errors button').first().click();
     await expect(page.locator('[name="salePrice"]')).toBeFocused();
     await page.locator('[name="model"]').fill('Rascunho mantido');await page.locator('[name="salePrice"]').fill('18000');await expect(action()).toBeChecked();await save().click();await page.waitForFunction(()=>document.querySelector('.edit-heading .published-channels')?.textContent.includes('Publicado'));
@@ -2026,6 +2053,80 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test(`website 
 });
 
 
+for (const width of [1366, 320]) test(`cancel photo save before commitment at ${width}px`, { timeout: 90000 }, async () => {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
+  const page = await context.newPage();
+  const saved = fixture(), uploads = [], writes = [];
+  let prepare, resume, commit;
+  const preparing = new Promise(resolve => { prepare = resolve; });
+  const uploading = new Promise(resolve => { resume = resolve; });
+  const committing = new Promise(resolve => { commit = resolve; });
+  await page.route('**/*photoPreparation.worker*', async route => {
+    if (new URL(route.request().url()).searchParams.has('worker_file')) await preparing;
+    await route.continue();
+  });
+  await page.route('**/photos/staging', route => route.fulfill({ json: { missingPaths: [] } }));
+  await page.route('**/photos', async route => {
+    const uploadId = route.request().headers()['x-upload-id'];
+    uploads.push(uploadId);
+    if (uploads.length === 2) await uploading;
+    await route.fulfill({ json: { path: id + '/' + uploadId + '.webp' } });
+  });
+  await page.route('**/editar/save', async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: saved });
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    await committing;
+    Object.assign(saved.vehicle, { model: body.data.model, photos: body.photos, updatedAt: '2026-10-28T00:00:01.000Z' });
+    await route.fulfill({ json: { ok: true } });
+  });
+  try {
+    await page.goto(origin);
+    await page.waitForFunction(() => window.reviewReady);
+    const jpeg = await (await import('node:fs/promises')).readFile(path.resolve(appRoot, '../website/static/images/about/auto-nunes-martins-fachada-v2-1024.jpg'));
+    const bar = page.locator('#vehicle-edit-actions');
+    const cancel = bar.getByRole('button', { name: 'Cancelar gravação' });
+    const save = bar.locator('.primary');
+    const model = page.locator('[name=model]');
+    await model.fill('Rascunho mantido');
+    await page.locator('input[type=file]').first().setInputFiles(['one', 'two', 'three'].map(name => ({ name: name + '.jpg', mimeType: 'image/jpeg', buffer: jpeg })));
+    await save.click();
+    await expect(bar.getByRole('status')).toHaveText('A preparar fotografias…');
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await cancel.press('Enter');
+    await expect(save).toBeEnabled();
+    await expect(save).toBeFocused();
+    await expect(bar.getByRole('status')).toHaveText('Gravação cancelada');
+    assert.equal(uploads.length, 0);
+    prepare();
+    await save.click();
+    await expect.poll(() => uploads.length).toBe(2);
+    await bar.locator('.edit-progress-toggle').click();
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    assert.equal(await bar.evaluate(n => n.scrollWidth > n.clientWidth), false);
+    await cancel.click();
+    await expect(save).toBeEnabled();
+    resume();
+    await expect(bar).toHaveAttribute('data-tone', 'dirty');
+    await expect(model).toHaveValue('Rascunho mantido');
+    await expect(bar.locator('[data-save-progress]')).toHaveCount(0);
+    await expect(page.locator('.vehicle-success,.edit-errors')).toHaveCount(0);
+    assert.equal(writes.length, 0);
+    await save.click();
+    await expect.poll(() => writes.length).toBe(1);
+    await expect(cancel).toHaveCount(0);
+    assert.equal(uploads.length, 4);
+    assert.equal(uploads[1], uploads[2]);
+    assert.equal(new Set(writes[0].uploadedPhotos).size, 3);
+    commit();
+    await expect(bar).toHaveAttribute('data-tone', 'success');
+    assert.equal(writes.length, 1);
+  } finally {
+    prepare(); resume(); commit();
+    await context.close();
+  }
+});
+
 test('save waits for local preparation, preserves appended queue and reuses staged uploads on retry', {timeout:90000},async()=>{
   const context=await browser.newContext(),page=await context.newPage();
   let saved=fixture(),uploads=0,saves=0,failOnce=true,workers=0,release;
@@ -2065,6 +2166,7 @@ test('save waits for local preparation, preserves appended queue and reuses stag
     await page.locator('[name=model]').fill('Continuo a preencher durante preparação');
     assert.equal(uploads,0);assert.equal(saves,0);
     await page.locator('.edit-save-top button.primary').click();
+    await page.locator('.edit-progress-toggle').click();
     await page.locator('[data-save-progress]').getByText('No dispositivo',{exact:true}).waitFor();
     const toolbar = page.locator('.edit-save-top');
     const status = toolbar.locator('.edit-state').getByRole('status');
@@ -2087,7 +2189,7 @@ test('save waits for local preparation, preserves appended queue and reuses stag
     await toggle.click();
     await expect(status).toHaveText('A enviar fotografias…');
     await expect(status).toBeVisible();
-    assert.ok(await status.evaluate(label => getComputedStyle(label.parentElement, '::before').content !== 'none'));
+    await expect(toolbar.locator('.state-icon .lucide-loader-circle')).toBeVisible();
     await toggle.click();
     releaseBatchUpload();
     await expect(panel).toContainText('A galeria guardada continua igual. Envio confirmado para 1 de 3 fotografias.');
@@ -2109,6 +2211,7 @@ test('save waits for local preparation, preserves appended queue and reuses stag
 
     await input.setInputFiles({ name: 'single.jpg', mimeType: 'image/jpeg', buffer: jpeg });
     await page.locator('.edit-save-top button.primary').click();
+    await toggle.click();
     await expect(uploadMeter).toHaveCount(1);
     await expect.poll(() => uploadMeter.getAttribute('aria-valuenow')).toBeNull();
     const segment = panel.locator('.save-meter .indeterminate');

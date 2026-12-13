@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { cubicOut } from 'svelte/easing';
   import { createPhotoStaging } from '$lib/photos/photoStaging';
   import { readyPhoto } from '$lib/photos/photoPreparation';
   import { PUBLIC_WEBSITE_URL } from '$env/static/public';
@@ -7,14 +10,14 @@
   import { sessionFetch } from '$lib/auth/session';
   import { listNavigationCache } from '$lib/lists/navigationCache';
   import { crmPath } from '$lib/paths';
-  import { onMount, onDestroy, tick, untrack, flushSync } from 'svelte';
-  import { ArrowUpRight, ListChecks, TriangleAlert } from 'lucide-svelte';
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import { ArrowUpRight, Check, ChevronDown, FileCheck2, FilePenLine, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import { invalidateAll, afterNavigate } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import VehicleSaveProgress from '$lib/components/vehicle/VehicleSaveProgress.svelte';
   import { vehicleSavedFeedback } from '$lib/components/vehicle/vehicleSaveFeedback';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import '$lib/styles/vehicleEditor.css';
   import VehiclePublicationSummary from '$lib/components/vehicle/VehiclePublicationSummary.svelte';
   import { websiteVisibility } from '$lib/vehicles/websiteVisibility';
   import VehicleForm from '$lib/components/vehicle/VehicleForm.svelte';
@@ -96,11 +99,9 @@
   const publicationEditorId = $props.id();
   const progressId = publicationEditorId + '-save-progress';
   const progressStatusId = progressId + '-status';
-  let compactViewport = $state(false);
-  let progressOverride = $state<boolean>();
+  let progressExpanded = $state(false);
   let overlayProgress = $state(false);
   let automaticCollapse = $state(false);
-  const progressExpanded = $derived(progressOverride ?? !compactViewport);
   function saveDockDistance() {
     if (!saveActions || !saveDockAnchor) return 0;
     const offset = Number.parseFloat(getComputedStyle(saveActions).top) || 0;
@@ -109,7 +110,7 @@
   function toggleProgress() {
     if (!progressExpanded) overlayProgress = saveDockDistance() > 0;
     automaticCollapse = false;
-    progressOverride = !progressExpanded;
+    progressExpanded = !progressExpanded;
   }
   function updateSaveBarDocking() {
     if (!saveActions || !saveDockAnchor || dockFrame) return;
@@ -186,7 +187,28 @@
   const verifiedWebsite = $derived(verifiedState && websiteVisibility(verifiedState.vehicle));
   const verifiedWebsiteUrl = $derived(verifiedState && publishedVehicleUrl(PUBLIC_WEBSITE_URL, verifiedState.vehicle));
   const saveInProgress = $derived(saving || reconcilingSave);
-  const compactSaving = $derived(saveInProgress && !progressExpanded);
+  let cancellableSave = $state.raw<AbortController>();
+  let saveCancelled = $state(false);
+  let cancelTimeout: ReturnType<typeof setTimeout>;
+  onDestroy(() => {
+    clearTimeout(cancelTimeout);
+    cancellableSave?.abort();
+  });
+
+  // Thumbnail preparation and renewal also serve the draft. Stop waiting for
+  // those jobs without cancelling the gallery's independent preview workers.
+  function waitForDraft(work: Promise<unknown>, signal: AbortSignal) {
+    return new Promise<void>((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      work.then(() => resolve(), reject).finally(() => signal.removeEventListener('abort', abort));
+      if (signal.aborted) abort();
+    });
+  }
+
+  function cancelSave() {
+    cancellableSave?.abort();
+  }
   let internalDirty = $state(false),
     publicDirty = $state(false),
     internalValid = $state(false),
@@ -249,11 +271,11 @@
     const collapseTimeout = setTimeout(() => {
       if (!progressExpanded) return;
       automaticCollapse = true;
-      progressOverride = false;
+      progressExpanded = false;
     }, 10_000);
     return () => clearTimeout(collapseTimeout);
   });
-  const showCompactIndicator = $derived(compactSaving || (!progressExpanded && saveFinished && recentlySaved));
+  const showCompactIndicator = $derived(!progressExpanded && (saveInProgress || (saveFinished && recentlySaved)));
   const compactProgress = $derived.by(() => {
     if (saveFinished) return 1;
     if (!photoTotal) return (savePhase === 4 ? 2 : savePhase === 3 ? 1 : 0) / 3;
@@ -272,7 +294,7 @@
   async function visitEditIssue(issue: EditIssue) {
     const visit = ++issueVisit;
     followingIssue = true;
-    progressOverride = false;
+    progressExpanded = false;
     try {
       await tick();
       if (root && visit === issueVisit) await focusEditIssue(root, issue);
@@ -293,6 +315,7 @@
   }
   function editChanged(event: Event) {
     if (!root) return;
+    saveCancelled = false;
     const field = event.target as HTMLInputElement;
     const internal = forms().internal;
     if (internal?.contains(field)) listingDetails = listingDetailsFromForm(new FormData(internal));
@@ -313,20 +336,60 @@
   );
   let websitePublished = $state(untrack(() => data.vehicle.webPublished));
   const dirty = $derived(internalDirty || publicDirty || photoDirty || (!saleClosed && facebookEnabled));
+  const showingReport = $derived(saveInProgress || (saveFinished && !dirty));
   const editTone = $derived(
     saveInProgress ? 'saving' : needsReload || saveFailed ? 'error' : dirty ? 'dirty' : recentlySaved ? 'success' : 'saved',
   );
   $effect(() => {
     if (dirty) {
       recentlySaved = false;
+      if (!saveInProgress && savedToast !== undefined) {
+        toast.dismiss(savedToast);
+        savedToast = undefined;
+        if (!saveFailed && !needsReload) message = '';
+      }
       if (!saveInProgress) saveFinished = false;
       alterationsDiscarded = false;
       clearTimeout(successTimeout);
     }
   });
+  const changedAreas = $derived([
+    internalDirty && 'Ficha',
+    photoDirty && 'Fotografias',
+    publicDirty && 'Dados de publicação',
+    !saleClosed && facebookEnabled && 'Facebook',
+  ].filter(Boolean).join(' · '));
   const removedCount = $derived(
     baseline.photos.filter((path) => !photoDraft.some((photo) => photo.path === path)).length,
   );
+  const saveStatus = $derived.by(() => {
+    if (discarding) return 'A repor a ficha guardada…';
+    if (saveInProgress) return progressLabel;
+    if (needsReload) {
+      if (versionConflict) return 'A ficha mudou entretanto';
+      return saveFailed ? 'Gravação por confirmar' : 'Ficha por atualizar';
+    }
+    if (saveFailed) return 'Rever alterações';
+    if (dirty) {
+      if (saveCancelled) return 'Gravação cancelada';
+      if (!removedCount) return 'Alterações por guardar';
+      const count = removedCount === 1 ? '1 fotografia' : `${removedCount} fotografias`;
+      return `Alterações por guardar · ${count} por eliminar`;
+    }
+    if (alterationsDiscarded) return 'Alterações descartadas';
+    return recentlySaved ? 'Alterações guardadas' : 'Sem alterações por guardar';
+  });
+  const statusDetail = $derived.by(() => {
+    if (saveInProgress && photoTotal && (savePhase === 1 || savePhase === 2))
+      return `${preparedPhotos} de ${photoTotal} ${photoTotal === 1 ? 'fotografia' : 'fotografias'}`;
+    if (discarding || saveInProgress || saveFailed || needsReload || saveFinished)
+      return `${baseline.brand} ${baseline.model}`;
+    if (dirty) return saveCancelled ? 'As alterações continuam no rascunho.' : changedAreas;
+    return 'A ficha, as fotografias e as opções de publicação são guardadas em conjunto.';
+  });
+  const enterStatus = $derived({ y: 5, duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut });
+  const leaveStatus = $derived({ y: -4, duration: prefersReducedMotion.current ? 0 : 105 });
+
   function initialPhotos(): EditPhoto[] {
     return baseline.photos.map((path) =>
       signedPhotos.find((photo) => photo.path === path) ?? {path, url:''}
@@ -404,22 +467,17 @@
   });
   onMount(() => {
     void rememberSavedForms();
-    const mobile = matchMedia('(max-width: 767px)');
-    const updateViewport = () => (compactViewport = mobile.matches);
-    flushSync(updateViewport);
     applySaveBarDocking();
-    mobile.addEventListener('change', updateViewport);
     const stopStaging = photoStaging.start();
     return () => {
       cancelAnimationFrame(dockFrame);
       cancelAnimationFrame(dockReadyFrame);
-      mobile.removeEventListener('change', updateViewport);
       stopStaging();
     };
   });
-  async function freshState() {
+  async function freshState(signal?: AbortSignal) {
     const response = await sessionFetch(crmPath(`/viaturas/${baseline.id}/editar/save`), {
-      cache: 'no-store',
+      cache: 'no-store', signal,
     });
     if (!response.ok) throw new Error(
       saveAccessMessage(response.status) ?? 'Não foi possível consultar a versão atual da ficha.',
@@ -549,10 +607,8 @@
     if (!root || saveInProgress || discarding || deleting || checkingSave || needsReload || confirmationOpen || !dirty) return;
     const current = forms();
     if (!current.internal || !current.publication) return;
-    if (savedToast !== undefined) {
-      toast.dismiss(savedToast);
-      savedToast = undefined;
-    }
+    saveCancelled = false;
+    clearTimeout(cancelTimeout);
     const internal = new FormData(current.internal),
       publication = publicDraftFromForm(new FormData(current.publication));
     if (saleClosed) publication.published = false;
@@ -578,7 +634,7 @@
       saveFinished = false;
       saveProblem = '';
       overlayProgress = saveDockDistance() > 0;
-      progressOverride = true;
+      progressExpanded = true;
       automaticCollapse = false;
       saveFailed = true;
       message = '';
@@ -608,13 +664,15 @@
     saveFinished = false;
     saveProblem = '';
     overlayProgress = saveDockDistance() > 0;
-    progressOverride = undefined;
+    progressExpanded = false;
     automaticCollapse = false;
     galleryChanged = photoDirty;
     removedPhotos = removedCount;
     attemptedGallery = null;
     galleryResult = '';
+    const saveHadFocus = saveActions?.querySelector('.edit-actions .primary:focus-visible');
     saving = true;
+    if (saveHadFocus) void tick().then(() => saveActions?.querySelector<HTMLButtonElement>('.edit-progress-toggle')?.focus({ preventScroll: true }));
     attemptedEdit = { internal: details, publication, photoPaths: orderedPhotos };
     verifiedState = undefined;
     recoveryNotice = '';
@@ -623,6 +681,9 @@
     saveActivity = '';
     preparedPhotos = 0;
     photoTotal = photoDraft.filter((photo) => photo.file).length;
+    const controller = new AbortController();
+    const { signal } = controller;
+    if (photoTotal) cancellableSave = controller;
     message = '';
     let committed = false,
       confirmed = false,
@@ -632,7 +693,8 @@
     let savedFeedback: Parameters<typeof vehicleSavedFeedback>[0] | undefined;
     let activePhoto: EditPhoto | undefined;
     try {
-      const latest = await freshState();
+      const latest = await freshState(signal);
+      signal.throwIfAborted();
       if (latest.vehicle.updatedAt !== baseline.updatedAt) {
         needsReload = true;
         versionConflict = true;
@@ -646,7 +708,8 @@
         progress = 'A verificar fotos enviadas…';
         saveActivity = 'A verificar as fotografias já enviadas.';
       }
-      await photoStaging.retain();
+      await waitForDraft(photoStaging.retain(), signal);
+      signal.throwIfAborted();
       progress = '';
       saveActivity = '';
       photoTotal = files.length;
@@ -658,7 +721,8 @@
       for (const photo of files) {
         if (photo.uploadedPath || photo.preparedFile) continue;
         activePhoto = photo;
-        await readyPhoto(photo);
+        await waitForDraft(readyPhoto(photo), signal);
+        signal.throwIfAborted();
         preparedPhotos = files.filter((item) => item.preparedFile || item.uploadedPath).length;
       }
       preparedPhotos = files.filter((photo) => photo.uploadedPath).length;
@@ -676,9 +740,11 @@
             'x-upload-id': photo.uploadId!,
             'x-edit-stage': 'true',
           },
+          signal,
           body: photo.preparedFile,
         });
         const result = await response.json().catch(() => ({}));
+        signal.throwIfAborted();
         if (!response.ok || !result.path)
           throw new Error(saveAccessMessage(response.status) ?? result.error ?? 'Não foi possível enviar esta fotografia.');
         photo.uploadedPath = result.path;
@@ -695,7 +761,13 @@
       } = publication;
       const savedPaths = orderedPhotos.map(resolvePath);
       attemptedGallery = galleryChanged ? savedPaths : null;
+      // After dispatch a cancelled response cannot guarantee a cancelled write.
+      signal.throwIfAborted();
+      if (saveActions?.querySelector('.cancel-save:focus'))
+        saveActions.querySelector<HTMLButtonElement>('.edit-progress-toggle')?.focus({ preventScroll: true });
+      cancellableSave = undefined;
       savePhase = 3;
+      if (!removedPhotos) saveActivity = changedAreas;
       progress = galleryChanged ? 'A atualizar a galeria…' : 'A guardar as alterações…';
       saveRequestStarted = true;
       const response = await sessionFetch(crmPath(`/viaturas/${baseline.id}/editar/save`), {
@@ -738,6 +810,7 @@
       }
       committed = true;
       savePhase = 4;
+      saveActivity = '';
       progress = 'A confirmar a gravação…';
       // The previous forms can stay connected while their publication controls transition out.
       markFormSaved(current.internal);
@@ -759,13 +832,6 @@
         ? 'A confirmar as alterações e os pedidos de publicação.'
         : 'A atualizar os dados apresentados na ficha.';
       if (statusChanged) void invalidateAll().catch(() => {});
-      message = removing && websiteConfirmed
-        ? 'Viatura retirada do website. Alterações guardadas.'
-        : publishing && websiteConfirmed
-          ? previouslyPublished
-            ? 'Publicação no website atualizada. Alterações guardadas.'
-            : 'Viatura publicada no website. Alterações guardadas.'
-          : 'Alterações guardadas.';
       savedFeedback = {
         vehicleId: saved.vehicle.id,
         title: removing && websiteConfirmed
@@ -790,6 +856,16 @@
       };
       confirmed = true;
     } catch (error) {
+      if (signal.aborted && !saveRequestStarted) {
+        progressExpanded = false;
+        attemptedEdit = undefined;
+        attemptedGallery = null;
+        websiteOperation = null;
+        facebookRequested = false;
+        saveCancelled = true;
+        cancelTimeout = setTimeout(() => (saveCancelled = false), 3000);
+        return;
+      }
       saveFailed = !committed;
       message = operationMessage(error, 'Não foi possível guardar. O rascunho foi mantido.');
       if (activePhoto) {
@@ -819,12 +895,15 @@
         if (uploadFeedback) saveProblem += ` ${uploadFeedback}`;
       }
       if (!progressExpanded) overlayProgress = saveDockDistance() > 0;
-      progressOverride = true;
+      progressExpanded = true;
       toast.error(message);
     } finally {
+      const restoreFocus = signal.aborted && saveActions?.querySelector('.cancel-save:focus-visible');
+      cancellableSave = undefined;
       reconcilingSave = confirmed;
       saving = false;
       await tick();
+      if (restoreFocus) saveActions?.querySelector<HTMLButtonElement>('.edit-actions .primary')?.focus({ preventScroll: true });
       if (root && editIssues.length) markEditIssues(root, editIssues, false);
       if (committed) await rememberSavedForms();
       if (confirmed) showSavedConfirmation();
@@ -844,6 +923,7 @@
       'Descartar alterações',
       'danger',
     ))) return;
+    saveCancelled = false;
     discarding = true;
     try {
       const saved = needsReload
@@ -895,51 +975,68 @@
 <section class="vehicle-edit-page pt-8 pb-12 space-y-6" data-edit-tone={editTone} bind:this={root} oninput={editChanged}>
   <header bind:this={editorHeading}>
     <div class="edit-heading">
-      <PageTitle text="Editar" accent=" {baseline.brand} {baseline.model}" size="lg" />
-      {#if !needsReload}<VehiclePublicationSummary vehicle={baseline} history={publicationHistory} />{/if}
+      <h1>Editar viatura
+        <span class="vehicle-name">{baseline.brand} <em>{baseline.model}</em>
+          {#if baseline.year}<small>· &nbsp;{baseline.year}</small>{/if}
+        </span>
+      </h1>
+      {#if !needsReload}<VehiclePublicationSummary editor vehicle={baseline} history={publicationHistory} />{/if}
     </div>
-    <p class="edit-note">
-      Edite a ficha e as fotografias. As escolhas de publicação no website também são aplicadas ao guardar.
-    </p>
   </header>
   {#if !saleClosed && websiteVisibility(baseline).state === 'blocked' && baseline.webPublished}
     <p class="edit-message">{websiteVisibility(baseline).detail}</p>
   {/if}
   <div class="save-dock-anchor" aria-hidden="true" bind:this={saveDockAnchor}></div>
   <div id="vehicle-edit-actions" class="edit-save-top dock-restoring" class:following-issue={followingIssue} data-tone={editTone} bind:this={saveActions}>
-    <div class="edit-save" data-tone={editTone}>
-      <div class="edit-state">
-        <p role="status">
-          {discarding
-            ? 'A repor a ficha guardada…'
-            : saveInProgress
-            ? progressLabel
-            : needsReload
-            ? versionConflict ? 'A ficha mudou entretanto' : saveFailed ? 'Gravação por confirmar' : 'Ficha por atualizar'
-              : saveFailed
-                ? 'Rever alterações'
-                : dirty
-                  ? `Alterações por guardar${removedCount ? ` · ${removedCount} fotografia(s) por eliminar` : ''}`
-                  : alterationsDiscarded
-                    ? 'Alterações descartadas'
-                    : editTone === 'success' ? 'Alterações guardadas' : 'Sem alterações por guardar'}
-        </p>
+    <div class="edit-save" data-tone={editTone} class:report={showingReport}>
+      <div class="edit-state" class:with-photos={showingReport && photoTotal > 0}>
+        <div class="state-icon" aria-hidden="true">
+          {#key editTone}
+            <span in:fly={enterStatus} out:fly={leaveStatus}>
+              {#if editTone === 'saving'}<LoaderCircle size={19} />
+              {:else if editTone === 'error'}<TriangleAlert size={18} />
+              {:else if editTone === 'dirty'}<FilePenLine size={18} />
+              {:else if editTone === 'success'}<Check size={19} />
+              {:else}<FileCheck2 size={18} />{/if}
+            </span>
+          {/key}
+        </div>
+        <div class="state-copy">
+          <p role="status" aria-atomic="true">
+            {#key saveStatus}<span in:fly={enterStatus} out:fly={leaveStatus}>{saveStatus}</span>{/key}
+          </p>
+          <small>
+            {#key saveStatus}<span in:fly={enterStatus} out:fly={leaveStatus}>{statusDetail}</span>{/key}
+          </small>
+        </div>
+        {#if cancellableSave}
+          <button class="cancel-save" type="button" onclick={cancelSave}
+            aria-label="Cancelar gravação" title="Parar o envio e manter as alterações no rascunho">
+            Cancelar
+          </button>
+        {/if}
         {#if hasDetails}
           <button type="button" class="edit-progress-toggle" aria-expanded={progressExpanded}
             aria-controls={progressId} aria-describedby={!progressExpanded && saveFinished ? progressStatusId : undefined}
             onclick={toggleProgress}
           >
-            {#if editIssues.length}<TriangleAlert size={15} aria-hidden="true" />
-            {:else}<ListChecks size={15} class={saveFinished && !progressExpanded ? 'progress-confirmed' : undefined} aria-hidden="true" />{/if}
-            {editIssues.length ? (editIssues.length === 1 ? '1 ponto a rever' : `${editIssues.length} pontos a rever`) : progressExpanded ? 'Esconder etapas' : 'Etapas'}
+            {#if progressExpanded}Minimizar{:else if !editIssues.length}Detalhes{/if}
+            {#if editIssues.length}
+              <span class:sr-only={progressExpanded}>{editIssues.length === 1 ? '1 ponto a rever' : `${editIssues.length} pontos a rever`}</span>
+            {/if}
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
           {#if saveFinished}<span id={progressStatusId} hidden>{progressLabel}</span>{/if}
         {/if}
       </div>
-      <div class="edit-actions">
-        <button type="button" disabled={saveInProgress || discarding || deleting || checkingSave || !dirty} onclick={() => void discard()}>Descartar alterações</button>
+      <div class="edit-actions" hidden={showingReport}>
+        <button type="button" disabled={saveInProgress || discarding || deleting || checkingSave || !dirty} onclick={() => void discard()} aria-label="Descartar alterações">
+          <RotateCcw size={15} aria-hidden="true" /> Descartar
+        </button>
         <button type="button" class="primary" disabled={saveInProgress || discarding || deleting || checkingSave || needsReload || !dirty}
-          onclick={() => void saveAll()}>{saveInProgress ? 'A guardar…' : 'Guardar alterações'}</button>
+          onclick={() => void saveAll()}>
+          <Save size={16} aria-hidden="true" /> Guardar alterações
+        </button>
       </div>
       {#if showCompactIndicator}
         <div class="edit-progress-edge" aria-hidden="true">
@@ -1047,6 +1144,7 @@
       >
         {#snippet vehicleDetails(characteristics, photosBeforeValues)}
           <VehicleForm
+            editing
             initial={restoredInternal
               ? { ...restoredInternal, salePrice: restoredInternal.salePrice ?? '' }
               : initial(baseline)}
@@ -1111,10 +1209,10 @@
   .vehicle-edit-page > :global(.vehicle-deletion) {
     margin-block-start: 24px;
   }
-  .vehicle-edit-page:has(.edit-content :global(#publicacao-facebook)) > :global(.vehicle-deletion),
-  .vehicle-edit-page > .edit-content {
+  .vehicle-edit-page:has(.edit-content :global(#publicacao-facebook)) > :global(.vehicle-deletion) {
     margin-block-start: 48px;
   }
+  .vehicle-edit-page > .edit-content { margin-block-start: 20px; }
   .vehicle-edit-page {
     container: vehicle-save-layout / inline-size;
     width: 100%;
@@ -1129,9 +1227,23 @@
     gap: 8px 24px;
     justify-content: space-between;
   }
+  .edit-heading h1 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font: 800 clamp(26px, 2.2vw, 32px)/1.12 var(--font-display);
+    letter-spacing: -.035em;
+  }
+  .vehicle-name {
+    display: block;
+    margin-top: 7px;
+    font: 600 clamp(18px, 1.65vw, 24px)/1.25 var(--font-sans);
+    letter-spacing: -.025em;
+  }
+  .vehicle-name em { color: var(--color-red-soft); font-style: normal; }
+  .vehicle-name small { color: var(--color-text-muted); font-size: .68em; font-weight: 500; white-space: nowrap; letter-spacing: 0; }
   .save-dock-anchor {
     display: flow-root;
-    margin-block: clamp(26px, 4vw, 44px) 0;
+    margin-block: 24px 0;
   }
   .edit-save-top {
     position: sticky;
@@ -1142,7 +1254,7 @@
     --dock-width: min(calc(100% - 36px), 1160px);
     max-width: calc(100% - (100% - var(--dock-width)) * var(--vehicle-edit-dock, 0));
     margin-inline: auto;
-    --save-progress-accent: color-mix(in srgb, var(--color-red) 76%, var(--color-text-muted));
+    --save-progress-accent: color-mix(in srgb, var(--color-info) 52%, var(--color-text-muted));
     --edit-issue-accent: var(--color-red-soft);
   }
   .edit-progress-disclosure {
@@ -1158,25 +1270,27 @@
   }
   .edit-progress-disclosure.expanded {
     grid-template-rows: 1fr;
-    margin-block-start: 6px;
     opacity: 1;
     pointer-events: auto;
   }
+  .edit-progress-disclosure.overlay.expanded .edit-progress-clip {
+    box-shadow: 0 12px 32px #0004;
+  }
   .edit-progress-clip {
-    --frame-accent: var(--save-progress-accent);
+    --frame-accent: var(--color-border-strong);
     position: relative;
     min-height: 0;
     overflow: hidden;
-    border-radius: var(--radius-card);
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
   }
-  .edit-progress-clip[data-frame-tone='success'] { --frame-accent: var(--color-success); }
+  .edit-save:has(+ .expanded) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .edit-progress-clip[data-frame-tone='warning'] { --frame-accent: var(--color-warning); }
   .edit-progress-clip::after {
     content: '';
     position: absolute;
     inset: 0;
-    border: 1px solid color-mix(in srgb, var(--frame-accent) 32%, var(--color-border));
-    border-inline-start: 3px solid var(--frame-accent);
+    border: 1px solid var(--frame-accent);
+    border-top: 0;
     border-radius: inherit;
     pointer-events: none;
   }
@@ -1268,18 +1382,15 @@
   }
   .edit-save {
     --save-border-width: 1px;
-    --save-start-border-width: 3px;
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: calc(14px - 4px * var(--vehicle-edit-dock, 0)) 24px;
-    padding: clamp(16px, 2.2vw, 25px);
-    padding-block: calc(clamp(16px, 2.2vw, 25px) - 7px * var(--vehicle-edit-dock, 0));
-    --save-surface: color-mix(in srgb, var(--edit-accent, var(--color-text-faint)) 8%, var(--color-bg-elevated));
+    padding: calc(23px - 3px * var(--vehicle-edit-dock, 0)) calc(24px - 6px * var(--vehicle-edit-dock, 0));
+    --save-surface: var(--color-bg-elevated);
     background: var(--save-surface);
     border: var(--save-border-width) solid var(--color-border-strong);
-    border-inline-start: var(--save-start-border-width) solid var(--color-text-muted);
     border-radius: var(--radius-card);
     box-shadow: 0 7px 24px #0002, 0 2px 6px #0001;
   }
@@ -1289,13 +1400,56 @@
       backdrop-filter: blur(var(--crm-dock-blur));
     }
   }
-  .edit-save .edit-state { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .edit-save[data-tone='saving'] {
-    border-inline-start-color: color-mix(in srgb, var(--edit-accent) 40%, var(--color-border-strong));
+  .edit-save .edit-state { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .edit-save.report .edit-state { grid-column: 1 / -1; min-height: 44px; }
+  .edit-save::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--state-light, transparent);
+    mask-image: radial-gradient(ellipse 360px 140% at 0% 50%, #000, transparent);
+    opacity: .09;
+  }
+  .edit-save[data-tone='dirty'] { --state-light: var(--color-warning); }
+  .edit-save[data-tone='saving'] { --state-light: var(--save-progress-accent); }
+  .edit-save[data-tone='success'] { --state-light: var(--color-success); }
+  .edit-save .state-icon { display: grid; color: var(--state-light, var(--color-text-muted)); }
+  .edit-save .state-icon span { grid-area: 1 / 1; }
+  .edit-save .state-copy span {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .edit-save .cancel-save {
+    padding: 6px 14px;
+    color: var(--color-text);
+    border-color: var(--color-border-strong);
+    background-color: var(--color-bg-2);
+    font-weight: 600;
+    min-height: 40px;
+  }
+  .edit-save .cancel-save:is(:hover, :focus-visible) {
+    background-color: var(--color-interaction-hover);
+    border-color: var(--color-text-muted);
+  }
+  .state-copy { min-width: 0; flex: 1; }
+  .state-copy small {
+    display: grid;
+    margin-top: 3px;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .edit-save .edit-state p {
+    display: grid;
+    font: 650 16px/1.35 var(--font-sans);
+    letter-spacing: -.02em;
     color: var(--color-text);
-    font-weight: 600;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1303,7 +1457,7 @@
   }
   .edit-progress-edge {
     --inner-radius: max(0px, calc(var(--radius-card) - var(--save-border-width)));
-    --inner-start-radius: max(0px, calc(var(--radius-card) - var(--save-start-border-width)));
+    --inner-start-radius: max(0px, calc(var(--radius-card) - var(--save-border-width)));
     position: absolute;
     inset: 0;
     overflow: hidden;
@@ -1328,21 +1482,24 @@
     border-end-end-radius: 1px;
     background: var(--save-progress-accent);
   }
-  .edit-progress-line.finished span { background: var(--color-success); }
+  .edit-progress-line.finished { opacity: 0; }
   @media (prefers-reduced-motion: no-preference) {
+    .edit-progress-line { transition: opacity 400ms 340ms ease; }
     .edit-progress-line span {
       transition: width 300ms cubic-bezier(.22, .7, .2, 1), background-color var(--edit-color-transition);
     }
   }
-  .edit-progress-toggle {
+  .edit-save .edit-progress-toggle {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
     padding: 4px 11px;
     min-height: 40px;
-    border-color: transparent;
-    border-radius: 999px;
+    border-color: var(--color-border);
+    border-radius: var(--radius-btn);
+    justify-content: center;
+    min-inline-size: 112px;
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
@@ -1352,15 +1509,16 @@
     color: var(--color-text);
     background: var(--color-interaction-hover);
   }
-  .edit-progress-toggle[aria-expanded='false'] { border-color: var(--color-border); }
-  .edit-progress-toggle :global(.progress-confirmed) { color: var(--color-success); }
-  .edit-actions button { font-weight: 600; }
-  .edit-actions .primary { min-inline-size: 154px; }
-  .edit-actions button.primary:enabled {
-    background: color-mix(in srgb, var(--color-red) 20%, transparent);
-    border-color: color-mix(in srgb, var(--color-red) 70%, var(--color-border));
-    color: var(--color-text);
+  .edit-progress-toggle[aria-expanded='true'] :global(svg) { transform: rotate(180deg); }
+  .edit-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 600;
+    white-space: nowrap;
   }
+  .edit-actions .primary { min-inline-size: 180px; }
   .edit-actions button.primary:disabled {
     opacity: 1;
     background: var(--color-bg-2);
@@ -1368,29 +1526,28 @@
     color: var(--color-text-muted);
   }
   .edit-actions button:not(.primary) {
-    background: var(--color-bg-2);
-    border-color: var(--color-border-strong);
-    color: var(--color-text);
+    background: transparent;
+    border-color: transparent;
+    color: var(--color-text-muted);
   }
   @media (hover: hover) {
     .edit-actions button.primary:enabled:hover {
-      background: color-mix(in srgb, var(--color-red) 29%, transparent);
+      background: color-mix(in srgb, var(--color-red) 89%, black);
     }
     .edit-actions button:not(.primary):enabled:hover {
-      background: color-mix(in srgb, var(--color-text) 8%, var(--color-bg-2));
+      color: var(--color-text);
+      background: var(--color-interaction-hover);
     }
   }
-  .edit-save .edit-state::before { content: ''; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--edit-accent, var(--color-text-muted)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--edit-accent, var(--color-text-muted)) 20%, transparent); }
-  .edit-save[data-tone='saving'] .edit-state::before {
-    background: var(--save-progress-accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--save-progress-accent) 15%, transparent);
+  .state-icon {
+    flex: none;
+    background-color: color-mix(in srgb, currentColor 9%, transparent);
+    border-radius: 7px;
   }
-  .edit-save[data-tone='error'] .edit-state::before {
-    background: var(--edit-issue-accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--edit-issue-accent) 15%, transparent);
-  }
-  .edit-save:has(button.primary:enabled) { border-inline-start-color: var(--color-warning); }
-  .edit-save[data-tone='success'] { border-inline-start-color: var(--edit-accent); }
+  .state-icon span { display: grid; place-items: center; width: 42px; height: 42px; }
+  .edit-save[data-tone='error'] .state-icon { color: var(--edit-issue-accent); }
+  .edit-save[data-tone='error'] { border-inline-start-color: var(--edit-issue-accent); }
+  .edit-save[data-tone='dirty'] { border-inline-start-color: var(--color-warning); }
   /* The router restores the document position while the dock takes its final size. */
   :global(html:has(.edit-save-top:is(.dock-restoring, .following-issue))) { overflow-anchor: none; }
   .edit-save-top.dock-restoring,
@@ -1401,16 +1558,20 @@
     .edit-save { transition: background-color var(--edit-color-transition), border-color var(--edit-color-transition); }
     .edit-progress-toggle,
     .edit-actions button { transition: background-color var(--edit-color-transition), border-color var(--edit-color-transition), color var(--edit-color-transition); }
-    .edit-save .edit-state::before { transition: background-color var(--edit-color-transition), box-shadow var(--edit-color-transition); }
-    .edit-save[data-tone='success'] .edit-state::before {
-      animation: edit-confirm-dot var(--edit-color-transition) both;
-    }
+    .state-icon { transition: background-color var(--edit-color-transition), color var(--edit-color-transition); }
+    .edit-save::before { transition: background-color 420ms ease; }
+    .edit-save[data-tone='saving']::before { animation: save-light 1.8s ease-in-out infinite alternate; }
+    @keyframes save-light { from { opacity: .09; } to { opacity: .16; } }
+    .edit-save .cancel-save { transition: background-color 180ms ease, border-color 180ms ease; }
+    .edit-actions, .edit-progress-toggle, .cancel-save { animation: state-in 200ms var(--ease-brand); }
+    .edit-save.report .state-icon :global(.lucide-check) { animation: confirm-save 340ms var(--ease-brand); }
+    @keyframes confirm-save { from { stroke-dasharray: 24; stroke-dashoffset: 24; } to { stroke-dasharray: 24; stroke-dashoffset: 0; } }
+    .edit-save .edit-progress-toggle :global(svg) { transition: transform 230ms var(--ease-brand); }
+    .state-icon :global(.lucide-loader-circle) { animation: saving 900ms linear infinite; }
   }
-  @keyframes edit-confirm-dot {
-    0% { transform: scale(.8); }
-    65% { transform: scale(1.2); }
-    100% { transform: scale(1); }
-  }
+  @keyframes state-in { from { opacity: 0; transform: translateY(3px); } }
+  @keyframes saving { to { transform: rotate(1turn); } }
+  .edit-actions[hidden] { display: none; }
   .edit-actions { display: flex; gap: 8px; justify-content: flex-end; }
   button {
     min-height: 44px;
@@ -1434,13 +1595,45 @@
     outline: 2px solid var(--color-red);
     outline-offset: 3px;
   }
-  @media (max-width: 600px) {
+  @container vehicle-save-layout (max-width: 920px) {
+    .state-copy small, .edit-actions :global(svg) { display: none; }
+    .edit-actions button { padding-inline: 12px; }
+    .edit-actions .primary { min-inline-size: 150px; }
+    .edit-save { gap: 8px; padding-inline: 12px; }
+  }
+  @container vehicle-save-layout (max-width: 680px) {
+    .edit-heading { row-gap: 16px; }
     .edit-save-top { --dock-width: calc(100% - 8px); }
-    .edit-save { grid-template-columns: minmax(0, 1fr); }
+    .edit-save {
+      --bar-inset: calc(16px - 2px * var(--vehicle-edit-dock, 0));
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--bar-inset) 12px;
+      /* Keep the two action rows reserved as the controls switch to the save report. */
+      min-block-size: calc(36px + 8px + 44px + 2 * (var(--bar-inset) + var(--save-border-width)));
+    }
+    .edit-save .edit-state { gap: 6px; }
+    .edit-save .edit-state p {
+      font-size: 13px;
+      white-space: normal;
+      line-height: 1.3;
+    }
+    .edit-save .edit-progress-toggle { min-inline-size: 94px; font-size: 12px; padding-inline: 6px; }
+    .edit-save.report .edit-state { gap: 10px; }
+    .edit-save.report .state-copy small { display: grid; font-size: 12px; line-height: 15px; }
+    .edit-save.report .with-photos {
+      display: grid;
+      grid-template-columns: 30px 1fr 1fr;
+      grid-template-rows: 36px 44px;
+      gap: 8px;
+    }
+    .with-photos .state-copy { grid-column: 2 / -1; }
+    .with-photos .cancel-save { grid-column: 1 / 3; }
+    .edit-save .with-photos .edit-progress-toggle { grid-area: 2 / 3; min-height: 44px; }
+    .edit-save .with-photos .cancel-save { min-height: 44px; }
+    .state-icon span { width: 30px; height: 30px; }
     .edit-save .edit-state { min-block-size: 36px; }
-    .edit-progress-toggle { min-height: 36px; }
     .edit-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
     .edit-actions .primary { min-inline-size: 0; }
-    .edit-actions button { padding-inline: 6px; }
+    .edit-actions button { padding-inline: 3px; font-size: 12px; }
   }
 </style>

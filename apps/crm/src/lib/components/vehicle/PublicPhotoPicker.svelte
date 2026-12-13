@@ -4,7 +4,9 @@
   import { tick, untrack, type Snippet } from 'svelte';
   import { dndzone, TRIGGERS, SOURCES, type DndEvent } from 'svelte-dnd-action';
   import { flip } from 'svelte/animate';
-  import { Clock3, Star, Trash2 } from 'lucide-svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { cubicOut } from 'svelte/easing';
+  import { Clock3, Crop, Star, Trash2 } from 'lucide-svelte';
   import ProgressivePhoto from '$lib/components/common/ProgressivePhoto.svelte';
   import { committedPhotoOrder, type PhotoOrderItem } from './photoOrder';
   import GalleryFramingEditor from './GalleryFramingEditor.svelte';
@@ -27,6 +29,7 @@
     onpreview,
     addPhoto,
     dense = false,
+    editing = false,
     revealPath,
     persistedCoverPath,
     framing = {},
@@ -48,6 +51,7 @@
     onpreview?: (path: string) => void;
     addPhoto?: Snippet;
     dense?: boolean;
+    editing?: boolean;
     revealPath?: string;
     persistedCoverPath?: string;
     framing?: Record<string, GalleryPhotoFraming>;
@@ -62,7 +66,7 @@
       void tick().then(() => framingPanel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   });
   const zoneId = $props.id();
-  const duration = 150;
+  const duration = $derived(prefersReducedMotion.current ? 0 : editing ? 220 : 150);
 
   let scrollPort = $state<HTMLDivElement>(undefined!);
   const scrollId = zoneId + '-scroll';
@@ -129,7 +133,10 @@
 
 {#if onreorder}<p id={scrollId + '-instructions'} class="sr-only">Arraste o cartão para ordenar, ou use Espaço e as setas. No telemóvel, mantenha premido antes de arrastar.</p>{/if}
 {#each selected as path}<input type="hidden" name="vehiclePhotoPaths" value={path} {form} />{/each}
-{#if onframing}<p class="crop-hint">As miniaturas mostram o recorte da ficha pública neste ecrã. Use «Enquadrar» para deslocar a fotografia.</p>{/if}
+{#if onframing}<p class="crop-hint">{allowed.length === 1
+  ? 'Use «Enquadrar» para ajustar a área visível no anúncio.'
+  : editing ? 'Arraste para ordenar ou use a estrela para escolher a foto principal.'
+  : 'As miniaturas mostram o recorte da ficha pública neste ecrã. Use «Enquadrar» para deslocar a fotografia.'}</p>{/if}
 <div class="photo-grid-shell" class:dense>
 <!-- The gallery region supports keyboard access. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -146,7 +153,8 @@
     morphDisabled: true,
     dropFromOthersDisabled: true,
 
-    dropTargetStyle: { outline: '2px solid var(--color-red)', outlineOffset: '4px' },
+    dropAnimationDisabled: prefersReducedMotion.current,
+    dropTargetStyle: editing ? { outline: 'none' } : { outline: '2px solid var(--color-red)', outlineOffset: '4px' },
   }}
   onconsider={consider}
   onfinalize={finalize}
@@ -164,16 +172,25 @@
 
     <div
       class="photo-card"
+      class:editor-card={editing}
+      class:framing-open={framingPath === item.path}
+      class:reordering={dragging}
       role="listitem"
       class:is-cover={(primaryPath ?? selected[0]) === item.path}
       data-photo-path={item.path}
-      animate:flip={{ duration }}
+      animate:flip={{ duration, easing: cubicOut }}
       aria-label={'Fotografia ' + (index + 1)}
       aria-describedby={[onreorder ? scrollId + '-instructions' : '', awaitingSave ? saveStateId : ''].filter(Boolean).join(' ') || undefined}
     >
       <div class="photo-media" aria-busy={preparing || undefined}>
         {#snippet badges()}
-          <span class="order-index" aria-hidden="true">{index + 1}</span>
+          <span class="order-index" aria-hidden="true">
+            {#if editing}
+              {#key index}<span>{index + 1}</span>{/key}
+            {:else}
+              {index + 1}
+            {/if}
+          </span>
           {#if awaitingSave}<span class="photo-pending" aria-hidden="true"><Clock3 size={13} aria-hidden="true" />Por guardar</span>{/if}
           {#if isPrincipal}<span class="primary-badge"><Star size={11} fill="currentColor" aria-hidden="true" />{staged && !awaitingSave && item.path !== persistedCoverPath ? 'Foto principal · por guardar' : 'Foto principal'}</span>{/if}
         {/snippet}
@@ -197,13 +214,14 @@
         role="group"
         aria-label={'Ações da fotografia ' + (index + 1)}
       >
-        {#if onframing && photo}<button type="button" disabled={pending || dragging || preparing} onclick={() => { framingDraft = framing[item.path]; framingPath = framingPath === item.path ? undefined : item.path; }} aria-expanded={framingPath === item.path}>Enquadrar</button>{/if}
+        {#if onframing && photo}<button type="button" disabled={pending || dragging || preparing} onclick={() => { framingDraft = framing[item.path]; framingPath = framingPath === item.path ? undefined : item.path; }} aria-expanded={framingPath === item.path} aria-label="Enquadrar" title="Enquadrar fotografia">{#if editing}<Crop size={15} aria-hidden="true" />{/if}<span>Enquadrar</span></button>{/if}
         {#if onprimary}<button
             type="button"
-            disabled={pending || dragging || (primaryPath ?? selected[0]) === item.path}
+            class="set-cover"
+            disabled={pending || dragging || isPrincipal}
             aria-label={'Definir fotografia ' + (index + 1) + ' como principal'}
-            title="Definir como foto principal"
-            onclick={() => setCover(item.path)}><Star size={16} aria-hidden="true" />Principal</button
+            title={isPrincipal ? 'Foto principal' : 'Definir como foto principal'}
+            onclick={() => setCover(item.path)}><Star size={16} fill={editing && isPrincipal ? "currentColor" : "none"} aria-hidden="true" /><span>Principal</span></button
           >{/if}
         {#if ondelete}<button
             type="button"
@@ -490,5 +508,100 @@
       top: 7px;
       right: 7px;
     }
+  }
+  /* Keep the same geometry when the drag library moves the clone to body. */
+  .editor-card {
+    container: editor-photo / inline-size;
+    background: var(--color-bg-1);
+    border-radius: 7px;
+    box-shadow: 0 2px 6px #0002;
+    border-color: var(--color-border);
+  }
+  .editor-card .order-index, .editor-card .primary-badge, .editor-card .photo-pending {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(12 12 14 / 86%);
+    border: 1px solid #ffffff30;
+    border-radius: 4px;
+    font: 600 11px/1.35 var(--font-sans);
+    color: #fafafa;
+    padding: 4px 6px;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .editor-card .order-index {
+    top: 7px;
+    right: 7px;
+    width: 28px;
+    height: 25px;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 650;
+    box-shadow: 0 1px 3px #0003;
+  }
+  .editor-card .photo-pending { inset: 7px auto auto 7px; }
+  .editor-card .primary-badge { left: 7px; bottom: 7px; }
+  .editor-card .primary-badge :global(svg), .editor-card .photo-pending :global(svg) { color: #ffd17a; flex: none; }
+  .editor-card .photo-footer { padding: 6px; background: var(--color-bg-1); }
+  .editor-card .actions { display: grid; grid-template-columns: minmax(0, 1fr) 36px 36px; gap: 4px; }
+  .editor-card .actions button {
+    background: transparent;
+    border-color: transparent;
+    color: var(--color-text-muted);
+    min-width: 0;
+    padding: 0;
+    font: 550 12px/1.35 var(--font-sans);
+  }
+  .editor-card .actions button[aria-expanded] {
+    color: var(--color-text);
+    background: var(--color-bg-2);
+    border-color: var(--color-border);
+  }
+  .editor-card .actions .set-cover span { display: none; }
+  .editor-card .actions button[aria-expanded='true'],
+  .editor-card .actions button:enabled:is(:hover, :focus-visible) {
+    background: var(--color-bg-3);
+    color: var(--color-text);
+    border-color: var(--color-border-strong);
+  }
+  .editor-card:is(.is-cover, :has(.set-cover:enabled:hover)) .actions .set-cover {
+    color: var(--color-warning);
+    opacity: 1;
+  }
+  .editor-card .actions .delete-photo:enabled:is(:hover, :focus-visible) {
+    color: var(--color-red-soft);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    border-color: transparent;
+  }
+  .editor-card:is(:hover, :focus-within, .framing-open) { border-color: var(--color-text-muted); }
+  .editor-card.reordering { cursor: grabbing; }
+  .editor-card:global(#dnd-action-dragged-el) {
+    cursor: grabbing;
+    box-shadow: 0 18px 36px #0005, 0 4px 10px #0004, 0 0 0 2px var(--color-text);
+  }
+  .editor-card:global(#dnd-action-dragged-el) .order-index { visibility: hidden; }
+  @container editor-photo (max-width: 190px) {
+    .editor-card .actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+    .editor-card .actions button span { display: none; }
+    .editor-card .photo-footer { padding: 4px; }
+    .editor-card .order-index { width: 24px; height: 22px; font-size: 11px; }
+    .editor-card .photo-pending, .editor-card .primary-badge { font-size: 10px; padding: 3px 4px; }
+  }
+  @container editor-photo (max-width: 145px) {
+    .editor-card .photo-pending :global(svg) { display: none; }
+    .editor-card .order-index { top: 4px; right: 4px; }
+    .editor-card .photo-pending { top: 4px; left: 4px; }
+    .editor-card .primary-badge { bottom: 4px; left: 4px; max-width: calc(100% - 8px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .editor-card, .editor-card .actions button { transition: background-color 170ms, border-color 170ms, color 170ms, box-shadow 210ms; }
+    .editor-card .order-index span { animation: badge-in 190ms var(--ease-brand); }
+    .editor-card .primary-badge { animation: badge-in 220ms var(--ease-brand); }
+    .editor-card .actions button:enabled:active :global(svg) { transform: scale(.9); }
+    .editor-card .actions button :global(svg) { transition: transform 160ms ease; }
+    @keyframes badge-in { from { opacity: 0; transform: translateY(4px); } }
   }
 </style>

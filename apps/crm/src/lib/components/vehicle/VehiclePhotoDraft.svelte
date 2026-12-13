@@ -1,7 +1,8 @@
 <script lang="ts">
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { photoAttrs } from '$lib/photos/vehicleImage';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { Camera, Plus, Upload, X, TriangleAlert } from 'lucide-svelte';
   import ProgressivePhoto from '$lib/components/common/ProgressivePhoto.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -19,6 +20,7 @@
     retainedPhotos = [],
     editorRevision = 0,
     form,
+    editing = false,
     headingLevel = 3,
     disabled = false,
     onDiscardPrepared,
@@ -32,6 +34,7 @@
     retainedPhotos?: EditPhoto[];
     editorRevision?: number;
     form: string;
+    editing?: boolean;
     headingLevel?: 2 | 3;
     disabled?: boolean;
     onDiscardPrepared?: (paths: string[]) => Promise<void>;
@@ -40,7 +43,31 @@
   let capacitySkipped = $state(0);
   let rejectedPhotos = $state<string[]>([]);
   let fileInput: HTMLInputElement;
-  let uploadButton: HTMLButtonElement;
+  let uploadButton = $state<HTMLButtonElement>();
+  let gallery: HTMLElement;
+  const layout = $derived(!editing ? 'default' : !photos.length ? 'empty' : photos.length === 1 ? 'single' : 'multiple');
+  // Only animate the change of layout, never a reorder or an image decoding.
+  $effect.pre(() => {
+    if (!editing) return;
+    const collapsed = layout === 'empty';
+    if (!gallery) return;
+    const previous = gallery.getBoundingClientRect().height;
+    const restoreFocus = gallery.contains(document.activeElement);
+    let active = true;
+    let resize: Animation | undefined;
+    void tick().then(() => {
+      if (!active || !gallery) return;
+      if (restoreFocus && document.activeElement === document.body) uploadButton?.focus({ preventScroll: true });
+      if (prefersReducedMotion.current) return;
+      const current = gallery.getBoundingClientRect().height;
+      if (current === previous) return;
+      resize = gallery.animate(
+        [{ height: previous + 'px' }, { height: current + 'px' }],
+        { duration: collapsed ? 220 : 300, easing: 'cubic-bezier(.22,.7,.2,1)' },
+      );
+    });
+    return () => { active = false; resize?.cancel(); };
+  });
   let failedCoverUrl = $state('');
   let revealPath = $state('');
   let principalPath = $state(untrack(() => persistedCoverPath));
@@ -145,7 +172,11 @@
       photos = [...photos, photo];
     }
     input.value = '';
-    if (photos.length > previousCount) revealPath = photos[photos.length - 1]!.path;
+    if (photos.length > previousCount) {
+      // An empty editor expands in place. Jumping straight to the last thumbnail
+      // would scroll the page before the gallery has even opened.
+      revealPath = editing && !previousCount ? '' : photos[photos.length - 1]!.path;
+    }
     rejectedPhotos = rejected;
   }
   async function reorder(paths: string[]) {
@@ -184,7 +215,7 @@
   });
 </script>
 
-<section class="photo-draft">
+<section class="photo-draft" bind:this={gallery}>
   <PanelHeader icon={Camera} title="Fotografias" level={headingLevel} metaCount meta={`${photos.length} / 20`} />
   <div class="draft-content">
     <input
@@ -225,120 +256,141 @@
         value={photo.path}
         {form}
       />{/each}
-    <div class="photo-workbench">
-      <div class="cover-slot">
-        <figure class="cover-preview" aria-label="Pré-visualização da foto principal">
-          <div class="cover-image">
-            {#snippet coverEmpty()}
-              <div class="cover-empty">
-                <Camera size={36} strokeWidth={1.2} aria-hidden="true" /><span
-                  >{cover ? 'Fotografia indisponível' : 'A foto principal aparece aqui'}</span
-                >
+    {#if layout === 'empty'}
+      <button class="empty-gallery" type="button" bind:this={uploadButton} {disabled}
+        aria-controls={uploadId} aria-label="Adicionar fotografias" onclick={() => fileInput.click()}>
+        <span class="empty-image"><Camera size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+        <span class="empty-copy">
+          <strong>Adicionar fotografias</strong>
+          <span>A primeira será a foto principal. Pode alterar a ordem antes de guardar.</span>
+        </span>
+        <span class="empty-action"><Upload size={16} aria-hidden="true" />Escolher ficheiros</span>
+      </button>
+    {:else}
+      <div class="photo-workbench" class:single={layout === 'single'}>
+        {#if layout !== 'single'}
+          <div class="cover-slot">
+            <figure class="cover-preview" aria-label="Pré-visualização da foto principal">
+              <div class="cover-image">
+                {#key cover?.path}<div class="cover-frame">
+                {#snippet coverEmpty()}
+                  <div class="cover-empty">
+                    <Camera size={36} strokeWidth={1.2} aria-hidden="true" /><span
+                      >{cover ? 'Fotografia indisponível' : 'A foto principal aparece aqui'}</span
+                    >
+                  </div>
+                {/snippet}
+                {#if cover?.file && (preparingPaths.has(cover.path) || cover.url.startsWith('blob:'))}
+                  {@const preparing = preparingPaths.has(cover.path)}
+                  <ProgressivePhoto identity={cover.path} src={preparing ? undefined : cover.url} loading={preparing}
+                    framing={framing[cover.path]} alt="Foto principal · por guardar">
+                    {@render coverEmpty()}
+                  </ProgressivePhoto>
+                {:else if cover && failedCoverUrl !== cover.url}
+                  <img
+                    {...photoAttrs(cover, 800, '320px')}
+                    use:photoFraming={{ framing: framing[cover.path] }}
+                    use:reusablePhoto={{ photo: cover }}
+                    alt={cover.path !== persistedCoverPath
+                      ? 'Foto principal · por guardar'
+                      : 'Foto principal guardada'}
+                    onerror={() => (failedCoverUrl = cover.url)}
+                  />
+                {:else}
+                  {@render coverEmpty()}
+                {/if}
+                </div>{/key}
               </div>
-            {/snippet}
-            {#if cover?.file && (preparingPaths.has(cover.path) || cover.url.startsWith('blob:'))}
-              {@const preparing = preparingPaths.has(cover.path)}
-              <ProgressivePhoto identity={cover.path} src={preparing ? undefined : cover.url} loading={preparing}
-                framing={framing[cover.path]} alt="Foto principal · por guardar">
-                {@render coverEmpty()}
-              </ProgressivePhoto>
-            {:else if cover && failedCoverUrl !== cover.url}
-              <img
-                {...photoAttrs(cover, 800, '320px')}
-                use:photoFraming={{ framing: framing[cover.path] }}
-                use:reusablePhoto={{ photo: cover }}
-                alt={cover.path !== persistedCoverPath
-                  ? 'Foto principal · por guardar'
-                  : 'Foto principal guardada'}
-                onerror={() => (failedCoverUrl = cover.url)}
-              />
-            {:else}
-              {@render coverEmpty()}
-            {/if}
+              <figcaption>
+                <strong
+                  >{cover && cover.path !== persistedCoverPath
+                    ? 'Foto principal · por guardar'
+                    : 'Foto principal'}</strong
+                ><span
+                  >{cover
+                    ? 'A fotografia de apresentação do anúncio'
+                    : 'Adicione fotografias para escolher a principal'}</span
+                >
+              </figcaption>
+            </figure>
           </div>
-          <figcaption>
-            <strong
-              >{cover && cover.path !== persistedCoverPath
-                ? 'Foto principal · por guardar'
-                : 'Foto principal'}</strong
-            ><span
-              >{cover
-                ? 'A fotografia de apresentação do anúncio'
-                : 'Adicione fotografias para escolher a principal'}</span
-            >
-          </figcaption>
-        </figure>
-      </div>
-      <div class="organize-panel">
-        <div class="organize-heading">
-          <div>
-            <h3>Organizar fotografias</h3>
-            <p>As alterações só são aplicadas <strong>ao guardar</strong>.</p>
-          </div>
-          <button
-            bind:this={uploadButton}
-            type="button"
-            class="upload-button"
-            disabled={disabled || photos.length >= 20}
-            aria-controls={uploadId}
-            onclick={() => fileInput.click()}
-            ><Upload size={17} aria-hidden="true" />Escolher fotografias</button
-          >
-        </div>
-        <PublicPhotoPicker
-          dense
-          {revealPath}
-          {persistedCoverPath}
-          bind:selected
-          allowed={displayOrder}
-          {photos}
-          {persisted}
-          {form}
-          {framing}
-          onframing={(path, value) => {
-            const next = { ...framing };
-            if (value) next[path] = value;
-            else delete next[path];
-            framing = next;
-          }}
-          pending={disabled}
-          {preparingPaths}
-          staged
-          onprimary={primary}
-          onreorder={reorder}
-          ondelete={remove}
-          primaryPath={cover?.path}
-        >
-          {#snippet addPhoto()}<button
+        {/if}
+        <div class="organize-panel">
+          <div class="organize-heading">
+            <div>
+              <h3>{layout === 'single' ? 'Fotografia principal' : 'Organizar fotografias'}</h3>
+              {#if !editing}<p>As alterações só são aplicadas <strong>ao guardar</strong>.</p>{/if}
+            </div>
+            <button
+              bind:this={uploadButton}
               type="button"
-              class="add-photo-card"
+              class="upload-button"
               disabled={disabled || photos.length >= 20}
               aria-controls={uploadId}
               onclick={() => fileInput.click()}
-              ><Plus size={34} strokeWidth={1.6} aria-hidden="true" /><strong
-                >Adicionar fotografias</strong
-              ></button
-            >{/snippet}
-        </PublicPhotoPicker>
-        <p class="sr-only" role="status" aria-atomic="true">
-          {#if preparingPaths.size}
-            {preparingPaths.size === 1 ? 'A preparar uma fotografia.' : `A preparar ${preparingPaths.size} fotografias.`}
-          {/if}
-        </p>
-        {#if failedCount}
-          <p class="preparation-status" role="status" aria-atomic="true">
-            <TriangleAlert size={15} aria-hidden="true" />
-            <span>{failedCount === 1 ? 'Uma fotografia precisa de revisão' : `${failedCount} fotografias precisam de revisão`}</span>
+              ><Upload size={17} aria-hidden="true" />Escolher fotografias</button
+            >
+          </div>
+          <PublicPhotoPicker
+            {editing}
+            dense
+            {revealPath}
+            {persistedCoverPath}
+            bind:selected
+            allowed={displayOrder}
+            {photos}
+            {persisted}
+            {form}
+            {framing}
+            onframing={(path, value) => {
+              const next = { ...framing };
+              if (value) next[path] = value;
+              else delete next[path];
+              framing = next;
+            }}
+            pending={disabled}
+            {preparingPaths}
+            staged
+            onprimary={primary}
+            onreorder={reorder}
+            ondelete={remove}
+            primaryPath={cover?.path}
+          >
+            {#snippet addPhoto()}
+              {#if !editing || (photos.length > 4 && photos.length < 20)}
+                <button
+                  type="button"
+                  class="add-photo-card"
+                  disabled={disabled || photos.length >= 20}
+                  aria-controls={uploadId}
+                  onclick={() => fileInput.click()}
+                >
+                  <Plus size={34} strokeWidth={1.6} aria-hidden="true" />
+                  <strong>Adicionar fotografias</strong>
+                </button>
+              {/if}
+            {/snippet}
+          </PublicPhotoPicker>
+          <p class="sr-only" role="status" aria-atomic="true">
+            {#if preparingPaths.size}
+              {preparingPaths.size === 1 ? 'A preparar uma fotografia.' : `A preparar ${preparingPaths.size} fotografias.`}
+            {/if}
           </p>
-        {/if}
-        {#if photos.length >= 20}<p class="photo-capacity" role="status">
-            <strong>Limite de 20 fotografias atingido.</strong>
-            {#if capacitySkipped === 1}Ficou uma fotografia por adicionar.
-            {:else if capacitySkipped > 1}Ficaram {capacitySkipped} fotografias por adicionar.
-            {:else}Remova uma fotografia para adicionar outra.{/if}
-          </p>{/if}
+          {#if failedCount}
+            <p class="preparation-status" role="status" aria-atomic="true">
+              <TriangleAlert size={15} aria-hidden="true" />
+              <span>{failedCount === 1 ? 'Uma fotografia precisa de revisão' : `${failedCount} fotografias precisam de revisão`}</span>
+            </p>
+          {/if}
+          {#if photos.length >= 20}<p class="photo-capacity" role="status">
+              <strong>Limite de 20 fotografias atingido.</strong>
+              {#if capacitySkipped === 1}Ficou uma fotografia por adicionar.
+              {:else if capacitySkipped > 1}Ficaram {capacitySkipped} fotografias por adicionar.
+              {:else}Remova uma fotografia para adicionar outra.{/if}
+            </p>{/if}
+        </div>
       </div>
-    </div>
+    {/if}
   </div>
 </section>
 
@@ -401,6 +453,11 @@
     display: grid;
     place-items: center;
     overflow: hidden;
+  }
+  .cover-frame { position: absolute; inset: 0; display: grid; }
+  @media (prefers-reduced-motion: no-preference) {
+    .cover-frame { animation: reveal-cover 240ms var(--ease-brand); }
+    @keyframes reveal-cover { from { opacity: .52; transform: translateY(3px); } }
   }
   .cover-image img {
     position: absolute;

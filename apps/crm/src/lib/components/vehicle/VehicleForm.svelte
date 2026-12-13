@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { formatEUR } from '$lib/utils/format';
+  import SaleSummaryAmount from '$lib/components/sale/SaleSummaryAmount.svelte';
   import PendingDocuments from "./PendingDocuments.svelte";
   import { CarFront, ClipboardList, Wallet } from 'lucide-svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -61,6 +63,7 @@
     submitting?: boolean;
     unified?: boolean;
     singlePanel?: boolean;
+    editing?: boolean;
     onsaveall?: () => void;
     onstatechange?: (state: { dirty: boolean; valid: boolean }) => void;
     onsaved?: (location?: string) => void | Promise<void>;
@@ -86,6 +89,7 @@
     submitting = $bindable(false),
     unified = false,
     singlePanel = false,
+    editing = false,
     onsaveall,
     onstatechange,
     onsaved,
@@ -212,6 +216,14 @@
   }
   // Keep the working values separate from the saved props through reactive updates.
   let draft = $state(untrack(() => draftFromInitial(initial)));
+  const priceDifference = $derived.by(() => {
+    const { purchasePrice, salePrice } = draft;
+    if (!purchasePrice || !salePrice) return null;
+    const purchase = Math.round(Number(purchasePrice.replace(',', '.')) * 100);
+    const sale = Math.round(Number(salePrice.replace(',', '.')) * 100);
+    if (!Number.isSafeInteger(purchase) || !Number.isSafeInteger(sale)) return null;
+    return (sale - purchase) / 100;
+  });
   $effect(() => {
     draft = draftFromInitial(initial);
   });
@@ -345,7 +357,7 @@
       <section class="vehicle-field-panel">
         <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
         <div class="vehicle-field-content">
-          <div class="crm-compact-fields">
+          <div class="crm-compact-fields" class:edit-prices={editing}>
             <label class="flex flex-col" style="--field-width: 170px">
               <span class={fieldLabelClass()}>Preço de compra</span>
               <NumericInput
@@ -386,6 +398,13 @@
                 style="border-radius: var(--radius-btn);"
               />
             </label>
+            {#if editing}
+              <div class="price-difference" data-result={priceDifference === null || priceDifference === 0 ? 'neutral' : priceDifference > 0 ? 'gain' : 'loss'}>
+                <span>{priceDifference === null ? 'Resultado estimado' : priceDifference > 0 ? 'Lucro estimado' : priceDifference < 0 ? 'Prejuízo estimado' : 'Sem lucro nem prejuízo'}</span>
+                <strong><SaleSummaryAmount value={formatEUR(priceDifference)} subtle /></strong>
+                <small>Antes de despesas e impostos</small>
+              </div>
+            {/if}
           </div>
 
           {#if saleRecorded}
@@ -399,7 +418,7 @@
       <section class="vehicle-field-panel">
         <PanelHeader icon={CarFront} title="Identificação da viatura" level={2} />
         <div class="vehicle-field-content">
-          <div class="crm-compact-fields">
+          <div class="crm-compact-fields" class:edit-identity={editing}>
             <label class="flex flex-col" style="--field-width: 180px">
               <span class="{fieldLabelClass()} identification-label">Marca</span>
               <BrandCombobox bind:value={draft.brand} />
@@ -533,8 +552,8 @@
       {@render characteristics?.()}
       <section class="vehicle-field-panel">
         <PanelHeader icon={ClipboardList} title="Documentação e notas" level={2} />
-        <div class="vehicle-field-content">
-          <PendingDocuments id="documentos" bind:flags={draft.pendingDocFlags} />
+        <div class="vehicle-field-content" class:edit-notes={editing}>
+          <PendingDocuments id="documentos" tradeIn={editing} bind:flags={draft.pendingDocFlags} />
 
           <label class="notes-field flex flex-col">
             <span class={fieldLabelClass()}>Notas</span>

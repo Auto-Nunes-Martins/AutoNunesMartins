@@ -6,9 +6,10 @@
 
   let {
     vehicle,
+    editor = false,
     history,
     publicHref,
-  }: { vehicle: WebsiteVehicle; history?: FacebookHistory | null | Promise<FacebookHistory | null>; publicHref?: string } =
+  }: { editor?: boolean; vehicle: WebsiteVehicle; history?: FacebookHistory | null | Promise<FacebookHistory | null>; publicHref?: string } =
     $props();
   const website = $derived(websiteVisibility(vehicle).visible);
 </script>
@@ -21,7 +22,7 @@
 
 {#snippet channels(facebook: boolean)}
   {#if website || facebook}
-    <div class="published-channels vehicle-publication-frame" class:linked={website && publicHref}
+    <div class="published-channels vehicle-publication-frame" class:editor class:linked={website && publicHref}
       role="group" aria-label="Publicado em">
       {#if website && publicHref}
         <a class="site-link" href={publicHref} target="_blank" rel="noopener noreferrer"
@@ -86,6 +87,14 @@
     color: var(--color-info);
   }
 
+  .published-channels.editor { gap: 12px; }
+  .editor .publication-icons { gap: 6px; padding-left: 11px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .editor .tag { animation: channel-in 260ms var(--ease-brand); }
+    @keyframes channel-in {
+      from { opacity: 0; transform: translateX(4px); }
+    }
+  }
   .published-channels.linked { gap: 5px; }
   .site-link { display: flex; align-items: center; gap: 10px; text-decoration: none; }
   .caption { display: grid; align-items: center; }

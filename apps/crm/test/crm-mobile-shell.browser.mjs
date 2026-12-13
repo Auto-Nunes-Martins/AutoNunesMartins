@@ -1884,11 +1884,15 @@ async function checkVehicleEditPanels(page) {
   await expect.poll(() => page.locator('#vehicle-edit-actions').evaluate(el =>
     el.style.getPropertyValue('--vehicle-edit-dock'),
   ), { timeout: 20_000 }).not.toBe('');
-  await expect(destinations.locator('.channel[aria-expanded="false"]')).toHaveCount(4);
+  await expect(destinations.locator('.channel[aria-expanded="false"]')).toHaveCount(6);
   await expect(deletion).toHaveCSS('background-image', /linear-gradient\(110deg/);
   await website.click();
   await expect(website).toHaveAttribute('aria-expanded', 'true');
   await expect(destinations.getByRole('region', { name: 'Dados do website' })).toBeVisible();
+  await website.evaluate(async button => {
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    await Promise.allSettled(panel.getAnimations().map(animation => animation.finished));
+  });
 
   const [panel, editor, deletePanel] = await Promise.all([
     destinations.boundingBox(),
@@ -1932,7 +1936,7 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
     const context = await openSession(width);
     try {
       const page = await context.newPage();
-      await page.goto(origin + '/viaturas/' + vehicleId + '/editar');
+      await page.goto(origin + '/viaturas/' + vehicleId + '/editar', {timeout: 75000});
       const panels = page.locator(
         '.split-details > :is(.vehicle-field-panel, .photo-draft, .characteristics-panel)',
       );
@@ -1958,7 +1962,7 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
       assert.ok(Math.abs(gap(boxes[5], boxes[6]) - 48) < 1,
         `Destinations to delete gap: ${gap(boxes[5], boxes[6])}px`);
       const saveActions = await page.locator('#vehicle-edit-actions').boundingBox();
-      assert.ok(Math.abs(gap(saveActions, boxes[0]) - 48) < 1,
+      assert.ok(Math.abs(gap(saveActions, boxes[0]) - regularGap) < 1,
         `Save actions to photographs gap: ${gap(saveActions, boxes[0])}px`);
       await page.getByRole('button', { name: 'Adicionar fotografias' }).focus();
       await page.keyboard.press('Tab');
@@ -1970,7 +1974,20 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
       await page.waitForFunction(() => document.querySelector('.topbar')?.style.getPropertyValue('--tb-visible-height'));
       const purchase = page.locator('input[name="purchasePrice"]');
       const save = page.getByRole('button', { name: 'Guardar alterações', exact: true });
+      const result = page.locator('.price-difference');
+      const difference = result.locator('strong');
+      await expect(result).toContainText('Lucro estimado');
+      const documents = await page.locator('.edit-notes .document-options').boundingBox();
+      const notes = await page.locator('.edit-notes .notes-field').boundingBox();
+      assert.ok(notes.y > documents.y + documents.height);
+      await purchase.fill('23500');
+      await expect(result).toContainText('Sem lucro nem prejuízo');
+      await expect(difference).toHaveText(/^0,00\s*€/);
+      await purchase.fill('23500,01');
+      await expect(result).toContainText('Prejuízo estimado');
+      await expect(difference).toHaveText(/^-0,01\s*€/);
       await purchase.fill('');
+      await expect(difference).toHaveText('—');
       await expect(save).toBeEnabled();
       await page.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
       await save.click();
@@ -2550,12 +2567,27 @@ async function checkMobileEditStatus(page) {
   await save.tap();
   await warning.tap();
   await expect.poll(() => committed).toBe(true);
-  await expect(page).toHaveURL(new RegExp('/viaturas/' + vehicleId + '$')).catch(async (error) => {
-    const dialogs = await page.getByRole('dialog').allTextContents();
-    const toasts = await page.locator('[data-sonner-toast]').allTextContents();
-    throw Error('After save: ' + JSON.stringify({dialogs, toasts}), {cause:error});
-  });
-  await expect(status).toHaveCount(0);
+  // The confirmed edit stays in place. The receipt links back to the vehicle.
+  const receipt = page.locator('.vehicle-success');
+  await expect(receipt).toBeVisible();
+  await expect(receipt.getByRole('link', {name: /Abrir ficha da viatura/})).toHaveAttribute('href', '/viaturas/' + vehicleId);
+  await expect(page).toHaveURL(origin + '/viaturas/' + vehicleId + '/editar');
+  await expect(save).toHaveCount(0);
+  const details = toolbar.locator('.edit-progress-toggle');
+  await expect(details).toHaveAccessibleName('Detalhes');
+  const height = (await toolbar.boundingBox()).height;
+  assert.ok(height >= 116, 'the mobile bar keeps its breathing room when docked');
+  await details.tap();
+  await expect(details).toHaveAccessibleName('Minimizar');
+  await expect(toolbar.locator('.edit-progress-disclosure')).toHaveCSS('opacity', '1');
+  await details.tap();
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await expect(toolbar.locator('.edit-progress-disclosure')).toHaveCSS('opacity', '0');
+  assert.equal((await toolbar.boundingBox()).height, height);
+  await expect(mileage).toHaveValue('91\u00a0000');
+  const bounds = await receipt.boundingBox();
+  const nav = await page.locator('.bottom-nav').boundingBox();
+  assert.ok(bounds.y + bounds.height < nav.y, 'save confirmation stays above the bottom navigation');
 }
 
 for (const [width, reduced] of [
@@ -3012,6 +3044,7 @@ test('real CRM stock alert validates and saves the day count', {timeout:90000}, 
 });
 
 test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async () => {
+  const initialWrites = writes.length;
   const context = await openSession(1366);
   try {
     const page = await context.newPage();
@@ -3109,12 +3142,12 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
     const warning = page.getByRole('button', { name: 'Confirmar e guardar alterações' });
     const errors = page.locator('.edit-errors');
     await expect
-      .poll(async () => writes.length + Number(await warning.isVisible()) + (await errors.count()))
+      .poll(async () => writes.length - initialWrites + Number(await warning.isVisible()) + (await errors.count()))
       .toBeGreaterThan(0);
     assert.equal(await errors.count(), 0, await errors.allTextContents());
     if (await warning.isVisible()) await warning.click();
-    await expect.poll(() => writes.length).toBe(1);
-    assert.equal(Number(writes[0].data.mileage), 90000);
+    await expect.poll(() => writes.length).toBe(initialWrites + 1);
+    assert.equal(Number(writes[initialWrites].data.mileage), 90000);
   } finally {
     await context.close();
   }

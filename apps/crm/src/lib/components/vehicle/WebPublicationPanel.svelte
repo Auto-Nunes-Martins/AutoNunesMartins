@@ -33,6 +33,7 @@
   import PublicationFormatPreview from './PublicationFormatPreview.svelte';
   import { revealPublication } from './revealPublication';
   import { page } from '$app/stores';
+  import type { PublicationFormat } from './publicationFormats';
   import FacebookPublication from './FacebookPublication.svelte';
   import { isVehiclePhotoPath } from '../../../../../../shared/vehiclePhotoPrincipal.mjs';
   import { formatInt } from '$lib/utils/format';
@@ -400,6 +401,7 @@
     {retainedPhotos}
     {editorRevision}
     form={publicationFormId}
+    editing={photosInVehicleDetails}
     headingLevel={photosInVehicleDetails ? 2 : 3}
     bind:framing
     {disabled}
@@ -615,7 +617,7 @@
       <p role="status" aria-live="polite">{message}</p>
     </section>
     {/snippet}
-    {#snippet formatPreview(channel: 'instagram' | 'olx')}
+    {#snippet formatPreview(channel: PublicationFormat)}
       <PublicationFormatPreview {channel} photos={eligiblePhotos.slice(0, 20)}
         title={[brand, model, specs.version].filter(Boolean).join(' ')}
         facts={[String(year || ''), mileage != null && mileage !== '' ? formatInt(mileage) + ' km' : '', fuelLabels[fuel] ?? fuel]}
@@ -644,7 +646,7 @@
         receipt={facebookReceipt}
         bind:enabled={facebookEnabled}
         bind:selection={facebookSelection}
-        photos={facebookEnabled ? eligiblePhotos.slice(0, 20) : []}
+        photos={eligiblePhotos.slice(0, 20)}
         previewPhotos={import.meta.env.DEV && !creation ? eligiblePhotos.slice(0, 20) : undefined}
         details={{ brand, model, year, mileage, fuel, version: specs.version,
           equipment: facebookEnabled || (import.meta.env.DEV && !creation) ? specs.equipment.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [] }}

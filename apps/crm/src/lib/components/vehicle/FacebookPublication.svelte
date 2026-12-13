@@ -6,6 +6,7 @@
   import { disclosureMotion } from '$lib/photos/reorderMotion';
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
   import { revealPublication } from './revealPublication';
+  import { publicationFormats, type PublicationFormat } from './publicationFormats';
   import FacebookPostComposer from './FacebookPostComposer.svelte';
   import FacebookPostManagementPreview from './FacebookPostManagementPreview.svelte';
   import {
@@ -22,6 +23,9 @@
     Image as PhotoIcon,
     Images,
     Instagram,
+    CarFront,
+    Store,
+    Pencil,
     Tag,
     RefreshCw,
     SlidersHorizontal,
@@ -85,7 +89,7 @@
     websitePublished?: boolean;
     publicationHistory?: FacebookHistory | Promise<FacebookHistory | null>;
     onhistory?: (value: FacebookHistory) => void;
-    formatPreview?: Snippet<['instagram' | 'olx']>;
+    formatPreview?: Snippet<[PublicationFormat]>;
     publicPhotoOverflow?: boolean;
     historyOnly?: boolean;
     editorRevision?: number;
@@ -121,21 +125,23 @@
   let checked = $state({ arrival: true, gallery: true });
   let custom = $state<Partial<Record<FacebookKind, string>>>({});
   let reviewing = $state<FacebookKind | null>(null);
-  type Destination = 'website' | 'facebook' | 'instagram' | 'olx';
-  let viewedSamples = $state({ instagram: false, olx: false });
+  type Destination = 'website' | 'facebook' | PublicationFormat;
+  let viewedSamples = $state<Partial<Record<PublicationFormat, boolean>>>({});
   let destination = $state<Destination | null>(null);
-  const previews = [
-    { key: 'instagram', label: 'Instagram', icon: Instagram },
-    { key: 'olx', label: 'OLX', icon: Tag },
-  ] as const;
+  const icons = { instagram: Instagram, olx: Tag, standvirtual: Store, piscapisca: CarFront };
+  const previews = (Object.keys(publicationFormats) as PublicationFormat[]).map(key => ({
+    key, label: publicationFormats[key], icon: icons[key],
+  }));
+  let viewedFacebook = $state(false);
   let galleryOverride = $state<string[] | null>(null);
   const galleryPaths = $derived(
-    enabled ? (galleryOverride ?? photos.map((photo) => photo.path)) : [],
+    galleryOverride ?? photos.map((photo) => photo.path),
   );
   function showDestination(value: Destination, button: HTMLButtonElement) {
     const next = destination === value ? null : value;
-    if (next === 'instagram' || next === 'olx') viewedSamples[next] = true;
+    if (next && next !== 'website' && next !== 'facebook') viewedSamples[next] = true;
     if (next === 'facebook') {
+      viewedFacebook = true;
       reviewing = null;
       opened = false;
     }
@@ -157,7 +163,8 @@
   const controlsId = $props.id();
   let generation = 0;
   const endpoint = $derived(crmPath('/viaturas/' + id + '/facebook'));
-  const available = (kind: FacebookKind) => !history?.posts?.some((post) => post.kind === kind);
+  const knownHistory = $derived(history ?? (publicationHistory && 'posts' in publicationHistory ? publicationHistory : null));
+  const available = (kind: FacebookKind) => !knownHistory?.posts.some((post) => post.kind === kind);
   const selected = (kind: FacebookKind) => checked[kind] && available(kind);
   const invalidGallery = $derived(
     selected('gallery') &&
@@ -248,7 +255,15 @@
     }
   }
   function selectPost(kind: FacebookKind, value: boolean) {
+    // The channel switch opts into both formats. Selecting a format directly
+    // opts into that format alone, even on the first click.
+    if (!enabled && value) {
+      toggle(true);
+      checked = { arrival: kind === 'arrival', gallery: kind === 'gallery' };
+      return;
+    }
     checked[kind] = value;
+    if (!value && !facebookKinds.some(selected)) toggle(false);
     if (!value && reviewing === kind) reviewing = null;
   }
   function showHistory() {
@@ -324,10 +339,8 @@
       retryingKind = null;
     }
   }
-  async function chooseCardsPreview(open: boolean) {
-    if (open && (enabled || working || disabled)) return;
-    cardsPreview = open;
-    if (open && !history && !loading) void load();
+  async function closeCardsPreview() {
+    cardsPreview = false;
     await tick();
     document.getElementById(controlsId + '-facebook-opener')?.focus({ preventScroll: true });
   }
@@ -460,124 +473,99 @@
             {#if cardsPreview && previewPhotos}
               <FacebookPostManagementPreview
                 history={history ?? (publicationHistory && 'posts' in publicationHistory ? publicationHistory : null)}
-                photos={previewPhotos} {details} {loading} unavailable={lookupFailed} onback={() => void chooseCardsPreview(false)}
+                photos={previewPhotos} {details} {loading} unavailable={lookupFailed} onback={() => void closeCardsPreview()}
               />
             {:else}
+            <div class="plan-heading">
+              <h4>{!facebookKinds.some(available) ? 'Publicações da viatura' : enabled ? (socialOnly ? 'Para enviar' : 'Ao guardar a viatura') : 'O que quer publicar?'}</h4>
+              {#if enabled && history?.page && !lookupFailed}
+                <span class="page-name">Página · {history.page.name}</span>
+              {/if}
+            </div>
             {#if enabled && lookupFailed && !opened}
               {@render lookupNotice(false)}
-            {:else if enabled && !lookupFailed && history?.page}
-              <p class="page-name">Página · {history.page.name}</p>
             {/if}
-            {#if enabled}
-              <div class="composer" transition:slide={disclosureMotion(320)}>
-                {#each facebookKinds as kind}
-                  {@const on = selected(kind)}
-                  {@const expanded = on && reviewing === kind}
-                  {@const reviewId = controlsId + '-review-' + kind}
-                  {@const detailId = controlsId + '-detail-' + kind}
-                  {@const thumbs =
-                    kind === 'arrival'
-                      ? photos.slice(0, 1)
-                      : galleryPaths
-                          .slice(0, 3)
-                          .flatMap((path) => photos.find((photo) => photo.path === path) ?? [])}
-                  {@const timeId = controlsId + '-timing-' + kind}
-                  <div class="post" class:current={expanded}>
-                    <div class="post-row">
-                      <label class="post-choice" title={'Selecionar ' + facebookTitles[kind]}>
-                        <input
-                          type="checkbox"
-                          checked={on}
-                          disabled={disabled || working || !available(kind)}
-                          aria-label={facebookTitles[kind]}
-                          aria-describedby={on ? detailId + ' ' + timeId : detailId}
-                          onchange={(e) => selectPost(kind, e.currentTarget.checked)}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        class="post-opener"
-                        id={reviewId + '-opener'}
-                        disabled={!on}
-                        aria-expanded={expanded}
-                        aria-controls={reviewId}
+            <div class="composer">
+              {#each facebookKinds as kind}
+                {@const on = enabled && selected(kind)}
+                {@const expanded = on && reviewing === kind}
+                {@const reviewId = controlsId + '-review-' + kind}
+                {@const detailId = controlsId + '-detail-' + kind}
+                {@const timeId = controlsId + '-timing-' + kind}
+                {@const thumbs = !viewedFacebook && destination !== 'facebook' ? [] : kind === 'arrival' ? photos.slice(0, 1)
+                  : galleryPaths.slice(0, 3).flatMap((path) => photos.find((photo) => photo.path === path) ?? [])}
+                <div class="post" class:included={on} class:current={expanded}>
+                  <label class="post-choice">
+                    <span class="post-image" class:strip={thumbs.length > 1} class:trio={thumbs.length === 3}>
+                      {#each thumbs as photo (photo.path)}
+                        {#if photo.url}<img use:reusablePhoto={{ photo }} alt="" />
+                        {:else}<PhotoIcon size={16} aria-hidden="true" />{/if}
+                      {:else}<Images size={22} aria-hidden="true" />{/each}
+                    </span>
+                    <span class="post-info">
+                      <strong>{facebookTitles[kind]}</strong>
+                      <span class="detail" id={detailId}>
+                        {#if !available(kind)}Pedido no histórico
+                        {:else if !photos.length}Sem fotografias
+                        {:else if kind === 'arrival'}Fotografia principal
+                        {:else if galleryOverride === null}Todas as fotografias ({photos.length})
+                        {:else}{galleryPaths.length} de {photos.length} fotografias{/if}
+                      </span>
+                    </span>
+                    <input type="checkbox" checked={on}
+                      disabled={disabled || working || !available(kind)}
+                      aria-label={facebookTitles[kind]}
+                      aria-describedby={on ? detailId + ' ' + timeId : detailId}
+                      onchange={(e) => selectPost(kind, e.currentTarget.checked)}
+                    />
+                  </label>
+                  {#if on}
+                    <div class="post-options" transition:slide={disclosureMotion(240)}>
+                      <span class="timing" id={timeId} aria-live={kind === 'gallery' ? 'polite' : undefined}>
+                        <Clock3 size={14} aria-hidden="true" />
+                        {kind === 'gallery' && selected('arrival') ? '24 horas após a confirmação do anúncio' : 'Agora, ao confirmar'}
+                      </span>
+                      <button type="button" class="post-opener" id={reviewId + '-opener'}
+                        aria-expanded={expanded} aria-controls={reviewId}
                         aria-label={'Rever texto e fotografias · ' + facebookTitles[kind]}
                         onclick={(event) => {
                           reviewing = expanded ? null : kind;
                           void frameDisclosure(event.currentTarget);
                         }}
                       >
-                        <span class="post-image" class:strip={thumbs.length > 1}>
-                          {#each thumbs as photo (photo.path)}
-                            {#if photo.url}<img
-                                use:reusablePhoto={{ photo }}
-                                alt=""
-                              />{:else}<PhotoIcon size={14} />{/if}
-                          {:else}<Images size={18} />{/each}
-                        </span>
-                        <span class="post-info">
-                          <strong>{facebookTitles[kind]}</strong>
-                          <span class="detail" id={detailId}
-                            >{kind === 'arrival'
-                              ? 'Fotografia principal'
-                              : galleryOverride === null
-                                ? 'Todas as fotografias (' + photos.length + ')'
-                                : galleryPaths.length +
-                                  ' de ' +
-                                  photos.length +
-                                  ' fotografias'}</span
-                          >
-                        </span>
-                        {#if on}<span
-                            class="timing"
-                            id={timeId}
-                            aria-live={kind === 'gallery' ? 'polite' : undefined}
-                          >
-                            <Clock3 size={13} />{kind === 'gallery' && selected('arrival')
-                              ? '24 horas após a confirmação do anúncio'
-                              : 'Agora, ao confirmar'}
-                          </span>{:else if !available(kind)}<span class="detail"
-                            >Pedido no histórico</span
-                          >{/if}
-                        <span class="review-symbol"
-                          >{#if expanded}<Minus size={15} />{:else}<Plus size={15} />{/if}</span
-                        >
+                        {#if expanded}<ChevronDown size={15} aria-hidden="true" />Fechar
+                        {:else}<Pencil size={14} aria-hidden="true" />Editar{/if}
                       </button>
                     </div>
-                    <div id={reviewId} inert={!expanded}>
-                      {#if expanded}<div class="review-body" transition:slide={disclosureMotion(320)}>
-                          <FacebookPostComposer
-                            {kind}
-                            pageName={history?.page?.name}
-                            {photos}
-                            paths={galleryPaths}
-                            caption={custom[kind] ?? suggestions[kind]}
-                            manual={custom[kind] !== undefined}
-                            disabled={disabled || working}
-                            oncaption={(text) => (custom[kind] = text)}
-                            onreset={() => {
-                              delete custom[kind];
-                            }}
-                            onpaths={(paths) => (galleryOverride = paths)}
-                          />
-                          {#if publicPhotoOverflow && kind === 'gallery'}<p class="help">
-                              Para o Facebook, estão disponíveis as primeiras 20 fotografias elegíveis da ficha.
-                            </p>{/if}
-                        </div>{/if}
-                    </div>
-                  </div>
-                {/each}
-              </div>
-            {/if}
+                  {/if}
+                </div>
+                <div class="review-slot" id={reviewId} inert={!expanded}>
+                  {#if expanded}<div class="review-body" transition:slide={disclosureMotion(320)}>
+                    <FacebookPostComposer
+                      {kind}
+                      pageName={history?.page?.name}
+                      {photos}
+                      paths={galleryPaths}
+                      caption={custom[kind] ?? suggestions[kind]}
+                      manual={custom[kind] !== undefined}
+                      disabled={disabled || working}
+                      oncaption={(text) => (custom[kind] = text)}
+                      onreset={() => { delete custom[kind]; }}
+                      onpaths={(paths) => (galleryOverride = paths)}
+                    />
+                    {#if publicPhotoOverflow && kind === 'gallery'}<p class="help">
+                      Para o Facebook, estão disponíveis as primeiras 20 fotografias elegíveis da ficha.
+                    </p>{/if}
+                  </div>{/if}
+                </div>
+              {/each}
+            </div>
             {#if enabled && problem && !lookupFailed}
               <div class="confirm"><p class="help" role="status">{problem}</p></div>
             {/if}
             {#if socialOnly && enabled}<button class="retry-lookup" type="button" disabled={!selection || working} onclick={() => selection && command({ action: 'enqueue', selection })}>{working ? 'A enviar…' : 'Enviar para o Facebook'}</button>{/if}
             {@render publicationHistoryPanel()}
-            {#if previewPhotos}
-              <button type="button" class="compare-cards" disabled={enabled || working || disabled}
-                onclick={() => void chooseCardsPreview(true)}>Experimentar gestão por post</button>
-            {/if}
+
             {/if}
           </div>
         </div>
@@ -597,7 +585,7 @@
               <span
                 class="channel-icon"
                 class:instagram={channel.key === 'instagram'}
-                class:classified={channel.key === 'olx'}><channel.icon size={19} /></span
+                class:classified={channel.key !== 'instagram'} data-format={channel.key}><channel.icon size={19} /></span
               >
               <span class="channel-info">
                 <strong>{channel.label}</strong>
@@ -627,7 +615,7 @@
               <div
                 class="sample-body"
                 class:instagram={channel.key === 'instagram'}
-                class:classified={channel.key === 'olx'}
+                class:classified={channel.key !== 'instagram'} data-format={channel.key}
               >
                 {#if viewedSamples[channel.key]}<div>
                     {@render formatPreview(channel.key)}
@@ -1096,16 +1084,6 @@
     font-size: 12px;
     white-space: nowrap;
   }
-  .compare-cards {
-    width: fit-content;
-    min-height: 40px;
-    padding: 0 8px;
-    border-radius: var(--radius-btn);
-    color: var(--color-info);
-    font-size: 12px;
-  }
-  .compare-cards:hover:not(:disabled) { background: var(--color-bg-2); }
-  .compare-cards:disabled { opacity: .5; cursor: not-allowed; }
   .channel-info strong {
     font: 650 17px/1.25 var(--font-display);
   }
@@ -1288,104 +1266,150 @@
   }
   .facebook-body {
     display: grid;
-    gap: 9px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
+  .plan-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .plan-heading h4 { font: 650 15px/1.35 var(--font-sans); letter-spacing: -.015em; }
+  .page-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sample-channel:has([data-format="standvirtual"]), .sample-body[data-format="standvirtual"] { --accent: var(--color-warning); }
+  .sample-channel:has([data-format="piscapisca"]), .sample-body[data-format="piscapisca"] { --accent: var(--color-info); }
+  .facebook-body .history-toggle { width: 100%; padding-inline: 0 12px; }
+  .facebook-body .history-toggle strong { font-size: 14px; }
+  .facebook-body .history-section { padding-top: 12px; }
+  .facebook-body .history-panel { padding-top: 12px; }
+  .facebook-body .record {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+    padding: 14px;
+  }
+  .facebook-body .record + .record { margin-top: 8px; }
+  .facebook-body .record::before { display: none; }
+  .facebook-body .record-info strong { font-family: var(--font-sans); font-size: 14px; }
+  .facebook-body .record-actions :is(a, button) { padding: 6px 10px; min-height: 36px; border-radius: var(--radius-btn); background: var(--color-bg-2); }
   .composer {
     display: grid;
-    gap: 7px;
-    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
   }
   .post {
-    border-bottom: 1px solid var(--color-border);
+    grid-row: 1;
+    min-width: 0;
+    background: var(--color-bg-1);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-border);
   }
-  .post-row {
-    display: flex;
-    align-items: center;
-    border-radius: var(--radius-btn);
-  }
-  .post-row:has(.post-opener:enabled:hover),
-  .post-row:focus-within {
-    background: var(--color-bg-2);
-  }
-  .post.current .post-info strong {
-    color: var(--color-info);
-  }
-  .review-symbol {
-    grid-column: -2;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    color: var(--color-text-muted);
-    background: var(--color-bg-2);
-  }
-  .post-row:hover .review-symbol,
-  .post.current .review-symbol {
-    color: var(--color-info);
-  }
+  .post:has(.post-choice:hover):not(:has(input:disabled)) { background: var(--color-bg-2); border-color: var(--color-border-strong); }
+  .post.included { border-color: color-mix(in srgb, var(--color-info) 34%, var(--color-border)); }
+  .post.current { border-color: color-mix(in srgb, var(--color-info) 68%, var(--color-border)); }
   .post-choice {
-    align-self: stretch;
     display: grid;
-    place-items: center;
-    width: 40px;
-    flex: none;
+    grid-template-columns: auto minmax(0, 1fr) 18px;
+    align-items: center;
     cursor: pointer;
+    padding: 14px;
+    gap: 14px;
   }
   .post-choice input {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    margin: 0;
+    cursor: inherit;
     accent-color: var(--color-info);
-    cursor: pointer;
   }
-  .post-opener {
-    flex: 1;
-    min-width: 0;
-    min-height: 69px;
-    display: grid;
-    align-items: center;
-    grid-template-columns: auto minmax(0, 1fr) minmax(90px, auto) auto;
-    gap: 12px;
-    padding: 9px 14px 9px 0;
-    text-align: left;
-    cursor: pointer;
+  @media (forced-colors: none) {
+    .post-choice input {
+      appearance: none;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      border: 1px solid var(--color-text-muted);
+      background: var(--color-bg-0);
+    }
+    .post-choice input:checked { background: var(--color-text); border-color: var(--color-text); }
+    .post-choice input::before {
+      content: '';
+      width: 9px;
+      height: 5px;
+      border: solid var(--color-bg-0);
+      border-width: 0 0 2px 2px;
+      transform: translateY(-1px) rotate(-45deg) scale(.5);
+      opacity: 0;
+    }
+    .post-choice input:checked::before { opacity: 1; transform: translateY(-1px) rotate(-45deg); }
+    .post-choice input:focus-visible { outline: 2px solid var(--color-info); outline-offset: 3px; }
   }
-  .post-info strong {
-    font: 650 16px/1.25 var(--font-display);
-  }
+  .post-info { gap: 4px; }
+  .post-info strong { font: 650 15px/1.35 var(--font-sans); letter-spacing: -.015em; }
   .post-image {
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
-    position: relative;
     overflow: hidden;
-    width: 72px;
-    aspect-ratio: 1.4;
+    width: clamp(80px, 10cqi, 126px);
+    aspect-ratio: 1.55;
     border-radius: 5px;
     color: var(--color-text-muted);
-    background: var(--color-bg-2);
+    background: var(--color-bg-0);
   }
-  .post-image img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: inherit;
+  .post-image img { width: 100%; height: 100%; object-fit: cover; }
+  .post-image.strip { grid-template-columns: 1fr 1fr; gap: 2px; }
+  .post-image.trio { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1.8fr) minmax(0, 1fr); }
+  .post-image.trio :first-child { grid-row: span 2; }
+  .post-options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px 7px 14px;
+    border-top: 1px solid var(--color-border);
   }
-  .post-image.strip {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .timing {
-    color: var(--color-text-muted);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .timing :global(svg) {
+  .timing { color: var(--color-text-muted); font: 500 12px/1.4 var(--font-sans); }
+  .timing :global(svg) { flex: none; }
+  .post-opener {
     flex: none;
-    color: var(--color-info);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 84px;
+    min-height: 36px;
+    padding-inline: 9px;
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-2);
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
   }
-  .review-body {
-    min-width: 0;
+  .post-opener:is(:hover, :focus-visible, [aria-expanded='true']) { background: var(--color-bg-3); }
+  .post-opener[aria-expanded='true'] :global(svg) { transform: rotate(180deg); }
+  .review-slot { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+  .review-slot:empty { display: none; }
+  .review-body { min-width: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .post-choice input, .post { transition: background-color 180ms ease, border-color 180ms ease; }
+    .post-choice input::before { transition: opacity 140ms ease, transform 180ms var(--ease-brand); }
+    .post-opener { transition: background-color 180ms ease; }
+    .post-image { transition: filter 240ms ease; }
+    .post:not(.included):not(:hover) .post-image { filter: saturate(.72); }
+  }
+  @container publication (max-width: 775px) {
+    .composer { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .post, .review-slot { grid-row: auto; }
+    .post-choice { gap: 10px; padding: 10px; }
+    .post-opener { min-height: 40px; }
+    .post-options { padding: 6px 8px 6px 10px; }
+    .plan-heading { flex-wrap: wrap; gap: 4px; }
+  }
+  @container publication (max-width: 420px) {
+    .post-image { width: 60px; aspect-ratio: 1.2; }
+    .post-info strong { font-size: 14px; }
+    .timing :global(svg) { display: none; }
+    .post-opener { min-width: 72px; padding: 6px; }
   }
   .confirm {
     justify-content: flex-end;
@@ -1556,7 +1580,6 @@
       transition-delay: 0s;
     }
     .post,
-    .post-row,
     .channel,
     .facebook-channel,
     .history-toggle,
@@ -1570,24 +1593,6 @@
     .track::before,
     .history-toggle > :global(svg) {
       transition: transform 240ms var(--ease);
-    }
-  }
-  @container publication (max-width:700px) {
-    .post-opener {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: 3px 10px;
-    }
-    .post-image {
-      grid-row: 1 / 3;
-    }
-    .post-info {
-      grid-column: 2;
-    }
-    .timing {
-      grid-column: 2;
-    }
-    .review-symbol {
-      grid-row: 1 / 3;
     }
   }
   @container publication (max-width:480px) {
@@ -1624,19 +1629,6 @@
     .sample-body {
       margin: 0 4px 10px 9px;
       padding-inline: 7px 2px;
-    }
-    .post-opener {
-      gap: 3px 7px;
-      padding-right: 6px;
-    }
-    .post-choice {
-      width: 30px;
-    }
-    .post-image {
-      width: 40px;
-    }
-    .post-info strong {
-      font-size: 14px;
     }
     .record {
       grid-template-columns: 26px minmax(0, 1fr);

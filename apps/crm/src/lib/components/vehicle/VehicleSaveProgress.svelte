@@ -69,14 +69,16 @@
   );
 </script>
 
-<aside data-save-progress class="save-progress status-fade" class:framed class:finished class:problem={!!problem} role={live ? 'status' : undefined}>
+<aside data-save-progress class="save-progress" class:status-fade={framed} class:framed class:finished class:problem={!!problem} role={live ? 'status' : undefined}>
   <div class="save-top">
     <div class="save-heading">
-      <span class="save-icon">
-        {#if finished}<Check size={19} aria-hidden="true" />{:else if problem}<TriangleAlert size={19} aria-hidden="true" />{:else}<LoaderCircle size={19} class="save-spinner" aria-hidden="true" />{/if}
-      </span>
+      {#if framed}
+        <span class="save-icon">
+          {#if finished}<Check size={19} aria-hidden="true" />{:else if problem}<TriangleAlert size={19} aria-hidden="true" />{:else}<LoaderCircle size={19} class="save-spinner" aria-hidden="true" />{/if}
+        </span>
+      {/if}
       <div>
-        <strong>{label}</strong>
+        <strong class:sr-only={!framed && !problem}>{label}</strong>
         <div class="save-detail">
           <p>{problem || (finished ? galleryResult || 'A ficha está atualizada.' : activity || detail)}</p>
         </div>
@@ -99,7 +101,7 @@
       </div>
     {/if}
   </div>
-  <ol role="list" aria-label="Etapas da gravação">
+  <ol role="list" aria-label="Etapas da gravação" style:--links={stages.length - 1}>
     {#each stages as stage (stage.phase)}
       <li class:current={!finished && phase === stage.phase} class:done={finished || phase > stage.phase} aria-current={!finished && phase === stage.phase ? 'step' : undefined}>
         <span class="step-marker">
@@ -151,6 +153,58 @@
     border: 1px solid color-mix(in srgb, var(--progress-surface-accent) 32%, var(--color-border));
     border-inline-start: 3px solid var(--progress-surface-accent);
     border-radius: var(--radius-card);
+  }
+  .save-progress:not(.framed) { background: var(--color-bg-1); }
+  .save-progress:not(.framed) .save-detail { margin: 0; min-block-size: 0; opacity: 1; grid-template-rows: 1fr; }
+  .save-progress:not(.framed) .save-heading strong { font-size: 15px; }
+  .save-progress:not(.framed) .destination-action {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font-weight: 500;
+  }
+  .save-progress:not(.framed) .save-destinations { gap: 8px 18px; }
+  .save-progress:not(.framed) .destination-icon { color: inherit; background: none; }
+  .save-progress:not(.framed) .destination-action[data-tone='done'] small { color: inherit; }
+  .save-progress:not(.framed) .meter-track { background: var(--color-border-strong); }
+  .save-progress:not(.framed) .meter-track > span { background: var(--color-text-muted); }
+  .save-progress:not(.framed) .meter-label { color: inherit; }
+  .save-progress:not(.framed) ol {
+    --step-line-width: 1px;
+    max-inline-size: none;
+    margin-top: calc(16px - 4px * var(--progress-density));
+  }
+  .save-progress:not(.framed) li { font-size: 13px; font-weight: 500; }
+  .save-progress:not(.framed) li.current { font-weight: 650; }
+  .save-progress:not(.framed) li.done { color: var(--color-text-muted); }
+  .save-progress:not(.framed) .step-marker { border-color: var(--color-border); background: transparent; box-shadow: none; }
+  .save-progress:not(.framed) li.current .step-marker {
+    background: var(--color-bg-3);
+    border-color: var(--color-border-strong);
+  }
+  .save-progress:not(.framed) li.done .step-marker { color: var(--color-text); }
+  @container vehicle-save-layout (min-width: 960px) {
+    .save-progress:not(.framed) ol { grid-template-columns: repeat(var(--links), minmax(max-content, 1fr)) max-content; }
+    .save-progress:not(.framed) li {
+      grid-template-columns: var(--step-size) auto 1fr;
+      grid-template-rows: auto;
+      align-items: center;
+      padding: 0;
+      gap: 8px;
+    }
+    .save-progress:not(.framed) li:last-child { justify-self: end; grid-template-columns: var(--step-size) auto; }
+    .save-progress:not(.framed) li:not(:last-child)::before,
+    .save-progress:not(.framed) li:not(:last-child)::after {
+      position: static;
+      grid-area: 1 / 3;
+      justify-self: stretch;
+      margin-inline: 8px 16px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .save-progress:not(.framed) li.done .step-marker :global(svg) { animation: confirm-mark 220ms ease-out; }
+    .save-progress:not(.framed) li { transition: color 190ms ease; }
   }
   .save-heading {
     display: flex;
