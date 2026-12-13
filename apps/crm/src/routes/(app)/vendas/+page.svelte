@@ -11,15 +11,13 @@
   import { ArrowRightLeft, Car, Receipt, ReceiptText } from 'lucide-svelte';
   import Button from '$lib/components/common/Button.svelte';
   import { photoFallback } from '$lib/photos/vehicleImage';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import PageDate from '$lib/components/brand/PageDate.svelte';
+  import ListHeading from '$lib/components/common/ListHeading.svelte';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
-  import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import SortHeading from '$lib/components/common/SortHeading.svelte';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import type { DeliveryStatus } from '@anm/types';
@@ -94,26 +92,12 @@
 {/snippet}
 
 <section class="list-frame pt-8 pb-12 space-y-6">
-  <!-- Page header -->
-  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
-    <div class="min-w-0">
-      <PageTitle text="Vendas" size="lg" />
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
-      >
-        <PageDate />
-      </div>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" href={crmPath('/vendas/anuladas')} class="hover:bg-[var(--color-bg-2)]">
-        <ReceiptText size={16} aria-hidden="true" />
-        Vendas anuladas
-      </Button>
-      <div class="hidden md:block">
-        <ExportMenu baseHref={crmPath('/vendas/export')} extraQuery={$page.url.search} />
-      </div>
-    </div>
-  </div>
+  <ListHeading title="Vendas" exportUrl={crmPath('/vendas/export')} query={$page.url.search}>
+    <Button variant="outline" href={crmPath('/vendas/anuladas')}>
+      <ReceiptText size={16} aria-hidden="true" />
+      <span class="action-text">Vendas anuladas</span>
+    </Button>
+  </ListHeading>
 
   <ListFilterBar
     label="Pesquisar vendas"
@@ -122,6 +106,13 @@
     onSearch={(value) => setParam('q', value || undefined)}
     onCommit={navigation.flush}
     onClear={hasFilters ? clearFilters : undefined}
+    active={[
+      data.filters.origin && saleOriginLabels[data.filters.origin],
+      DELIVERY_OPTIONS.find((option) => option.value === data.filters.deliveryStatus)?.label,
+      data.filters.dateFrom && 'Desde ' + formatDate(data.filters.dateFrom),
+      data.filters.dateTo && 'Até ' + formatDate(data.filters.dateTo),
+      data.filters.websiteContact === '1' && 'Com pedido pelo website',
+    ]}
   >
     <div class="list-filter-fields">
       <label class:applied={Boolean(data.filters.origin)}>
@@ -145,7 +136,7 @@
           onchange={(e) => setParam('deliveryStatus', e.currentTarget.value || undefined)}
           class="crm-filter-select list-filter-control"
         >
-          <option value="">— Todos —</option>
+          <option value="">Todos os estados</option>
           {#each DELIVERY_OPTIONS as o (o.value)}
             <option value={o.value}>{o.label}</option>
           {/each}
@@ -178,10 +169,9 @@
         />
       </label>
     </div>
-    <label class="inline-flex min-h-9 items-center gap-2 text-[13px] text-[var(--color-text-muted)]">
+    <label class="contact-filter">
       <input type="checkbox" checked={data.filters.websiteContact === '1'}
-        onchange={(e) => setParam('websiteContact', e.currentTarget.checked ? '1' : undefined)}
-        class="h-4 w-4 accent-[var(--color-red)]" />
+        onchange={(e) => setParam('websiteContact', e.currentTarget.checked ? '1' : undefined)} />
       Só com pedido pelo website
     </label>
   </ListFilterBar>
@@ -470,6 +460,19 @@
 </section>
 
 <style>
+  .contact-filter {
+    display: inline-flex;
+    width: fit-content;
+    align-items: center;
+    gap: 9px;
+    min-height: 32px;
+    color: var(--color-text-muted);
+    font: 500 13px/1.4 var(--font-sans);
+    cursor: pointer;
+    transition: color 180ms ease;
+  }
+  .contact-filter:has(:checked), .contact-filter:hover { color: var(--color-text); }
+  .contact-filter input { width: 17px; height: 17px; accent-color: var(--color-red); }
   .sale-thumbnail {
     position: relative;
     display: grid;

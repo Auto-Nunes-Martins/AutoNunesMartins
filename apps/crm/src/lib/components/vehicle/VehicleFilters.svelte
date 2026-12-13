@@ -5,7 +5,6 @@
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import { page } from '$app/stores';
   import { filterNavigation } from '$lib/lists/filterNavigation';
-  import { ChevronDown } from 'lucide-svelte';
   import type { Fuel, VehicleStatus } from '@anm/types';
 
   interface Props {
@@ -24,8 +23,6 @@
   }
 
   let { filters }: Props = $props();
-  let rangesOpen = $state(false);
-  const rangesId = $props.id();
   const activeRanges = $derived([
     { label: 'Ano mín.', value: filters.yearMin },
     { label: 'Ano máx.', value: filters.yearMax },
@@ -87,6 +84,12 @@
   value={filters.q ?? ''}
   onSearch={(value) => navigation.set('q', value, true)}
   onCommit={navigation.flush}
+  active={[
+    STATUSES.find((status) => status.value === filters.status)?.label,
+    FUELS.find((fuel) => fuel.value === filters.fuel)?.label,
+    filters.brand, filters.model, filters.agedStock && 'Stock antigo',
+    ...activeRanges.map((range) => range.label + ' ' + range.value),
+  ]}
   onClear={hasFilters ? clearAll : undefined}
 >
   {#if filters.agedStock}<div
@@ -127,125 +130,50 @@
       {/each}
     </FilterChoiceGroup>
   </div>
-  <!-- Range filters -->
-  <button
-    type="button"
-    class="range-toggle crm-secondary"
-    aria-expanded={rangesOpen}
-    aria-controls={rangesId}
-    onclick={() => (rangesOpen = !rangesOpen)}
-  >
-    <span>Mais filtros{#if activeRanges.length}<span class="range-count">{activeRanges.length} {activeRanges.length === 1 ? 'aplicado' : 'aplicados'}</span>{/if}</span>
-    <ChevronDown size={16} class={rangesOpen ? 'range-chevron is-open' : 'range-chevron'} aria-hidden="true" />
-  </button>
-  {#if activeRanges.length}
-    <p class="range-summary" aria-live="polite">
-      {activeRanges.map((range) => `${range.label}: ${range.value}`).join(' · ')}
-    </p>
-  {/if}
-  <div id={rangesId} class="range-fields grid grid-cols-2 md:grid-cols-4 gap-3" class:range-open={rangesOpen} onfocusin={() => (rangesOpen = true)}>
-    <label class="flex flex-col gap-1">
-      <span
-        class="crm-field-caption"
-      >
-        Ano · Mín.
-      </span>
+  <div class="list-filter-fields">
+    <label class:applied={filters.yearMin != null}>
+      <span class="crm-field-caption">Ano mínimo</span>
       <NumericInput
         group={false}
         min={1950}
         placeholder="2000"
         value={filters.yearMin ?? ''}
         onvalue={(value, input) => setNumberFilter('yearMin', value, input)}
-        class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
-        style="border-radius: var(--radius-btn);"
+        class="list-filter-control"
       />
     </label>
-    <label class="flex flex-col gap-1">
-      <span
-        class="crm-field-caption"
-      >
-        Ano · Máx.
-      </span>
+    <label class:applied={filters.yearMax != null}>
+      <span class="crm-field-caption">Ano máximo</span>
       <NumericInput
         group={false}
         min={1950}
         placeholder="2026"
         value={filters.yearMax ?? ''}
         onvalue={(value, input) => setNumberFilter('yearMax', value, input)}
-        class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
-        style="border-radius: var(--radius-btn);"
+        class="list-filter-control"
       />
     </label>
-    <label class="flex flex-col gap-1">
-      <span
-        class="crm-field-caption"
-      >
-        Quilometragem mín.
-      </span>
+    <label class:applied={filters.mileageMin != null}>
+      <span class="crm-field-caption">Quilometragem mín.</span>
       <NumericInput
         unit="km"
         min={0}
         placeholder="0"
         value={filters.mileageMin ?? ''}
         onvalue={(value, input) => setNumberFilter('mileageMin', value, input)}
-        class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
-        style="border-radius: var(--radius-btn);"
+        class="list-filter-control"
       />
     </label>
-    <label class="flex flex-col gap-1">
-      <span
-        class="crm-field-caption"
-      >
-        Quilometragem máx.
-      </span>
+    <label class:applied={filters.mileageMax != null}>
+      <span class="crm-field-caption">Quilometragem máx.</span>
       <NumericInput
         unit="km"
         min={0}
         placeholder="200 000"
         value={filters.mileageMax ?? ''}
         onvalue={(value, input) => setNumberFilter('mileageMax', value, input)}
-        class="h-10 px-3 bg-[var(--color-bg-elevated)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)] transition-colors"
-        style="border-radius: var(--radius-btn);"
+        class="list-filter-control"
       />
     </label>
   </div>
 </ListFilterBar>
-
-<style>
-  .range-toggle,
-  .range-summary { display: none; }
-  @media (max-width: 767px) {
-    .range-toggle {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      width: 100%;
-      min-height: 44px;
-      padding: 8px 12px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-btn);
-      color: var(--color-text);
-      font: 500 12px/1.4 var(--font-sans);
-      text-align: left;
-      transition: background-color 140ms;
-    }
-    .range-count {
-      margin-left: 8px;
-      color: var(--color-red);
-      font-weight: 600;
-    }
-    .range-summary {
-      display: block;
-      color: var(--color-text-muted);
-      font: 400 12px/1.5 var(--font-sans);
-    }
-    .range-fields:not(.range-open) { display: none; }
-    .range-toggle :global(.range-chevron) { transition: transform 140ms; }
-    .range-toggle :global(.range-chevron.is-open) { transform: rotate(180deg); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .range-toggle,
-    .range-toggle :global(.range-chevron) { transition: none; }
-  }
-</style>

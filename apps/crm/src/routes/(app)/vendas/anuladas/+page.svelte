@@ -3,7 +3,7 @@
   import type { PageData } from './$types';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import Pagination from '$lib/components/common/Pagination.svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import ListHeading from '$lib/components/common/ListHeading.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
   import { Receipt } from 'lucide-svelte';
@@ -12,11 +12,8 @@
 
 <svelte:head><title>Vendas anuladas · Auto Nunes Martins</title></svelte:head>
 <section class="list-frame pt-8 pb-12 space-y-6">
-  <PageTitle text="Vendas anuladas" size="lg" />
-  <p class="text-[13px] text-[var(--color-text-muted)]">
-    Histórico preservado. Estes registos não contam nos indicadores nem nas exportações de vendas
-    activas.
-  </p>
+  <ListHeading title="Vendas anuladas"
+    description="Estas vendas ficam no histórico e são excluídas dos indicadores e das exportações de vendas ativas." />
   <Panel>
     {#if data.list.items.length > 0}
       <div class="crm-list-stack">

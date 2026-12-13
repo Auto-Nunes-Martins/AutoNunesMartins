@@ -2736,6 +2736,45 @@ for (const [width, reduced] of [
   });
 }
 
+test('list controls preserve selections, focus and draft access across layouts', { timeout: 180000 }, async () => {
+  const context = await openSession(390, 'reduce');
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + '/viaturas', { timeout: 90000 });
+    const toggle = page.locator('.filter-toggle');
+    const summary = page.locator('.filter-bar .summary');
+    const drafts = page.locator('.drafts');
+    const complete = drafts.getByRole('link', { name: 'Completar ficha', exact: true });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 30000 });
+    await expect(summary).toHaveText('Disponível');
+    await expect(complete).toHaveAttribute('href', '/viaturas/nova?viatura=' + draftId);
+    await drafts.getByRole('button', { name: 'Recolher rascunhos' }).click();
+    await expect(complete).toHaveCount(0);
+    await expect(drafts.getByText('1 por completar')).toBeVisible();
+    await drafts.getByRole('button', { name: 'Mostrar rascunhos' }).click();
+    await expect(complete).toBeVisible();
+    await toggle.click();
+    const diesel = page.getByRole('button', { name: 'Gasóleo', exact: true });
+    await diesel.click();
+    await expect(diesel).toHaveAttribute('aria-pressed', 'true');
+    await toggle.press('Enter');
+    await expect(summary).toHaveText('Disponível · Gasóleo');
+    await expect(diesel).toHaveCount(0);
+    await page.locator('.filter-bar .clear-filters').click();
+    await expect(page).toHaveURL(origin + '/viaturas?status=ALL');
+    await expect(page.locator('.filter-bar input[type=search]')).toBeFocused();
+    await expect(summary).toHaveCount(0);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const exportButton = page.locator('.list-heading').getByRole('button', { name: 'Exportar' });
+    await exportButton.click();
+    await expect(page.getByRole('menuitem', { name: /CSV/ })).toHaveAttribute('href', /format=csv&status=ALL/);
+    await page.keyboard.press('Escape');
+    await expect(exportButton).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
 test('real CRM inventory shows drafts above filtered stock and aligns the trade-in icon', { timeout: 120000 }, async () => {
   const context = await openSession(1366);
   try {

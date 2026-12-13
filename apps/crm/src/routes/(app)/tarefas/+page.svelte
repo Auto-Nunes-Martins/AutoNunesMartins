@@ -1,9 +1,11 @@
 <script lang="ts">
+  import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
+  import { taskPriority } from '$lib/components/task/presentation';
   import TaskChoiceFilters from '$lib/components/task/TaskChoiceFilters.svelte';
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
   import { tick, untrack } from 'svelte';
-  import { CalendarClock, CircleCheck, Clock3, ListTodo, Plus, Search, X } from 'lucide-svelte';
+  import { CalendarClock, CircleCheck, Clock3, ListTodo, Plus } from 'lucide-svelte';
   import { invalidateAll } from '$app/navigation';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
@@ -17,12 +19,10 @@
   } from 'svelte-dnd-action';
   import { flip } from 'svelte/animate';
   import { toast } from 'svelte-sonner';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import PageDate from '$lib/components/brand/PageDate.svelte';
+  import ListHeading from '$lib/components/common/ListHeading.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Button from '$lib/components/common/Button.svelte';
-  import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import RecentActivityFeed from '$lib/components/dashboard/RecentActivityFeed.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
@@ -438,73 +438,29 @@
 </svelte:head>
 
 <section class="pt-8 pb-12 space-y-6">
-  <!-- Page header -->
-  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
-    <div class="min-w-0">
-      <PageTitle text="Tarefas" size="lg" />
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
-      >
-        <PageDate />
-        <span class="text-[var(--color-text-faint)]">·</span>
-        <span class="tabular-nums">{data.tasks.length} no quadro</span>
-      </div>
-    </div>
-    <div class="flex items-center gap-2">
-      <!-- Export menu with explicit CSV or PDF selection and no default. -->
-      <div class="hidden md:inline-flex">
-        <ExportMenu baseHref={crmPath('/tarefas/export')} extraQuery={$page.url.search} />
-      </div>
-      <a
-        href={crmPath('/tarefas/nova')}
-        class="inline-flex md:hidden items-center justify-center h-11 w-11 text-white bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] transition-colors"
-        style="border-radius: var(--radius-btn);"
-        aria-label="Nova tarefa"
-      >
-        <Plus class="h-4 w-4" />
-      </a>
-      <div class="hidden md:inline-flex">
-        <Button variant="primary" size="md" href={crmPath('/tarefas/nova')}>
-          <Plus class="h-4 w-4" />
-          Nova Tarefa
-        </Button>
-      </div>
-    </div>
-  </div>
+  <ListHeading title="Tarefas" exportUrl={crmPath('/tarefas/export')} query={$page.url.search} detail={`${data.tasks.length} no quadro`}>
+    <Button href={crmPath('/tarefas/nova')}>
+      <Plus size={17} aria-hidden="true" /><span class="action-text">Nova tarefa</span>
+    </Button>
+  </ListHeading>
 
-  <!-- Filters -->
-  <Panel>
-    <fieldset class="min-w-0 p-4 space-y-3" disabled={locked || Boolean(dragStart)}>
-      <legend class="sr-only">Filtrar tarefas</legend>
-      <div class="flex flex-wrap items-center gap-3">
-        <div
-          class="min-w-[180px] flex-1 relative flex items-center h-11 px-3 border border-[var(--color-border)] bg-[var(--color-bg-1)] focus-within:border-[var(--color-red)] transition-colors"
-          style="border-radius: var(--radius-btn);"
-        >
-          <Search class="h-4 w-4 text-[var(--color-text-faint)]" />
-          <input
-            type="search"
-            aria-label="Pesquisar tarefas"
-            placeholder="Pesquisar tarefas…"
-            value={data.filters.q ?? ''}
-            oninput={(e) => setSearch(e.currentTarget.value)}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') navigation.flush();
-            }}
-            class="min-w-0 flex-1 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
-          />
-        </div>
-        {#if hasFilters}
-          <button
-            type="button"
-            onclick={clearFilters}
-            class="task-clear shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 h-11 crm-field-caption hover:text-[var(--color-red)] transition-colors"
-          >
-            <X class="h-3 w-3" /> Limpar
-          </button>
-        {/if}
-      </div>
-
+  <ListFilterBar
+    label="Pesquisar tarefas"
+    placeholder="Pesquisar tarefas…"
+    value={data.filters.q ?? ''}
+    onSearch={setSearch}
+    onCommit={navigation.flush}
+    onClear={hasFilters ? clearFilters : undefined}
+    disabled={locked || Boolean(dragStart)}
+    active={[
+      data.filters.attention === 'due' && 'Hoje ou em atraso',
+      data.filters.attention === 'reminders' && 'Lembretes de hoje',
+      data.filters.priority && 'Prioridade ' + taskPriority(data.filters.priority).label.toLowerCase(),
+      currentScope !== 'all' && (currentScope === 'mine' ? 'Minhas' : 'Gerais'),
+      showScheduledActive && 'Agendadas',
+    ]}
+  >
+    <div class="task-filters">
       <label class="grid w-fit max-w-full gap-1.5 text-[12px] text-[var(--color-text-muted)]">
         <span>Mostrar</span>
         <select
@@ -527,8 +483,8 @@
         onscope={setScope}
         onscheduled={toggleShowScheduled}
       />
-    </fieldset>
-  </Panel>
+    </div>
+  </ListFilterBar>
 
   {#if data.error}
     <InlineNotice title={data.error}>
@@ -906,9 +862,13 @@
       color 0.12s,
       background-color 0.12s;
   }
-  @media (max-width: 767px) {
-    .task-clear { min-height: 44px; }
+  .task-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 28px;
   }
+  .task-filters :global(.task-choice-filters) { flex: 1 1 600px; }
   .tab-pill:last-child {
     border-right: 0;
   }

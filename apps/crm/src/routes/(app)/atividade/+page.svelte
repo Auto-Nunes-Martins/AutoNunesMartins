@@ -13,19 +13,17 @@
     Car,
     CheckCircle2,
     CircleDollarSign,
-    Filter,
     ListPlus,
     PencilLine,
     Receipt,
-    Search,
     Trash2,
     User as UserIcon,
     UserCog,
     UserPlus,
     Wallet,
-    X,
   } from 'lucide-svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import ListHeading from '$lib/components/common/ListHeading.svelte';
+  import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
@@ -143,6 +141,14 @@
     { label: 'Despesas', types: ['EXPENSE_ADDED', 'EXPENSE_UPDATED'] },
   ];
 
+  const entities = [
+    { value: 'vehicle', label: 'Viatura' },
+    { value: 'sale', label: 'Venda' },
+    { value: 'customer', label: 'Cliente' },
+    { value: 'task', label: 'Tarefa' },
+    { value: 'expense', label: 'Despesa' },
+  ];
+
   const hasAnyFilter = $derived(
     Boolean(actorId || entityType || selectedTypes.size > 0 || q.trim() || from || to),
   );
@@ -152,176 +158,85 @@
   <title>Atividade · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="list-frame pb-12 space-y-6">
-  <!-- Page header -->
-  <div
-    class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6 pt-6 md:pt-[28px]"
+<section class="list-frame pt-8 pb-12 space-y-6">
+  <ListHeading title="Atividade" detail={data.result.total + (data.result.total === 1 ? ' evento' : ' eventos')} />
+
+  <ListFilterBar
+    label="Pesquisar atividade"
+    placeholder="Pesquisar por viatura, cliente ou ação…"
+    searchId="actv-q"
+    value={q}
+    onSearch={(value) => q = value}
+    onCommit={applyFilters}
+    onBlur={applyFilters}
+    onClear={hasAnyFilter ? clearFilters : undefined}
+    active={[
+      data.users.find((user) => user.id === actorId)?.name,
+      entities.find((entity) => entity.value === entityType)?.label,
+      from && 'Desde ' + formatDate(from),
+      to && 'Até ' + formatDate(to),
+      ...Array.from(selectedTypes, (type) => styleFor(type).label),
+    ]}
   >
-    <div class="min-w-0">
-      <PageTitle text="Atividade" size="lg" />
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
-      >
-        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-red)]"></span>
-        <span>Registo · Todas as ações do painel</span>
-        <span class="text-[var(--color-text-faint)]">·</span>
-        <span class="tabular-nums">{data.result.total} {data.result.total === 1 ? 'evento' : 'eventos'}</span>
-      </div>
-    </div>
-    {#if hasAnyFilter}
-      <button
-        type="button"
-        onclick={clearFilters}
-        class="inline-flex items-center gap-2 px-3 h-9 border border-[color-mix(in_oklab,var(--color-red)_40%,transparent)] text-[var(--color-red)] hover:bg-[color-mix(in_oklab,var(--color-red)_8%,transparent)] text-xs font-medium transition-colors cursor-pointer"
-        style="border-radius: var(--radius-btn);"
-      >
-        <X class="h-3.5 w-3.5" />
-        Limpar filtros
-      </button>
-    {/if}
-  </div>
-
-  <!-- Filters panel -->
-  <Panel>
-    <PanelHeader icon={Filter} title="Filtros" />
-    <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <!-- Search -->
-      <div class="lg:col-span-4">
-        <label
-          for="actv-q"
-          class="block crm-field-caption mb-1.5"
-        >
-          Pesquisar
-        </label>
-        <div
-          class="relative flex items-center h-10 px-3 border border-[var(--color-border)] focus-within:border-[var(--color-red)] transition-colors"
-          style="border-radius: var(--radius-btn);"
-        >
-          <Search class="h-4 w-4 text-[var(--color-text-faint)] flex-shrink-0" />
-          <input
-            id="actv-q"
-            type="search"
-            bind:value={q}
-            onkeydown={(e) => e.key === 'Enter' && applyFilters()}
-            onblur={applyFilters}
-            placeholder="ex: Dacia, IMT, transferência…"
-            class="flex-1 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
-          />
-        </div>
-      </div>
-
-      <!-- Actor -->
-      <div class="lg:col-span-3">
-        <label
-          for="actv-actor"
-          class="block crm-field-caption mb-1.5"
-        >
-          Utilizador
-        </label>
-        <select
-          id="actv-actor"
-          bind:value={actorId}
-          onchange={applyFilters}
-          class="crm-filter-select w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)] cursor-pointer"
-          style="border-radius: var(--radius-btn);"
-        >
+    <div class="list-filter-fields">
+      <label class:applied={!!actorId}>
+        <span class="crm-field-caption">Utilizador</span>
+        <select id="actv-actor" bind:value={actorId} onchange={applyFilters} class="crm-filter-select list-filter-control">
           <option value="">Todos</option>
           {#each data.users as u (u.id)}
             <option value={u.id}>{u.name}</option>
           {/each}
         </select>
-      </div>
-
-      <!-- Entity type -->
-      <div class="lg:col-span-2">
-        <label
-          for="actv-entity"
-          class="block crm-field-caption mb-1.5"
-        >
-          Entidade
-        </label>
-        <select
-          id="actv-entity"
-          bind:value={entityType}
-          onchange={applyFilters}
-          class="crm-filter-select w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)] cursor-pointer"
-          style="border-radius: var(--radius-btn);"
-        >
+      </label>
+      <label class:applied={!!entityType}>
+        <span class="crm-field-caption">Entidade</span>
+        <select id="actv-entity" bind:value={entityType} onchange={applyFilters} class="crm-filter-select list-filter-control">
           <option value="">Todas</option>
-          <option value="vehicle">Viatura</option>
-          <option value="sale">Venda</option>
-          <option value="customer">Cliente</option>
-          <option value="task">Tarefa</option>
-          <option value="expense">Despesa</option>
-        </select>
-      </div>
-
-      <!-- Date range -->
-      <div class="lg:col-span-3 grid grid-cols-2 gap-2">
-        <div>
-          <label
-            for="actv-from"
-            class="block crm-field-caption mb-1.5"
-          >
-            De
-          </label>
-          <DateInput
-            id="actv-from"
-            value={from}
-            oncommit={date => { from = date; applyFilters(); }}
-            class="w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-            style="border-radius: var(--radius-btn);"
-          />
-        </div>
-        <div>
-          <label
-            for="actv-to"
-            class="block crm-field-caption mb-1.5"
-          >
-            Até
-          </label>
-          <DateInput
-            id="actv-to"
-            value={to}
-            oncommit={date => { to = date; applyFilters(); }}
-            class="w-full h-10 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-            style="border-radius: var(--radius-btn);"
-          />
-        </div>
-      </div>
-
-      <!-- Activity-type chips (grouped per entity) -->
-      <details class="lg:col-span-12" open={selectedTypes.size > 0}>
-        <summary
-          class="crm-text-disclosure"
-        >
-          Tipo de ação · {selectedTypes.size ? `${selectedTypes.size} selecionados` : 'Todos'}
-        </summary>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2">
-          {#each TYPE_GROUPS as group (group.label)}
-            <FilterChoiceGroup label={group.label}>
-              {#each group.types as t (t)}
-                {@const s = styleFor(t)}
-                {@const Icon = s.icon}
-                {@const active = selectedTypes.has(t)}
-                <FilterChoice
-                  selected={active}
-                  onclick={() => {
-                    toggleType(t);
-                    applyFilters();
-                  }}
-                  title={s.label}
-                >
-                  <Icon class="h-3 w-3" style="color: {s.color};" />
-                  {s.label}
-                </FilterChoice>
-              {/each}
-            </FilterChoiceGroup>
+          {#each entities as entity (entity.value)}
+            <option value={entity.value}>{entity.label}</option>
           {/each}
-        </div>
-      </details>
+        </select>
+      </label>
+      <label class:applied={!!from}>
+        <span class="crm-field-caption">Desde</span>
+        <DateInput id="actv-from" value={from} oncommit={date => { from = date; applyFilters(); }} class="list-filter-control" />
+      </label>
+      <label class:applied={!!to}>
+        <span class="crm-field-caption">Até</span>
+        <DateInput id="actv-to" value={to} oncommit={date => { to = date; applyFilters(); }} class="list-filter-control" />
+      </label>
     </div>
-  </Panel>
+    <!-- Activity-type chips (grouped per entity) -->
+    <details open={selectedTypes.size > 0}>
+      <summary
+        class="crm-text-disclosure"
+      >
+        Tipo de ação · {selectedTypes.size ? `${selectedTypes.size} selecionados` : 'Todos'}
+      </summary>
+      <div class="grid gap-3 pt-3">
+        {#each TYPE_GROUPS as group (group.label)}
+          <FilterChoiceGroup label={group.label}>
+            {#each group.types as t (t)}
+              {@const s = styleFor(t)}
+              {@const Icon = s.icon}
+              {@const active = selectedTypes.has(t)}
+              <FilterChoice
+                selected={active}
+                onclick={() => {
+                  toggleType(t);
+                  applyFilters();
+                }}
+                title={s.label}
+              >
+                <Icon class="h-3 w-3" style="color: {s.color};" />
+                {s.label}
+              </FilterChoice>
+            {/each}
+          </FilterChoiceGroup>
+        {/each}
+      </div>
+    </details>
+  </ListFilterBar>
 
   <!-- Activity list -->
   <Panel>

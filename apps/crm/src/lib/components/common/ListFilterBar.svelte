@@ -1,16 +1,12 @@
 <script lang="ts">
-  import { Search, X } from 'lucide-svelte';
+  import { ChevronDown, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import type { Snippet } from 'svelte';
   import Panel from './Panel.svelte';
 
   let {
-    label,
-    placeholder,
-    value,
-    onSearch,
-    onCommit,
-    onClear,
-    children,
+    label, placeholder, value, onSearch, onCommit, onClear, onBlur,
+    active = [], children, disabled = false, searchId,
   }: {
     label: string;
     placeholder: string;
@@ -18,150 +14,192 @@
     onSearch: (value: string) => void;
     onCommit: () => void;
     onClear?: () => void;
+    onBlur?: () => void;
+    active?: (string | undefined | false)[];
     children?: Snippet;
+    disabled?: boolean;
+    searchId?: string;
   } = $props();
-  let search = $state<HTMLInputElement>();
+
+  const uid = $props.id();
+  const wide = new MediaQuery('(min-width: 1024px)', true);
+  let expanded = $state<boolean>();
+  const open = $derived(expanded ?? wide.current);
+  const applied = $derived(active.filter(Boolean));
+  let search: HTMLInputElement;
 </script>
 
 <Panel>
-  <div class="filter-bar">
+  <fieldset class="filter-bar" class:automatic={expanded === undefined} {disabled} aria-label={label}>
     <div class="filter-search">
       <label class="search-field">
-        <Search size={16} aria-hidden="true" />
-        <input
-          bind:this={search}
-          type="search"
-          aria-label={label}
-          {placeholder}
-          {value}
+        <Search size={17} aria-hidden="true" />
+        <input bind:this={search} id={searchId} type="search" aria-label={label}
+          placeholder={wide.current ? placeholder : 'Pesquisar'} title={placeholder} {value}
           oninput={(event) => onSearch(event.currentTarget.value)}
+          onblur={onBlur}
           onkeydown={(event) => {
-            if (event.key === 'Enter') onCommit();
+            if (event.key === 'Enter' && !event.isComposing) onCommit();
           }}
         />
       </label>
-      {#if onClear}
-        <button
-          type="button"
-          class="crm-secondary clear-filters"
-          onclick={() => {
-            search?.focus();
-            onClear?.();
-          }}
-        >
-          <X size={14} aria-hidden="true" />
-          Limpar
+      {#if children}
+        <button type="button" class="filter-toggle" aria-controls={uid} aria-expanded={open}
+          onclick={() => expanded = !open}>
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          <span class="toggle-label">Filtros</span>
+          <span class="indicator">
+            {#if applied.length}
+              {#key applied.length}<span class="count">{applied.length}</span>{/key}
+            {:else}
+              <ChevronDown size={15} class="chevron" aria-hidden="true" />
+            {/if}
+          </span>
         </button>
       {/if}
+      <button type="button" class="clear-filters" aria-label={children ? 'Limpar filtros' : 'Limpar pesquisa'}
+        title={children ? 'Limpar filtros' : 'Limpar pesquisa'} disabled={!onClear}
+        onclick={() => { search.focus(); onClear?.(); }}>
+        {#if children}<RotateCcw size={15} aria-hidden="true" />{:else}<X size={15} aria-hidden="true" />{/if}
+        <span>Limpar</span>
+      </button>
     </div>
     {#if children}
-      <div class="filter-options">{@render children()}</div>
+      <div class="reveal" class:open id={uid} inert={!open} aria-hidden={!open}>
+        <div>
+          <div class="filter-options">{@render children()}</div>
+        </div>
+      </div>
+      {#if applied.length}
+        <div class="reveal selection" class:open={!open} inert={open} aria-hidden={open}>
+          <div><p class="summary">{applied.join(' · ')}</p></div>
+        </div>
+      {/if}
     {/if}
-  </div>
+  </fieldset>
 </Panel>
 
 <style>
   .filter-bar {
-    display: grid;
-    gap: 12px;
-    padding: 14px;
+    min-width: 0;
+    container: list-controls / inline-size;
+    padding: 18px 20px;
+    background: linear-gradient(110deg, color-mix(in srgb, var(--color-text) 3%, transparent), transparent 55%);
   }
-  .filter-search {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
+  .filter-search, .search-field, button { display: flex; align-items: center; gap: 10px; }
   .search-field {
-    display: flex;
-    flex: 1 1 10rem;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    min-height: 44px;
-    padding-inline: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-elevated);
-    color: var(--color-text-muted);
-  }
-  .search-field :global(svg) {
-    flex: none;
-  }
-  .search-field:focus-within {
-    border-color: var(--color-red);
-  }
-  .search-field input {
     flex: 1;
-    width: 100%;
     min-width: 0;
-    min-height: 42px;
-    padding: 0;
-    background: transparent;
-    color: var(--color-text);
-    font-size: 13px;
-    outline: none;
-  }
-  .search-field input::placeholder {
-    color: var(--color-text-faint);
-  }
-  .clear-filters {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    gap: 6px;
-    padding-inline: 12px;
-    border-radius: var(--radius-btn);
+    padding-inline: 13px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--crm-field-radius, var(--radius-card));
     color: var(--color-text-muted);
+  }
+  .search-field :global(svg) { flex: none; transition: color 180ms; }
+  .search-field:focus-within { color: var(--color-text); }
+  .search-field input { width: 100%; color: var(--color-text); font-size: 14px; }
+  .search-field input::placeholder { color: var(--color-text-faint); }
+  button {
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 12px;
+    gap: 8px;
+    color: var(--color-text-muted);
+    border-radius: var(--radius-btn);
+    font: 600 13px/1.3 var(--font-sans);
+    transition: background-color 180ms, border-color 180ms, color 180ms;
+  }
+  .filter-toggle { border: 1px solid var(--color-border); color: var(--color-text); }
+  .filter-toggle[aria-expanded=true] { background: var(--color-bg-2); }
+  .filter-toggle :global(.chevron) { color: var(--color-text-muted); }
+  .filter-toggle[aria-expanded=true] :global(.chevron) { transform: rotate(180deg); }
+  .indicator, .count { display: grid; width: 21px; height: 21px; place-items: center; }
+  .count {
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
     font-size: 12px;
-    font-weight: 550;
-    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    border-radius: 4px;
+  }
+  button:disabled { opacity: .48; cursor: default; }
+  @media (hover: hover) {
+    button:enabled:hover {
+      background: var(--color-interaction-hover);
+      border-color: var(--color-border-strong);
+      color: var(--color-text);
+    }
+  }
+  button:enabled:active { background: var(--color-bg-2); }
+  .reveal { display: grid; grid-template-rows: 0fr; opacity: 0; }
+  .reveal.open { grid-template-rows: 1fr; opacity: 1; }
+  .reveal > div { min-height: 0; min-width: 0; overflow: clip; }
+  /* Match the compact first paint before the media query hydrates. */
+  @media (max-width: 1023px) {
+    .automatic .reveal:not(.selection) { grid-template-rows: 0fr; opacity: 0; }
+    .automatic .selection { grid-template-rows: 1fr; opacity: 1; }
+  }
+  .summary {
+    padding-top: 12px;
+    color: var(--color-text-muted);
+    font: 550 13px/1.5 var(--font-sans);
+    overflow-wrap: anywhere;
   }
   .filter-options {
     display: grid;
-    gap: 10px;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 16px 4px 4px;
+    border-top: 1px solid var(--color-border);
     min-width: 0;
-    padding-block-start: 12px;
-    border-block-start: 1px solid var(--color-border);
+    grid-template-columns: minmax(0, 1fr);
   }
   .filter-options :global(.list-filter-fields) {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-    gap: 8px 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: 12px 16px;
   }
   .filter-options :global(.list-filter-fields > label) {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    align-content: end;
+    gap: 6px;
     min-width: 0;
   }
-  .filter-options :global(.list-filter-control) {
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    padding-inline: 8px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-elevated);
-    color: var(--color-text);
+  .filter-options :global(.list-filter-fields .crm-field-caption) {
+    margin: 0;
     font-size: 13px;
   }
-  .filter-options :global(.list-filter-fields > .applied .list-filter-control) {
-    border-color: color-mix(in srgb, var(--color-red) 40%, var(--color-border));
+  .filter-options :global(.applied > .crm-field-caption) { color: var(--color-text); }
+  .filter-options :global(.list-filter-control) { width: 100%; min-width: 0; }
+  @container list-controls (max-width: 690px) {
+    .filter-options :global(.list-filter-fields) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filter-options :global(.list-filter-fields > label:first-child:nth-last-child(odd)) { grid-column: 1 / -1; }
+    .filter-options :global(.list-filter-fields > label:has(> select)) { grid-column: 1 / -1; }
+  }
+  @container list-controls (max-width: 510px) {
+    .filter-search { gap: 6px; }
+    .clear-filters span { display: none; }
+    .clear-filters { padding-inline: 0; width: 44px; }
+    .filter-toggle { padding-inline: 9px; gap: 6px; }
+    .filter-options { padding-top: 12px; gap: 14px; margin-top: 12px; }
+    .filter-options :global(.list-filter-fields) { column-gap: 10px; }
+    .search-field { padding-inline: 9px; gap: 7px; }
+  }
+  @container list-controls (max-width: 415px) {
+    .filter-options :global(.list-filter-fields > label:has(.crm-date-control)) { grid-column: 1 / -1; }
+  }
+  @container list-controls (max-width: 305px) {
+    .filter-options :global(.list-filter-fields) { grid-template-columns: 1fr; }
+    .filter-toggle { min-width: 44px; }
+    .toggle-label { position: absolute; clip-path: inset(50%); }
   }
   @media (max-width: 767px) {
-    .filter-bar {
-      padding: 12px;
-    }
-    .filter-options :global(.list-filter-fields) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .filter-options :global(.list-filter-fields > label:first-child) {
-      grid-column: 1 / -1;
-    }
+    .filter-bar { padding: 12px; }
   }
-  @media (max-width: 359px) {
-    .filter-options :global(.list-filter-fields) {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  @media (prefers-reduced-motion: no-preference) {
+    .filter-bar:not(.automatic) .reveal { transition: grid-template-rows 310ms var(--ease-brand), opacity 210ms ease; }
+    .filter-toggle :global(.chevron) { transition: transform 280ms var(--ease-brand); }
+    .filter-toggle:active :global(svg:first-child) { scale: .9; }
+    .filter-toggle :global(svg:first-child) { transition: scale 160ms var(--ease-brand); }
+    .count { animation: count-in 200ms var(--ease-brand); }
+    @keyframes count-in { from { opacity: 0; transform: translateY(3px); } }
   }
 </style>

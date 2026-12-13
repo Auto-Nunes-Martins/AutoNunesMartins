@@ -10,6 +10,9 @@
     (typically $page.url.search).
   */
   import { onMount, onDestroy, tick } from 'svelte';
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { reducedMotion } from '$lib/stores/reducedMotion';
   import { ChevronDown, Download, FileSpreadsheet, FileText } from 'lucide-svelte';
 
   interface Props {
@@ -119,7 +122,7 @@
     <Download class="h-4 w-4" />
     Exportar
     <ChevronDown
-      class="h-3.5 w-3.5 transition-transform"
+      class="h-3.5 w-3.5 motion-safe:transition-transform motion-safe:duration-200"
       style={isOpen ? 'transform: rotate(180deg);' : ''}
     />
   </button>
@@ -128,6 +131,7 @@
     <!-- Anchor the menu to the button. min-w-full prevents it from becoming narrower than the button; right-0 aligns it with the export controls in the page header. -->
     <div
       bind:this={menuEl}
+      transition:fly={{ y: -5, duration: $reducedMotion ? 0 : 190, easing: cubicOut }}
       role="menu"
       id={menuId}
       aria-label="Formato de exportação"
@@ -140,7 +144,7 @@
         href={buildHref('csv')}
         role="menuitem"
         onclick={close}
-        class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] text-[var(--color-text)] hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors"
+        class="format-link"
       >
         <FileSpreadsheet class="h-4 w-4 text-[var(--color-text-muted)]" />
         <div class="flex flex-col leading-tight">
@@ -156,7 +160,7 @@
         href={buildHref('pdf')}
         role="menuitem"
         onclick={close}
-        class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] text-[var(--color-text)] hover:bg-[color-mix(in_oklab,var(--color-red)_6%,transparent)] transition-colors border-t border-[var(--color-border)]"
+        class="format-link"
       >
         <FileText class="h-4 w-4 text-[var(--color-text-muted)]" />
         <div class="flex flex-col leading-tight">
@@ -173,7 +177,19 @@
 </div>
 
 <style>
-  /* Igual ao NotificationBell / Panel — gradient subtil em dark, flat em light. */
+  .panel-surface { padding: 5px; }
+  .format-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: var(--radius-btn);
+    transition: background-color 160ms ease;
+  }
+  .format-link :global(svg) { color: var(--color-text-muted); }
+  .format-link:is(:hover, :focus-visible) { background: var(--color-interaction-hover); }
+  .format-link:focus-visible { outline: 1px solid var(--color-border-strong); outline-offset: -1px; }
+  .format-link:is(:hover, :focus-visible) :global(svg) { color: var(--color-text); }
   :global([data-theme='dark']) .panel-surface,
   :global(html:not([data-theme='light'])) .panel-surface {
     background: linear-gradient(180deg, #131316 0%, #101012 100%);

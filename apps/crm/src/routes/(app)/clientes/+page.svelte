@@ -7,14 +7,12 @@
   import { Plus, Users } from 'lucide-svelte';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { page } from '$app/stores';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import PageDate from '$lib/components/brand/PageDate.svelte';
+  import ListHeading from '$lib/components/common/ListHeading.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import Pagination from '$lib/components/common/Pagination.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Button from '$lib/components/common/Button.svelte';
-  import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import CustomerTable from '$lib/components/customer/CustomerTable.svelte';
   import CustomerTableSkeleton from '$lib/components/customer/CustomerTableSkeleton.svelte';
   import type { PageData } from './$types';
@@ -39,39 +37,11 @@
 </svelte:head>
 
 <section class="list-frame pt-8 pb-12 space-y-6">
-  <!-- Page header -->
-  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
-    <div class="min-w-0">
-      <PageTitle text="Clientes" size="lg" />
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
-      >
-        <PageDate />
-      </div>
-    </div>
-    <div class="flex items-center gap-2 md:flex-shrink-0">
-      <!-- Desktop-only export is rarely the primary phone action. The user explicitly chooses CSV or PDF; there is no default. -->
-      <div class="hidden md:inline-flex">
-        <ExportMenu baseHref={crmPath('/clientes/export')} extraQuery={$page.url.search} />
-      </div>
-      <!-- Mobile: icon-only red square (no in-topbar equivalent for "novo
-           cliente"). Desktop: full italic CTA. -->
-      <a
-        href={crmPath('/clientes/novo')}
-        class="inline-flex md:hidden items-center justify-center h-11 w-11 text-white bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] transition-colors"
-        style="border-radius: var(--radius-btn);"
-        aria-label="Novo cliente"
-      >
-        <Plus class="h-4 w-4" />
-      </a>
-      <div class="hidden md:inline-flex">
-        <Button variant="primary" size="md" href={crmPath('/clientes/novo')}>
-          <Plus class="h-4 w-4" />
-          Novo Cliente
-        </Button>
-      </div>
-    </div>
-  </div>
+  <ListHeading title="Clientes" exportUrl={crmPath('/clientes/export')} query={$page.url.search}>
+    <Button href={crmPath('/clientes/novo')}>
+      <Plus size={17} aria-hidden="true" /><span class="action-text">Novo cliente</span>
+    </Button>
+  </ListHeading>
 
   <ListFilterBar
     label="Pesquisar clientes por nome, NIF, telefone ou email"

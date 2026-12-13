@@ -9,14 +9,12 @@
   import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import PageDate from '$lib/components/brand/PageDate.svelte';
+  import ListHeading from '$lib/components/common/ListHeading.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
-  import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import ListCount from '$lib/components/common/ListCount.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import RowActions from '$lib/components/common/RowActions.svelte';
@@ -100,26 +98,11 @@
 </svelte:head>
 
 <section class="list-frame pt-8 pb-12 space-y-6">
-  <!-- Page header -->
-  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-6">
-    <div class="min-w-0">
-      <PageTitle text="Financeiro" size="lg" />
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]"
-      >
-        <PageDate date={today} />
-      </div>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="hidden md:inline-flex">
-        <ExportMenu baseHref={crmPath('/financeiro/despesas/export')} extraQuery={$page.url.search} />
-      </div>
-      <Button variant="primary" onclick={addExpense}>
-        <Plus size={16} aria-hidden="true" />
-        Nova despesa
-      </Button>
-    </div>
-  </div>
+  <ListHeading title="Financeiro" exportUrl={crmPath('/financeiro/despesas/export')} query={$page.url.search} date={today}>
+    <Button onclick={addExpense}>
+      <Plus size={17} aria-hidden="true" /><span class="action-text">Nova despesa</span>
+    </Button>
+  </ListHeading>
 
   <ListFilterBar
     label="Pesquisar despesas por descrição"
@@ -127,6 +110,11 @@
     value={filters.q ?? ''}
     onSearch={(value) => setParam('q', value || undefined)}
     onCommit={navigation.flush}
+    active={[
+      CATEGORIES.find((option) => option.value === filters.category)?.label,
+      filters.dateFrom && 'Desde ' + formatDate(filters.dateFrom),
+      filters.dateTo && 'Até ' + formatDate(filters.dateTo),
+    ]}
     onClear={hasFilters ? () => navigation.clear() : undefined}
   >
     <div class="list-filter-fields">
@@ -141,7 +129,7 @@
           onchange={(e) => setParam('category', e.currentTarget.value || undefined)}
           class="crm-filter-select list-filter-control"
         >
-          <option value="">— Todas —</option>
+          <option value="">Todas as categorias</option>
           {#each CATEGORIES as c (c.value)}
             <option value={c.value}>{c.label}</option>
           {/each}

@@ -22,7 +22,6 @@
 <button
   type="button"
   class="filter-choice"
-  class:crm-secondary={!selected}
   class:compact
   aria-pressed={selected}
   {disabled}
@@ -48,30 +47,30 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    min-height: 28px;
+    position: relative;
+    gap: 6px;
+    min-height: 34px;
     max-width: 100%;
-    padding: 4px 10px;
+    padding: 5px 13px;
     border: 1px solid var(--color-border);
-    border-radius: 999px;
-    background: transparent;
-    box-shadow: none;
+    border-radius: var(--radius-btn);
+    background-color: var(--color-control, var(--color-bg-0));
     color: var(--color-text-muted);
-    font: 500 12px/1.3 var(--font-sans);
+    font: 550 12px/1.4 var(--font-sans);
     text-align: left;
-    transition:
-      background-color 140ms,
-      border-color 140ms,
-      color 140ms;
+    transition: background-color 200ms, border-color 200ms, color 180ms;
+  }
+  @media (hover: hover) {
+    .filter-choice:enabled:hover {
+      background-color: var(--color-bg-2);
+      border-color: var(--color-border-strong);
+      color: var(--color-text);
+    }
   }
   .filter-choice[aria-pressed='true'] {
     color: var(--color-text);
-    background: color-mix(in srgb, var(--color-red) 8%, var(--color-bg-2));
-    border-color: color-mix(in srgb, var(--color-red) 45%, var(--color-border-strong));
-    font-weight: 600;
-  }
-  .filter-choice[aria-pressed='true']:not(:disabled):active {
-    background: color-mix(in srgb, var(--color-red) 12%, var(--color-bg-2));
+    background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-bg-2));
+    border-color: color-mix(in srgb, var(--color-text) 18%, var(--color-bg-2));
   }
   .filter-choice.compact {
     min-height: 26px;
@@ -99,19 +98,25 @@
     border-radius: 50%;
   }
   .choice-check {
-    width: 11px;
-    height: 11px;
-    flex-shrink: 0;
-    color: var(--color-red);
-    display: none;
+    position: absolute;
+    right: 4px;
+    width: 12px;
+    height: 12px;
+    opacity: 0;
+    stroke-dasharray: 14;
+    stroke-dashoffset: 14;
   }
-  [aria-pressed='true'] .choice-check {
-    display: block;
+  [aria-pressed='true'] .choice-check { opacity: 1; stroke-dashoffset: 0; }
+  [aria-pressed='true'] :is(.choice-label, .choice-marker) { transform: translateX(-6px); }
+  @media (prefers-reduced-motion: no-preference) {
+    .choice-label, .choice-marker { transition: transform 230ms var(--ease-brand); }
+    .choice-check { transition: opacity 160ms ease, stroke-dashoffset 280ms var(--ease-brand); }
+    .filter-choice:enabled:active .choice-label { scale: .97; }
   }
   @media (pointer: coarse) {
     .filter-choice,
     .filter-choice.compact {
-      min-height: 36px;
+      min-height: 40px;
       padding-block: 6px;
     }
   }
