@@ -8,8 +8,8 @@
 
 <section class="ranking">
   <header>
-    <h3>Mais vendidos</h3>
-    <span>Quota das vendas</span>
+    <h3>Modelos mais vendidos</h3>
+    <span>{report.label}</span>
   </header>
   <div class="leaders">
     {#each report.sellers ?? [] as item (item.rank)}
@@ -24,7 +24,7 @@
         )}
         aria-label={item.brand + ' ' + item.model + ' · ' + item.count + ' vendas · Ver viaturas'}
       >
-        <BrandLogo name={item.brand} size={26} />
+        <BrandLogo name={item.brand} size={30} />
         <div class="name">
           <strong>{item.brand} {item.model}</strong>
           <div class="rail"><i style:width={share + '%'}></i></div>
@@ -53,7 +53,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: linear-gradient(140deg, var(--color-bg-1), var(--color-bg-0));
+    background: linear-gradient(135deg, var(--color-bg-2), transparent 65%), var(--color-bg-1);
   }
   header,
   a,
@@ -61,7 +61,7 @@
     padding-inline: 20px;
   }
   header {
-    padding-block: 18px 10px;
+    padding-block: 20px 12px;
   }
   h3 {
     font: 650 16px/1.35 var(--font-sans);
@@ -75,7 +75,8 @@
   .leaders {
     flex: 1;
     display: grid;
-    align-content: center;
+    align-content: space-evenly;
+    padding-block: 8px;
   }
   a {
     display: flex;
@@ -99,7 +100,7 @@
     font-weight: 600;
   }
   .rail {
-    height: 4px;
+    height: 3px;
     margin-top: 8px;
     background: var(--color-border);
     border-radius: 3px;
@@ -127,6 +128,7 @@
     justify-content: space-between;
     border-top: 1px solid var(--color-border);
     font-weight: 550;
+    color: var(--color-text-muted);
   }
   @media (prefers-reduced-motion: no-preference) {
     a {

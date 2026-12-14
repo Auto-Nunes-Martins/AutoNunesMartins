@@ -4,11 +4,7 @@
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import PageDate from '$lib/components/brand/PageDate.svelte';
   import CrmVersionBadge from '$lib/components/brand/CrmVersionBadge.svelte';
-  import KPICard from '$lib/components/brand/KPICard.svelte';
-  import BrandCar from '$lib/components/brand/icons/BrandCar.svelte';
-  import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
-  import Button from '$lib/components/common/Button.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import BusinessOverview from '$lib/components/dashboard/BusinessOverview.svelte';
   import StockSummary from '$lib/components/dashboard/StockSummary.svelte';
@@ -16,7 +12,7 @@
   import SmartAlertsBanner from '$lib/components/dashboard/SmartAlertsBanner.svelte';
   import StockAgingTable from '$lib/components/dashboard/StockAgingTable.svelte';
   import TodayTasks from '$lib/components/dashboard/TodayTasks.svelte';
-  import RecentActivityFeed from '$lib/components/dashboard/RecentActivityFeed.svelte';
+  import ActivityTimeline from '$lib/components/dashboard/ActivityTimeline.svelte';
   import FeaturedVehicleHero from '$lib/components/dashboard/FeaturedVehicleHero.svelte';
   import { formatGreeting } from '$lib/utils/format';
   import type { PageData } from './$types';
@@ -62,6 +58,21 @@
     if (prismaName && prismaName.includes(' ')) return prismaName.split(' ')[0]!;
     return '';
   });
+  const areas = [
+    ['resumo', 'Resumo'],
+    ['financas', 'Finanças'],
+    ['stock', 'Stock'],
+    ['dia', 'Dia a dia'],
+  ] as const;
+  function goToSection(id: string) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
 </script>
 
 <svelte:head>
@@ -79,25 +90,18 @@
       accent={firstName ? `${firstName}!` : ''}
     />
 
-    <!--
-      Action buttons are desktop-only. On mobile the topbar already carries
-      the icon-only red `+` CTA for adding a vehicle, and a one-tap Exportar
-      on a phone is rare enough to not warrant the row space.
-    -->
-    <div class="hidden md:flex items-center gap-2 flex-shrink-0">
-      <!-- Export menu with no default format: the user selects CSV or PDF.
-           /dashboard/export produces an executive snapshot of KPIs and aggregates
-           for the last twelve months, top sellers and active alerts. -->
-      {#if data.access?.dashboard === 'full'}<ExportMenu
-          baseHref={crmPath('/dashboard/export')}
-          size="md"
-          label="Exportar · 12 meses"
-        />{/if}
-      {#if data.access?.createVehicle}<Button href={crmPath('/viaturas/nova')}>
-          <BrandPlus class="h-4 w-4" />
-          Adicionar viatura
-        </Button>{/if}
-    </div>
+    {#if report}
+      <nav aria-label="Secções da dashboard">
+        {#each areas as [id, name]}
+          <button onclick={() => goToSection(id)} aria-controls={id}>{name}</button>
+        {/each}
+      </nav>
+    {/if}
+    {#if data.access?.dashboard === 'full'}
+      <div class="download">
+        <ExportMenu baseHref={crmPath('/dashboard/export')} size="md" label="Exportar · 12 meses" />
+      </div>
+    {/if}
   </header>
 
   <FeaturedVehicleHero canManage={!!data.access?.editCatalog} highlights={data.highlights}>
@@ -117,18 +121,11 @@
   {#if data.dashboard.kind === 'error'}
     <InlineNotice title={data.dashboard.message} />
   {:else if data.dashboard.kind === 'personal'}
-    <section class="overview" aria-labelledby="personal-title">
-      <h2 id="personal-title">O meu mês</h2>
-      <div class="grid gap-4 md:grid-cols-2">
-        <KPICard
-          icon={BrandCar}
-          label="Vendas registadas por mim"
-          value={String(data.dashboard.payload.salesCount)}
-        />
-        <TodayTasks items={data.dashboard.payload.todayTasks} currentUserId={data.currentUser.id} />
-      </div>
+    <section class="personal">
+      <h2>O meu mês</h2>
+      <p>Vendas registadas por mim</p>
+      <strong>{data.dashboard.payload.salesCount}</strong>
     </section>
-    <RecentActivityFeed dashboard items={data.dashboard.payload.recentActivity} />
   {:else}
     {@const d = data.dashboard.payload}
 
@@ -138,28 +135,35 @@
     {#if report}
       <BusinessOverview {report} data={d} onPeriod={(next) => (period = next)} />
     {/if}
-    <section class="overview" aria-labelledby="dashboard-followup">
-      <h2 id="dashboard-followup">Acompanhamento · Hoje</h2>
-      {#if d.analytics}<StockSummary stock={d.analytics.stock} />{/if}
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-7 min-w-0">
-          <StockAgingTable
-            items={d.stockAged}
-            threshold={d.alerts.stockAgingDays}
-            total={d.alerts.stockAged}
-          />
-        </div>
-        <div class="lg:col-span-5 min-w-0">
-          <TodayTasks items={d.todayTasks} currentUserId={data.currentUser?.id ?? null} />
-        </div>
+    <section class="area" id="stock" tabindex="-1">
+      <h2>Stock <span>Hoje</span></h2>
+      <div class="inventory" class:single={!d.analytics}>
+        {#if d.analytics}<StockSummary stock={d.analytics.stock} />{/if}
+        <StockAgingTable
+          items={d.stockAged}
+          threshold={d.alerts.stockAgingDays}
+          total={d.alerts.stockAged}
+        />
       </div>
-      <RecentActivityFeed dashboard items={d.recentActivity} />
+    </section>
+  {/if}
+  {#if data.dashboard.kind !== 'error'}
+    <section class="area" id="dia" tabindex="-1">
+      <h2>Dia a dia</h2>
+      <div class="daily">
+        <TodayTasks
+          items={data.dashboard.payload.todayTasks}
+          currentUserId={data.currentUser?.id ?? null}
+        />
+        <ActivityTimeline items={data.dashboard.payload.recentActivity} />
+      </div>
     </section>
   {/if}
 </section>
 
 <style>
   .dashboard {
+    --dash-gap: clamp(12px, 1.35vw, 22px);
     display: grid;
     gap: clamp(20px, 2.4vw, 36px);
     padding-block: 24px 48px;
@@ -171,7 +175,7 @@
   }
   .dashboard-heading {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px 24px;
     min-width: 0;
@@ -190,27 +194,130 @@
     align-items: center;
     gap: 5px 10px;
   }
-  .overview {
-    display: grid;
-    gap: 18px;
-    min-width: 0;
-  }
-  .overview h2 {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font: 700 21px/1.3 var(--font-sans);
+  .dashboard :global(.overview h2),
+  .area h2,
+  .personal h2 {
+    font: 700 clamp(21px, 1.8vw, 26px)/1.25 var(--font-sans);
     letter-spacing: -0.04em;
   }
-  .dashboard {
+  .area {
+    container: area / inline-size;
+    min-width: 0;
+  }
+  .area h2 {
+    margin-bottom: var(--dash-gap);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .area h2 span,
+  .personal p {
+    font: 500 13px/1.45 var(--font-sans);
+    color: var(--color-text-muted);
+    letter-spacing: normal;
+  }
+  .daily,
+  .inventory {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--dash-gap);
+    align-items: start;
+  }
+  .inventory {
+    grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.3fr);
+  }
+  .single {
     grid-template-columns: minmax(0, 1fr);
   }
-  .dashboard-heading :global(h1 span) {
-    color: var(--color-red-soft);
+  .personal {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
   }
-  @media (min-width: 900px) {
+  .personal h2 {
+    margin-right: auto;
+  }
+  .personal strong {
+    font: 700 26px/1.3 var(--font-sans);
+  }
+  @container area (width < 820px) {
+    .daily,
+    .inventory {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .dashboard :global(.overview),
+  .area {
+    scroll-margin-block-start: 18px;
+    outline: none;
+  }
+  nav {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: wrap;
+    margin-left: -9px;
+    margin-top: 8px;
+  }
+  nav button {
+    position: relative;
+    padding: 0 10px;
+    min-height: 40px;
+    font: 550 13px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+    border-radius: 6px;
+    box-shadow: none;
+  }
+  nav button:hover,
+  nav button:focus-visible {
+    color: var(--color-text);
+    background: var(--color-interaction-hover);
+  }
+  nav button:active {
+    background: var(--color-interaction-active);
+  }
+  .download {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  @media (min-width: 1220px) {
     .dashboard-heading {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    nav {
+      grid-column: 2;
+      grid-row: 2;
+      margin: 0;
+    }
+    .download {
+      grid-column: 3;
+    }
+  }
+  @media (max-width: 767px) {
+    .download {
+      display: none;
+    }
+    nav {
+      margin-left: 0;
+      justify-content: space-between;
+    }
+    nav button {
+      font-size: clamp(12px, 3.2vw, 14px);
+      padding: 0 3px;
+      min-height: 44px;
+    }
+    .dashboard-heading {
+      padding-bottom: 4px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    nav button {
+      transition:
+        background-color 170ms,
+        color 170ms;
     }
   }
 </style>

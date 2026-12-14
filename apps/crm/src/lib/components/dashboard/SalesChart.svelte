@@ -70,7 +70,7 @@
 <section class="chart" aria-label="Evolução de {metricLabel.toLowerCase()}">
   <header>
     <div>
-      <h3>{metricLabel}</h3>
+      <h3>Evolução · {metricLabel}</h3>
       <span
         >{report.daily ? 'Por dia' : 'Por mês'}{metric === 'count' ? ' · viaturas' : ' · €'}</span
       >
@@ -245,7 +245,7 @@
     padding: 18px 22px 0;
   }
   h3 {
-    font: 650 16px/1.35 var(--font-sans);
+    font: 650 17px/1.35 var(--font-sans);
     letter-spacing: -0.025em;
   }
   header span,
@@ -282,9 +282,15 @@
   button:disabled {
     opacity: 0.32;
   }
+  .chart {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: linear-gradient(155deg, var(--color-bg-2), transparent 65%), var(--color-bg-1);
+  }
   .reference {
     color: var(--color-text-muted);
-    opacity: 0.8;
+    opacity: 0.66;
   }
   .key {
     display: flex;
@@ -361,6 +367,7 @@
     position: relative;
     margin: 18px 22px 48px 65px;
     height: clamp(155px, 27cqi, 222px);
+    flex: 1 0 auto;
     color: var(--color-red-soft);
   }
   .curve,

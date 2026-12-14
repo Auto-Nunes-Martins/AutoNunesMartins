@@ -3,8 +3,6 @@
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
   import { Car, Clock } from 'lucide-svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import { formatEUR, formatInt } from '$lib/utils/format';
   import type { StockAgedRow } from '$lib/server/dashboard';
 
@@ -17,16 +15,14 @@
   let { items, threshold = 60, total = items.length }: Props = $props();
 </script>
 
-<Panel>
-  <PanelHeader
-    variant="dashboard"
-    wrapTitle
-    icon={Car}
-    iconClass="text-[var(--color-warning)]"
-    title={`Em stock há mais de ${threshold} dias`}
-    meta={`${total} ${total === 1 ? 'viatura' : 'viaturas'}`}
-  />
-
+<section class="aging">
+  <header>
+    <div>
+      <h3>Stock prolongado</h3>
+      <p>Disponíveis há mais de {threshold} dias</p>
+    </div>
+    {#if total}<a href={crmPath('/viaturas?agedStock=true')}>Ver todas ({total}) →</a>{/if}
+  </header>
   {#if items.length === 0}
     <div class="p-8 text-center crm-field-caption">Sem viaturas em stock prolongado</div>
   {:else}
@@ -60,37 +56,63 @@
         </li>
       {/each}
     </ul>
-    {#if total > items.length}
-      <a class="more" href={crmPath('/viaturas?agedStock=true')}>Ver todas ({total}) →</a>
-    {/if}
   {/if}
-</Panel>
+</section>
 
 <style>
+  .aging {
+    min-width: 0;
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+    overflow: clip;
+    border: 1px solid var(--color-border);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 18px 20px;
+    background: linear-gradient(120deg, var(--color-bg-2), transparent);
+    border-bottom: 1px solid var(--color-border);
+  }
+  h3 {
+    font: 650 16px/1.35 var(--font-sans);
+    letter-spacing: -0.02em;
+  }
+  p,
+  header a {
+    color: var(--color-text-muted);
+    font: 500 12px/1.5 var(--font-sans);
+    margin-top: 4px;
+  }
+  header a {
+    padding: 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  header a:hover {
+    color: var(--color-text);
+    background: var(--color-interaction-hover);
+  }
+
   .aged {
     container: aged / inline-size;
     background: var(--color-control, var(--color-bg-0));
   }
-  li + li,
-  .more {
+  li + li {
     border-top: 1px solid var(--color-border);
-  }
-  .more {
-    display: block;
-    text-align: right;
-    font-size: 13px;
-    padding: 14px 18px;
-  }
-  .more:hover {
-    background: var(--color-interaction-hover);
   }
   .row-link {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
     align-items: center;
     gap: 14px;
-    padding: 14px 18px;
-    font-size: 13px;
+    padding: 12px 20px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
   .row-link:hover {

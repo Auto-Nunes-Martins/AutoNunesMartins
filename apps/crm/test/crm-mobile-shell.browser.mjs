@@ -72,7 +72,17 @@ function dashboardFixture() {
       stock: [{status:'AVAILABLE', count:19, priced:19, value:'428700'}, {status:'RESERVED', count:4, priced:4, value:'92000'},
         {status:'DOCS_PENDING', count:2, priced:2, value:'37000'}]},
     alerts: {stockAged:2, stockAgingDays:60, draftVehicles:1, tasksDueOrOverdue:0, remindersToday:0},
-    stockAged:[{...vehicle,daysInStock:72,thumbnailUrl:null}], bestSellers, todayTasks:[], recentActivity:[],
+    stockAged:[{...vehicle,daysInStock:72,thumbnailUrl:null},
+      {...vehicle,id:'stock-2',brand:'Audi',model:'A3 Sportback',licensePlate:'AA-02-AA',daysInStock:68,thumbnailUrl:null}], bestSellers,
+    todayTasks:['Confirmar entrega do BMW Série 3','Pedir segunda chave ao fornecedor','Preparar proposta de financiamento','Atualizar fotografias do Audi A3'].map((title,i)=>({
+      id:'task-'+i,title,priority:['URGENT','HIGH','MEDIUM','LOW'][i],status:i===1?'IN_PROGRESS':'TODO',
+      isOverdue:i===0,assignee:i%2?null:{id:'fixture',name:'Operador'},dueDate:i===0?'2026-12-10':i===1?new Date().toISOString():null,
+    })),
+    recentActivity:['Venda registada · Renault Clio','Preço atualizado · Audi A3 Sportback','Ficha de cliente criada','Inspeção do BMW Série 3 concluída','Viatura adicionada · Volvo XC40','Despesa de preparação registada'].map((message,i)=>({
+      id:'event-'+i,type:['SALE_CREATED','VEHICLE_UPDATED','CUSTOMER_ADDED','TASK_COMPLETED','VEHICLE_ADDED','EXPENSE_ADDED'][i],
+      entityType:['sale','vehicle','customer','task','vehicle','expense'][i],entityId:'record-'+i,
+      actor:{id:'fixture',name:i%2?'Oficina':'Operador'},message,createdAt:new Date(Date.now()-(i+1)**2*300000).toISOString(),
+    })),
   };
 }
 let stockAgingDays = 30;
@@ -2780,6 +2790,17 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
       const month = periods.getByText('Este mês',{exact:true});
       const overview = page.locator('.measures');
       const chart = page.getByRole('slider');
+      const shortcuts = page.getByRole('navigation',{name:'Secções da dashboard'});
+      await shortcuts.getByRole('button',{name:'Finanças'}).click();
+      await expect(page.locator('#financas')).toBeFocused();
+      await expect(page.locator('#financas h2')).toBeInViewport();
+      const bars = page.locator('.history button');
+      await bars.first().focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(bars.nth(1)).toBeFocused();
+      await expect(page.locator('.finances .hint')).toContainText('Ago 2026');
+      await shortcuts.getByRole('button',{name:'Resumo'}).click();
+      await expect(page.locator('#resumo')).toBeFocused();
       await expect(overview).toContainText('58');
       await month.click();
       await expect(chart).toHaveAttribute('aria-valuemax','13');
@@ -2811,6 +2832,24 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
       });
       await expect(chart).toHaveAttribute('aria-valuemax','6');
       await expect(page.locator('.stock')).toContainText('25 viaturas em stock');
+      const reserved = page.locator('.stock a').filter({hasText:'Reservadas'});
+      await reserved.focus();
+      await expect(page.locator('.stock .values')).toContainText(/92\s?000,00/);
+      await expect(reserved).toHaveAttribute('href','/viaturas?status=RESERVED');
+      const feed = page.getByRole('region',{name:'Atividade recente'});
+      const toggle = feed.getByRole('button',{name:'Ver mais 2'});
+      await toggle.click();
+      await expect(feed.getByText('Despesa de preparação registada')).toBeVisible();
+      await feed.getByRole('button',{name:'Mostrar menos'}).click();
+      await expect(feed.locator('.more')).toHaveAttribute('inert','');
+      await expect(feed.getByRole('link',{name:/Preço atualizado/})).toHaveAttribute('href','/viaturas/record-1');
+      const tasks = page.locator('.work');
+      await expect(tasks.locator('.task-item')).toHaveCount(4);
+      await expect(tasks.getByRole('link',{name:'Nova tarefa'})).toHaveAttribute('href','/tarefas/nova');
+      await page.route('**/tarefas/task-0/status', route => route.fulfill({json:{}}));
+      await tasks.getByRole('button',{name:/Concluir tarefa: Confirmar entrega/}).click();
+      await expect(tasks.locator('.task-item')).toHaveCount(3);
+      await expect(tasks).toContainText('3 por tratar');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     } finally {await context.close();}
   }
