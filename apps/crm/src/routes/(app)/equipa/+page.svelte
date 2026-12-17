@@ -7,10 +7,14 @@
     ShieldCheck,
     KeyRound,
     UsersRound,
-    ArrowUpRight,
+    UserPlus,
+    X,
     Check,
   } from 'lucide-svelte';
   import { enhance } from '$lib/auth/enhance';
+  import StaffAvatar from '$lib/components/common/StaffAvatar.svelte';
+  import ListTitle from '$lib/components/common/ListTitle.svelte';
+  import '$lib/styles/administration.css';
   import { crmPath } from '$lib/paths';
   import type { PageProps } from './$types';
 
@@ -26,6 +30,10 @@
   ] as const;
   let selected = $state<string | null>(null);
   let saving = $state(false);
+  let removing = $state(false);
+  let confirming = $state(false);
+  let search: HTMLInputElement;
+  const motion = $derived(prefersReducedMotion.current ? 0 : 185);
   let chosen = $state('MANAGER');
   const label = { ADMIN: 'Administrador', MANAGER: 'Gerente' };
   const clean = (value: string) =>
@@ -44,640 +52,916 @@
     ),
   );
   const date = new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' });
-  function initials(name: string) {
-    return name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join('')
-      .toUpperCase();
+  function closeMember() {
+    selected = null;
+    confirming = false;
   }
 </script>
 
 <svelte:head><title>Equipa e acessos · Auto Nunes Martins</title></svelte:head>
-<div class="workspace">
-  <header class="mast">
-    <img class="building" src={crmPath('/equipa-stand.jpg')} alt="" />
-    <div class="mast-copy">
-      <div class="eyebrow"><i></i> Administração</div>
-      <h1>Equipa <span>e acessos</span></h1>
-      <div class="summary">
-        <span
-          ><strong>{active.length}</strong>
-          {active.length === 1 ? 'membro ativo' : 'membros ativos'}</span
-        ><b> / </b><span
-          ><strong>{admins}</strong> {admins === 1 ? 'administrador' : 'administradores'}</span
-        >
+<div class="admin-page people">
+  <header>
+    <div class="page-title"><ListTitle title="Equipa e acessos" /></div>
+    <div class="summary">
+      <span>{active.length} {active.length === 1 ? 'membro ativo' : 'membros ativos'}</span>
+      <span>{admins} {admins === 1 ? 'administrador' : 'administradores'}</span>
+    </div>
+    <div class="tools">
+      <a class="config" aria-label="Configurar permissões" href={crmPath('/equipa/permissoes')}
+        ><KeyRound size={16} />
+        <span><span class="config-verb">Configurar{' '}</span>permissões</span></a
+      >
+      <a class="invite" aria-label="Adicionar pessoa" href={crmPath('/equipa/adicionar')}
+        ><UserPlus size={17} />
+        <span>Adicionar<span class="person-noun">{' '}pessoa</span></span></a
+      >
+    </div>
+  </header>
+  <section class="directory" aria-label="Diretório de pessoas">
+    <div class="bar">
+      <div class="search-field">
+        <Search size={17} aria-hidden="true" />
+        <input
+          bind:this={search}
+          type="search"
+          aria-label="Pesquisar na equipa"
+          placeholder="Pesquisar na equipa"
+          bind:value={query}
+        />
+        {#if query}<button
+            type="button"
+            aria-label="Limpar pesquisa"
+            onclick={() => {
+              query = '';
+              search.focus();
+            }}><X size={17} /></button
+          >{/if}
       </div>
-      <a class="compare invite" href={crmPath('/equipa/adicionar')}><UsersRound size={16}/> Adicionar pessoa</a>
-      <a class="compare" href={crmPath('/equipa/permissoes')}><KeyRound size={16}/> Configurar permissões</a>
+      <div
+        class="switch"
+        class:archive={view === 'Desativados'}
+        aria-label="Estado do perfil"
+        role="group"
+      >
+        {#each ['Ativos', 'Desativados'] as option, i}
+          <button
+            type="button"
+            aria-pressed={view === option}
+            onclick={() => {
+              if (view !== option) {
+                view = option;
+                closeMember();
+              }
+            }}
+            >{option}<span aria-hidden="true"
+              >{i ? data.items.length - active.length : active.length}</span
+            ></button
+          >
+        {/each}
+      </div>
       <button
         class="compare"
         type="button"
         aria-expanded={permissionsOpen}
         aria-controls="roles-table"
         onclick={() => (permissionsOpen = !permissionsOpen)}
-        ><ShieldCheck size={16} /> Comparar perfis <ChevronDown size={15} /></button
+        ><span>Comparar perfis</span><ChevronDown size={16} /></button
       >
     </div>
-  </header>
-  {#if permissionsOpen}
-    <div
-      id="roles-table"
-      class="permissions"
-      transition:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}
-    >
-      <table>
-        <caption class="sr-only">Permissões por perfil</caption><thead
-          ><tr
-            ><th scope="col">Permissões</th><th scope="col">Admin<span>istrador</span></th><th
-              scope="col">Gerente</th
-            ></tr
-          ></thead
-        >
-        <tbody
-          >{#each permissions as [name, manager]}<tr
-              ><th scope="row">{name}</th><td><Check size={16} aria-label="Permitido" /></td><td
-                >{#if manager}<Check size={16} aria-label="Permitido" />{:else}<span
-                    aria-label="Reservado">—</span
-                  >{/if}</td
+    {#if permissionsOpen}
+      <div id="roles-table" class="permissions" transition:slide={{ duration: motion }}>
+        <table>
+          <caption class="sr-only">Permissões por perfil</caption><thead
+            ><tr
+              ><th scope="col">Permissões</th><th scope="col">Admin<span>istrador</span></th><th
+                scope="col">Gerente</th
               ></tr
-            >{/each}</tbody
-        >
-      </table>
-    </div>
-  {/if}
-
-  <section class="directory" aria-label="Diretório de pessoas">
-    <div class="bar">
-      <div class="switch" aria-label="Estado do perfil" role="group">
-        {#each ['Ativos', 'Desativados'] as option}
-          <button
-            type="button"
-            class:current={view === option}
-            aria-pressed={view === option}
-            onclick={() => {
-              view = option;
-              selected = null;
-            }}>{option}</button
+            ></thead
           >
+          <tbody
+            >{#each permissions as [name, manager]}<tr
+                ><th scope="row">{name}</th><td><Check size={16} aria-label="Permitido" /></td><td
+                  >{#if manager}<Check size={16} aria-label="Permitido" />{:else}<span
+                      aria-label="Reservado">—</span
+                    >{/if}</td
+                ></tr
+              >{/each}</tbody
+          >
+        </table>
+      </div>
+    {/if}
+
+    {#if form && 'removed' in form && form.removed}<p class="result" role="status">
+        {form.message}
+      </p>{/if}
+    <span class="sr-only" role="status"
+      >{filtered.length} {filtered.length === 1 ? 'pessoa' : 'pessoas'}</span
+    >
+    {#if filtered.length}
+      <div class="head grid-row" aria-hidden="true">
+        <span>Nome e email</span><span>Perfil</span><span class="since">No CRM desde</span>
+        <span class="stats"><span>Vendas</span><span>Viaturas</span><span>Tarefas</span></span>
+      </div>
+      <div class="roster">
+        {#each filtered as person (person.id)}
+          {@const open = selected === person.id}
+          {@const own = person.id === data.currentUser.id}
+          {@const editable = !person.deactivatedAt && !own}
+          <article class:open>
+            <button
+              class="person grid-row"
+              type="button"
+              aria-controls={open ? 'member-' + person.id : undefined}
+              aria-expanded={open}
+              onclick={() => {
+                selected = open ? null : person.id;
+                chosen = person.role;
+                confirming = false;
+              }}
+            >
+              <span class="identity">
+                <StaffAvatar name={person.name} imageUrl={person.imageUrl} size={42} />
+                <span
+                  ><strong
+                    >{person.name}{#if own}<span class="own">Eu</span>{/if}</strong
+                  ><span class="email">{person.email}</span></span
+                >
+              </span>
+              <span class="role"
+                >{#if person.role === 'ADMIN'}<ShieldCheck size={16} />{:else}<UsersRound
+                    size={16}
+                  />{/if}{label[person.role]}</span
+              >
+              <span class="since"
+                ><span class="sr-only">No CRM desde </span>{date.format(
+                  new Date(person.createdAt),
+                )}</span
+              >
+              <span class="stats">
+                <span
+                  >{person.sales}<span class="sr-only">
+                    vendas registadas nos últimos 30 dias</span
+                  ></span
+                >
+                <span
+                  >{person.vehicles}<span class="sr-only">
+                    viaturas adicionadas nos últimos 30 dias</span
+                  ></span
+                >
+                <span
+                  >{person.completions}<span class="sr-only">
+                    tarefas concluídas nos últimos 30 dias</span
+                  ></span
+                >
+              </span>
+              <ChevronDown size={17} class="chevron" />
+            </button>
+            {#if open}
+              <div
+                class="inside"
+                id={'member-' + person.id}
+                transition:slide={{ duration: motion }}
+              >
+                <div class="details">
+                  <section class="access">
+                    <h2>
+                      {editable ? 'Alterar perfil' : own ? 'A sua conta' : 'Perfil desativado'}
+                    </h2>
+                    <p>
+                      {person.deactivatedAt
+                        ? 'Acesso desativado em ' +
+                          date.format(new Date(person.deactivatedAt)) +
+                          '.'
+                        : person.role === 'ADMIN'
+                          ? 'Pode gerir a equipa, os acessos e as definições do stand.'
+                          : 'Pode trabalhar com clientes, vendas e tarefas do stand.'}
+                    </p>
+                    {#if !person.deactivatedAt && person.id !== data.currentUser.id}
+                      <form
+                        method="POST"
+                        action="?/role"
+                        use:enhance={() => {
+                          saving = true;
+                          return async ({ update }) => {
+                            try {
+                              await update({ reset: false });
+                            } finally {
+                              saving = false;
+                            }
+                          };
+                        }}
+                      >
+                        <input type="hidden" name="id" value={person.id} /><input
+                          type="hidden"
+                          name="previous"
+                          value={person.role}
+                        />
+                        <select
+                          disabled={saving}
+                          aria-label={'Perfil de ' + person.name}
+                          name="role"
+                          bind:value={chosen}
+                          ><option value="MANAGER">Gerente</option><option value="ADMIN"
+                            >Administrador</option
+                          ></select
+                        >
+                        <button class="save" disabled={saving || chosen === person.role}
+                          >{saving ? 'A guardar…' : 'Guardar'}</button
+                        >
+                      </form>
+
+                      {#if chosen !== person.role}<small class="impact" role="status"
+                          >{chosen === 'ADMIN'
+                            ? 'Ao guardar, esta pessoa poderá gerir a equipa e os acessos.'
+                            : 'Ao guardar, esta pessoa perde o acesso à administração.'}</small
+                        >{/if}
+                      {#if form && 'id' in form && form.id === person.id && !saving && !('removed' in form)}<p
+                          role="status"
+                        >
+                          {form.message}
+                        </p>{/if}
+                    {/if}
+                  </section>
+                  <section class="activity">
+                    <h2>Atividade <span>Últimos 30 dias</span></h2>
+                    <dl>
+                      <div>
+                        <dt>Vendas registadas</dt>
+                        <dd>{person.sales}</dd>
+                      </div>
+                      <div>
+                        <dt>Viaturas adicionadas</dt>
+                        <dd>{person.vehicles}</dd>
+                      </div>
+                      <div>
+                        <dt>Tarefas concluídas</dt>
+                        <dd>{person.completions}</dd>
+                      </div>
+                    </dl>
+                    <p class="joined">No CRM desde {date.format(new Date(person.createdAt))}</p>
+                  </section>
+                </div>
+                {#if editable && person.role === 'MANAGER'}
+                  <div class="remove">
+                    <button
+                      class="remove-toggle"
+                      type="button"
+                      aria-expanded={confirming}
+                      disabled={removing}
+                      onclick={() => (confirming = !confirming)}
+                      >{confirming ? 'Cancelar eliminação' : 'Eliminar conta'}</button
+                    >
+                    {#if confirming}<div transition:slide={{ duration: motion }}>
+                        <p>
+                          Esta pessoa perde o acesso ao CRM. As tarefas em aberto passam para Geral
+                          e o histórico fica na equipa.
+                        </p>
+                        <form
+                          method="POST"
+                          action="?/remove"
+                          use:enhance={() => {
+                            removing = true;
+                            return async ({ update }) => {
+                              try {
+                                await update();
+                              } finally {
+                                removing = false;
+                              }
+                            };
+                          }}
+                        >
+                          <input type="hidden" name="id" value={person.id} />
+                          <label
+                            >Confirme o email de {person.name}<input
+                              type="email"
+                              required
+                              name="email"
+                              autocomplete="off"
+                              placeholder={person.email}
+                            /></label
+                          >
+                          <button class="danger" disabled={removing}
+                            >{removing ? 'A eliminar…' : 'Eliminar definitivamente'}</button
+                          >
+                        </form>
+                      </div>{/if}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          </article>
         {/each}
       </div>
-      <div class="search-field">
-        <Search size={16} aria-hidden="true" /><input
-          type="search"
-          aria-label="Pesquisar na equipa"
-          placeholder="Pesquisar na equipa"
-          bind:value={query}
-        />
-      </div>
-    </div>
-    {#if form && 'removed' in form && form.removed}<p class="result" role="status">{form.message}</p>{/if}
-    {#each filtered as person (person.id)}
-      {@const open = selected === person.id}
-      <article class:open>
-        <button
-          type="button"
-          class="person"
-          aria-expanded={open}
-          aria-controls={'member-' + person.id}
-          onclick={() => {
-            selected = open ? null : person.id;
-            chosen = person.role;
-          }}
-        >
-          <span class="avatar"
-            >{initials(person.name)}{#if person.imageUrl}<img
-                src={person.imageUrl}
-                alt=""
-                onerror={(e) => e.currentTarget.setAttribute('hidden', '')}
-              />{/if}</span
-          >
-          <span class="identity"><strong>{person.name}</strong><small>{person.email}</small></span>
-          <span class="role"
-            >{#if person.role === 'ADMIN'}<ShieldCheck size={16} />{:else}<UsersRound
-                size={16}
-              />{/if}{label[person.role]}</span
-          >
-          <ChevronDown size={18} class="chevron" />
-        </button>
-        {#if open}
-          <div
-            class="inside"
-            id={'member-' + person.id}
-            transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200 }}
-          >
-            <div class="details">
-              <section>
-                <div class="minor">
-                  <h2>Atividade</h2>
-                  <span>Últimos 30 dias</span>
-                </div>
-                <dl>
-                  <div>
-                    <dt>Vendas registadas</dt>
-                    <dd>{person.sales}</dd>
-                  </div>
-                  <div>
-                    <dt>Viaturas adicionadas</dt>
-                    <dd>{person.vehicles}</dd>
-                  </div>
-                  <div>
-                    <dt>Conclusões de tarefas</dt>
-                    <dd>{person.completions}</dd>
-                  </div>
-                </dl>
-                <p class="joined">No CRM desde {date.format(new Date(person.createdAt))}</p>
-              </section>
-              <section class="access">
-                <div class="minor">
-                  <h2>Acesso ao CRM</h2>
-                  <KeyRound size={16} />
-                </div>
-                <p>
-                  {person.deactivatedAt
-                    ? 'Perfil desativado.'
-                    : person.role === 'ADMIN'
-                      ? 'Gere a equipa, as definições do stand e a publicação no site.'
-                      : 'Trata de clientes, vendas, tarefas e operações do stand.'}
-                </p>
-                {#if !person.deactivatedAt && person.id !== data.currentUser.id}
-                  <form
-                    method="POST"
-                    action="?/role"
-                    use:enhance={() => {
-                      saving = true;
-                      return async ({ update }) => {
-                        try {
-                          await update({ reset: false });
-                        } finally {
-                          saving = false;
-                        }
-                      };
-                    }}
-                  >
-                    <input type="hidden" name="id" value={person.id} /><input
-                      type="hidden"
-                      name="previous"
-                      value={person.role}
-                    />
-                    <select aria-label={'Perfil de ' + person.name} name="role" bind:value={chosen}
-                      ><option value="MANAGER">Gerente</option><option value="ADMIN"
-                        >Administrador</option
-                      ></select
-                    >
-                    <button class="save" disabled={saving || chosen === person.role}
-                      >{saving ? 'A guardar…' : 'Guardar'}<ArrowUpRight size={15} /></button
-                    >
-                  </form>
-                  {#if person.role === 'MANAGER'}
-                    <details class="remove"><summary>Eliminar conta</summary>
-                      <p>Esta pessoa perde o acesso ao CRM. As tarefas em aberto passam para Geral e o histórico fica na equipa.</p>
-                      <form method="POST" action="?/remove" use:enhance>
-                        <input type="hidden" name="id" value={person.id}/>
-                        <label>Confirme o email de {person.name}<input type="email" required name="email" autocomplete="off" placeholder={person.email}/></label>
-                        <button class="save">Eliminar definitivamente</button>
-                      </form>
-                    </details>
-                  {/if}
-                  {#if chosen !== person.role}<small class="impact"
-                      >{chosen === 'ADMIN'
-                        ? 'Ao guardar, esta pessoa poderá gerir a equipa e os acessos.'
-                        : 'Ao guardar, esta pessoa perde o acesso à administração.'}</small
-                    >{/if}
-                  {#if form && 'id' in form && form.id === person.id}<p role="status">
-                      {form.message}
-                    </p>{/if}
-                {:else if person.id === data.currentUser.id}<small class="own"
-                    ><Check size={14} /> A tua conta</small
-                  >{/if}
-              </section>
-            </div>
-          </div>
-        {/if}
-      </article>
+      <p class="note">Os números referem-se aos últimos 30 dias.</p>
     {:else}
-      <p class="empty" transition:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}>
+      <div class="empty" transition:fade={{ duration: prefersReducedMotion.current ? 0 : 100 }}>
         {query
           ? 'Nenhum membro corresponde à pesquisa.'
           : view === 'Ativos'
             ? 'Sem membros ativos.'
             : 'Sem perfis desativados.'}
-      </p>
-    {/each}
+        {#if query}<button
+            type="button"
+            onclick={() => {
+              query = '';
+              search.focus();
+            }}>Limpar pesquisa</button
+          >{/if}
+      </div>
+    {/if}
   </section>
 </div>
 
 <style>
-  .workspace {
-    max-width: 1180px;
-    margin: 32px auto 60px;
-    color: var(--color-text);
+  .people {
+    container: team / inline-size;
+    --pad: clamp(14px, 1.35cqw, 22px);
+    font: 500 14px/1.45 var(--font-sans);
   }
-  .mast {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    border-radius: var(--radius-btn);
-    background: #121314;
-    color: #fff;
-    box-shadow: 0 12px 32px #0002;
-  }
-  .building {
-    mask-image: linear-gradient(to right, transparent, #000 38%);
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: 62%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center 55%;
-    z-index: -2;
-  }
-  .mast::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, #121314 24%, #121314ed 43%, #1213143b 80%);
-    z-index: -1;
-  }
-  .mast-copy {
-    padding: clamp(24px, 4vw, 48px);
-  }
-  .eyebrow {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font: 550 11px/1.3 var(--font-mono);
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: #d4d4d4;
-  }
-  .eyebrow i {
-    width: 26px;
-    height: 2px;
-    background: #ff263d;
-  }
-  h1 {
-    font: italic 900 clamp(38px, 5vw, 68px)/1 var(--font-display);
-    letter-spacing: -0.035em;
-    text-transform: uppercase;
-    margin: 20px 0;
-  }
-  h1 span {
-    color: #ff4353;
-  }
+  header,
+  .tools,
   .summary,
-  .minor,
   .bar,
-  .switch,
+  .search-field,
+  .identity,
   .role,
-  .own,
-  form,
-  .save {
+  .remove form,
+  .access form,
+  .activity h2 {
     display: flex;
     align-items: center;
+  }
+  header {
+    gap: 20px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--color-border);
   }
   .summary {
-    gap: 12px;
-    color: #ddd;
-    font-size: 14px;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--color-text-muted);
   }
-  .summary strong {
-    color: white;
+  .summary span + span {
+    border-left: 1px solid var(--color-border-strong);
+    padding-left: 10px;
   }
-  .summary b {
-    color: #888;
+  .tools {
+    margin-left: auto;
+    gap: 22px;
   }
-  .compare {
-    margin-top: 16px;
-    min-height: 44px;
-    background: #ffffff0d;
-    border: 1px solid #ffffff36;
+  a,
+  button {
+    transition:
+      color 0.15s,
+      background-color 0.15s,
+      border-color 0.15s,
+      opacity 0.12s;
+  }
+  a,
+  .compare,
+  .save,
+  .danger,
+  .remove-toggle,
+  .switch button,
+  .search-field button,
+  .empty button {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    padding: 0 12px;
+    min-height: 44px;
+    font: 600 14px/1.25 var(--font-sans);
+  }
+  .invite,
+  .save,
+  .danger {
+    background: var(--color-red);
+    color: white;
+    padding: 8px 17px;
     border-radius: var(--radius-btn);
-    font-size: 13px;
-    font-weight: 600;
-    transition: background 0.16s;
   }
-  .compare:hover {
-    background: #ffffff20;
+  .save:disabled,
+  .danger:disabled {
+    background: var(--color-bg-3);
+    color: var(--color-text-muted);
   }
-  .permissions table {
+  .config,
+  .compare,
+  .remove-toggle {
+    color: var(--color-text-muted);
+  }
+  .config span,
+  .compare span,
+  .remove-toggle,
+  .empty button {
+    text-underline-offset: 4px;
+  }
+  .bar {
+    margin: 20px 0 16px;
+    gap: 14px;
+  }
+  .compare {
+    margin-left: 6px;
+    min-width: max-content;
+    gap: 6px;
+  }
+  .compare[aria-expanded='true'] {
+    color: var(--color-text);
+  }
+  .compare :global(svg),
+  .person :global(.chevron) {
+    transition:
+      transform 0.18s var(--ease-brand),
+      color 0.14s;
+    flex: none;
+  }
+  .compare[aria-expanded='true'] :global(svg),
+  .open :global(.chevron) {
+    transform: rotate(180deg);
+    color: var(--color-text);
+  }
+  .search-field {
+    position: relative;
+    border: 1px solid var(--color-border);
+    border-radius: var(--crm-field-radius);
+    min-width: 0;
+    flex: 1;
+    color: var(--color-text-muted);
+  }
+  .search-field :global(> svg) {
+    position: absolute;
+    left: 15px;
+    pointer-events: none;
+  }
+  .search-field button {
+    position: absolute;
+    right: 2px;
+    width: 42px;
+  }
+  .search-field input {
     width: 100%;
-    border-collapse: collapse;
+    min-width: 0;
+    color: var(--color-text);
+    padding-inline: 44px;
+  }
+  .search-field input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    isolation: isolate;
+    border-radius: var(--radius-btn);
+    background: var(--color-bg-1);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+  .switch::before {
+    content: '';
+    position: absolute;
+    inset: 3px auto 3px 3px;
+    width: calc(50% - 3px);
+    border: 1px solid var(--color-border);
+    border-radius: calc(var(--radius-btn) - 2px);
+    background: var(--color-bg-3);
+    z-index: -1;
+    transition: transform 0.2s var(--ease-brand);
+  }
+  .archive::before {
+    transform: translateX(100%);
+  }
+  .switch button {
+    padding-inline: 14px;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    border-radius: var(--radius-btn);
+  }
+  .switch button[aria-pressed='true'] {
+    color: var(--color-text);
+  }
+  .switch span {
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+    font-weight: 500;
+  }
+  .permissions {
+    margin-bottom: 20px;
+  }
+  table {
+    width: 100%;
     font-size: 14px;
   }
-  .permissions th,
-  .permissions td {
+  th,
+  td {
     padding: 10px 12px;
     border-bottom: 1px solid var(--color-border);
     text-align: left;
   }
-  .permissions td,
-  .permissions thead th:not(:first-child) {
-    text-align: center;
-  }
-  .permissions td :global(svg) {
-    display: inline-block;
-    color: var(--color-text);
-  }
-  .permissions tbody th {
+  tbody th {
     font-weight: 500;
   }
-  .permissions thead th {
-    padding-top: 18px;
+  th:not(:first-child),
+  td {
+    text-align: center;
+    width: 22%;
   }
-  .permissions td span {
+  td :global(svg) {
+    margin: auto;
+  }
+  .grid-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) 16% 20% minmax(240px, 25%) 20px;
+    gap: 14px;
+    padding: 0 var(--pad);
+  }
+  .head,
+  .note,
+  .joined {
     color: var(--color-text-muted);
+    font-size: 13px;
   }
-  @media (max-width: 560px) {
-    .permissions th,
-    .permissions td {
-      padding: 9px 5px;
-    }
-    .permissions thead th span {
-      display: none;
-    }
+  .head {
+    height: 42px;
   }
-  .directory {
-    margin-top: 32px;
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
-  .bar {
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--color-border);
-    padding-bottom: 14px;
-  }
-  .switch {
-    gap: 3px;
-  }
-  .switch button,
-  .save,
-  select {
-    min-height: 44px;
-    border-radius: var(--radius-btn);
-  }
-  .switch button {
-    padding: 0 15px;
-    color: var(--color-text-muted);
-    background: transparent;
-  }
-  .switch .current {
-    background: var(--color-bg-elevated);
-    color: var(--color-text);
-    box-shadow: inset 0 0 0 1px var(--color-border-strong);
-    font-weight: 650;
-  }
-  .search-field {
-    position: relative;
-    width: min(100%, 250px);
-    color: var(--color-text-muted);
-  }
-  .compare.invite{background:var(--color-red);color:white;border-color:transparent}
-  .compare + .compare{margin-inline-start:4px}
-  .result{padding:12px 16px;color:var(--color-text)}
-  .remove{margin-top:18px}.remove summary{cursor:pointer;color:var(--color-text-muted);width:fit-content}.remove label{display:grid;gap:4px}.remove input{max-width:100%;padding:8px}.remove form{flex-wrap:wrap}
-  .search-field::after{content:'';position:absolute;inset:auto 10px 0;height:2px;background:var(--color-red);border-radius:4px;transform:scaleX(0);transition:transform 240ms cubic-bezier(.2,.8,.2,1.1);pointer-events:none}
-  .search-field:focus-within::after{transform:scaleX(1)}
-  .search-field:hover input[type='search']{border-color:var(--color-border-strong)}
-  @media(prefers-reduced-motion:reduce){.search-field::after{transition:none}}
-  .search-field :global(svg) {
-    position: absolute;
-    left: 13px;
-    top: 50%;
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-  .search-field input[type='search'] {
-    width: 100%;
-    height: 44px;
-    padding-inline: 38px 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
+  .roster {
     background: var(--color-bg-1);
-    color: var(--color-text);
+    border-radius: var(--radius-card);
   }
-  article {
-    border-bottom: 1px solid var(--color-border);
+  article + article {
+    border-top: 1px solid var(--color-border);
   }
   .person {
+    min-height: 77px;
     width: 100%;
-    display: grid;
-    grid-template-columns: 44px 1fr auto 18px;
-    gap: 16px;
-    align-items: center;
+    padding-block: 12px;
     text-align: left;
-    padding: 17px 14px;
-    border-radius: var(--radius-btn);
-    transition: background 0.16s;
-  }
-  .person:hover,
-  .open .person {
-    background: color-mix(in srgb, var(--color-text) 6%, var(--color-bg-0));
-  }
-  .avatar {
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: 50%;
     position: relative;
-    overflow: hidden;
-    background: var(--color-bg-elevated);
-    display: grid;
-    place-items: center;
-    font: 700 16px var(--font-display);
   }
-  .avatar img {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+  article:first-child .person {
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+  article:last-child:not(.open) .person {
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+  }
+  .open .person {
+    background: var(--color-bg-2);
+  }
+  .person:focus-visible {
+    z-index: 1;
   }
   .identity {
+    gap: 14px;
     min-width: 0;
-    display: grid;
-    gap: 3px;
   }
-  .identity strong {
-    font: 700 20px/1.15 var(--font-display);
-  }
-  .identity small,
-  .role,
-  .minor span,
-  .joined,
-  .impact,
-  .own,
-  .access p {
-    color: var(--color-text-muted);
-  }
-  .identity small {
-    font-size: 13px;
+  .identity > span {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
-  .role,
+  strong {
+    display: block;
+    font: 650 16px/1.35 var(--font-sans);
+    letter-spacing: -0.02em;
+  }
   .own {
-    gap: 8px;
-    font-size: 13px;
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    letter-spacing: 0;
+    margin-left: 10px;
   }
+  .email,
+  .person .since,
+  .role,
   .person :global(.chevron) {
-    transition: transform 0.18s;
+    color: var(--color-text-muted);
   }
-  .open .person :global(.chevron) {
-    transform: rotate(180deg);
+  .email {
+    display: block;
+    font-size: 13px;
+    font-weight: 450;
+    margin-top: 3px;
+  }
+  .role {
+    gap: 8px;
+    color: var(--color-text);
+  }
+  .role :global(svg) {
+    color: var(--color-text-muted);
+  }
+  .note {
+    margin-top: 13px;
+    padding-right: 20px;
+    text-align: right;
+  }
+  .inside {
+    padding: 20px var(--pad);
   }
   .details {
     display: grid;
     grid-template-columns: 1.2fr 1fr;
-    gap: 28px;
-    padding: 22px 18px 26px 74px;
+    gap: clamp(20px, 5cqw, 80px);
   }
-  .minor {
+  h2 {
+    font: 650 16px/1.35 var(--font-sans);
+  }
+  .details p,
+  .remove p,
+  .impact,
+  .activity h2 span {
+    color: var(--color-text-muted);
+    font: 450 14px/1.5 var(--font-sans);
+    margin-top: 6px;
+    display: block;
+  }
+  .details p[role='status'],
+  .result {
+    color: var(--color-text);
+    margin-top: 12px;
+  }
+  .activity h2,
+  .activity dl div {
+    display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 8px;
   }
-  .minor h2 {
-    font: 700 19px var(--font-display);
-  }
-  .minor span,
-  .joined,
-  .impact,
-  .own {
-    font-size: 12px;
-  }
-  dl {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
-    margin: 15px 0;
-  }
-  dl div {
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: end;
-  }
-  dt {
-    font-size: 12px;
-    color: var(--color-text-muted);
-  }
-  dd {
-    font: 700 32px var(--font-display);
-    font-variant-numeric: tabular-nums;
+  .activity h2 span {
     margin: 0;
   }
-  .access {
-    border-left: 1px solid var(--color-border);
-    padding-left: 24px;
+  dl {
+    margin-top: 8px;
   }
-  .access p {
-    font-size: 14px;
-    line-height: 1.5;
-    margin: 8px 0 14px;
+  .activity dl div {
+    line-height: 1.85;
   }
-  form {
-    gap: 8px;
+  .joined {
+    display: none !important;
+  }
+  .remove {
+    margin-top: 16px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 6px;
+    margin-bottom: -8px;
+  }
+  .remove-toggle {
+    font-size: 13px;
+  }
+  .remove form,
+  .access form {
+    gap: 10px;
+    margin: 12px 0 0;
+    align-items: end;
     flex-wrap: wrap;
   }
-  .access form select {
-    width: auto;
-    min-width: 0;
-    flex: 1;
-  }
-  .access .save {
-    flex-shrink: 0;
-  }
-  select {
+  form select,
+  form input {
+    min-height: 44px;
+    border-radius: var(--radius-btn);
     border: 1px solid var(--color-border-strong);
-    padding-inline-start: 12px;
+    background: var(--color-bg-1);
+    padding: 8px 12px;
+    max-width: 100%;
+    min-width: 0;
   }
-  .save {
-    padding: 0 14px;
-    gap: 7px;
-    background: var(--color-red);
-    color: white;
-    font-weight: 650;
+  form select {
+    flex: 1;
+    max-width: 320px;
   }
-  .save:disabled {
-    background: var(--color-interaction-hover);
-    color: var(--color-text-muted);
+  form label {
+    display: grid;
+    gap: 5px;
+    width: min(100%, 360px);
+    overflow-wrap: anywhere;
   }
-  .impact {
-    display: block;
-    margin-top: 8px;
+  .remove form {
+    padding-bottom: 10px;
   }
   .empty {
     padding: 40px 10px;
     text-align: center;
     color: var(--color-text-muted);
   }
-  @media (max-width: 800px) {
-    .details {
-      grid-template-columns: 1fr;
-      padding-left: 22px;
-      gap: 18px;
+  .empty button {
+    display: flex;
+    margin: 8px auto;
+    color: var(--color-text);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .person:hover {
+      background: var(--color-bg-2);
     }
-    .access {
-      border-left: 0;
-      border-top: 1px solid var(--color-border);
-      padding: 16px 0 0;
+    .person:hover :global(.chevron),
+    .config:hover,
+    .compare:hover,
+    .switch button:hover,
+    .search-field button:hover {
+      color: var(--color-text);
+    }
+    .invite:hover,
+    .save:enabled:hover,
+    .danger:enabled:hover {
+      background: var(--color-red-deep);
+    }
+    .config:hover > span,
+    .compare:hover span,
+    .remove-toggle:hover,
+    .empty button:hover {
+      text-decoration: underline;
+    }
+    .remove-toggle:hover {
+      color: var(--color-red-soft);
+    }
+    .search-field input:hover,
+    form select:hover {
+      border-color: var(--color-border-strong);
     }
   }
-  @media (max-width: 560px) {
-    .workspace {
-      margin: 18px auto;
+  @container team (max-width:970px) {
+    .summary {
+      display: none;
     }
+    .grid-row {
+      grid-template-columns: minmax(0, 1fr) 160px minmax(220px, 30%) 20px;
+    }
+    .since {
+      display: none;
+    }
+    .details .joined {
+      display: block !important;
+    }
+    .tools {
+      gap: 14px;
+    }
+  }
+  @container team (max-width:760px) {
     .bar {
-      align-items: stretch;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
     }
-    .search-field,
-    .search-field input {
-      width: 100%;
+    .search-field {
+      grid-column: 1/-1;
+    }
+    .switch {
+      width: min(100%, 300px);
+    }
+    .stats,
+    .note,
+    .head {
+      display: none;
     }
     .person {
-      grid-template-columns: 40px minmax(0, 1fr) 18px;
-      column-gap: 12px;
-      row-gap: 5px;
-      padding: 14px 6px;
+      grid-template-columns: minmax(0, 1fr) auto 18px;
+      gap: 10px;
     }
-    .avatar {
-      grid-row: span 2;
-      width: 40px;
-      height: 40px;
+    header {
+      gap: 8px;
     }
-    .identity {
+    .tools {
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .roster {
+      margin-top: 18px;
+    }
+    .details {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    .activity {
+      border-top: 1px solid var(--color-border);
+      padding-top: 16px;
+    }
+    .details p,
+    .remove p,
+    .impact,
+    .activity h2 span {
+      font-size: 13px;
+    }
+    input,
+    form select,
+    form input {
+      font-size: 16px;
+    }
+  }
+  @container team (max-width:540px) {
+    .bar {
+      grid-template-columns: 1fr;
+      margin-top: 14px;
+      margin-bottom: 0;
+    }
+    .tools,
+    .switch {
+      width: 100%;
+    }
+    .tools {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .tools a {
+      font-size: 13px;
+      gap: 5px;
+    }
+    .invite {
+      padding-inline: 6px;
+    }
+    .config :global(svg) {
+      display: none;
+    }
+    .compare {
+      justify-self: end;
+      margin: 0;
+      font-size: 13px;
+    }
+    .roster {
+      margin-top: 0;
+    }
+    .person {
+      grid-template-columns: minmax(0, 1fr) 18px;
+      gap: 3px 8px;
+      min-height: 96px;
+    }
+    .person :global(.chevron) {
+      grid-row: 1/3;
       grid-column: 2;
     }
     .role {
-      grid-row: 2;
-      grid-column: 2;
+      font-size: 13px;
+      padding-left: 56px;
+      color: var(--color-text-muted);
     }
-    .person :global(.chevron) {
-      grid-row: 1 / 3;
-      grid-column: 3;
+    .role :global(svg) {
+      display: none;
     }
-    .building {
-      width: 80%;
+    .identity :global(.avatar) {
+      align-self: flex-start;
     }
-    .mast::before {
-      background: linear-gradient(90deg, #121314f5 4%, #121314d1 58%, #12131466);
+    .email {
+      font-size: 13px;
+      line-height: 1.4;
+      margin-top: 2px;
     }
-    .details {
-      padding: 16px 6px 22px;
+    .access form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
     }
-    .summary {
-      gap: 8px;
+    .access select,
+    .danger {
+      width: 100%;
     }
-    .directory {
-      margin-top: 20px;
+    table {
+      table-layout: fixed;
+      font-size: 13px;
+    }
+    th,
+    td {
+      padding: 9px 5px;
+    }
+    th:not(:first-child),
+    td {
+      width: 24%;
+    }
+    th span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container team (max-width:340px) {
+    .person-noun,
+    .config-verb {
+      display: none;
+    }
+    .config > span::first-letter {
+      text-transform: uppercase;
+    }
+    .tools .config :global(svg) {
+      display: block;
+    }
+    .access form {
+      grid-template-columns: 1fr;
+    }
+    .access form button {
+      width: 100%;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .person,
+    button,
+    a,
+    .switch::before,
+    .compare :global(svg),
     .person :global(.chevron) {
       transition: none;
     }

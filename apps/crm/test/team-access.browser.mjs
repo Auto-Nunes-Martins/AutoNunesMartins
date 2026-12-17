@@ -72,10 +72,8 @@ test('diretório, permissões e edição de perfis em computador e telemóvel', 
     await page.goto(vite.resolvedUrls.local[0]);
     await page.getByRole('button', { name: /Tomás Almeida/ }).click();
     await page.getByText('Vendas registadas', { exact: true }).waitFor();
-    assert.equal(
-      await page.locator('.building').evaluate((img) => img.complete && img.naturalWidth > 0),
-      true,
-    );
+    assert.equal(await page.locator('.person[aria-expanded=true]').count(), 1);
+    await page.getByText('Últimos 30 dias', {exact:true}).waitFor();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(
       () =>
