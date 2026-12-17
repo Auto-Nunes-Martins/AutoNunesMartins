@@ -1,10 +1,12 @@
 import type { PageServerLoad } from './$types';
 import { tasksApi, usersApi, type TaskListParams } from '$lib/server/tasks';
 import { activityApi } from '$lib/server/activity';
+import { taskEventFilters, taskEventType } from './taskJournal';
 
 export const load: PageServerLoad = async (event) => {
   event.depends?.('crm:overview');
   const sp = event.url.searchParams;
+  const activityType = taskEventType(sp.get('activityType'));
   const requestedActivityPage = Number(sp.get('activityPage') ?? 1);
   const activityPage = Number.isSafeInteger(requestedActivityPage) && requestedActivityPage > 0
     ? requestedActivityPage
@@ -28,17 +30,18 @@ export const load: PageServerLoad = async (event) => {
       tasksApi.list(event, { ...params, order: 'board' }),
       usersApi.list(event),
       activityApi.list(event, {
-        type: 'TASK_CREATED,TASK_STATUS_CHANGED,TASK_COMPLETED',
+        type: activityType || taskEventFilters.map(filter => filter.id).filter(Boolean).join(','),
         entityType: 'task',
         page: activityPage,
         pageSize: 14,
-      }),
+      }).catch(() => null), // Board operations remain available if only the journal fails.
     ]);
     return {
       tasks: tasks.items,
       users: users.items,
       filters: params,
       taskActivity: activity,
+      activityType,
     };
   } catch (err) {
     return {
@@ -46,6 +49,7 @@ export const load: PageServerLoad = async (event) => {
       users: [],
       filters: params,
       taskActivity: null,
+      activityType,
       error: (err as Error).message,
     };
   }

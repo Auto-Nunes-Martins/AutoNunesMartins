@@ -1,8 +1,9 @@
 <script lang="ts">
   import { navigating } from '$app/stores';
+  let { pending = false }: { pending?: boolean } = $props();
 </script>
 
-{#if $navigating}
+{#if $navigating || pending}
   <div class="navigation-progress" role="status" aria-label="A abrir página">
     <span aria-hidden="true"></span>
   </div>

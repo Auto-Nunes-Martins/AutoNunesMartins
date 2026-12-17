@@ -10,6 +10,8 @@
     pageParam?: string;
     anchor?: string;
     label?: string;
+    compactPages?: boolean;
+    touchLayout?: boolean;
   }
 
   let {
@@ -20,6 +22,8 @@
     pageParam = 'page',
     anchor,
     label = 'Paginação',
+    compactPages = false,
+    touchLayout = false,
   }: Props = $props();
 
   const fragment = $derived(anchor ? '#' + anchor : '');
@@ -28,6 +32,7 @@
 
   const pages = $derived.by(() => {
     if (totalPages <= 5) return Array.from({ length: totalPages }, (_, index) => index + 1);
+    if (compactPages) return [1, Math.max(2, Math.min(currentPage, totalPages - 1)), totalPages];
     const first = Math.max(2, Math.min(currentPage - 1, totalPages - 3));
     return [1, first, first + 1, first + 2, totalPages];
   });
@@ -42,12 +47,12 @@
 
 </script>
 
-<nav class="pagination" aria-label={label}>
+<nav class="pagination" class:touch={touchLayout} aria-label={label}>
   <span class="pagination-count">{resultStart}–{resultEnd} de {total}</span>
 
   {#if totalPages > 1}
     <div class="pagination-actions">
-      <div class="page-links" class:many-pages={totalPages > 5}>
+      <div class="page-links" class:many-pages={totalPages > 5 && !compactPages}>
         <a
           class="crm-secondary page-control"
           href={currentPage > 1 ? buildHref(currentPage - 1) : undefined}
@@ -149,6 +154,34 @@
     .page-control {
       min-width: 36px;
       height: 38px;
+    }
+  }
+  @media (max-width: 767px) {
+    .touch .pagination-actions {
+      width: auto;
+      margin-inline: auto 0;
+      max-width: 100%;
+    }
+    .touch .page-links {
+      justify-content: center;
+      gap: 4px;
+    }
+    .touch .page-control {
+      min-width: 44px;
+      height: 44px;
+      font-size: 13px;
+    }
+    .touch:has(.page-control:nth-of-type(5)) {
+      justify-content: center;
+    }
+    .touch:has(.page-control:nth-of-type(5)) .pagination-actions {
+      justify-content: center;
+      width: 100%;
+    }
+  }
+  @media (max-width: 375px) {
+    .touch .page-links:has(.page-control:nth-of-type(7)) .page-control {
+      min-width: 36px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
