@@ -12,6 +12,7 @@ import { SaleCancellationError } from './saleCancellationService.js';
 import { lockVehicle, recomputeSaleIfExists, saleMutation } from './saleFinancials.js';
 import { OpportunityError, recordOpportunitySale } from './opportunityService.js';
 import { receiptEntry } from './saleAccounts.js';
+import { userLifecycleAvailable } from './userLifecycleSchema.js';
 
 export interface ListSalesParams {
   origin?: SaleOrigin;
@@ -901,9 +902,20 @@ export async function getSaleById(id: string, actorId?: string) {
     new Decimal(0),
   );
   const { documentTask, documentTaskId, ...detail } = sale;
+  // Receipt authors are historical snapshots, without a Prisma relation.
+  // Look up only the photos, once per sale, preserving the recorded names.
+  const authorIds = [...new Set(sale.receipts.map((row) => row.recordedBy))];
+  const authors = authorIds.length ? await prisma.user.findMany({
+    where: { id: { in: authorIds }, ...((await userLifecycleAvailable()) && { deactivatedAt: null }) },
+    select: { id: true, imageUrl: true },
+  }) : [];
+  const photos = new Map(authors.map(({ id, imageUrl }) => [id, imageUrl]));
   return {
     ...detail,
-    receipts: sale.receipts.map(receiptEntry),
+    receipts: sale.receipts.map((row) => ({
+      ...receiptEntry(row),
+      recordedByImageUrl: photos.get(row.recordedBy) ?? null,
+    })),
     financeExpected: sale.financeExpected?.toFixed(2) ?? null,
     documents: pendingSaleDocuments(sale.vehicle.pendingDocFlags),
     documentTaskCreated: Boolean(documentTaskId),

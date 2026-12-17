@@ -96,6 +96,9 @@ const saleA = async () =>
 
 it('opens and recovers the sale balance atomically with the reservation, trade-in and partial payments', async () => {
   const reservationId = '93b1aabc-1122-4398-a242-37f78e03d67f';
+  await db.exec(`UPDATE "User" SET "imageUrl"='/admin.png', "name"='Novo nome' WHERE "id"='admin';
+    INSERT INTO "User" ("id","clerkId","email","name","imageUrl")
+    VALUES ('other','test-other','other@example.test','Admin','/other.png')`);
   await db.query(`INSERT INTO "VehicleReservation" ("id","vehicleId","customerId","priorStatus","deposit","receivedOn","method","recordedBy","recordedByName")
     VALUES ($1,'A','customerA','AVAILABLE',1000,'2025-12-10','CARD','admin','Admin')`, [reservationId]);
   const data = saleCreateSchema.parse({
@@ -112,6 +115,7 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   const {id} = await createSale(data,actor);
   await expect(createSale(data,actor)).rejects.toThrow();
   const saved = (await getSaleById(id))!;
+  expect(saved.receipts[0]).toMatchObject({recordedByName:'Admin',recordedByImageUrl:'/admin.png'});
   expect(saved).toMatchObject({receiptsReviewed:true,financeExpected:'12000.00',receipts:[{id:reservationId,kind:'DEPOSIT',amount:'1000.00'}]});
   expect(receiptBalance(saved.salePrice,saved.tradeIn!.allowanceValue,saved.financeExpected,saved.receipts))
     .toMatchObject({paid:100000,remaining:1500000,customerRemaining:300000,lenderRemaining:1200000});

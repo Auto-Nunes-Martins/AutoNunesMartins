@@ -197,6 +197,7 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
     return result;
   };
   for (const table of [
+    'User',
     'Vehicle',
     'Sale',
     'VehicleReservation',

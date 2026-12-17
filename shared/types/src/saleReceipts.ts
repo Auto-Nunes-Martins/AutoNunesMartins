@@ -31,6 +31,7 @@ export type SaleReceiptInput = z.infer<typeof saleReceiptSchema>;
 export type SaleReceiptEntry = Omit<SaleReceiptInput, 'reference'> & {
   reference: string | null;
   recordedByName: string;
+  recordedByImageUrl?: string | null;
   voidReason: string | null;
 };
 

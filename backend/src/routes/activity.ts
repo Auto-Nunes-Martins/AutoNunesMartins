@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { cache } from '../lib/data/cache.js';
 import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
 import { contextualActivity, type ActivityContext } from '../lib/server/activityContext.js';
+import { eventAuthor, eventAuthorRelation } from '../lib/server/eventAuthor.js';
 import { managerActivityScope } from '../lib/server/dashboardService.js';
 
 const router = Router();
@@ -74,7 +75,7 @@ interface ActivityRow extends ActivityContext {
   entityId: string;
   message: string;
   createdAt: string;
-  actor: { id: string; name: string } | null;
+  actor: ReturnType<typeof eventAuthor>;
 }
 
 interface ListPayload {
@@ -217,7 +218,7 @@ router.get(
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip,
           take: params.pageSize,
-          include: { actor: { select: { id: true, name: true } } },
+          include: { actor: await eventAuthorRelation() },
         }),
         prisma.activityLog.count({ where }),
       ]);
@@ -231,7 +232,7 @@ router.get(
           message: r.message,
           ...contexts[index],
           createdAt: r.createdAt.toISOString(),
-          actor: r.actor ? { id: r.actor.id, name: r.actor.name } : null,
+          actor: eventAuthor(r.actor),
         })),
         total,
         page: params.page,

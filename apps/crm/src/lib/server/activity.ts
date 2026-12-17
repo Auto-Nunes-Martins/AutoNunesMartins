@@ -9,7 +9,7 @@ export interface ActivityRow extends ActivityContext {
   entityId: string;
   message: string;
   createdAt: string;
-  actor: { id: string; name: string } | null;
+  actor: { id: string; name: string; imageUrl?: string | null } | null;
 }
 
 export interface ActivityListResult {
