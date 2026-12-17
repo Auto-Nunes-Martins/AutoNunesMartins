@@ -157,14 +157,15 @@ for (const width of [390, 1366])
       await page.getByRole('button', { name: 'Voltar', exact: true }).click();
       await page.getByRole('button', { name: /Quero desfazer o negócio/ }).click();
       await page.getByRole('button', { name: /Manter a viatura e a venda seguinte/ }).click();
-      await page.getByLabel('Valor de entrada (€)', { exact: true }).fill('4500');
+      const amount = page.getByRole('textbox', { name: 'Valor de entrada', exact: true });
+      await amount.fill('4500');
       assert.equal(await page.locator('textarea[required]').count(), 0);
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('dialog').evaluate((e) => e.open), false);
       assert.equal(await opener.evaluate((e) => document.activeElement === e), true);
       await opener.click();
       assert.equal(
-        await page.getByLabel('Valor de entrada (€)', { exact: true }).inputValue(),
+        (await amount.inputValue()).replace(/\s/g, ''),
         '4500',
       );
       await page.getByRole('button',{name:'Fechar anulação ou correção'}).focus();
@@ -185,7 +186,7 @@ for (const width of [390, 1366])
       await page.getByRole('alert').waitFor();
       assert.equal(await page.locator('dialog').evaluate((e) => e.open), true);
       assert.equal(
-        await page.getByLabel('Valor de entrada (€)', { exact: true }).inputValue(),
+        (await amount.inputValue()).replace(/\s/g, ''),
         '4500',
       );
       assert.equal(

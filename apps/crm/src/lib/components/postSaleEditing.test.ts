@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
+import { normalizeDecimal, displayNumber } from '../forms/numericField';
+import { formatEUR } from '../utils/format';
 // @ts-expect-error Compiler-generated Svelte server runtime has no public declarations.
 import * as server from 'svelte/internal/server';
 
@@ -11,7 +13,8 @@ function component(source: string, imports: Record<string, unknown> = {}) {
       /^import \* as \$ from 'svelte\/internal\/server';/m,
       'const $ = imports.server;',
     )
-    .replace(/^import (\w+) from '[^']+';/gm, 'const $1 = imports.$1;')
+    .replace(/^import ['"][^'"]+\.css['"];/gm, '')
+    .replace(/^import (\w+) from ['"][^'"]+['"];/gm, 'const $1 = imports.$1;')
     .replace(
       /^import\s*\{\s*([^}]+)\s*\}\s*from '[^']+';/gm,
       (_line, names: string) => `const { ${names.replace(/\bas\b/g, ':')} } = imports;`,
@@ -22,7 +25,9 @@ function component(source: string, imports: Record<string, unknown> = {}) {
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const Button = component(source('./common/Button.svelte'));
 const DateIcon = component('<svg></svg>');
+const runtime = { onMount: () => {}, untrack: (fn: () => unknown) => fn() };
 const DateInput = component(source('./common/DateInput.svelte'), {
+  DateEntry: component(source('./common/DateEntry.svelte'), runtime),
   CalendarDays: DateIcon,
   ChevronLeft: DateIcon,
   ChevronRight: DateIcon,
@@ -34,6 +39,10 @@ const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
   ),
   Button,
   DateInput,
+  NumericInput: component(source('./common/NumericInput.svelte'), { ...runtime, normalizeDecimal, displayNumber }),
+  PendingDocuments: component(source('./vehicle/PendingDocuments.svelte'), { InfoTip: DateIcon, CheckboxMark: DateIcon }),
+  SaleSummaryAmount: component(source('./sale/SaleSummaryAmount.svelte'), runtime),
+  formatEUR,
   VehicleSpecGlyph: DateIcon,
   onMount: () => {},
   untrack: (fn: () => unknown) => fn(),
@@ -42,6 +51,11 @@ const Empty = component('<span></span>');
 const Panel = component('<script>let {children} = $props();</script>{@render children?.()}');
 const EditPage = component(source('../../routes/(app)/viaturas/[id]/editar/+page.svelte'), {
   VehicleForm,
+  publishedVehicleUrl: () => undefined,
+  PUBLIC_WEBSITE_URL: undefined,
+  Save: Empty, ChevronDown: Empty, RotateCcw: Empty, FilePenLine: Empty,
+  FileCheck2: Empty, ArrowUpRight: Empty, Check: Empty, TriangleAlert: Empty,
+  LoaderCircle: Empty, PublicVehicleLink: Empty, VehicleSaveProgress: Empty,
   VehiclePublicationSummary: Empty,
   FacebookPublication: component('<script>let {historyOnly}=$props();</script>{#if historyOnly}<p>Histórico Facebook</p>{/if}'),
   websiteVisibility: () => ({ state: 'private' }),
@@ -120,7 +134,8 @@ describe('post-sale vehicle editing UI', () => {
     expect(html).toContain('value="RESERVED"');
     expect(html).not.toContain('value="SOLD"');
     expect(html).not.toContain('value="DELIVERED"');
-    expect(html).toContain('Preço de venda (PVP) (€)');
+    expect(html).toContain('Preço de venda');
+    expect(html).toMatch(/name="salePrice"[^>]*placeholder="Sob consulta"/);
     expect(html).not.toContain('Preço registado da venda');
   });
   it('keeps a returned trade-in editable while preserving its historical state outside stock', () => {
@@ -146,7 +161,8 @@ describe('post-sale vehicle editing UI', () => {
   });
   it('keeps the sale detail link to vehicle and price editing available', () => {
     const detail = source('../../routes/(app)/vendas/[id]/+page.svelte');
-    expect(detail).toContain('href={crmPath(`/viaturas/${v.id}/editar`)}');
-    expect(detail).toContain('Editar viatura e preços');
+    expect(detail).toContain("href={crmPath('/viaturas/' + car.id + '/editar')}");
+    expect(detail).toContain('aria-label="Editar viatura e preços"');
+    expect(detail).toContain('{#if mayEditCar}');
   });
 });

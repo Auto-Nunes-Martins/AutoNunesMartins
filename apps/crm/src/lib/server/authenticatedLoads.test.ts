@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$env/static/public', () => ({ PUBLIC_BACKEND_URL: 'https://api.example.test' }));
 const mocks = vi.hoisted(() => ({
   vehicles: vi.fn(),
+  signedPhotos: vi.fn(),
   users: vi.fn(),
   activity: vi.fn(),
   dashboard: vi.fn(),
@@ -10,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   sale: vi.fn(),
   resolutionContext: vi.fn(),
 }));
-vi.mock('$lib/server/vehicles', () => ({ vehiclesApi: { list: mocks.vehicles } }));
+vi.mock('$lib/server/vehicles', () => ({ vehiclesApi: { list: mocks.vehicles, signedPhotos: mocks.signedPhotos } }));
 vi.mock('$lib/server/tasks', () => ({ usersApi: { list: mocks.users } }));
 vi.mock('$lib/server/activity', () => ({ activityApi: { list: mocks.activity } }));
 vi.mock('$lib/server/operationalExpenses', () => ({ opExpensesApi: { list: mocks.expenses } }));
@@ -63,6 +64,27 @@ describe('pagination for expenses and the sale timeline', () => {
     });
   });
 
+  it('matches the signed cover to this sale and tolerates missing or unavailable photos', async () => {
+    const input = { ...event, params: { id: 'sale-1' } };
+    const sale = { id: 'sale-1', vehicle: { id: 'vehicle-1', photos: ['front', 'rear'] } };
+    const cover = { path: 'front', url: '/test/cover' };
+    const other = { path: 'rear', url: '/test/other' };
+    mocks.sale.mockResolvedValue(sale);
+    mocks.activity.mockResolvedValue({ items: [], total: 0, page: 1, pageCount: 1 });
+    mocks.signedPhotos
+      .mockResolvedValueOnce({ photos: [other, cover] })
+      .mockResolvedValueOnce({ photos: [other] })
+      .mockRejectedValueOnce(new Error('Unavailable'));
+
+    for (const expected of [cover, null, null]) {
+      const result = await saleLoad(input);
+      if (!result) throw new Error('Expected the sale record');
+      expect(await result.coverPhoto).toEqual(expected);
+      expect(result.sale).toBe(sale);
+      expect(mocks.signedPhotos).toHaveBeenLastCalledWith(input, 'vehicle-1');
+    }
+  });
+
   it('keeps the sale and vehicle scope while recovering an out-of-range history page', async () => {
     const input = {
       ...event,
@@ -80,6 +102,8 @@ describe('pagination for expenses and the sale timeline', () => {
 
     const result = await saleLoad(input);
     if (!result) throw new Error('Expected the sale load to return a timeline');
+    expect(result.coverPhoto).toBeNull();
+    expect(mocks.signedPhotos).not.toHaveBeenCalled();
     expect(await result.timeline).toEqual(last);
     expect(mocks.activity).toHaveBeenNthCalledWith(1, input, { scope, page: 4, pageSize: 100 });
     expect(mocks.activity).toHaveBeenNthCalledWith(2, input, { scope, page: 2, pageSize: 100 });

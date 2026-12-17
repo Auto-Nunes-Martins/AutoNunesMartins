@@ -1,12 +1,11 @@
 <script lang="ts">
+  import { focusSaleControl } from '$lib/components/sale/focusSaleControl';
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
-  import { FileText, ArrowUpRight } from 'lucide-svelte';
+  import { ArrowUpRight } from 'lucide-svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
-  import { enhance } from '$lib/auth/enhance';
+  import { enhance } from '$lib/components/sale/enhanceSaleSection';
   import { crmPath } from '$lib/paths';
   import { reducedMotion } from '$lib/stores/reducedMotion';
   import type { SaleDetailResponse } from '$lib/server/sales';
@@ -15,13 +14,14 @@
   let open = $state(false),
     busy = $state(false),
     problem = $state('');
-  let numberField: HTMLInputElement, container: HTMLDivElement;
+  let numberField = $state<HTMLInputElement>();
+  let container: HTMLDivElement;
   async function toggle(next: boolean) {
     open = next;
     problem = '';
     await tick();
-    if (open) numberField.focus({ preventScroll: true });
-    else container.querySelector<HTMLElement>('a,button')?.focus({ preventScroll: true });
+    if (open) focusSaleControl(numberField, numberField?.form);
+    else focusSaleControl(container?.querySelector<HTMLElement>('a,button'));
   }
   const submit: SubmitFunction = ({ cancel }) => {
     if (busy) {
@@ -49,8 +49,7 @@
 </script>
 
 <div bind:this={container}>
-  <Panel>
-    <PanelHeader icon={FileText} title="Fatura da venda" />
+    <h2>Fatura da venda</h2>
     <div class="invoice">
       {#if sale.invoice?.officialNumber}
         <a
@@ -94,7 +93,7 @@
               /></label
             >
             <label
-              >Ficheiro PDF<input
+              >Ficheiro PDF (até 4 MB)<input
                 type="file"
                 name="pdf"
                 accept="application/pdf,.pdf"
@@ -112,12 +111,11 @@
         {/if}
       {/if}
     </div>
-  </Panel>
 </div>
 
 <style>
   .invoice {
-    padding: 16px 20px;
+    padding: 8px 0 0;
   }
   .row,
   .document,
@@ -153,10 +151,12 @@
   }
   label {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 5px;
     font-size: 14px;
   }
   input {
+    min-height: 44px;
     min-width: 0;
     width: 100%;
     padding: 8px 10px;
@@ -164,6 +164,9 @@
     border: 1px solid var(--color-border);
     border-radius: 6px;
   }
+  @media (pointer:coarse) { input {font-size:16px;} }
+  .document:hover {color:var(--color-red);}
+  .document > span {min-width:0;}
   form .row {
     justify-content: flex-start;
   }

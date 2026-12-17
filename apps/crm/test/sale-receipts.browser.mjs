@@ -25,7 +25,7 @@ before(async () => {
     ),
     put(
       'stubs.js',
-      `export const base='', browser=true, sessionFetch=fetch;
+      `export const base='', browser=true, sessionFetch=fetch, invalidateAll=async()=>{};
       export function enhance(form,submit){form.onsubmit=async e=>{
         e.preventDefault(); const data=Object.fromEntries(new FormData(form));
         const done=await submit({cancel(){}}); if(done)await done({result:{type:'success'},update:async()=>{
@@ -36,6 +36,7 @@ before(async () => {
       'App.svelte',
       `<script>
       import Receipts from '$lib/components/sale/SaleReceipts.svelte';
+      import {saleBalance} from '$lib/components/sale/saleBalance';
       import Invoice from '$lib/components/sale/SaleInvoice.svelte';
       import Reservation from '$lib/components/vehicle/ReservationPanel.svelte';
       let reservation=$state(null);
@@ -44,10 +45,10 @@ before(async () => {
         if(e.detail.reservationId) reservation={id:e.detail.reservationId,customer:{name:'Cliente de teste'},deposit:e.detail.amount || '0'};
         else sale.receipts.unshift({...e.detail,recordedByName:'Equipa',voidReason:null});
       }
-      let sale=$state({id:'s',salePrice:'20000',tradeIn:{allowanceValue:'5000'},receipts:[],financeExpected:null,invoice:null});
+      let sale=$state({id:'s',salePrice:'20000',tradeIn:{allowanceValue:'5000'},receiptsReviewed:true,receipts:[],financeExpected:null,invoice:null});
     </script><svelte:window onpayment={saved}/>
     {#if location.search==='?reserva'}<button onclick={()=>open=true}>{reservation?'Ver reserva':'Reservar'}</button>
-      <Reservation {reservation} bind:open vehicleLabel="BMW Série 3 · AA-00-AA"/>{:else}<Receipts {sale}/><Invoice {sale}/>{/if}`,
+      <Reservation {reservation} bind:open vehicleLabel="BMW Série 3 · AA-00-AA"/>{:else}<Receipts {sale} balance={saleBalance(sale)}/><Invoice {sale}/>{/if}`,
     ),
   ]);
   vite = await createServer({
@@ -56,7 +57,7 @@ before(async () => {
     plugins: [tailwindcss(), svelte({ configFile: false })],
     resolve: {
       alias: [
-        ...['$lib/auth/enhance', '$lib/auth/session', '$app/paths', '$app/environment'].map((find) => ({
+        ...['$lib/auth/enhance', '$lib/auth/session', '$app/paths', '$app/environment', '$app/navigation'].map((find) => ({
           find,
           replacement: path.join(root, 'stubs.js'),
         })),
@@ -104,6 +105,47 @@ for (const [width, motion] of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } finally { await page.close(); }
   });
+  test(`cancel and collapse a long receipt history at ${width}px, motion ${motion}`, async () => {
+    const mobile = width < 768;
+    const page = await browser.newPage({
+      viewport: { width, height: 740 },
+      reducedMotion: motion,
+      hasTouch: mobile,
+      isMobile: mobile,
+    });
+    try {
+      await page.goto(vite.resolvedUrls.local[0]);
+      const add = page.getByRole('button', { name: 'Registar recebimento' });
+      await expect(add).toBeVisible();
+      await page.evaluate(() => {
+        for (let i = 0; i < 15; i++) {
+          const detail = {
+            id: 'demo-' + i, amount: '10', payer: 'CUSTOMER', kind: 'PAYMENT',
+            receivedOn: '2026-01-03', method: 'CASH',
+          };
+          window.dispatchEvent(new CustomEvent('payment', { detail }));
+        }
+      });
+      const entries = page.getByRole('list', { name: 'Histórico de recebimentos' }).getByRole('listitem');
+      await expect(entries).toHaveCount(3);
+      const activate = (button) => mobile ? button.tap() : button.press('Enter');
+      await activate(add);
+      await activate(page.getByRole('button', { name: 'Cancelar', exact: true }));
+      await expect(add).toBeFocused();
+      const more = page.getByRole('button', { name: 'Ver os 15 recebimentos' });
+      await activate(more);
+      await expect(entries).toHaveCount(15);
+      const less = page.getByRole('button', { name: 'Mostrar menos' });
+      await less.scrollIntoViewIfNeeded();
+      await activate(less);
+      await expect(entries).toHaveCount(3);
+      await expect(more).toBeFocused();
+      await expect(more).toBeInViewport({ ratio: 1 });
+    } finally {
+      await page.close();
+    }
+  });
+
   test(`preview and save a deposit at ${width}px, motion ${motion}`, async () => {
     const page = await browser.newPage({ viewport: { width, height: 850 }, reducedMotion: motion });
     page.setDefaultTimeout(6000);
@@ -113,6 +155,8 @@ for (const [width, motion] of [
       await add.click();
       const amount = page.getByRole('textbox', { name: 'Montante', exact: true });
       await expect(amount).toBeFocused();
+      await page.getByRole('button', { name: /Usar saldo total/ }).click();
+      expect((await amount.inputValue()).replace(/\s/g, '')).toMatch(/^15000(?:,00)?$/);
       await amount.fill('1000');
       await page.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('DEPOSIT');
       await expect(page.getByText('Depois deste registo')).toContainText(/14\s?000,00/);

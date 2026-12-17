@@ -70,7 +70,7 @@ test(
     let widget=location.search.includes('widget');
   </script>
   {#if location.search.includes('documents')}
-    <DocumentTaskCard documents={['IMT','Registo']} vehicle="BMW 320d" deliveryDate={location.search.includes('undated')?null:'2090-01-01'} taskId={location.search.includes('created')?'task-one':null} created={location.search.includes('created')}/>
+    <DocumentTaskCard documents={['IMT','Registo']} vehicleId="vehicle-one" mayEditCar={true} deliveryDate={location.search.includes('undated')?null:'2090-01-01'} taskId={location.search.includes('created')?'task-one':null} created={location.search.includes('created')}/>
   {:else if widget}<button onclick={(e)=>{e.stopPropagation();quickTask.open()}}>Abrir widget</button><Quick/>
   {:else if location.search.includes('edit-customer')}
     <div style="max-width:48rem;margin:auto;padding:1rem">
@@ -149,6 +149,9 @@ test(
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
           }
           await page.goto(origin + '?documents');
+          await expect(page.getByRole('link',{name:'Gerir documentos'})).toHaveAttribute('href','/crm/viaturas/vehicle-one/editar#documentos');
+          await expect(page.locator('form[action="?/documentTask"]')).toHaveCount(0);
+          await page.getByRole('button',{name:'Criar tarefa',exact:true}).click();
           await expect(page.locator('[name=dueDate]')).toHaveValue(/^01\s*\/\s*01\s*\/\s*2090$/);
           await expect(page.locator('[name=reminderDate]')).toHaveValue('2089-12-31');
           await page.locator('form[action="?/documentTask"] select').selectOption('custom');
@@ -159,11 +162,12 @@ test(
           assert.equal(await reminder.evaluate(el=>el.checkValidity()),true);
           await page.locator('[name=dueDate]').fill('01/01/2090');
           await page.locator('form[action="?/documentTask"] select').selectOption('previous');
-          await page.getByRole('button',{name:'Criar tarefa',exact:true}).click();
+          await page.getByRole('button',{name:'Guardar tarefa',exact:true}).click();
           assert.deepEqual(await page.evaluate(()=>window.saved),{dueDate:'2090-01-01',reminderDate:'2089-12-31'});
           await page.goto(origin + '?documents-undated');
-          await expect(page.locator('[name=dueDate]')).toHaveValue('');
           await page.getByRole('button',{name:'Criar tarefa',exact:true}).click();
+          await expect(page.locator('[name=dueDate]')).toHaveValue('');
+          await page.getByRole('button',{name:'Guardar tarefa',exact:true}).click();
           assert.equal(await page.evaluate(()=>window.saved),undefined);
           await page.goto(origin + '?documents-created');
           await expect(page.getByRole('link',{name:'Ver tarefa'})).toHaveAttribute('href','/crm/tarefas/task-one/editar');

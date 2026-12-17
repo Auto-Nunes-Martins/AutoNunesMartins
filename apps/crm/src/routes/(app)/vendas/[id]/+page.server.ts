@@ -10,6 +10,7 @@ import {
   saleCommissionSchema,
 } from '@anm/types';
 import { salesApi } from '$lib/server/sales';
+import { vehiclesApi } from '$lib/server/vehicles';
 import { activityApi, type ActivityListParams, type ActivityListResult } from '$lib/server/activity';
 import { ApiError, rethrowAuthError, apiFailure, apiJson } from '$lib/server/api';
 import type { RequestEvent } from '@sveltejs/kit';
@@ -54,7 +55,16 @@ export const load: PageServerLoad = async (event) => {
           ...apiFailure(err),
         }));
 
-    return { sale, timeline, resolutionContext };
+    // Resolve only the cover in the authenticated vehicle gallery. A missing
+    // file or a slow storage response must never hold up the actual record.
+    const coverPath = sale.vehicle.photos?.[0];
+    const coverPhoto = coverPath
+      ? vehiclesApi.signedPhotos(event, sale.vehicle.id)
+          .then(({ photos }) => photos.find(photo => photo.path === coverPath) ?? null)
+          .catch(() => null)
+      : null;
+
+    return { sale, timeline, resolutionContext, coverPhoto };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       throw error(404, 'Venda não encontrada');

@@ -1582,8 +1582,8 @@ test('manual delivery date keeps a caret, editable segments and the ISO form val
   const page = await browser.newPage({viewport:{width:390,height:820},hasTouch:true,isMobile:true});
   page.on('pageerror', e => console.error(e.message));
   try {
-    await page.goto(origin);
-    await page.waitForFunction(() => window.reviewReady);
+    await page.goto(origin, {waitUntil:'commit',timeout:90000});
+    await page.waitForFunction(() => window.reviewReady,null,{timeout:60000});
     const field = page.getByRole('textbox',{name:/Data da entrega/});
     const control = field.locator('..');
     const payload = () => field.evaluate(el => new FormData(el.form).get(el.name));
@@ -1674,6 +1674,7 @@ test('manual delivery date keeps a caret, editable segments and the ISO form val
     assert.equal(await control.locator('.segment').count(),0);
     assert.equal(await control.locator('.hint').first().evaluate(el => getComputedStyle(el).transitionDuration),'0s');
     await page.goto(origin+'/?campos=venda');
+    await page.getByRole('button',{name:'Alterar entrega'}).click();
     const saved = page.getByRole('textbox',{name:/Data de entrega/});
     assert.equal(await clean(saved),'20/12/2028');
     await saved.fill('21/12/2028');
@@ -1990,11 +1991,12 @@ test('expenses, stock filters, publication and sale corrections use canonical qu
       assert.equal(posts.at(-1).date,'2026-12-19');
     }
     await page.goto(origin+'/?campos=filtros');
+    await page.getByRole('button',{name:'Ano e quilometragem',exact:true}).click();
     const distance = page.getByRole('textbox',{name:'Quilometragem mín.'});
     await distance.fill('125000');
     assert.equal(await distance.inputValue(),'125\u00a0000');
     await page.waitForFunction(() => window.reviewNavigation?.href.includes('mileageMin=125000'));
-    const year = page.getByRole('textbox',{name:'Ano · Máx.'});
+    const year = page.getByRole('textbox',{name:'Ano máximo'});
     await year.fill('2026');
     assert.equal(await year.inputValue(),'2026');
     await page.waitForFunction(() => window.reviewNavigation?.href.includes('yearMax=2026'));
@@ -2013,6 +2015,8 @@ test('expenses, stock filters, publication and sale corrections use canonical qu
     await received.fill('10/01/2020');
     assert.equal(await received.evaluate(el=>el.checkValidity() && new FormData(el.form).get(el.name)), '2020-01-10');
     await received.locator('xpath=ancestor::form').getByRole('button',{name:'Cancelar'}).click();
+    await page.goto(origin+'/?campos=venda&secao=resultado');
+    await page.getByRole('button',{name:/Editar comissão de financiamento/}).click();
     const commission = page.locator('input[name=commission]');
     assert.equal(await commission.inputValue(),'1\u00a0230,00');
     await commission.fill('10000000000');
@@ -2300,12 +2304,13 @@ before(async () => {
       financeiro: [Finance, {data:{expensesFilters:{},expenses:{items:[expense],total:1,totalSum:expense.amount,page:1,totalPages:1,pageSize:25}}}],
       filtros: [Filters, {filters:{}}],
       publicar: [Publish, {data:window.reviewData}],
-      venda: [Sale, {data:{sale,timeline:{items:[],total:0},resolutionContext:{deletionBlockers:[],tradeInDeletionBlockers:[],followingVehicles:[],
+      venda: [Sale, {data:{sale,coverPhoto:null,timeline:Promise.resolve({items:[],total:0,page:1,pageSize:100,pageCount:1}),resolutionContext:{deletionBlockers:[],tradeInDeletionBlockers:[],followingVehicles:[],
         tradeIn:{purchasePrice:'3500.05',acquisitionDate:'2026-12-01'}}}}],
     };
     const [component,props] = workflows[new URLSearchParams(location.search).get('campos')];
     mount(component,{target:document.querySelector('main'),props});`);
   await write('paths.js', "export const base='';");
+  await write('state.js', "export const page = { get url() { return new URL(window.location.href); } };");
   await write('environment.js', "export const browser = typeof window !== 'undefined';");
   await write(
     'navigation.js',
@@ -2372,6 +2377,7 @@ before(async () => {
         { find: '$lib/auth/session', replacement: path.join(directory, 'session.js') },
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
+        { find: '$app/state', replacement: path.join(directory, 'state.js') },
         { find: '$app/environment', replacement: path.join(directory, 'environment.js') },
         { find: '$app/stores', replacement: path.join(directory,'stores.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },

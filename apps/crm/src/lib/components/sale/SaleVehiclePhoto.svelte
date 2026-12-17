@@ -7,8 +7,9 @@
   import { selectPhoto } from '$lib/photos/reusablePhoto';
   import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
 
-  let { cover, framing, brand, model, year }: {
+  let { cover, framing, brand, model, year, targetWidth = 320 }: {
     cover: Promise<SignedVariantPhoto | null>;
+    targetWidth?: number;
     framing?: Record<string, GalleryPhotoFraming>;
     brand: string;
     model: string;
@@ -27,7 +28,7 @@
   <Skeleton height="100%" />
 {:then photo}
   {#if photo}
-    <ProgressivePhoto identity={photo.path} src={selectPhoto(photo, 320)?.url} fallback={photo.url}
+    <ProgressivePhoto identity={photo.path} src={selectPhoto(photo, targetWidth)?.url} fallback={photo.url}
       framing={framing?.[photo.path]?.card ?? undefined} alt={name}>
       {#snippet ready()}
         <button type="button" aria-haspopup="dialog" aria-label={'Ampliar fotografia de ' + name}

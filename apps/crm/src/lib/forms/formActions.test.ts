@@ -12,7 +12,7 @@ const fixtures = [
   ['routes/(app)/clientes/[id]/editar/+page.svelte', 'deleting'],
   ['routes/(app)/tarefas/[id]/editar/+page.svelte', 'deleting'],
   ['routes/(app)/financeiro/+page.svelte', 'submitting', 'savingId', null],
-  ['routes/(app)/vendas/[id]/+page.svelte', 'updatingDelivery'],
+  ['routes/(app)/vendas/[id]/SaleFollowUp.svelte', 'busy'],
   ['lib/components/vehicle/WebPublicationPanel.svelte', 'pending'],
   ['routes/(app)/viaturas/[id]/vender/+page.svelte', 'submitting'],
 ] as const;
@@ -110,6 +110,9 @@ for (const [path, ...states] of fixtures) {
             markFormSaved: vi.fn(),
             showFormErrors: vi.fn(),
             tick: vi.fn(async () => {}),
+            change: vi.fn(async () => {}),
+            saved: false,
+            problem: '',
             resetPublicationDraft: vi.fn(),
           };
           if (state) context[state] = true;
@@ -155,7 +158,12 @@ for (const [path, ...states] of fixtures) {
             type === 'failure'
           )
             expect(context.showFormErrors).toHaveBeenCalledOnce();
-          if (type === 'failure')
+          if (path.endsWith('SaleFollowUp.svelte')) {
+            if (type === 'success') expect(context.change).toHaveBeenCalledWith(false);
+            else expect(context.change).not.toHaveBeenCalled();
+            expect(context.saved).toBe(type === 'success');
+            expect(context.problem).toBe(type === 'failure' ? 'Erro simulado' : '');
+          } else if (type === 'failure')
             expect(
               (context.toast as { error: ReturnType<typeof vi.fn> }).error,
             ).toHaveBeenCalledWith('Erro simulado');

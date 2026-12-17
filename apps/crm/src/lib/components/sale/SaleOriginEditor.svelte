@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { focusSaleControl } from '$lib/components/sale/focusSaleControl';
   import { tick } from 'svelte';
+  import { slide } from 'svelte/transition';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { MessageSquare, Pencil } from 'lucide-svelte';
   import { saleOriginLabels, type SaleOrigin } from '@anm/types/sale';
   import Button from '$lib/components/common/Button.svelte';
-  import { enhance } from '$lib/auth/enhance';
+  import { enhance } from '$lib/components/sale/enhanceSaleSection';
   import { crmPath } from '$lib/paths';
   import type { SaleDetailResponse } from '$lib/server/sales';
   import SaleOpportunityPicker from './SaleOpportunityPicker.svelte';
@@ -18,8 +21,8 @@
     editing = open ? { origin: sale.origin, opportunityId: sale.opportunity?.id ?? null } : null;
     failed = false;
     await tick();
-    if (open) editor?.querySelector('select')?.focus();
-    else trigger?.focus();
+    if (open) focusSaleControl(editor?.querySelector('select'),editor);
+    else focusSaleControl(trigger);
   }
 </script>
 
@@ -34,6 +37,7 @@
         type="button"
         class="edit"
         bind:this={trigger}
+        disabled={saving}
         onclick={() => toggle(true)}
         aria-label="Editar origem e conversa da venda"
       >
@@ -54,6 +58,7 @@
     <form
       method="POST"
       action="?/attribution"
+      transition:slide={{duration:prefersReducedMotion.current?0:200}}
       bind:this={editor}
       use:enhance={() => {
         saving = true;
@@ -118,17 +123,15 @@
     gap: 7px;
     min-height: 36px;
     border-radius: var(--radius-btn);
+    box-shadow:none;
     font-size: 13px;
   }
   .edit {
     padding-inline: 10px;
     color: var(--color-text-muted);
   }
-  .edit:hover,
-  .source-link:hover {
-    color: var(--color-text);
-    background: var(--color-bg-2);
-  }
+  .edit:hover,.source-link:hover {color:var(--color-red);box-shadow:none;}
+  @media(pointer:coarse){.edit,.source-link{min-height:44px;}}
   .source-link {
     overflow-wrap: anywhere;
     text-decoration: underline;
