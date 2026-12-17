@@ -12,7 +12,6 @@ const fixtures = [
   ['routes/(app)/clientes/[id]/editar/+page.svelte', 'deleting'],
   ['routes/(app)/tarefas/[id]/editar/+page.svelte', 'deleting'],
   ['routes/(app)/financeiro/+page.svelte', 'submitting', 'savingId', null],
-  ['routes/(app)/definicoes/+page.svelte', 'savingKey'],
   ['routes/(app)/vendas/[id]/+page.svelte', 'updatingDelivery'],
   ['lib/components/vehicle/WebPublicationPanel.svelte', 'pending'],
   ['routes/(app)/viaturas/[id]/vender/+page.svelte', 'submitting'],
@@ -36,6 +35,43 @@ function callbacks(path: string) {
   visit(ast);
   return found;
 }
+
+describe('preference changes', () => {
+  const handlers = callbacks('routes/(app)/definicoes/LimitPreference.svelte');
+  it('uses the setting editor for one enhanced submit', () => {
+    expect(handlers).toHaveLength(1);
+  });
+  it.each(['success', 'failure', 'redirect', 'error', 'stale'])(
+    'keeps unconfirmed values editable and releases the form on %s',
+    async (outcome) => {
+      const proposed = '90';
+      const context = {
+        proposed,
+        confirmed: outcome === 'success' ? proposed : '60',
+        draft: proposed,
+        saving: true,
+        saved: false,
+        problem: '',
+        tick: vi.fn(),
+        formElement: { isConnected: false },
+      };
+      const callback = runInNewContext(
+        ts.transpile(`const callback = ${handlers[0]}; callback`, { target: ts.ScriptTarget.ES2022 }),
+        context,
+      );
+      const update = vi.fn();
+      const type = outcome === 'stale' ? 'success' : outcome;
+      await callback({ result: { type, data: { error: 'Erro simulado' } }, update });
+      expect(context.saving).toBe(false);
+      expect(context.saved).toBe(outcome === 'success');
+      expect(context.draft).toBe(outcome === 'success' ? undefined : proposed);
+      if (type === 'success' || type === 'redirect') expect(update).toHaveBeenCalledWith({ reset: false });
+      else expect(update).not.toHaveBeenCalled();
+      if (type === 'failure') expect(context.problem).toBe('Erro simulado');
+      if (type === 'error' || outcome === 'stale') expect(context.problem).not.toBe('');
+    },
+  );
+});
 
 for (const [path, ...states] of fixtures) {
   describe(path, () => {
@@ -108,7 +144,7 @@ for (const [path, ...states] of fixtures) {
           } else expect(update).toHaveBeenCalledOnce();
           if (state)
             expect(context[state]).toBe(
-              state === 'savingId' || state === 'savingKey' ? null : false,
+              state === 'savingId' ? null : false,
             );
           if (path.includes('WebPublicationPanel') && type === 'success') {
             expect(context.markFormSaved).toHaveBeenCalledOnce();
@@ -169,7 +205,7 @@ for (const [path, ...states] of fixtures) {
               update: vi.fn().mockRejectedValue(new Error('navigation')),
             }),
           ).rejects.toThrow('navigation');
-          expect(context[state]).toBe(state === 'savingId' || state === 'savingKey' ? null : false);
+          expect(context[state]).toBe(state === 'savingId' ? null : false);
         });
       }
     });

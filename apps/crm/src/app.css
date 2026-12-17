@@ -358,20 +358,27 @@ button.crm-round-icon:not(:disabled):active {
   background: var(--color-interaction-active);
 }
 
-/* Shared feedback for controls, including inline actions and tabs.
-   Tint the existing surface without drawing a second border over each family's
-   own outline or selected/semantic state. Bespoke component feedback still wins. */
+/* Only paint controls with an explicit surface. Inline actions may have
+   a hit area exactly as wide as their label, or sit on a selected row. */
 @media (hover: hover) {
-  :where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
-    :not(:disabled):not([aria-disabled='true']):hover
-  ) {
+  :where(.crm-control-surface):where(:not(:disabled):not([aria-disabled='true']):hover) {
     box-shadow: inset 0 0 0 100vmax var(--color-interaction-hover);
   }
 }
-:where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
-  :not(:disabled):not([aria-disabled='true']):active
-) {
+:where(.crm-control-surface):where(:not(:disabled):not([aria-disabled='true']):active) {
   box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
+}
+:where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
+  :not(.crm-control-surface, :disabled, [aria-disabled='true']):active
+) {
+  opacity: .8;
+}
+@media (hover: hover) {
+  :where(.list-freshness, .wizard-steps, .publication-preview) > :where(button, summary):where(
+    :not(:disabled):not([aria-disabled='true']):hover
+  ) {
+    color: var(--color-text);
+  }
 }
 
   .crm-panel-close {

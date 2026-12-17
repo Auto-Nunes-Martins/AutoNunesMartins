@@ -11,8 +11,8 @@
 <div class="framing-actions">
   <p>{note}</p>
   <div class="buttons">
-    {#if oncancel}<button type="button" {disabled} onclick={oncancel}>Cancelar</button>{/if}
-    <button type="button" class="primary" {disabled} onclick={onsave}>{label}</button>
+    {#if oncancel}<button type="button" class="crm-control-surface" {disabled} onclick={oncancel}>Cancelar</button>{/if}
+    <button type="button" class="primary crm-control-surface" {disabled} onclick={onsave}>{label}</button>
   </div>
 </div>
 

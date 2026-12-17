@@ -82,7 +82,7 @@
       {/snippet}
     </PhotoFramingEditor>
   {#if error}<p role="alert">{error}</p>{/if}
-  {#if error && !photo}<button type="button" onclick={load}>Tentar novamente</button>{/if}
+  {#if error && !photo}<button type="button" class="crm-control-surface" onclick={load}>Tentar novamente</button>{/if}
   {#if message}<p role="status">{message}</p>{/if}
 </div>
 {/if}

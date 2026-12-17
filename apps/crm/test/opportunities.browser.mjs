@@ -77,7 +77,11 @@ test(
           window.savedStages = formData.getAll('stageName');
           if (location.pathname.startsWith('/crm/definicoes/')) {
             const data = new URL(location.href).searchParams.has('falha') ? {error:'Conflito de teste. Atualize as definições.'} : {saved:true};
-            window.dispatchEvent(new CustomEvent('fixture-settings-result', {detail:data}));
+            const complete = await submit?.({formData, formElement:form, cancel(){}});
+            await complete?.({
+              result:{type:data.saved ? 'success':'failure', status:data.saved ? 200:409, data},
+              update:async () => window.dispatchEvent(new CustomEvent('fixture-settings-result', {detail:data}))
+            });
             return;
           }
           const complete = await submit?.({cancel:()=>{}, formData, formElement:form});
@@ -548,10 +552,13 @@ test(
           ]);
           await expect(page.getByRole('status')).toHaveText('Definições guardadas.');
           await page.goto(server.resolvedUrls.local[0] + 'crm/definicoes/oportunidades?falha');
-          await page.getByRole('button', { name: 'Guardar definições' }).click();
-          await expect(page.getByRole('alert')).toHaveText(
-            'Conflito de teste. Atualize as definições.',
-          );
+          const submitRouting = page.getByRole('button', { name: 'Guardar definições' });
+          await expect(submitRouting).toBeDisabled();
+          await page.getByLabel('Nome da etapa 1').fill('Novo contacto');
+          await submitRouting.click();
+          await expect(page.getByRole('alert')).toContainText('Conflito de teste. Atualize as definições.');
+          await expect(page.getByLabel('Nome da etapa 1')).toHaveValue('Novo contacto');
+          await expect(page.getByRole('alert').getByRole('link', {name:'Recarregar'})).toBeVisible();
           await page.goto(origin);
           if (width < 768) await page.getByRole('button', { name: 'Abrir navegação' }).click();
           await page
@@ -954,7 +961,7 @@ test(
           await page.evaluate(() => (window.failFixtureSale = true));
           await page.getByRole('button', { name: 'Registar venda', exact: true }).click();
           await expect(picker).toHaveAttribute('aria-invalid', 'true');
-          await expect(page.locator('[name=salePrice]')).toHaveValue('15000');
+          await expect(page.locator('[name=salePrice]')).toHaveValue(/^15[\u00A0\u202F ]?000$/);
           await picker.selectOption('fixture-a');
           await page.getByRole('button', { name: 'Registar venda', exact: true }).click();
           await expect(page).toHaveURL(/\/vendas\/venda-fixture$/);

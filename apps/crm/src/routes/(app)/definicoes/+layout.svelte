@@ -1,7 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { crmPath } from '$lib/paths';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import ListTitle from '$lib/components/common/ListTitle.svelte';
+  import '$lib/styles/administration.css';
   import type { LayoutProps } from './$types';
 
   let { children, data }: LayoutProps = $props();
@@ -13,9 +14,11 @@
   ]);
 </script>
 
-<section class="list-frame settings-area">
-  <PageTitle text="Definições" />
-  <nav aria-label="Secções de definições">
+<section class="settings-area admin-page">
+  <header>
+    <div class="page-title"><ListTitle title="Definições" /></div>
+    {#if tabs.length > 1}
+      <nav aria-label="Secções de definições">
     {#each tabs as tab (tab.href)}
       <a
         href={tab.href}
@@ -25,41 +28,56 @@
       </a>
     {/each}
   </nav>
+    {/if}
+  </header>
   {@render children()}
 </section>
 
 <style>
   .settings-area {
-    padding-block: 32px 48px;
+    container: personal / inline-size;
   }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    border-bottom: 1px solid var(--color-border);
-    margin: 20px 0 24px;
+  header {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:4px clamp(36px,4vw,70px);
+    border-bottom:1px solid var(--color-border);
+    margin-bottom:22px;
+  }
+  .page-title {margin-bottom:16px}
+  nav {display:flex;flex-wrap:wrap;
+    align-self:stretch;
+    margin:0;
+    border:0;
+    gap:clamp(22px,2.4vw,40px);
   }
   nav a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 46px;
-    padding: 8px 14px;
-    border-bottom: 2px solid transparent;
-    color: var(--color-text-muted);
-    font-weight: 650;
-    font-size: 15px;
+    display:inline-flex;align-items:center;min-height:44px;color:var(--color-text-muted);
+    padding:0 0 15px;
+    border:0;
+    position:relative;
+    font:600 14px/1.35 var(--font-sans);
+    letter-spacing:-.01em;
+    transition:color 145ms var(--ease-brand);
   }
-  nav a:hover,
-  nav a[aria-current] {
-    color: var(--color-text);
-    border-color: var(--color-red);
+  nav a[aria-current],nav a:focus-visible {color:var(--color-text);}
+  @media (hover:hover) and (pointer:fine) { nav a:hover {color:var(--color-text)} }
+  nav a[aria-current]::after {
+    content:'';
+    position:absolute;
+    inset:auto 0 -1px;
+    height:2px;
+    background:var(--color-red);
   }
-  @media (max-width: 767px) {
-    .settings-area {
-      padding-block: 18px 24px;
-    }
-    nav {
-      margin-block: 12px 18px;
-    }
+  @media(max-width:767px){
+    header{ margin-bottom:16px; }
+    header:not(:has(nav)){ border:0; }
+    nav {gap:clamp(12px,5vw,25px)}
+    nav a{padding:0;min-height:50px;font-size:clamp(13px,3.8vw,14px)}
+  }
+  @container personal (max-width:570px) {
+    nav a {padding:0}
+    .page-title{margin-bottom:0}
   }
 </style>

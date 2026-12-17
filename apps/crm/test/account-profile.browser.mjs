@@ -18,7 +18,17 @@ before(async () => {
   const write = (name,value) => writeFile(path.join(directory,name),value);
   await write('package.json','{"type":"module"}');
   await write('review.css',"@import '../../src/app.css';\n@source '../../src';");
-  await write('App.svelte',`<script>import Sidebar from '$lib/components/shell/Sidebar.svelte';import AccountProfile from '$lib/components/account/AccountProfile.svelte';import VehicleDeletePanel from '$lib/components/vehicle/VehicleDeletePanel.svelte';import {mobileDrawer} from '$lib/stores/sidebar';import {onMount} from 'svelte';let {mode=""}=$props();onMount(()=>mobileDrawer.close());</script><Sidebar/><main style="margin-left:300px;padding:30px;max-width:1440px"><AccountProfile/>{#if mode === "comparison"}<div style="margin-top:24px"><VehicleDeletePanel id="reference-only" brand="BMW" model="One" disabled /></div><button style="position:fixed;top:10px;right:10px" onclick={()=>mobileDrawer.open()}>Abrir navegação</button>{/if}</main><style>@media(max-width:767px){main{margin-left:0!important;padding:18px!important;}}</style>`);
+  await write('App.svelte',`<script>import Sidebar from '$lib/components/shell/Sidebar.svelte';import PhotoFramingActions from '$lib/components/vehicle/PhotoFramingActions.svelte';import AccountProfile from '$lib/components/account/AccountProfile.svelte';import VehicleDeletePanel from '$lib/components/vehicle/VehicleDeletePanel.svelte';import {mobileDrawer} from '$lib/stores/sidebar';import {onMount} from 'svelte';let {mode=""}=$props();onMount(()=>mobileDrawer.close());</script><Sidebar/><main style="margin-left:300px;padding:30px;max-width:1440px"><AccountProfile/>{#if mode === 'feedback'}
+    <div style="display:grid;justify-items:start;gap:12px">
+      <button data-inline-check>Alterar</button>
+      <details><summary data-inline-check>Mais detalhes</summary></details>
+      <a role="tab" data-inline-check href="#sample">Separador</a>
+      <a role="menuitem" data-inline-check href="#sample">Item</a>
+      <a data-inline-check class="edit-link" href="#sample">Editar</a>
+      <a data-inline-check class="crm-action" href="#sample">Abrir</a>
+      <PhotoFramingActions label="Guardar recorte" note="Demonstração" onsave={()=>{}} oncancel={()=>{}}/>
+    </div>
+  {/if}{#if mode === "comparison"}<div style="margin-top:24px"><VehicleDeletePanel id="reference-only" brand="BMW" model="One" disabled /></div><button style="position:fixed;top:10px;right:10px" onclick={()=>mobileDrawer.open()}>Abrir navegação</button>{/if}</main><style>@media(max-width:767px){main{margin-left:0!important;padding:18px!important;}}</style>`);
   await write('clerk.svelte.js', await readFile(path.join(appRoot,'test/account-profile.mock.txt'),'utf8'));
   await write('SignOut.svelte','<script>let {children}=$props();</script><button>{@render children?.()}</button>');
   await write('stores.js',"import {readable} from 'svelte/store';export const page=readable({url:new URL('http://fixture/dashboard')});");
@@ -33,7 +43,7 @@ before(async () => {
   server = httpServer(async(req,res)=>{
     if(req.url.startsWith('/viaturas/')){res.writeHead(200,{'content-type':'text/html'});res.end('<h1>Ficha de teste</h1>');return;}
     if(req.url==='/'||req.url.startsWith('/?')||req.url.startsWith('/site/destaques')){
-      try {const mode=req.url.includes('comparison=1')?'comparison':'',data={},detail=false,module=await vite.ssrLoadModule('/ssr.js');const html=await vite.transformIndexHtml('/',`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.reviewData=${JSON.stringify(data)};window.reviewDetail=${detail};window.reviewMode=${JSON.stringify(mode)}</script><div id="app">${module.html(data,detail,mode)}</div><script type="module" src="/client.js"></script></body></html>`);res.writeHead(200,{'content-type':'text/html'});res.end(html);}catch(e){res.writeHead(500);res.end(String(e));}return;
+      try {const mode=req.url.includes('comparison=1')?'comparison':req.url.includes('feedback=1')?'feedback':'',data={},detail=false,module=await vite.ssrLoadModule('/ssr.js');const html=await vite.transformIndexHtml('/',`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.reviewData=${JSON.stringify(data)};window.reviewDetail=${detail};window.reviewMode=${JSON.stringify(mode)}</script><div id="app">${module.html(data,detail,mode)}</div><script type="module" src="/client.js"></script></body></html>`);res.writeHead(200,{'content-type':'text/html'});res.end(html);}catch(e){res.writeHead(500);res.end(String(e));}return;
     }
     vite.middlewares(req,res);
   });
@@ -73,17 +83,20 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test('custom a
   await page.locator('[data-form-error-summary]').waitFor();assert.equal(await page.getByLabel('Nome de utilizador *',{exact:true}).inputValue(),'ocupado');await page.locator('[data-form-error-summary] a').click();assert.equal(await page.getByLabel('Nome de utilizador *',{exact:true}).evaluate(n=>n===document.activeElement),true);
   await set({needsVerification:true,verified:false,mfa:true});await page.getByLabel('Nome de utilizador *',{exact:true}).fill('novo_nome');await page.getByRole('button',{name:'Guardar perfil',exact:true}).click();
   const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('button',{name:'Código por email',exact:false}).click();await dialog.getByLabel('Código de confirmação',{exact:true}).fill('123456');await dialog.getByRole('button',{name:'Confirmar identidade',exact:true}).click();await dialog.getByRole('button',{name:'Aplicação autenticadora',exact:true}).click();await dialog.getByLabel('Código de confirmação',{exact:true}).fill('654321');await dialog.getByRole('button',{name:'Confirmar identidade',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open);await page.getByRole('status').filter({hasText:'Perfil atualizado.'}).waitFor();assert.equal(await page.locator('.user-name').textContent(),'novo_nome');assert.equal(await count('verification.second'),1);
+  const passwordEditor=page.locator('[aria-controls="password-editor"]');
+  await passwordEditor.click();
   await fillPasswords('', 'short', 'different');await page.getByRole('button',{name:'Alterar palavra-passe',exact:true}).click();assert.equal(await count('user.password'),0);assert.ok(await page.locator('#account-new-password[aria-invalid=true]').count());
   await fillPasswords('Wrong!12345');await set({nextError:'form_password_incorrect'});await page.getByRole('button',{name:'Alterar palavra-passe',exact:true}).click();await page.locator('#account-current-password[aria-invalid=true]').waitFor();assert.equal(await page.getByLabel('Nova palavra-passe',{exact:true}).inputValue(),'NewCorrect!12345');
   await set({nextError:'form_password_pwned'});await fillPasswords();await page.getByRole('button',{name:'Alterar palavra-passe',exact:true}).click();await page.getByText('Esta palavra-passe apareceu numa fuga de dados. Escolha outra.',{exact:false}).first().waitFor();
-  await fillPasswords();await page.getByRole('button',{name:'Alterar palavra-passe',exact:true}).click();await page.getByRole('status').filter({hasText:'Palavra-passe atualizada.'}).waitFor();assert.equal(await page.getByLabel('Nova palavra-passe',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Palavra-passe atual',{exact:true}).inputValue(),'');
+  await fillPasswords();await page.getByRole('button',{name:'Alterar palavra-passe',exact:true}).click();await page.getByRole('status').filter({hasText:'Palavra-passe atualizada.'}).waitFor();await passwordEditor.click();assert.equal(await page.getByLabel('Nova palavra-passe',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Palavra-passe atual',{exact:true}).inputValue(),'');
   const upload=page.locator('#account-avatar-file');await upload.setInputFiles({name:'bad.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')});await page.locator('.account-photo-form [data-form-error-summary]').waitFor();assert.equal(await count('user.image'),0);
   await upload.setInputFiles({name:'big.png',mimeType:'image/png',buffer:Buffer.alloc(5*1024*1024+1)});await page.locator('.account-photo-form [data-form-error-summary]').waitFor();assert.equal(await count('user.image'),0);
   await upload.setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('not an image')});await page.locator('.account-photo-form [data-form-error-summary]').waitFor();assert.equal(await count('user.image'),0);
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');await upload.setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:png});await page.getByAltText('Pré-visualização da nova fotografia').waitFor();await set({nextError:'image_upload_failed'});await page.getByRole('button',{name:'Guardar fotografia',exact:true}).click();await page.locator('.account-photo-form [data-form-error-summary]').waitFor();assert.equal(await page.getByAltText('Pré-visualização da nova fotografia').count(),1);await page.getByRole('button',{name:'Guardar fotografia',exact:true}).click();await page.getByRole('status').filter({hasText:'Fotografia atualizada.'}).waitFor();assert.equal(await page.getByAltText('A sua fotografia').count(),1);assert.equal(await page.locator('.user-avatar img').count(),1);
   await page.getByRole('button',{name:'Remover fotografia',exact:true}).click();await page.getByRole('status').filter({hasText:'Fotografia removida.'}).waitFor();assert.equal(await page.locator('.user-avatar img').count(),0);
+  await page.getByRole('button',{name:'Adicionar email',exact:true}).click();
   await page.getByLabel('Adicionar novo email',{exact:true}).fill('novo@example.test');await page.getByRole('button',{name:'Enviar código de verificação',exact:true}).click();await page.locator('#account-email-code').waitFor();await page.locator('#account-email-code').fill('000000');await page.getByRole('button',{name:'Confirmar email',exact:true}).click();await page.locator('#account-email-code[aria-invalid=true]').waitFor();await page.locator('#account-email-code').fill('123456');await page.getByRole('button',{name:'Confirmar email',exact:true}).click();await page.getByRole('status').filter({hasText:'Email verificado.'}).waitFor();await page.getByRole('button',{name:'Definir como principal',exact:true}).click();await page.getByRole('status').filter({hasText:'Email principal atualizado.'}).waitFor();assert.equal(await count('user.email'),1);
-  await page.getByRole('button',{name:'Terminar sessão',exact:true}).click();await page.getByRole('status').filter({hasText:'Sessão terminada.'}).waitFor();assert.equal(await count('session.revoke'),1);
+  await page.getByRole('region',{name:'Sessões ativas'}).getByRole('button',{name:/Terminar sessão em Safari/}).click();await page.getByRole('status').filter({hasText:'Sessão terminada.'}).waitFor();assert.equal(await count('session.revoke'),1);
   await set({needsVerification:true,verified:false,mfa:false});await page.getByLabel('Nome de utilizador *',{exact:true}).fill('cancelado');await page.getByRole('button',{name:'Guardar perfil',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'Cancelar confirmação',exact:true}).click();await page.getByText('Confirmação cancelada. A alteração não foi concluída.',{exact:false}).first().waitFor();assert.equal(await page.getByLabel('Nome de utilizador *',{exact:true}).inputValue(),'cancelado');
   await set({needsVerification:false,failReload:true});await page.getByRole('button',{name:'Guardar perfil',exact:true}).click();await page.getByRole('button',{name:'Confirmar estado da conta',exact:true}).waitFor();const writes=await count('user.update');assert.equal(await page.getByRole('button',{name:'Guardar perfil',exact:true}).isDisabled(),true);await set({failReload:false});await page.getByRole('button',{name:'Confirmar estado da conta',exact:true}).click();await page.getByRole('status').filter({hasText:'Perfil atualizado.'}).waitFor();assert.equal(await count('user.update'),writes,'read retry does not repeat mutation');
   await page.evaluate(()=>{window.accountReview.ctx.clerk.__internal_environment.userSettings.attributes.password.enabled=false;window.accountReview.ctx.user.passwordEnabled=false;window.accountReview.ctx.user.externalAccounts=[{provider:'Google'}];});await page.getByText('Esta conta usa Google.',{exact:false}).waitFor();assert.equal(await page.locator('#account-new-password').count(),0);
@@ -97,7 +110,7 @@ test('account capabilities and creating a password without an existing one',{tim
  try {
   await page.goto(origin);await page.waitForFunction(()=>window.reviewReady);
   await page.evaluate(()=>{const r=window.accountReview;r.ctx.user.passwordEnabled=false;r.ctx.user.externalAccounts=[{provider:'Google'}];r.ctx.clerk.__internal_environment.userSettings.attributes.username.enabled=false;});
-  await page.getByRole('button',{name:'Criar palavra-passe',exact:true}).waitFor();assert.equal(await page.locator('#account-current-password').count(),0);assert.equal(await page.locator('#account-username').count(),0);
+  await page.getByRole('button',{name:'Criar palavra-passe',exact:true}).click();assert.equal(await page.locator('#account-current-password').count(),0);assert.equal(await page.locator('#account-username').count(),0);
   await page.getByLabel('Nova palavra-passe',{exact:true}).fill('NewCorrect!12345');await page.getByLabel('Confirmar nova palavra-passe',{exact:true}).fill('NewCorrect!12345');await page.getByRole('button',{name:'Criar palavra-passe',exact:true}).click();await page.getByRole('status').filter({hasText:'Palavra-passe atualizada.'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Opções avançadas de segurança',exact:true}).count(),0);await page.evaluate(()=>window.accountReview.ctx.clerk.__internal_environment.userSettings.attributes.authenticator_app={enabled:true});await page.getByRole('button',{name:'Gerir autenticação de dois fatores',exact:true}).click();assert.equal(await page.evaluate(()=>window.accountReview.controls.calls.filter(c=>c==='advanced.open').length),1);await page.getByRole('button',{name:'Fechar segurança',exact:true}).click();
   await page.evaluate(()=>window.accountReview.ctx.clerk.__internal_environment=null);await page.getByText('Não foi possível obter as opções da sua conta.',{exact:false}).waitFor();assert.equal(await page.locator('#account-first-name').count(),0);assert.equal(await page.locator('#account-new-password').count(),0);
@@ -105,7 +118,7 @@ test('account capabilities and creating a password without an existing one',{tim
 });
 
 for(const width of [1366,390])for(const theme of ['light','dark'])test('compact profile and stable security modal '+width+' '+theme,{timeout:90000},async()=>{
- const context=await browser.newContext({viewport:{width,height:850}}),page=await context.newPage();
+ const context=await browser.newContext({viewport:{width,height:650}}),page=await context.newPage();
  try {
   await page.goto(origin);await page.waitForFunction(()=>window.reviewReady);await page.evaluate(t=>{document.documentElement.dataset.theme=t;window.accountReview.ctx.clerk.__internal_environment.userSettings.attributes.authenticator_app={enabled:true};},theme);
   const opener=page.getByRole('button',{name:'Gerir autenticação de dois fatores',exact:true});await opener.scrollIntoViewIfNeeded();await page.waitForTimeout(350);
@@ -114,7 +127,7 @@ for(const width of [1366,390])for(const theme of ['light','dark'])test('compact 
   const extra=await page.evaluate(()=>{const attr=document.documentElement.hasAttribute('data-account-security-open');const n=document.querySelector('.account-identity');const before=n.getBoundingClientRect().width;document.documentElement.removeAttribute('data-account-security-open');const after=n.getBoundingClientRect().width;if(attr)document.documentElement.setAttribute('data-account-security-open','');return before-after;});
   if(width===1366)assert.ok(extra>0,'fixture reproduces double scrollbar compensation without the scoped fix');
   await page.getByRole('dialog',{name:'Segurança do fornecedor',exact:true}).evaluate(n=>{n.scrollTop=200;});assert.equal((await geometry()).y,before.y);await page.getByRole('button',{name:'Fechar segurança',exact:true}).click();await page.waitForTimeout(100);const after=await geometry();for(const key of ['left','width','top','y'])assert.ok(Math.abs(before[key]-after[key])<1,'restored '+key);assert.equal(await opener.evaluate(n=>n===document.activeElement),true);
-  assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-account-security-open')),false);assert.equal(await page.locator('.account-avatar').evaluate(n=>n.getBoundingClientRect().width),72);assert.equal(await page.locator('.account-identity').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(appRoot,'.svelte-kit/compact-profile-'+width+'-'+theme+'.png'),fullPage:true});
+  assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-account-security-open')),false);assert.equal(await page.locator('.account-avatar').evaluate(n=>n.getBoundingClientRect().width),width===390?60:72);assert.equal(await page.locator('.account-identity').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(appRoot,'.svelte-kit/compact-profile-'+width+'-'+theme+'.png'),fullPage:true});
  }finally{await context.close();}
 });
 
@@ -141,3 +154,77 @@ test('deletion disabled, identity changes, cancellation and uncertain result nev
 });
 
 for(const width of [1366,390])for(const theme of ['light','dark'])test('matching deletion pattern and identity settings navigation '+width+' '+theme,{timeout:90000},async()=>{const context=await browser.newContext({viewport:{width,height:950}}),page=await context.newPage();page.setDefaultTimeout(8000);page.setDefaultNavigationTimeout(60000);try{await page.goto(origin+'/?comparison=1');await page.waitForFunction(()=>window.reviewReady);await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.getByRole('heading',{name:'Eliminar conta',exact:true}).waitFor();const recipe=selector=>page.locator(selector).evaluate(n=>{const s=getComputedStyle(n);return {display:s.display,direction:s.flexDirection,padding:s.padding,gap:s.gap,border:s.borderColor,radius:s.borderRadius,background:s.backgroundColor,color:s.color,size:s.fontSize,weight:s.fontWeight};});assert.deepEqual(await recipe('.account-danger-zone'),await recipe('.vehicle-deletion'));for(const suffix of [' h2',' p']){const a=await recipe('.account-danger-zone'+suffix),b=await recipe('.vehicle-deletion'+suffix);assert.equal(a.size,b.size);assert.equal(a.weight,b.weight);assert.equal(a.color,b.color);}assert.equal(await page.locator('.account-danger-zone .account-eyebrow').count(),0);const heading=await recipe('.account-danger-zone h2');assert.equal(await page.locator('.account-danger-zone h2 svg').count(),1);assert.equal((await recipe('.account-delete-action')).color,heading.color);assert.equal((await recipe('.account-danger-zone p')).color,heading.color);assert.equal(await page.locator('.account-delete-action svg').count(),1);assert.equal(await page.locator('.sidebar nav a[href="/definicoes"]').count(),0);if(width<768){await page.getByRole('button',{name:'Abrir navegação',exact:true}).click();await page.waitForTimeout(300);}else{await page.getByRole('button',{name:'Colapsar menu',exact:true}).click();await page.waitForTimeout(300);const bounds=await page.locator('.user-avatar').evaluate(n=>({avatar:n.getBoundingClientRect().toJSON(),sidebar:n.closest('.sidebar').getBoundingClientRect().toJSON()}));assert.ok(bounds.avatar.right<=bounds.sidebar.right);await page.getByRole('button',{name:'Expandir menu',exact:true}).click();await page.waitForTimeout(300);}const link=page.getByRole('link',{name:'Definições de goncalo',exact:true});assert.equal(await link.locator('.user-avatar').count(),1);assert.equal((await link.locator('.user-meta').textContent()).replace(/\s+/g,''),'goncaloGerente');assert.equal(await link.locator('button').count(),0);assert.equal(await page.locator('.user-footer > button').count(),1);assert.equal(await link.getAttribute('href'),'/definicoes');await page.keyboard.press('Tab');await link.focus();assert.equal(await link.evaluate(n=>n.matches(':focus-visible')&&getComputedStyle(n).outlineStyle!=='none'),true);await page.screenshot({path:path.join(appRoot,'.svelte-kit/delete-pattern-'+width+'-'+theme+'.png'),fullPage:true});await page.route('**/definicoes',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:'<h1>Definições de teste</h1>'}));await link.click();await page.waitForURL('**/definicoes');await page.getByRole('heading',{name:'Definições de teste',exact:true}).waitFor();}catch(error){console.error(error);throw error;}finally{await context.close();}});
+
+// Guard both sides of the feedback contract. The controls without a surface
+// exercise app.css directly, even if a component has its own box-shadow reset.
+for (const theme of ['dark', 'light']) {
+  test('feedback without inline rectangles and with button surfaces ' + theme, async () => {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+    try {
+      await page.goto(origin + '/?feedback=1');
+      await page.waitForFunction(() => window.reviewReady);
+      await page.evaluate(theme => {
+        document.documentElement.dataset.theme = theme;
+        Object.assign(window.accountReview.ctx.user, {
+          hasImage: true,
+          imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+        });
+      }, theme);
+      const appearance = control => control.evaluate(node => {
+        const s = getComputedStyle(node);
+        return {
+          foreground: s.color, fill: s.backgroundColor, shadow: s.boxShadow, opacity: s.opacity,
+          size: [node.offsetWidth,node.offsetHeight], focus: s.outlineStyle
+        };
+      });
+      const moveAway = () => page.mouse.move(2, 2);
+      const sample = async control => {
+        await moveAway();
+        await control.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(185);
+        const idle = await appearance(control);
+        await control.hover();
+        await page.waitForTimeout(185);
+        const hover = await appearance(control);
+        await page.mouse.down();
+        await page.waitForTimeout(185);
+        const pressed = await appearance(control);
+        await moveAway();
+        await page.mouse.up();
+        assert.deepEqual(hover.size, idle.size);
+        assert.deepEqual(pressed.size, idle.size);
+        return { idle, hover, pressed };
+      };
+      for (const label of ['Alterar palavra-passe', 'Remover fotografia', 'Atualizar sessões']) {
+        const action = page.getByRole('button', { name: label, exact: true });
+        const {idle, hover, pressed} = await sample(action);
+        assert.ok(idle.size[1] >= 44, label);
+        assert.notEqual(hover.foreground, idle.foreground, label);
+        assert.notEqual(pressed.opacity, hover.opacity, label);
+        for (const state of [hover, pressed]) {
+          assert.equal(state.shadow, 'none', label);
+          assert.equal(state.fill, 'rgba(0, 0, 0, 0)', label);
+        }
+        await action.focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        assert.equal(await action.evaluate(node=>node.matches(':focus-visible')), true, label);
+        assert.notEqual((await appearance(action)).focus,'none',label);
+      }
+      for (const probe of await page.locator('[data-inline-check]').all()) {
+        const {idle,hover,pressed} = await sample(probe);
+        for (const state of [hover,pressed]) {
+          assert.equal(state.shadow, 'none');
+          assert.equal(state.fill, idle.fill);
+        }
+      }
+      const buttons = page.locator('.framing-actions button');
+      assert.equal(await buttons.count(),2);
+      for (const action of await buttons.all()) {
+        const {idle,hover,pressed} = await sample(action);
+        assert.notDeepEqual([idle.shadow,idle.fill], [hover.shadow,hover.fill]);
+        assert.notDeepEqual([pressed.shadow,pressed.fill], [hover.shadow,hover.fill]);
+      }
+    } finally { await page.close(); }
+  });
+}

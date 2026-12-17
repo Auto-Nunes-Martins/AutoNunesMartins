@@ -470,6 +470,7 @@
           >
             <input type="hidden" name="operation" value="remove" /><button
               type="submit"
+              class="crm-control-surface"
               disabled={disabled || pending || photoBusy || photoDragging}>Remover do site</button
             >
           </form>{/if}
@@ -598,7 +599,7 @@
             </p>
             <button
               type="submit"
-              class="primary"
+              class="primary crm-control-surface"
               disabled={disabled ||
                 pending ||
                 photoBusy ||
@@ -673,8 +674,8 @@
     Esta viatura ficará visível no site com uma imagem indisponível até adicionar fotografias.
   </p>
   <div class="confirmation-actions">
-    <button type="button" bind:this={cancelButton} onclick={cancelConfirmation}>Cancelar</button
-    ><button type="button" class="primary" onclick={confirmPublication}
+    <button type="button" class="crm-control-surface" bind:this={cancelButton} onclick={cancelConfirmation}>Cancelar</button
+    ><button type="button" class="primary crm-control-surface" onclick={confirmPublication}
       >Publicar mesmo assim</button
     >
   </div>
