@@ -2667,6 +2667,17 @@
     filter: drop-shadow(2px 2px 0 #50372f60) drop-shadow(4px 5px 3px #00000030);
     animation: none;
   }
+  /* The car and key move as units. Their SVG paths never use the scroll values. */
+  @property --campaign-fall {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+  @property --campaign-key-tilt {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+  }
   .campaign-motifs > .art-key,
   .campaign-motifs > .art-car {
     top: 115px;

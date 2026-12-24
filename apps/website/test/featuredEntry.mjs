@@ -74,11 +74,25 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
                 zoom: new DOMMatrixReadOnly(style.transform).a,
               };
             });
+          // Scroll while the route scripts are still blocked. A wallpaper that
+          // only becomes fixed at hydration would snap by the full scroll offset.
+          const wallpaper = () =>
+            page.locator('.hd-landscape').evaluate((node) => {
+              const { top, height } = node.getBoundingClientRect();
+              return { top, height };
+            });
+          const initial = await wallpaper();
+          if (phase === 'cold') {
+            await page.evaluate(() => scrollTo({ top: 200, behavior: 'instant' }));
+            assert.equal(await page.evaluate(() => scrollY), 200);
+            assert.deepEqual(await wallpaper(), initial, 'The first scroll keeps the wallpaper fixed');
+          }
           const before = await pose();
           assert.equal(before.position, crop);
           assert.ok(Math.abs(before.zoom - position.zoom) < 0.001);
           scripts.release();
           await page.locator('.hd-root[data-canvas-pinned]').waitFor();
+          assert.deepEqual(await wallpaper(), initial, 'Hydration preserves the wallpaper frame');
           // Sample the entire former entry animation, including any intermediate recentering.
           for (let i = 0; i < 12; i++) {
             const sample = await pose();
@@ -90,6 +104,7 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
             );
             await page.waitForTimeout(180);
           }
+          await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
         } finally {
           picture.release();
           scripts.release();

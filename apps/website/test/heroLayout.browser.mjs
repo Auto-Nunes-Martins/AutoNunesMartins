@@ -697,6 +697,7 @@ try {
             const photo = hero.querySelector('.hd-photo img');
             window.heroLayoutProbe.frames.push({
               time: performance.now(),
+              fallback: !rect.height && !!document.getElementById('site-style-fallback')?.offsetHeight,
               painted: performance
                 .getEntriesByType('paint')
                 .some((entry) => entry.name === 'first-contentful-paint'),
@@ -774,7 +775,9 @@ try {
           result.frames.some((frame) => frame.hydrated),
           'Observe hydrated layout',
         );
-        const frames = streaming ? result.frames.filter((frame) => frame.painted) : result.frames;
+        const frames = streaming
+          ? result.frames.filter((frame) => frame.painted && !frame.fallback)
+          : result.frames;
         assert.ok(frames.length > 1, 'Observe rendered geometry');
         if (streaming) {
           const firstPaint = result.paint.find(
@@ -791,10 +794,17 @@ try {
             result.timeOrigin + firstPaint < result.delivery.tailEpoch,
             'The prefix must paint before the tail arrives',
           );
-          assert.ok(
-            result.reserveWrites[0]?.time < firstPaint,
-            'Reserve the hero before its first paint',
-          );
+          // With delayed CSS the loading message can be the first contentful
+          // paint while the whole site is display:none. In that case also
+          // inspect the first visible frame, before paint entries are reported.
+          const reserve = result.reserveWrites[0]?.time;
+          if (result.frames.some((frame) => frame.fallback && frame.time <= firstPaint)) {
+            const firstHero = result.frames.find((frame) => frame.height > 0);
+            assert.ok(reserve <= firstHero?.time, 'Reserve the hero before its first visible frame');
+            assert.equal(firstHero.height, frames[0].height, 'The hero starts at its final height');
+          } else {
+            assert.ok(reserve < firstPaint, 'Reserve the hero before its first paint');
+          }
           assert.ok(
             frames.some((frame) => !frame.finalInitializerPresent),
             'Observe the painted prefix without the final initializer',

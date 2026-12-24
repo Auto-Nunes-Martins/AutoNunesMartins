@@ -81,6 +81,7 @@ function alignSiteFeaturedContent(hero) {
   var hero;
   var feature;
   var resize;
+  var styles;
   var assembly = new MutationObserver(connect);
   function stylesReady() {
     var sheets = document.querySelectorAll('link[rel="stylesheet"]');
@@ -102,20 +103,50 @@ function alignSiteFeaturedContent(hero) {
     alignSiteFeaturedContent(hero);
   }
   function connect() {
-    var marker = document.querySelector('[data-hero-layout-ready]');
-    if (!marker) return;
-    hero = marker.closest('.hd-root');
-    feature = marker.closest('.hd-feature');
-    if (!hero || !hero.querySelector('.hd-scroll')) return;
+    var hint = document.querySelector('.hd-root[data-home-hero] .hd-scroll');
+    if (!hint) return;
+    hero = hint.closest('.hd-root');
+    var marker = hero.querySelector('[data-hero-layout-ready]');
+    if (!marker && !hero.querySelector('.hd-empty')) return;
     assembly.disconnect();
-    if (!hero || !feature) return;
-    resize = new ResizeObserver(function (entries) {
-      measure(entries[0]);
-    });
-    resize.observe(feature);
+    feature = marker?.closest('.hd-feature');
+    if (feature) {
+      // On a slow stream CSS can become ready before the end-of-body script.
+      // Reserve the card first, so the canvas never measures an unscaled hero.
+      if (document.documentElement.dataset.siteStyles === 'loading') {
+        styles = new MutationObserver(function () {
+          if (document.documentElement.dataset.siteStyles === 'ready') measure();
+        });
+        styles.observe(document.documentElement, { attributeFilter: ['data-site-styles'] });
+      } else if (!hero.style.getPropertyValue('--hero-feature-height')) measure();
+      resize = new ResizeObserver(function (entries) {
+        measure(entries[0]);
+      });
+      resize.observe(feature);
+    }
+    // The user can scroll a streamed page long before anchorStart runs. Pin the
+    // background in the first layout pass, then follow size changes until mount.
+    var canvas = hero.querySelector('.hd-landscape');
+    if (canvas && !hero.hasAttribute('data-canvas-pinned')) {
+      var frame = new ResizeObserver(function () {
+        var bounds = hero.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        canvas.style.setProperty('--v1-anchor-start', bounds.top + scrollY + 'px');
+        canvas.style.setProperty('--v1-canvas-left', bounds.left + 'px');
+        canvas.style.setProperty('--v1-canvas-width', bounds.width + 'px');
+        canvas.style.setProperty('--v1-canvas-height', bounds.height + 'px');
+        canvas.setAttribute('data-canvas-start', '');
+      });
+      frame.observe(hero);
+      hero._stopCanvasStart = function () {
+        frame.disconnect();
+        delete hero._stopCanvasStart;
+      };
+    }
   }
   function finish() {
     assembly.disconnect();
+    if (styles) styles.disconnect();
     if (resize) resize.disconnect();
   }
   assembly.observe(document.documentElement, { childList: true, subtree: true });
@@ -383,11 +414,17 @@ function initializeSiteLayout() {
           setSceneStyle(output, '--reveal-c', chapterProgress(approach, 0.5, 1));
         }
       });
-      setSceneStyle(
-        siteRoot,
-        '--reading',
-        clampProgress(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)),
-      );
+      // Match designMotion: native timelines need no inherited page-wide value.
+      if (!window.CSS?.supports('animation-timeline: scroll(root block)')) {
+        var indicator = siteRoot.querySelector(':scope > .read-line');
+        if (indicator) {
+          setSceneStyle(
+            indicator,
+            '--reading',
+            clampProgress(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)),
+          );
+        }
+      }
       sceneWrites.forEach(function (write) {
         write[0].style.setProperty(write[1], write[2]);
       });

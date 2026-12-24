@@ -92,7 +92,8 @@
     'Encontre o carro que acompanha os seus planos. Sem pressas.',
   ] as const;
   const background = heroBackground;
-  function anchorStart(node: HTMLElement, _pending: boolean) {
+  function anchorStart(node: HTMLElement & { _stopCanvasStart?: () => void }, _pending: boolean) {
+    node._stopCanvasStart?.();
     // Client navigation can mount the loading frame before its first image exists.
     document.documentElement.setAttribute('data-featured-photo-loading', '');
     // The parser sets the reserve before first paint. Client-side navigation
@@ -104,17 +105,17 @@
     }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const mobile = matchMedia('(max-width: 700px), (pointer: coarse)');
-    const canvas = node.querySelector<HTMLElement>('.hd-landscape');
-    const frame = canvas ? mobileCanvasFrame(canvas) : undefined;
+    const canvas = node.querySelector<HTMLElement>('.hd-landscape')!;
+    const frame = mobileCanvasFrame(canvas);
     const task = scrollFrame(() => {
       // Complete geometry reads before changing canvas styles or any label pivot.
       const bounds = node.getBoundingClientRect();
       const feature = node.querySelector<HTMLElement>('.hd-feature');
       const writes: [HTMLElement, string, string][] = [
-        [node, '--v1-anchor-start', `${bounds.top + scrollY}px`],
-        [node, '--v1-canvas-left', `${bounds.left}px`],
-        [node, '--v1-canvas-width', `${bounds.width}px`],
-        [node, '--v1-canvas-height', `${bounds.height}px`],
+        [canvas, '--v1-anchor-start', `${bounds.top + scrollY}px`],
+        [canvas, '--v1-canvas-left', `${bounds.left}px`],
+        [canvas, '--v1-canvas-width', `${bounds.width}px`],
+        [canvas, '--v1-canvas-height', `${bounds.height}px`],
         [node, '--hero-feature-height', `${feature?.offsetHeight ?? 0}px`],
       ];
       const offset = (plane: HTMLElement) => {
@@ -178,7 +179,7 @@
       }
       const pinned = String(!reduced.matches && CSS.supports('clip-path', 'inset(0)'));
       return () => {
-        const capture = frame?.prepare(
+        const capture = frame.prepare(
           mobile.matches && pinned === 'true',
           window.innerWidth,
           bounds.width,
@@ -193,10 +194,13 @@
           // Reconcile the backlight's position after moving the content, without resizing the hero.
           task.schedule();
         }
-        if (node.dataset.canvasPinned !== pinned) node.dataset.canvasPinned = pinned;
+        if (node.dataset.canvasPinned !== pinned) {
+          node.dataset.canvasPinned = pinned;
+          canvas.removeAttribute('data-canvas-start');
+        }
         // Capture after the normal CSS frame is updated, only at initial mount
         // or a real width/orientation change. The child's entry zoom is untouched.
-        if (capture) frame?.capture();
+        if (capture) frame.capture();
       };
     });
     const measure = () => task.schedule();
@@ -228,7 +232,7 @@
         reduced.removeEventListener('change', measure);
         mobile.removeEventListener('change', measure);
         screen.orientation?.removeEventListener('change', measure);
-        frame?.destroy();
+        frame.destroy();
       },
     };
   }

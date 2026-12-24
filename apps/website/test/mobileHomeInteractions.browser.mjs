@@ -80,36 +80,22 @@ try {
       await page.waitForTimeout(150);
       assert.equal((await snapshot()).width, 390);
     } else assert.equal(initial.inline, '', 'desktop keeps its CSS frame');
-    await page.evaluate(() => {
-      window.scrollCalls = [];
-      const native = window.scrollTo.bind(window);
-      window.scrollTo = (options) => {
-        if (options.behavior === 'smooth') {
-          const target = document.querySelector('#selecao'),
-            header = document.querySelector('.design header').getBoundingClientRect();
-          const margin = Math.max(
-            parseFloat(getComputedStyle(target).scrollMarginTop) || 0,
-            header.top <= 1 && header.bottom > 0 ? header.bottom + 20 : 0,
-          );
-          window.scrollCalls.push({
-            top: options.top,
-            base: Math.min(
-              scrollY + target.getBoundingClientRect().top - margin,
-              document.documentElement.scrollHeight - innerHeight,
-            ),
-          });
-        }
-        return native(options);
-      };
-      scrollTo({ top: 0, behavior: 'instant' });
-    });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     const cue = page.locator('.hd-scroll'),
       target = page.locator('#selecao');
+    // The discovery trip uses animation frames and a fixed destination. Check
+    // the actual landing against the starting margin, before the header pins.
+    const base = await target.evaluate((node) =>
+      Math.min(
+        scrollY + node.getBoundingClientRect().top - parseFloat(getComputedStyle(node).scrollMarginTop),
+        document.documentElement.scrollHeight - innerHeight,
+      ),
+    );
     if (width === 390) await cue.tap();
     else await cue.click();
     await page.waitForFunction(() => document.activeElement === document.querySelector('#selecao'));
-    const call = await page.evaluate(() => window.scrollCalls.at(-1));
-    assert.equal(call.top - call.base, width === 390 ? 5 : 0);
+    const offset = (await page.evaluate(() => scrollY)) - base;
+    assert.ok(Math.abs(offset - (width === 390 ? 5 : 0)) <= 0.5, `Arrival offset: ${offset}`);
     assert.equal(await target.evaluate((el) => getComputedStyle(el).outlineStyle), 'none');
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await cue.focus();
@@ -152,7 +138,7 @@ try {
       width,
       zoom,
       initial,
-      offset: call.top - call.base,
+      offset,
       returnDuration: trip.at(-1).t - trip[0].t,
     });
     console.log(`PASS homepage ${width}px`);

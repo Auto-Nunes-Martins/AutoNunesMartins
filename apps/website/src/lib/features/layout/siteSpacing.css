@@ -223,6 +223,13 @@
   display: block;
   height: 94px;
 }
+/* Only the bar consumes its arrival progress. Keep each scroll update out of
+   the menu, links and icons. Inner pages use the fully visible compact bar. */
+@property --nav-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
 .design.site.site-home.nav-pinned > header,
 .design.site.site-inner.nav-compact > header.stand-header {
   position: fixed;
@@ -395,6 +402,16 @@
 .design.site-home .car-grid {
   grid-auto-rows: 1fr;
   gap: var(--site-space-half) 24px;
+}
+
+/* Bound the paint work during the moving text highlights without skipping
+   layout or creating new scroll containers. Leave room for focus, shadows,
+   card entrances and the light around headings. */
+@supports (overflow-clip-margin: 160px) {
+  .design.site-home :is(.stand-selection, .car-grid, .home-brands, .home-choice-group) {
+    overflow: clip;
+    overflow-clip-margin: 160px;
+  }
 }
 
 .design.site-home .about {

@@ -477,6 +477,7 @@
       inset: calc(-1 * var(--v1-scroll-travel) - 2px) 0 auto;
       height: calc(100% + var(--v1-scroll-travel) + 4px);
     }
+    .hd-root.hd-featured .hd-landscape[data-canvas-start],
     .hd-root.hd-featured[data-canvas-pinned='true'] .hd-landscape {
       /* The canvas never leaves the viewport or accumulates scroll animation state.
          The moving hero clip alone reveals/hides it, including the first scroll. */
