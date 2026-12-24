@@ -104,7 +104,13 @@ export function prismaForPglite(db: any, ids = { next: 0 }): any {
         ' ORDER BY ' +
         order
           .flatMap((o: any) =>
-            Object.entries(o).map(([k, v]) => `"${k}" ${String(v).toUpperCase()}`),
+            Object.entries(o).map(([k, v]) => {
+              const direction =
+                v && typeof v === 'object' && 'sort' in v && 'nulls' in v
+                  ? `${v.sort} NULLS ${v.nulls}`
+                  : String(v);
+              return `"${k}" ${direction.toUpperCase()}`;
+            }),
           )
           .join(',');
     if (args.take !== undefined) sql += ' LIMIT ' + Number(args.take);

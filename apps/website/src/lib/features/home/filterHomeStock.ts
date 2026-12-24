@@ -9,6 +9,8 @@ export function filterHomeStock(
   const matches = homeCars.filter(
     (car) => (!homeBrand || car.brand === homeBrand) && (!homeYear || car.year >= Number(homeYear)),
   );
+  // The homepage already receives newest publications first, before API pagination.
+  if (homeOrder === 'relevancia') return matches.slice(0, 5);
   matches.sort((a, b) =>
     homeOrder === 'desconto_desc'
       ? (b.promotion ? promotionSaving(b.promotion.referencePrice, b.price) : 0) -

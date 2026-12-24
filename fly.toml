@@ -1,4 +1,4 @@
-# Initial Fly deployment for the app supplied by the owner. Preview domain only.
+# Public domain. Preview hostnames remain excluded by the gateway.
 app = "autonunesmartins"
 primary_region = "cdg"
 kill_signal = "SIGTERM"
@@ -17,7 +17,7 @@ kill_timeout = 30
   WEBSITE_ORIGIN = "https://www.autonunesmartins.pt"
   CRM_ORIGIN = "https://www.autonunesmartins.pt"
   CRM_BASE_PATH = "/crm"
-  SITE_NOINDEX = "true"
+  SITE_NOINDEX = "false"
   CONTACT_ENABLED = "false"
 
 [http_service]

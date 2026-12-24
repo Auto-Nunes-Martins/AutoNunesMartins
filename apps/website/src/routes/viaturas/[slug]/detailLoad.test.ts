@@ -11,7 +11,24 @@ const event = () =>
   >[0];
 beforeEach(() => vi.resetAllMocks());
 describe('public vehicle critical path', () => {
-  it('returns the current vehicle without waiting for slow suggestions', async () => {
+  it('returns fast suggestions as a concrete list for server rendering', async () => {
+    const vehicle = { slug: 'dacia-jogger-abcdef123456' };
+    vi.mocked(loadPublicVehicle).mockResolvedValue({ status: 200, vehicle } as Awaited<
+      ReturnType<typeof loadPublicVehicle>
+    >);
+    vi.mocked(loadRelatedVehicles).mockResolvedValue([]);
+    expect((await load(event()))?.relatedVehicles).toEqual([]);
+    expect(loadRelatedVehicles).toHaveBeenCalledOnce();
+  });
+  it('keeps the detail when suggestions fail', async () => {
+    const vehicle = { slug: 'dacia-jogger-abcdef123456' };
+    vi.mocked(loadPublicVehicle).mockResolvedValue({ status: 200, vehicle } as Awaited<
+      ReturnType<typeof loadPublicVehicle>
+    >);
+    vi.mocked(loadRelatedVehicles).mockRejectedValue(new Error('offline'));
+    expect(await load(event())).toEqual({ vehicle, relatedVehicles: [] });
+  });
+  it('streams the original result after the bounded wait without a second request', async () => {
     const vehicle = { slug: 'dacia-jogger-abcdef123456' };
     vi.mocked(loadPublicVehicle).mockResolvedValue({ status: 200, vehicle } as Awaited<
       ReturnType<typeof loadPublicVehicle>
@@ -19,11 +36,19 @@ describe('public vehicle critical path', () => {
     let resolve!: (vehicles: []) => void;
     const related = new Promise<[]>((done) => (resolve = done));
     vi.mocked(loadRelatedVehicles).mockReturnValue(related);
-    const result = await load(event());
-    expect(result).toMatchObject({ vehicle });
-    expect(result?.relatedVehicles).toBe(related);
-    resolve([]);
-    expect(await result?.relatedVehicles).toEqual([]);
+    vi.useFakeTimers();
+    try {
+      const firstResponse = load(event());
+      await vi.advanceTimersByTimeAsync(120);
+      const result = await firstResponse;
+      expect(result).toMatchObject({ vehicle });
+      expect(result?.relatedVehicles).toBeInstanceOf(Promise);
+      resolve([]);
+      expect(await result?.relatedVehicles).toEqual([]);
+      expect(loadRelatedVehicles).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it.each([404, 503] as const)(
     'preserves %i instead of streaming a missing vehicle',

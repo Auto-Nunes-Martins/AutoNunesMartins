@@ -46,7 +46,9 @@ export const publicVehicleQuerySchema = z
       .transform((v) => transmissionLabels[v] ?? v)
       .pipe(z.enum(['MANUAL', 'AUTOMATIC']))
       .optional(),
-    ordem: z.enum(['relevancia', 'preco_asc', 'preco_desc', 'desconto_desc', 'ano', 'km']).default('relevancia'),
+    ordem: z
+      .enum(['relevancia', 'publicacao_desc', 'preco_asc', 'preco_desc', 'desconto_desc', 'ano', 'km'])
+      .default('relevancia'),
     pagina: numberFilter(1, 1000).default('1'),
     pageSize: numberFilter(1, 30).default('9'),
   })

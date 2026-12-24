@@ -10,7 +10,11 @@ import {
 } from '../publicVehicles';
 
 // Native server fetch intentionally avoids SvelteKit credential forwarding and CRM auth helpers.
-export async function publicRequest(path: string, headers: Record<string, string> = {}) {
+export async function publicRequest(
+  path: string,
+  headers: Record<string, string> = {},
+  timeoutMs = 8000,
+) {
   return fetch(
     new URL(`/api/public/vehicles${path}`, env.INTERNAL_BACKEND_URL || PUBLIC_BACKEND_URL),
     {
@@ -18,7 +22,7 @@ export async function publicRequest(path: string, headers: Record<string, string
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeoutMs),
     },
   );
 }
@@ -61,7 +65,7 @@ export async function loadPublicVehicle(slug: string) {
 export async function loadRelatedVehicles(slug: string) {
   if (!slugPattern.test(slug) || slug.length > 180) return [];
   try {
-    const response = await publicRequest(`/${slug}/related`);
+    const response = await publicRequest(`/${slug}/related`, {}, 2500);
     if (!response.ok) return [];
     return publicVehicleSchema
       .array()

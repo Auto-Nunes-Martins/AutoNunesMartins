@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { config, selectRoute } from './routing.mjs';
 import { createGateway } from './gateway.mjs';
 const settings = config({ WEBSITE_ORIGIN: 'https://trial.onrender.com', CRM_BASE_PATH: '/crm' });
@@ -44,6 +45,50 @@ const close = (server) =>
     server.close(resolve);
     server.closeAllConnections();
   });
+test('Fly serves public listings without a blanket exclusion and retains private and preview gates', async () => {
+  const file = readFileSync(new URL('../fly.toml', import.meta.url), 'utf8');
+  const env = Object.fromEntries(
+    [...file.matchAll(/^\s*(WEBSITE_ORIGIN|CRM_ORIGIN|CRM_BASE_PATH|SITE_NOINDEX)\s*=\s*"([^"]*)"/gm)]
+      .map(([, key, value]) => [key, value]),
+  );
+  assert.equal(env.WEBSITE_ORIGIN, 'https://www.autonunesmartins.pt');
+  assert.equal(env.SITE_NOINDEX, 'false');
+  for (const host of ['trial.fly.dev', 'trial.onrender.com'])
+    assert.equal(config({ ...env, WEBSITE_ORIGIN: 'https://' + host }).noindex, true);
+
+  const upstream = http.createServer((req, res) => {
+    if (req.url === '/viaturas/missing') {
+      res.statusCode = 404;
+      res.setHeader('X-Robots-Tag', 'noindex, follow');
+    }
+    res.end('fixture');
+  });
+  const port = await listen(upstream);
+  const gateway = createGateway(config(env), { website: port, crm: port, backend: port }, () => true);
+  const gatewayPort = await listen(gateway);
+  const robots = (path) => new Promise((resolve, reject) => {
+    http.get({
+      host: '127.0.0.1',
+      port: gatewayPort,
+      path,
+      headers: { host: new URL(env.WEBSITE_ORIGIN).host },
+    }, (response) => {
+      response.resume();
+      resolve(response.headers['x-robots-tag']);
+    }).on('error', reject);
+  });
+  try {
+    assert.equal(await robots('/'), undefined);
+    assert.equal(await robots('/viaturas/listing'), undefined);
+    assert.equal(await robots('/viaturas/missing'), 'noindex, follow');
+    assert.equal(await robots('/crm/dashboard'), 'noindex, nofollow');
+    assert.equal(await robots('/api/vehicles'), 'noindex, nofollow');
+  } finally {
+    await close(gateway);
+    await close(upstream);
+  }
+});
+
 test('proxy isolation, forwarded-header injection, POST origin, bearer API and errors', async () => {
   const servers = [];
   const ports = {};

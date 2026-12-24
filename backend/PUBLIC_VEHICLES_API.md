@@ -3,7 +3,8 @@
 Integrated in the main checkout. **Both public-catalogue migrations applied on 2026-09-20**, after explicit
 user authorization; Prisma Client generated. The Orbit catalogue and slug details use
 the public API through a credential-free server-side BFF and no-store photo proxy.
-The homepage deliberately retains its five demo vehicles and never queries CRM stock.
+The homepage requests the 30 latest public listings for its local filters and shows
+the first five by default in “Novidades no stand”.
 
 CRM create is a two-step flow: save privately, optionally upload photos, then explicitly approve
 public content. Edit uses the same publication panel. Availability remains independent.
@@ -84,12 +85,30 @@ arrays, nested objects, invalid ranges and invalid enum/numeric values return 40
 | `km_min`, `km_max`       | Inclusive integer kilometres, 0–2000000                                                                                                                                                                                                  |
 | `combustivel`            | GASOLINE, DIESEL, HYBRID, PLUGIN_HYBRID, ELECTRIC, LPG; current display labels Gasolina, Diesel, Híbrido, Híbrido Plug-in, Elétrico, GPL also accepted                                                                                   |
 | `transmissao`            | MANUAL or AUTOMATIC; Manual or Automática also accepted                                                                                                                                                                                  |
-| `ordem`                  | `relevancia` (default, stable alphabetical slug order), `preco_asc`, `preco_desc`, `ano` (descending), `km` (ascending)                                                                                                                  |
+| `ordem`                  | `relevancia` (default, stock arrival), `publicacao_desc` (latest web publication), `preco_asc`, `preco_desc`, `desconto_desc`, `ano` (descending), `km` (ascending) |
 | `pagina`                 | Integer 1–1000, default 1                                                                                                                                                                                                                |
 | `pageSize`               | Integer 1–30, default 9                                                                                                                                                                                                                  |
 
 All sorts have an immutable ID tie-breaker; private columns cannot be ordered or
 searched. `relevancia` does not imply a curated or paid ranking.
+
+### Homepage publication order
+
+`publicacao_desc` sorts eligible vehicles before pagination. PostgreSQL records
+`Vehicle.webPublishedAt` on publication, clears it on withdrawal and starts a new
+period on republication with the same slug. Saving an already published vehicle
+preserves its date. Neither the timestamp nor audit events enter the public DTO.
+
+Migration `20261224000100_vehicle_web_publication_date` uses the earliest logged
+approval after the last logged withdrawal for each currently published vehicle.
+Incomplete history can only establish the earliest recorded approval in that period.
+Vehicles without one keep a null date and follow dated listings. Ties and undated
+listings use the existing catalogue order. No publication flags or slugs change.
+
+For rollout, review pending migrations and apply this migration before starting
+the updated backend with a regenerated Prisma Client. Deploy the website after
+the API accepts `ordem=publicacao_desc`. The trigger also covers old writers
+during rollout. No recurring audit-log queries or manual resaves are needed.
 
 The list response has `items`, `total`, `page`, `pageSize`, `totalPages`, `facets`.
 An empty catalogue returns 200, `items: []`, `total: 0`, `totalPages: 0`, empty
@@ -181,7 +200,7 @@ proxy them unchanged through the frontend.
 4. An ADMIN explicitly reviews and approves selected vehicles through the private
    PATCH route and shared create/edit publication panel. Existing internal CRM
    availability buttons do not approve the web.
-5. Orbit catalogue (not its demo homepage) uses the public GET contract. Map `mileage→km`,
+5. The catalogue and homepage use the public GET contract. Map `mileage→km`,
    decimal `price→display amount`, canonical fuel/transmission→Portuguese label,
    and `photos[0]→card image`; use a neutral placeholder if photos is empty.
    Remove demo-only invented fields/claims rather than filling absent data.

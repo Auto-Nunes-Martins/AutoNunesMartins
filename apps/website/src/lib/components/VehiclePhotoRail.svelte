@@ -68,7 +68,13 @@
           />
         {:else}
           {@const framing = vehicle.galleryFraming?.[i]}
-          <button type="button" data-swipe-surface onclick={open} tabindex={i === index ? 0 : -1}>
+          <button
+            type="button"
+            data-swipe-surface
+            disabled={!onOpen}
+            onclick={open}
+            tabindex={i === index ? 0 : -1}
+          >
             <img
               {...session?.attrs(src, vehiclePhotoSet(publicPhoto(vehicle, i))) ?? {
                 src,
@@ -80,7 +86,7 @@
                 session,
                 onLoading: (loading) => (pending[i] = loading),
               }}
-              alt={`Ampliar fotografia: ${vehicle.brand} ${vehicle.model} — fotografia ${i + 1}`}
+              alt={`${onOpen ? 'Ampliar fotografia: ' : ''}${vehicle.brand} ${vehicle.model} — fotografia ${i + 1}`}
               loading="eager"
               fetchpriority={i === 0 ? 'high' : 'auto'}
               style={framingStyle(framing ?? undefined)}

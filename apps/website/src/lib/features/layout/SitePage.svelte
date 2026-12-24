@@ -43,7 +43,7 @@
   import siteFont600 from '@fontsource/inter/files/inter-latin-600-normal.woff2?url';
   import siteTitleFont from '@fontsource/barlow/files/barlow-latin-600-normal.woff2?url';
   import siteTitleItalic from '@fontsource/barlow/files/barlow-latin-600-italic.woff2?url';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { usePublicTheme } from '$lib/publicTheme';
   import {
     emptyStock,
@@ -144,6 +144,10 @@
   import './navAddress.css';
   import './lightTheme.css';
   import './mobileSpacing.css';
+  let interactive = $state(false);
+  onMount(() => {
+    interactive = true;
+  });
   let {
     id,
     catalog = false,
@@ -520,6 +524,7 @@
     ? 'inicio'
     : undefined}
   class="design site"
+  data-vehicle-document={!interactive ? publicVehicle?.slug : undefined}
   class:gallery-pointer-focus={galleryPointerFocus}
   class:site-home={!favorites &&
     !compare &&
@@ -796,7 +801,7 @@
                 <div
                   class="vehicle-photo"
                   class:contact-slide={isContactSlide}
-                  aria-busy={mainPhotoLoading}
+                  aria-busy={interactive && mainPhotoLoading}
                 >
                   <VehiclePhotoRail
                     vehicle={publicVehicle}
@@ -804,7 +809,7 @@
                     index={zoom}
                     drag={mainPhotoDrag}
                     instant={galleryOpen}
-                    onOpen={openGallery}
+                    onOpen={interactive ? openGallery : undefined}
                     onContact={(event) =>
                       contact(
                         `Gostava de saber mais sobre o ${car.brand} ${car.model}.`,
@@ -820,7 +825,7 @@
                   class="vehicle-photo"
                   data-swipe-surface
                   class:contact-slide={isContactSlide}
-                  aria-busy={mainPhotoLoading}
+                  aria-busy={interactive && mainPhotoLoading}
                   type="button"
                   onclick={openGallery}
                   disabled={!!publicVehicle && (!publicVehicle.photos.length || isContactSlide)}
@@ -852,7 +857,7 @@
                     <span>{''}</span></span
                   ></button
                 >{/if}
-              {#if mainPhotoLoading}<span
+              {#if interactive && mainPhotoLoading}<span
                   class="main-photo-loading"
                   role="status"
                   aria-label="A carregar fotografia"><span aria-hidden="true"></span></span
@@ -991,7 +996,10 @@
           <div class="quick-specs">
             <span>{car.year}<small>Ano</small></span><span
               >{publicMileage(car.km, '')}<small>Quilómetros</small></span
-            ><span>{car.fuel}<small>Combustível</small></span>
+            ><span
+              >{#if publicVehicle.fuel === 'PLUGIN_HYBRID'}Híbrido <span class="plug-in">Plug-in</span
+                >{:else}{car.fuel}{/if}<small>Combustível</small></span
+            >
           </div>
           <button
             class="trade-in-contact"
@@ -1084,15 +1092,22 @@
         <PublicVehicleStory vehicle={publicVehicle} />
       </section>
       <section class="related">
-        <p class="kicker">PREÇOS PRÓXIMOS DO SEU</p>
+        <p class="kicker">
+          {publicVehicle.price === null ? 'VIATURAS SEMELHANTES' : 'PREÇOS PRÓXIMOS DO SEU'}
+        </p>
         <h2>Continue a explorar.</h2>
         {#await relatedVehicles}
+          <noscript><p><a href="/viaturas">Explorar todas as viaturas</a></p></noscript>
           <div class="related-grid" role="status" aria-label="A consultar sugestões atuais">
             {#each [0, 1, 2] as index}{@render vehicleCard(null, index, false)}{/each}
           </div>
         {:then vehicles}
           {#if vehicles.length}
-            {#key publicVehicle.slug}<RelatedCarousel {vehicles} card={vehicleCard} />{/key}
+            {#key publicVehicle.slug}<RelatedCarousel
+                {vehicles}
+                card={vehicleCard}
+                byPrice={publicVehicle.price !== null}
+              />{/key}
           {:else}<p><a href="/viaturas">Explorar todas as viaturas</a></p>{/if}
         {:catch}<p><a href="/viaturas">Consultar sugestões no catálogo</a></p>{/await}
       </section>
@@ -1642,6 +1657,11 @@
   @import './pageDialogs.css';
   @import './responsivePage.css';
   @import '../catalog/vehicleCard.css';
+
+  .quick-specs .plug-in {
+    display: block;
+    white-space: nowrap;
+  }
 
   .contact-thumbnail > img,
   .detail-band > img {

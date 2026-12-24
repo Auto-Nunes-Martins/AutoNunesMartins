@@ -114,7 +114,8 @@ try {
       !html.includes(privateMarker) && !html.includes('PRIVATE_BACKEND_FIXTURE_NEVER_RENDER'),
       'internal error details must stay out of HTML',
     );
-    const main = /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1];
+    // The style-recovery shell is also a <main>. Assert the actual HTTP error document.
+    const main = /<main\b[^>]*class="not-found\b[^"]*"[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1];
     if (path.includes(unavailableSlug)) {
       assert.ok(main.includes('JÁ NÃO ESTÁ DISPONÍVEL') && main.includes('2019'));
       assert.equal(

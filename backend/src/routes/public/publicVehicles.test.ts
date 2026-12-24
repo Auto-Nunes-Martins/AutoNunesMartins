@@ -80,6 +80,7 @@ const fixture = () => ({
   publicTransmission: 'MANUAL' as const,
   photos: [photo],
   // Deliberately inject private fields despite Prisma select: serialization must resist.
+  webPublishedAt: new Date('2026-01-02T03:04:05Z'),
   vin: 'SECRET-VIN',
   licensePlate: 'SECRET-PLATE',
   purchasePrice: 'SECRET-COST',
@@ -328,7 +329,7 @@ describe('public query validation and search boundary', () => {
     expect(Object.keys(publicVehicleSelect)).not.toContain('vin');
     expect(Object.keys(publicVehicleSelect)).not.toContain('description');
   });
-  it('orders homepage entries by stock arrival, with deterministic ties, without exposing private dates', () => {
+  it('keeps catalogue relevance ordered by stock arrival without exposing private dates', () => {
     const query = publicVehicleQuerySchema.parse({});
     expect(publicVehicleOrder(query.ordem)).toEqual([
       { acquisitionDate: 'desc' },
@@ -337,6 +338,22 @@ describe('public query validation and search boundary', () => {
     ]);
     expect(Object.keys(publicVehicleSelect)).not.toContain('acquisitionDate');
     expect(Object.keys(publicVehicleSelect)).not.toContain('createdAt');
+  });
+  it('orders the eligible stock by publication in the database before pagination', async () => {
+    const response = await fetch(base + '/api/public/vehicles?ordem=publicacao_desc&pageSize=30');
+    expect(response.status).toBe(200);
+    expect(mocks.db.vehicle.findMany).toHaveBeenCalledWith({
+      where: publicVehicleWhere(),
+      orderBy: [
+        { webPublishedAt: { sort: 'desc', nulls: 'last' } },
+        ...publicVehicleOrder('relevancia'),
+      ],
+      select: publicVehicleSelect,
+      skip: 0,
+      take: 30,
+    });
+    expect(publicVehicleSelect).not.toHaveProperty('webPublishedAt');
+    expect(await response.text()).not.toMatch(/webPublishedAt|2026-01-02T03:04:05/);
   });
   it.each(['relevancia', 'preco_asc', 'preco_desc', 'ano', 'km'] as const)(
     'uses stable allowlisted order %s',
@@ -1273,7 +1290,46 @@ describe('nearest-price recommendations', () => {
     expect(rows).toHaveLength(5);
     for (const [query] of mocks.db.vehicle.findMany.mock.calls) expect(query.take).toBe(5);
   });
-  it.each([null, '0', '-1', 'NaN'])(
+  it.each([false, true])('suggests available alternatives for a missing or hidden price (hidden: %s)', async (hidden) => {
+    const source = {
+      ...fixture(),
+      publicPriceOnRequest: hidden,
+      salePrice: hidden ? new Prisma.Decimal(999999) : null,
+      publicSpecifications: { powerHp: 180 },
+    };
+    const alternatives = [
+      { ...candidate('1', '999998'), brand: 'Ford', year: 2019 },
+      { ...candidate('2', '999997'), model: 'Two', year: 2017, publicSpecifications: { powerHp: 160 } },
+      { ...candidate('3', '5000'), model: 'Three', year: 2013, publicSpecifications: { powerHp: 181 } },
+      { ...candidate('4', '444444'), publicPriceOnRequest: true, model: 'série  1', year: 2000 },
+      { ...candidate('5', '4000'), brand: 'Ford', year: 2018, fuel: 'GASOLINE' },
+      { ...candidate('6', '3000'), brand: 'Ford', year: 2020 },
+    ];
+    mocks.db.vehicle.findFirst.mockResolvedValue(source);
+    mocks.db.vehicle.findMany
+      .mockResolvedValueOnce([source, ...alternatives, alternatives[2]])
+      .mockResolvedValueOnce(alternatives);
+    const response = await fetch(base + '/api/public/vehicles/' + slug + '/related');
+    const rows = await response.json();
+    expect(rows.map((v: { slug: string }) => v.slug)).toEqual(
+      [4, 3, 2, 1, 6].map((n) => alternatives[n - 1]!.publicSlug),
+    );
+    expect(rows[0].price).toBeNull();
+    expect(JSON.stringify(rows)).not.toMatch(/444444|999999|SECRET|purchasePrice|publicPriceOnRequest/);
+    const [rank, cards] = mocks.db.vehicle.findMany.mock.calls;
+    expect(rank![0].select).not.toHaveProperty('salePrice');
+    expect(cards![0].where.publicSlug.in).toHaveLength(5);
+    for (const [query] of mocks.db.vehicle.findMany.mock.calls) {
+      expect(query.where).toMatchObject({
+        webPublished: true,
+        status: 'AVAILABLE',
+        soldDate: null,
+        sale: { is: null },
+        id: { not: id },
+      });
+    }
+  });
+  it.each(['0', '-1', 'NaN'])(
     'omits suggestions for invalid source price %s',
     async (price) => {
       mocks.db.vehicle.findFirst.mockResolvedValue(candidate('1', price));

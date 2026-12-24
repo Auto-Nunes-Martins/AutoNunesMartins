@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { similarVehicleSlugs } from '../domain/similarVehicles.js';
 import { publicSpecificationsSchema, galleryFramingSchema } from '@anm/types';
 import { orderedPublicPhotos } from '../../../../shared/vehiclePhotoPrincipal.mjs';
 import {
@@ -75,11 +76,19 @@ export function publicVehicleWhere(query?: PublicVehicleQuery): Prisma.VehicleWh
 export function publicVehicleOrder(
   order: PublicVehicleQuery['ordem'],
 ): Prisma.VehicleOrderByWithRelationInput[] {
-  // Homepage and catalog share stock-arrival order. Dates stay outside the public DTO.
-  if (order === 'relevancia' || order === 'desconto_desc')
-    return [{ acquisitionDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }];
+  // Preserve catalogue order for ties and undated legacy listings. Dates stay private.
+  if (order === 'publicacao_desc' || order === 'relevancia' || order === 'desconto_desc') {
+    const arrival: Prisma.VehicleOrderByWithRelationInput[] = [
+      { acquisitionDate: 'desc' },
+      { createdAt: 'desc' },
+      { id: 'asc' },
+    ];
+    return order === 'publicacao_desc'
+      ? [{ webPublishedAt: { sort: 'desc', nulls: 'last' } }, ...arrival]
+      : arrival;
+  }
   const orders: Record<
-    Exclude<typeof order, 'relevancia' | 'desconto_desc'>,
+    Exclude<typeof order, 'publicacao_desc' | 'relevancia' | 'desconto_desc'>,
     Prisma.VehicleOrderByWithRelationInput
   > = {
     preco_asc: { salePrice: { sort: 'asc', nulls: 'last' } },
@@ -419,6 +428,34 @@ export async function getPublicVehicle(
   return vehicle;
 }
 
+async function similarAvailableVehicles(tx: Prisma.TransactionClient, current: PublicRow) {
+  const where = { ...publicVehicleWhere(), status: 'AVAILABLE', id: { not: current.id } } as const;
+  // Rank only the public attributes. Fetch photos and full cards for at most five winners.
+  const candidates = await tx.vehicle.findMany({
+    where,
+    select: {
+      publicSlug: true,
+      brand: true,
+      model: true,
+      publicSpecifications: true,
+      year: true,
+      fuel: true,
+    },
+  });
+  const slugs = similarVehicleSlugs(current, candidates);
+  if (!slugs.length) return [];
+  const rows = await tx.vehicle.findMany({
+    where: { ...where, publicSlug: { in: slugs } },
+    select: publicVehicleSelect,
+  });
+  const { items } = await readCampaigns(tx);
+  const now = Date.now();
+  return slugs.flatMap((slug) => {
+    const row = rows.find((item) => item.publicSlug === slug);
+    return row ? [publicVehicleDto(row, eligibleCampaign(row, items, now))] : [];
+  });
+}
+
 /** The nearest five must be among the nearest five on either side of the price. */
 export async function relatedPublicVehicles(db: PrismaClient, slug: string) {
   return db.$transaction(
@@ -428,6 +465,8 @@ export async function relatedPublicVehicles(db: PrismaClient, slug: string) {
         select: publicVehicleSelect,
       });
       if (!current) return null;
+      if (current.publicPriceOnRequest || current.salePrice === null)
+        return similarAvailableVehicles(tx, current);
       const prices = await activePrices(tx, Date.now());
       const price = priceFor(current, prices);
       if (!price || !price.isFinite() || !price.gt(0)) return [];

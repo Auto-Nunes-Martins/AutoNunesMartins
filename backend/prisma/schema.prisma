@@ -94,6 +94,8 @@ model Vehicle {
 
   /// Website approval is independent of CRM availability. Never backfill true.
   webPublished         Boolean             @default(false)
+  /// Database-managed start of the current web publication. Unknown for unaudited legacy listings.
+  webPublishedAt       DateTime?
   /// Assigned once at first web publication; retained on unpublish/edit.
   publicSlug           String?             @unique
   publicPriceOnRequest Boolean             @default(false)

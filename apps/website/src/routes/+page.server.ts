@@ -11,7 +11,7 @@ export const load: PageServerLoad = async ({ setHeaders }) => {
   const highlights = loadHomepageHighlights().then((result) => (readyHighlights = result));
   const [brandDirectory, stock, reviews, campaigns] = await Promise.all([
     loadPublicBrands(),
-    loadPublicStock(new URLSearchParams({ pageSize: '30' })),
+    loadPublicStock(new URLSearchParams({ ordem: 'publicacao_desc', pageSize: '30' })),
     loadReviews(),
     loadPublicCampaigns(),
   ]);

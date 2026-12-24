@@ -7,12 +7,17 @@
   let {
     vehicles,
     card,
-  }: { vehicles: PublicVehicle[]; card: Snippet<[PublicCard, number, boolean?, number?]> } =
-    $props();
+    byPrice,
+  }: {
+    vehicles: PublicVehicle[];
+    card: Snippet<[PublicCard, number, boolean?, number?]>;
+    byPrice: boolean;
+  } = $props();
   const items = $derived([...new Map(vehicles.map((v) => [v.slug, v])).values()].slice(0, 5));
   let first = $state(0);
   let indicated = $state(0);
   let capacity = $state(3);
+  let enhanced = $state(false);
   let step = $state(0);
   let busy = $state(false);
   let announcement = $state('');
@@ -223,6 +228,8 @@
   }
   onMount(() => {
     if (!viewport || !items.length) return;
+    enhanced = true;
+    viewport.scrollLeft = 0;
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const preference = () => {
       reduced = media.matches;
@@ -275,17 +282,20 @@
     data-moving={busy || pointer?.dragging || undefined}
     role="region"
     aria-roledescription="carrossel"
-    aria-label="Viaturas com preços próximos"
+    aria-label={byPrice ? 'Viaturas com preços próximos' : 'Viaturas semelhantes'}
     style={`--count:${items.length};--movement-duration:${movementDuration}ms;--movement-easing:${movementEasing}`}
   >
     <div class="carousel-stage">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Arrow keys and swipe operate this carousel, alongside its explicit buttons.) -->
       <div
         class="viewport"
+        class:enhanced
         bind:this={viewport}
         tabindex={loops ? 0 : undefined}
         role="group"
-        aria-label="Sugestões de viaturas; deslize ou use as teclas de seta para navegar"
+        aria-label={enhanced && loops
+          ? 'Sugestões de viaturas; deslize ou use as teclas de seta para navegar'
+          : 'Sugestões de viaturas'}
         onkeydown={key}
         onpointerdown={down}
         onpointermove={drag}
@@ -296,7 +306,7 @@
         ondragstart={(e) => e.preventDefault()}
       >
         <div class="track" class:static={!loops} bind:this={track}>
-          {#if loops}{#each ordered as vehicle, index (vehicle.slug)}<div
+          {#if enhanced && loops}{#each ordered as vehicle, index (vehicle.slug)}<div
                 class="slide ghost"
                 inert
                 aria-hidden="true"
@@ -312,7 +322,7 @@
             >
               {@render card(publicCard(vehicle), index, false, items.length)}
             </div>{/each}
-          {#if loops}{#each ordered as vehicle, index (vehicle.slug)}<div
+          {#if enhanced && loops}{#each ordered as vehicle, index (vehicle.slug)}<div
                 class="slide ghost"
                 inert
                 aria-hidden="true"
@@ -321,7 +331,7 @@
               </div>{/each}{/if}
         </div>
       </div>
-      {#if loops}<div
+      {#if enhanced && loops}<div
           class="integrated-controls"
           role="group"
           aria-label="Navegação integrada das sugestões"
@@ -338,7 +348,7 @@
           >
         </div>{/if}
     </div>
-    {#if loops}<div class="position-indicators" role="group" aria-label="Escolher viatura">
+    {#if enhanced && loops}<div class="position-indicators" role="group" aria-label="Escolher viatura">
         {#each items as item, index (item.slug)}<button
             type="button"
             class:active={indicated === index}
@@ -484,12 +494,17 @@
     margin: -12px -12px;
     padding: 16px 12px 24px;
   }
+  /* Until the carousel mounts, all real links remain reachable by native scrolling. */
+  .viewport:not(.enhanced) {
+    overflow-x: auto;
+    touch-action: auto;
+  }
   /* Paint shadows/focus outside the frame without changing card geometry. */
   .looping .viewport {
     overflow-clip-margin: 0;
   }
   /* Inert clones stay painted; only the track transform changes at loop boundaries. */
-  .looping .viewport::after {
+  .looping .viewport.enhanced::after {
     content: '';
     position: absolute;
     z-index: 2;
