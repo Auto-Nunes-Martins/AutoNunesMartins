@@ -32,9 +32,9 @@ dialog::backdrop {
 .contact-scrim {
   position: absolute;
   inset: 0;
-  background: #000b;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgb(8 10 14 / 34%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   touch-action: none;
 }
 .contact-viewport {
@@ -67,6 +67,7 @@ dialog::backdrop {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 9px;
+  box-shadow: 0 16px 54px rgb(0 0 0 / 24%);
 }
 :global(html.contact-scroll-locked) {
   overflow: hidden;
