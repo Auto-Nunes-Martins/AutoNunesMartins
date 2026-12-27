@@ -26,7 +26,16 @@ test('Vercel routes public requests without exposing the private CRM API', () =>
   }
   const backend = config.services.backend;
   assert.ok(existsSync(new URL(backend.root + '/' + backend.entrypoint, root)));
-  assert.equal(backend.buildCommand, 'yarn build:vercel');
+  assert.equal(backend.buildCommand, 'corepack yarn build:vercel');
+});
+
+test('Vercel uses the repository Yarn version for every workspace', () => {
+  const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+  assert.match(manifest.packageManager, /^yarn@4\.\d+\.\d+$/);
+  for (const service of Object.values(config.services)) {
+    assert.equal(service.installCommand, 'corepack yarn install --immutable');
+    assert.match(service.buildCommand, /^corepack yarn build(?:$|:)/);
+  }
 });
 
 test('Vercel and Fly builds select their own adapters and CRM base paths', () => {

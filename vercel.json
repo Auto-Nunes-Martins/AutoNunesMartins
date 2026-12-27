@@ -10,7 +10,8 @@
     "website": {
       "root": "apps/website",
       "framework": "sveltekit-1",
-      "buildCommand": "yarn build",
+      "installCommand": "corepack yarn install --immutable",
+      "buildCommand": "corepack yarn build",
       "bindings": [
         {
           "type": "service",
@@ -23,7 +24,8 @@
     "crm": {
       "root": "apps/crm",
       "framework": "sveltekit-1",
-      "buildCommand": "yarn build",
+      "installCommand": "corepack yarn install --immutable",
+      "buildCommand": "corepack yarn build",
       "bindings": [
         {
           "type": "service",
@@ -37,7 +39,8 @@
       "root": "backend",
       "framework": "express",
       "entrypoint": "index.mjs",
-      "buildCommand": "yarn build:vercel",
+      "installCommand": "corepack yarn install --immutable",
+      "buildCommand": "corepack yarn build:vercel",
       "functions": {
         "index.mjs": {
           "includeFiles": "dist/lib/server/**"

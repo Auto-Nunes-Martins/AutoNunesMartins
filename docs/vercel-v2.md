@@ -2,11 +2,14 @@
 
 A Fly.io continua a publicar a main através do fluxo existente. Na Vercel, usar um único projeto com a raiz `./` e o preset Services. A main contém apenas o ficheiro para a importação inicial. Antes de configurar credenciais, mudar o seguimento da branch em Settings → Environments → Production → Branch Tracking para `V2` e guardar. Neste projeto da Vercel, Production identifica o ambiente de teste do stand. Confirmar a proteção do domínio e limitar o acesso do CRM às contas de teste.
 
+## Instalação
+
+Os três serviços executam `corepack yarn install --immutable` e usam `corepack yarn` também no build. O Corepack lê a versão do Yarn no `package.json` da raiz para resolver `@anm/types` em `shared/types`. Deixar os comandos do projeto sem substituições manuais na Vercel. A variável `ENABLE_EXPERIMENTAL_COREPACK=1` pode ficar ativa, mas os comandos já invocam o Corepack diretamente.
+
 ## Variáveis do projeto
 
 | Nome                                                     | Valor                                                    |
 | -------------------------------------------------------- | -------------------------------------------------------- |
-| `ENABLE_EXPERIMENTAL_COREPACK`                           | `1` para usar o Yarn indicado no repositório             |
 | `DATABASE_URL`                                           | Ligação à base de teste, com o esquema da V2 já aplicado |
 | `DIRECT_URL`                                             | Ligação direta à mesma base de teste                     |
 | `SUPABASE_URL`                                           | Projeto de teste para fotografias                        |
