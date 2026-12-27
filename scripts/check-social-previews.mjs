@@ -12,6 +12,9 @@ import sharp from 'sharp';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const website = path.join(root, 'apps/website');
 const bytes = await readFile(path.join(website, 'static/images/social/auto-nunes-martins-v1.png'));
+const facadeBytes = await readFile(
+  path.join(website, 'src/lib/assets/optimized/facade-1-1024.webp'),
+);
 const homeBytes = await readFile(path.join(website, 'static/images/social/homepage-v2.jpg'));
 const framedBytes = await sharp({
   create: { width: 1260, height: 900, channels: 3, background: '#416f74' },
@@ -159,6 +162,7 @@ try {
     ...vehicles.map((v) => `/viaturas/${v.slug}`),
   ];
   const agents = ['Discordbot/2.0', 'Twitterbot/1.0', 'facebookexternalhit/1.1', 'WhatsApp/2.0'];
+  let homeFacadeUrl;
   for (const [index, route] of routes.entries()) {
     const response = await fetch(origin + route, {
       headers: { 'user-agent': agents[index % agents.length] },
@@ -193,8 +197,11 @@ try {
       ...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g),
     ].map(([, json]) => JSON.parse(json));
     const primaryImages = structuredData.filter((entry) => 'primaryImageOfPage' in entry);
+    const showFacade = route === '/' || route === '/quem-somos';
     if (brandImageRoutes.includes(route)) {
-      const thumbnailUrl = `${origin}/images/auto-nunes-martins-miniatura.png`;
+      const thumbnailUrl = showFacade
+        ? one(head, 'og:image')
+        : `${origin}/images/auto-nunes-martins-miniatura.png`;
       assert.equal(decode(canonical[0][1]), origin + route);
       assert.deepEqual(primaryImages, [
         {
@@ -205,7 +212,7 @@ try {
         },
       ]);
       assert.ok(!html.slice(html.indexOf('</head>')).includes('auto-nunes-martins-miniatura.png'));
-      if (route === '/') {
+      if (route === '/viaturas') {
         const thumbnail = await fetch(thumbnailUrl);
         assert.equal(thumbnail.status, 200);
         assert.equal(thumbnail.headers.get('content-type')?.split(';')[0], 'image/png');
@@ -217,8 +224,21 @@ try {
       assert.deepEqual(primaryImages, [], route);
     }
     const photo = route === `/viaturas/${vehicles[0].slug}`;
-    const expectedBytes = photo ? framedBytes : bytes;
-    if (photo) {
+    const expectedBytes = showFacade ? facadeBytes : photo ? framedBytes : bytes;
+    if (showFacade) {
+      const url = one(head, 'og:image');
+      assert.equal(one(head, 'og:image:type'), 'image/webp');
+      assert.equal(one(head, 'og:image:width'), '1024');
+      assert.equal(one(head, 'og:image:height'), '768');
+      if (route === '/') {
+        homeFacadeUrl = url;
+      } else {
+        const facade = /<img\b[^>]*src="([^"]*facade-1-1024[^"]*)"/.exec(html);
+        assert.ok(facade, 'The first stand must be visible on Quem somos');
+        assert.equal(url, homeFacadeUrl, 'Both pages should share a single photo URL');
+        assert.equal(url, new URL(decode(facade[1]), origin).href);
+      }
+    } else if (photo) {
       assert.equal(
         one(head, 'og:image'),
         `${origin}/viaturas/${vehicles[0].slug}/social-image?v=${version}`,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { homepageDescription, vehicleSocialImage } from '$lib/socialImages';
+  import { homepageDescription, standSocialImage, vehicleSocialImage } from '$lib/socialImages';
   import {
     sizedPhoto,
     vehiclePhotoSet,
@@ -459,6 +459,7 @@
       ? `${car.brand} ${car.model} — Auto Nunes Martins`
       : 'Auto Nunes Martins — Automóveis usados'}
     description={homepageDescription}
+    {...(id ? {} : standSocialImage)}
     canonical={new URL(id ? $page.url.pathname : '/', $page.url.origin).href}
   />
 {/if}
