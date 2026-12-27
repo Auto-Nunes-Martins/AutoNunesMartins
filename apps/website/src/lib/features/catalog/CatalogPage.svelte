@@ -23,6 +23,7 @@
     catalogUiLabels as filterLabels,
     catalogUiParams,
     catalogYearOptions,
+    splitCatalogParams,
   } from '$lib/catalogUiFilters';
   type FilterKey = keyof typeof filterLabels;
 
@@ -45,7 +46,8 @@
   let debounce: ReturnType<typeof setTimeout> | undefined;
   let requestVersion = 0;
   const formParams = $derived(new URLSearchParams(draftQuery ?? params.toString()));
-  const inputErrors = $derived(catalogInputErrors(formParams));
+  const catalogQuery = $derived(splitCatalogParams(formParams));
+  const inputErrors = $derived(catalogInputErrors(catalogQuery.filters));
   const busy = $derived(updating || paging || !!$navigating);
   const results = $derived({
     ...stock.catalog,
@@ -151,7 +153,7 @@
   }
   function clear() {
     resetDraft();
-    draftQuery = '';
+    draftQuery = catalogQuery.extras.toString();
     void applyDraft();
   }
   async function showResults(smooth = false) {
@@ -276,7 +278,7 @@
                 type="button"
                 class="clear"
                 onclick={clear}
-                disabled={!active.length && !formParams.size}>Limpar</button
+                disabled={!catalogQuery.filters.size}>Limpar</button
               >
             </div>
             <label

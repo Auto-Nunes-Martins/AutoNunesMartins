@@ -7,6 +7,20 @@ export const catalogUiLabels = {
   combustivel: 'Combustível',
 } as const;
 
+const catalogKeys = new Set([...Object.keys(catalogUiLabels), 'ordem', 'pagina', 'pageSize']);
+
+// Keep attribution in the landing URL. Only catalogue fields belong in stock requests.
+// Append every occurrence so the API can still reject duplicate filters.
+export function splitCatalogParams(params: URLSearchParams) {
+  const filters = new URLSearchParams();
+  const extras = new URLSearchParams();
+  for (const [key, value] of params) {
+    const target = catalogKeys.has(key) ? filters : extras;
+    target.append(key, value);
+  }
+  return { filters, extras };
+}
+
 export function normalizeCatalogUi(params: URLSearchParams) {
   const next = new URLSearchParams(params);
   let changed = false;

@@ -2,13 +2,14 @@ import { loadPublicStock } from '$lib/server/publicVehicles';
 import { loadPublicBrands } from '$lib/server/publicBrands';
 import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
-import { normalizeCatalogUi } from '$lib/catalogUiFilters';
+import { normalizeCatalogUi, splitCatalogParams } from '$lib/catalogUiFilters';
 export const load: PageServerLoad = async ({ url, setHeaders }) => {
   setHeaders({ 'cache-control': 'no-store' });
-  const params = normalizeCatalogUi(url.searchParams);
-  if (params.toString() !== url.searchParams.toString()) {
-    redirect(307, url.pathname + (params.size ? `?${params}` : ''));
+  const normalized = normalizeCatalogUi(url.searchParams);
+  if (normalized.toString() !== url.searchParams.toString()) {
+    redirect(307, url.pathname + (normalized.size ? `?${normalized}` : ''));
   }
+  const { filters: params } = splitCatalogParams(normalized);
   const yearParams = new URLSearchParams(params);
   yearParams.delete('ano_min');
   yearParams.delete('ano_max');
