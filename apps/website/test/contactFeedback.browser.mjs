@@ -113,9 +113,16 @@ try{
         const submit = dialog.locator('[type="submit"]');
         const open = () => mobile ? trigger.tap() : trigger.click();
         await trigger.scrollIntoViewIfNeeded();
-        const backgroundScroll = await page.evaluate(() => scrollY);
+        // Playwright may scroll the trigger into view as part of the click.
+        const position = trigger.evaluate(el => new Promise(resolve => {
+          el.addEventListener('click', () => resolve([scrollY, el.getBoundingClientRect().top]), { capture: true, once: true });
+        }));
         await open();
+        const [backgroundScroll, triggerTop] = await position;
         await expect(mobile ? heading : name).toBeFocused();
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(backgroundScroll);
+        await expect.poll(() => trigger.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(triggerTop, 0);
+        await expect(page.locator('body')).not.toHaveCSS('position', 'fixed');
         if (mobile) {
           await expect(dialog.locator('button:focus, input:focus, select:focus, textarea:focus')).toHaveCount(0);
           await expect(close).toHaveCSS('outline-style', 'none');
@@ -163,6 +170,20 @@ try{
         await expect(dialog).toBeHidden();
         await expect(trigger).toBeFocused();
         if (process.env.CONTACT_FOCUS_ONLY) {
+          await expect(page.locator('html')).not.toHaveClass(/contact-scroll-locked/);
+          // Reopen further down the same document. A fixed body used to collapse
+          // the scroll range here and leave the page behind the dialog blank.
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          const bottom = await page.evaluate(() => scrollY);
+          assert.ok(bottom > 0);
+          await trigger.evaluate(el => el.click());
+          await expect(dialog).toBeVisible();
+          await expect.poll(() => page.evaluate(() => scrollY)).toBe(bottom);
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeCloseTo(bottom, 0);
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          await expect(page.locator('html')).not.toHaveClass(/contact-scroll-locked/);
+          await expect.poll(() => page.evaluate(() => scrollY)).toBe(bottom);
           await open();
           await name.fill('Nome de teste');
           await dialog.locator('[name="email"]').fill('teste@example.test');
