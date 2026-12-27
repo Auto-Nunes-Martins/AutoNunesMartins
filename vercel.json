@@ -1,0 +1,80 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "*": false,
+      "V2": true
+    }
+  },
+  "services": {
+    "website": {
+      "root": "apps/website",
+      "framework": "sveltekit-1",
+      "buildCommand": "yarn build",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "backend",
+          "format": "url",
+          "env": "INTERNAL_BACKEND_URL"
+        }
+      ]
+    },
+    "crm": {
+      "root": "apps/crm",
+      "framework": "sveltekit-1",
+      "buildCommand": "yarn build",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "backend",
+          "format": "url",
+          "env": "INTERNAL_BACKEND_URL"
+        }
+      ]
+    },
+    "backend": {
+      "root": "backend",
+      "framework": "express",
+      "entrypoint": "index.mjs",
+      "buildCommand": "yarn build:vercel",
+      "functions": {
+        "index.mjs": {
+          "includeFiles": "dist/lib/server/**"
+        }
+      }
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/crm",
+      "destination": {
+        "service": "crm"
+      }
+    },
+    {
+      "source": "/crm/(.*)",
+      "destination": {
+        "service": "crm"
+      }
+    },
+    {
+      "source": "/api/public/reviews/:id/avatar/:version",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/api/public/vehicles/:slug/photos/:index",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "website"
+      }
+    }
+  ]
+}
