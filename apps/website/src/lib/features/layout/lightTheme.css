@@ -87,8 +87,8 @@
 :where(html)[data-theme='light']
   .design.site
   :is(
-    .select-trigger:not(.visit-studio *),
-    .select-list:not(.visit-studio *),
+    .select-trigger,
+    .select-list,
     .catalog-filters input,
     .pair-picker select,
     .contact-dialog input,

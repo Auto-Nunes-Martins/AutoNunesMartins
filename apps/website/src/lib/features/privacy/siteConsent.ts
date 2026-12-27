@@ -3,11 +3,10 @@ const CHANGE_EVENT = 'anm-site-consent-change';
 const OPEN_EVENT = 'anm-site-consent-open';
 const MAX_AGE = 180 * 24 * 60 * 60 * 1000;
 
-export type ConsentOptions = { preferences: boolean; maps: boolean; ads: boolean; analytics: boolean };
+export type ConsentOptions = { preferences: boolean; ads: boolean; analytics: boolean };
 type Choice = ConsentOptions & { expires: number; withdrawn?: boolean };
 export const essentialOnly: ConsentOptions = {
   preferences: false,
-  maps: false,
   ads: false,
   analytics: false,
 };
@@ -24,7 +23,6 @@ export function readSiteConsent(): (Choice & { hasMeasurementDecisions: boolean 
   }
   return value &&
     typeof value.preferences === 'boolean' &&
-    typeof value.maps === 'boolean' &&
     Number.isFinite(value.expires) &&
     value.expires > Date.now()
     ? {

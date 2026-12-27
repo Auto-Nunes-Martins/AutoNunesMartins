@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { standContact } from '../features/contact/standContact';
@@ -11,9 +11,22 @@
   const isHome = $derived(page.url.pathname === '/');
   let pastStats = $state(false);
   let refresh = () => {};
+  let nearContacts = $state(false);
+  let contactsObserver: IntersectionObserver | undefined;
+  onDestroy(() => contactsObserver?.disconnect());
   afterNavigate(() => {
     pastStats = false;
     refresh();
+    // The footer already offers WhatsApp. Keep the hours and contact actions unobstructed.
+    contactsObserver?.disconnect();
+    nearContacts = false;
+    const contacts = document.getElementById('visit-title')?.closest('section');
+    if (contacts) {
+      contactsObserver = new IntersectionObserver((entries) => {
+        nearContacts = entries.at(-1)?.isIntersecting ?? false;
+      });
+      contactsObserver.observe(contacts);
+    }
   });
   onMount(() => {
     const visibility = watchHomeStats(
@@ -42,6 +55,7 @@
 <aside
   aria-label="Contacto por WhatsApp"
   class="whatsapp-float"
+  class:near-contacts={nearContacts}
   class:before-home-stats={isHome && !pastStats}
 >
   {#if href}
@@ -115,6 +129,7 @@
         box-shadow 180ms ease;
     }
   }
+  .near-contacts:not(:focus-within),
   :global(body:has(dialog[open])) .whatsapp-float,
   :global(body:has([aria-modal='true'])) .whatsapp-float {
     visibility: hidden;

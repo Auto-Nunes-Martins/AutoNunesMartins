@@ -15,6 +15,7 @@
     'Consulte os telefones, o email e os horários da Auto Nunes Martins. Veja como chegar aos dois stands em Castelo Branco.';
   const canonical = $derived(new URL('/contactos', page.url.origin).href);
   const whatsapp = whatsappUrl(stand.whatsapp);
+  let enhanced = $state(true);
   const stands = [
     {
       address: stand.address,
@@ -43,7 +44,18 @@
 
 <SitePage guide>
   {#snippet routeContent({ contact })}
-    <main class="contact-page anm-guide" id="contactos">
+    <main class="contact-page anm-guide" class:enhanced id="contactos">
+      <button
+        type="button"
+        role="switch"
+        class="compare-style"
+        aria-label="Estilo Fale connosco"
+        aria-checked={enhanced}
+        onclick={() => (enhanced = !enhanced)}
+      >
+        Estilo 07
+        <span aria-hidden="true">{enhanced ? 'ON' : 'OFF'}</span>
+      </button>
       <GuideCover
         scene="contactos"
         title="Contactos e horários"
@@ -133,6 +145,99 @@
 </SitePage>
 
 <style>
+  .contact-page {
+    position: relative;
+  }
+  .compare-style {
+    position: absolute;
+    top: 14px;
+    right: calc((100% - var(--guide-frame)) / 2);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 8px 6px 15px;
+    border-radius: 24px;
+    border: 1px solid #ffffff50;
+    background: #101113eb;
+    color: #fff;
+    font: 600 12px/1 'ANM Inter', Arial, sans-serif;
+    cursor: pointer;
+  }
+  .compare-style:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 3px;
+  }
+  .compare-style span {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    position: relative;
+    border-radius: 18px;
+    width: 58px;
+    height: 28px;
+    padding-inline: 8px;
+    box-sizing: border-box;
+    background: #47484c;
+    font-size: 10px;
+  }
+  .compare-style span::before {
+    position: absolute;
+    left: 4px;
+    content: '';
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: white;
+  }
+  .enhanced .compare-style span {
+    justify-content: flex-start;
+    background: #df0714;
+  }
+  .enhanced .compare-style span::before {
+    transform: translateX(30px);
+  }
+  .enhanced :global(.directory p.label)::before {
+    width: 28px;
+    height: 2px;
+    border-radius: 0;
+  }
+  .enhanced :global(.cover-actions :is(button, .write)) {
+    font-weight: 600;
+  }
+  .enhanced :global(.cover-actions button:not(:hover)) {
+    background: #df0714;
+  }
+  .enhanced .info h2 :global(svg) {
+    box-sizing: border-box;
+    width: clamp(36px, 3.4vw, 48px);
+    height: clamp(36px, 3.4vw, 48px);
+    padding: clamp(8px, 0.9vw, 12px);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    color: var(--text);
+  }
+  .enhanced .email :global(svg),
+  .enhanced .map-link :global(svg) {
+    color: var(--red);
+  }
+  .enhanced .map-link {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding-inline: clamp(9px, 1vw, 16px);
+    min-height: 44px;
+    font-weight: 600;
+  }
+  .enhanced .location:is(:hover, :focus-visible) .map-link {
+    border-color: var(--red);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .compare-style span,
+    .compare-style span::before {
+      transition: transform 160ms ease, background-color 160ms ease;
+    }
+  }
   .pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

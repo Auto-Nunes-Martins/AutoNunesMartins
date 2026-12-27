@@ -7,13 +7,6 @@ export const consentOptions = [
       'Com esta opção ativa, o site guarda o endereço da página, a posição e a hora neste separador. Ao recarregar, pode repor essa posição durante 60 segundos.',
   },
   {
-    key: 'maps',
-    label: 'Mapa incorporado do Google',
-    summary: 'Ver o mapa da primeira morada do stand.',
-    detail:
-      'Ao carregar o mapa, o navegador comunica com o Google Maps. A Google recebe dados da ligação e pode utilizar cookies. A morada continua disponível se recusar.',
-  },
-  {
     key: 'analytics',
     label: 'Estatísticas',
     summary: 'Permitir a medição das visitas ao site com o Google Analytics.',

@@ -6,11 +6,9 @@
   import FooterSocials from './FooterSocials.svelte';
 
   let {
-    showContacts = true,
     compact = false,
     onContact,
   }: {
-    showContacts?: boolean;
     compact?: boolean;
     onContact?: (event: MouseEvent) => void;
   } = $props();
@@ -44,24 +42,6 @@
         <a href="/contactos">Contactos e horários <ArrowUpRight size={14} aria-hidden="true" /></a>
       </nav>
     </div>
-    {#if showContacts}
-      <div class="contacts">
-        {#if standContact.phone}<a
-            href={`tel:${standContact.phone.international}`}
-            aria-describedby={standContact.isDemo ? 'compact-footer-demo' : undefined}
-            >{standContact.phone.display}</a
-          >{/if}
-        {#if standContact.additionalPhone}<a
-            href={`tel:${standContact.additionalPhone.international}`}
-            >{standContact.additionalPhone.display}</a
-          >{/if}
-        {#if standContact.email}<a
-            href={`mailto:${standContact.email}`}
-            aria-describedby={standContact.isDemo ? 'compact-footer-demo' : undefined}
-            >{standContact.email}</a
-          >{/if}
-      </div>
-    {/if}
     <div class="baseline">
       <p>
         © {new Date().getFullYear()}
@@ -228,21 +208,6 @@
     min-height: 44px;
     font-size: 13px;
   }
-  .contacts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 28px;
-    margin-top: 16px;
-    color: #c1c1c7;
-    font-size: 13px;
-  }
-  .contacts a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    overflow-wrap: anywhere;
-    max-width: 100%;
-  }
   .baseline {
     display: flex;
     align-items: center;
@@ -352,21 +317,47 @@
       width: 90%;
       padding-block: 28px 16px;
     }
-    .top {
-      align-items: flex-start;
+    /* The three navigation links set the height of both brand rows. */
+    .inner {
+      display: grid;
+      grid-template-columns: minmax(132px, auto) minmax(0, 1fr);
+      column-gap: clamp(12px, 5vw, 36px);
+    }
+    .inner > .top,
+    .baseline {
+      display: contents;
+    }
+    .invitation-wrap, .baseline > p, .legal-links {
+      grid-column: 1 / -1;
+    }
+    .invitation-wrap { grid-row: 1; }
+    .brand {
+      grid-area: 2 / 1;
+      align-self: end;
+      justify-self: start;
+    }
+    .top > nav {
+      grid-area: 2 / 2 / span 2;
       flex-direction: column;
-      gap: 18px;
+      align-items: flex-start;
+      justify-self: end;
+      max-width: 100%;
+    }
+    .footer-socials {
+      grid-area: 3 / 1;
+      align-self: start;
+      justify-self: start;
+      margin: 4px 0 0 -9px;
+    }
+    .footer-socials :global(.socials) { gap: 0; }
+    .footer-socials :global(.socials > *) { width: 44px; }
+    .baseline > p {
+      border-top: 1px solid #ffffff24;
+      padding-top: 16px;
+      margin-top: 20px;
     }
     nav {
       gap: 4px 22px;
-    }
-    .contacts {
-      flex-direction: column;
-      gap: 0;
-      margin-top: 12px;
-    }
-    .baseline {
-      margin-top: 20px;
     }
     p span {
       display: block;
@@ -385,10 +376,6 @@
     .condensed .invitation :global(svg) {
       width: 36px;
     }
-    .condensed .top {
-      gap: 24px;
-      align-items: start;
-    }
     .condensed .brand {
       padding-top: 8px;
     }
@@ -404,8 +391,9 @@
     .condensed nav a {
       white-space: nowrap;
     }
-    .condensed .baseline {
+    .condensed .baseline > p {
       margin-top: 12px;
+      padding-top: 12px;
     }
     .baseline .legal-links {
       display: grid;
@@ -424,17 +412,7 @@
       overflow-wrap: anywhere;
     }
   }
-  @media (max-width: 480px) {
-    .condensed .baseline {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
-    }
-  }
   @media (max-width: 380px) {
-    .condensed .top {
-      gap: 12px;
-    }
     .condensed nav a {
       white-space: normal;
     }

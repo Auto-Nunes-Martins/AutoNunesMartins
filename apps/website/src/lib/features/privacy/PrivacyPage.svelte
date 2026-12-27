@@ -110,12 +110,7 @@
     </p>
     <p>
       Algumas imagens podem ser pedidas diretamente ao Unsplash, comunicando a esse serviço os dados
-      técnicos da ligação. As fontes e a ilustração da segunda morada são locais. A primeira morada
-      pode apresentar um mapa incorporado do Google Maps após consentimento explícito na categoria
-      «Mapa incorporado do Google», quando a primeira morada está selecionada e próxima da área
-      visível. Esse carregamento comunica dados técnicos da ligação à Google, que pode utilizar
-      cookies. Sem esse consentimento, e na segunda morada, é mostrada
-      uma pré-visualização ilustrativa local. As ligações para WhatsApp, mapas e redes sociais
+      técnicos da ligação. As fontes são locais. As ligações para WhatsApp, mapas e redes sociais
       abrem os serviços externos quando as escolhe,
       passando a aplicar-se também as condições desses serviços.
     </p>

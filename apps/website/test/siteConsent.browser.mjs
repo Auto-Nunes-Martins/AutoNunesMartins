@@ -56,7 +56,9 @@ try {
         return {
           navLeft: nav.left + parseFloat(style.paddingLeft),
           navRight: nav.right - parseFloat(style.paddingRight),
-          bannerLeft: document.querySelector('.notice .brand').getBoundingClientRect().left,
+          bannerLeft: document.querySelector(
+            innerWidth <= 700 ? '.notice .intro' : '.notice .brand',
+          ).getBoundingClientRect().left,
           bannerRight: document.querySelector('.notice .customize').getBoundingClientRect().right,
         };
       });
@@ -69,7 +71,9 @@ try {
     await page.setViewportSize({ width, height: 800 });
     const bounds = await notice.boundingBox();
     expect(bounds.width).toBe(await page.evaluate(() => document.documentElement.clientWidth));
-    await expect(notice.getByRole('img', { name: 'Auto Nunes Martins' })).toBeVisible();
+    const logoImage = notice.locator('.brand img');
+    if (width <= 700) await expect(logoImage).toBeHidden();
+    else await expect(logoImage).toBeVisible();
     await expect(notice.getByRole('button', { name: 'Recusar' })).toHaveCSS(
       'background-color',
       'rgba(0, 0, 0, 0)',
@@ -93,7 +97,12 @@ try {
       );
       expect(left.x).toBeLessThan(right.x);
       expect(left.y).toBeCloseTo(right.y, 0);
-      expect(below.y).toBeGreaterThanOrEqual(Math.max(left.y + left.height, right.y + right.height));
+      if (width >= 360) {
+        expect(below.y).toBeCloseTo(right.y, 0);
+        expect(below.x).toBeGreaterThan(right.x);
+      } else {
+        expect(below.y).toBeGreaterThanOrEqual(Math.max(left.y + left.height, right.y + right.height));
+      }
       await notice.getByRole('link', { name: 'Política de Privacidade' }).focus();
       for (const button of [refuse, accept, customize]) {
         await page.keyboard.press('Tab');
@@ -141,12 +150,12 @@ try {
   await expect(map).toHaveCount(0);
   await notice.getByRole('button', { name: 'Personalizar' }).click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('switch')).toHaveCount(4);
+  await expect(dialog.getByRole('switch')).toHaveCount(3);
   await expect(dialog.getByText('Sempre disponível')).toHaveCount(0);
   if (process.env.CONSENT_SCREENSHOT)
     await page.screenshot({ path: process.env.CONSENT_SCREENSHOT });
   await expect(dialog.getByRole('switch', { name: /Retomar a leitura/ })).not.toBeChecked();
-  await expect(dialog.getByRole('switch', { name: /Mapa incorporado/ })).not.toBeChecked();
+  await expect(dialog.getByRole('switch', { name: /Mapa incorporado/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(notice.getByRole('button', { name: 'Personalizar' })).toBeFocused();
@@ -176,17 +185,16 @@ try {
     settings.getByRole('button', { name: 'Sem consentimento para retirar' }),
   ).toBeDisabled();
   await reopenPreferences();
-  await dialog.getByRole('switch', { name: /Mapa incorporado/ }).check();
+  await dialog.getByRole('switch', { name: /Retomar a leitura/ }).check();
   await dialog.getByRole('button', { name: 'Guardar escolhas' }).click();
   await expect(dialog).toBeHidden();
   await expect(change).toBeFocused();
-  await expect(settings.getByRole('status')).toContainText('Mapa incorporado do Google');
-  await page.goto(origin);
-  await expect(map).toHaveCount(1);
-  await map.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => thirdParty.some((url) => url.includes('google.com/maps/embed')))
-    .toBe(true);
+  await expect(settings.getByRole('status')).toContainText('Retomar a leitura');
+  await page.goto(origin + '/servicos/financiamento');
+  await page.locator('#contactos').scrollIntoViewIfNeeded();
+  await expect(page.locator('#contactos .places a[target="_blank"]')).toHaveCount(2);
+  await expect(map).toHaveCount(0);
+  expect(thirdParty.some((url) => url.includes('google.com/maps/embed'))).toBe(false);
 
   const otherTab = await context.newPage();
   await otherTab.goto(policy);
@@ -307,7 +315,7 @@ try {
   await notice.getByRole('button', { name: 'Aceitar tudo' }).click();
   await expect(settings.getByRole('status')).toContainText('Medição de publicidade');
   await reopenPreferences();
-  await expect(dialog.getByRole('switch')).toHaveCount(4);
+  await expect(dialog.getByRole('switch')).toHaveCount(3);
   for (const toggle of await dialog.getByRole('switch').all()) await expect(toggle).toBeChecked();
   await expect.poll(() => gtmRequests().length).toBe(2);
   await expect.poll(() => analyticsRequests().length).toBe(2);

@@ -45,6 +45,22 @@ for (const width of [390, 1440]) {
       .first()
       .click();
 
+    if (mobile) {
+      const footer = page.locator('.compact-footer');
+      const socials = footer.locator('.socials > *');
+      await expect(socials).toHaveCount(3);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const nav = await footer.locator('.top nav').boundingBox();
+        const logo = await footer.locator('.brand').boundingBox();
+        for (const item of await socials.all()) {
+          const box = await item.boundingBox();
+          assert.ok(box.width >= 44 && box.height >= 44);
+          assert.ok(box.x >= 0 && box.x + box.width <= nav.x);
+          assert.ok(box.y >= logo.y + logo.height && box.y + box.height <= nav.y + nav.height);
+        }
+      }
+    }
     const cover = page.locator('.cover');
     const directory = page.locator('#outros-servicos');
     const photo = cover.locator('picture img');
@@ -52,6 +68,7 @@ for (const width of [390, 1440]) {
     const images = new Map();
     const thumbnails = [];
     let expectedPage;
+    let contactHeight;
     for (const [i, slug] of slugs.entries()) {
       await page.waitForURL(origin + pathname(slug));
       await expect(cover.getByRole('heading', { level: 1 })).toHaveCount(1);
@@ -63,6 +80,12 @@ for (const width of [390, 1440]) {
         slug === 'revisao-e-preparacao' ? 4 : 0,
       );
       await expect(page.locator('#contactos')).toHaveCount(1);
+      await expect(page.locator('#visit-title')).toHaveText('Fale connosco.');
+      await expect(page.locator('#contactos .places a[href^="https://www.google.com/maps/"]')).toHaveCount(2);
+      const height = await page.locator('#contactos').evaluate((node) => node.offsetHeight);
+      contactHeight ??= height;
+      assert.equal(height, contactHeight, 'Shared contact section has the same height on all services');
+      await expect(page.locator('#contactos iframe')).toHaveCount(0);
       await expect(cover.locator('a[href="/#propostas-servicos"]')).toHaveCount(1);
       await expect(cover.locator('.service-symbol')).toHaveCount(0);
       if (expectedPage) await expect(cover.locator('h1')).toContainText(expectedPage);
@@ -70,7 +93,10 @@ for (const width of [390, 1440]) {
       await expect(page.locator('#guia .practical')).toBeVisible();
       const cards = directory.locator('a picture img');
       await expect(cards).toHaveCount(slugs.length - 1);
-      const sources = (img) => [img.srcset, img.parentElement.querySelector('source').srcset];
+      const sources = (img) =>
+        [img.srcset, img.parentElement.querySelector('source').srcset].map((set) =>
+          set.replaceAll(location.origin + '/', '/'),
+        );
       images.set(pathname(slug), await photo.evaluate(sources));
       const photoURL = await photo.evaluate(async (img) => {
         await img.decode();
@@ -155,7 +181,6 @@ for (const width of [390, 1440]) {
         const amount = page.locator('.trade .balance dd');
         const more = page.getByRole('button', { name: /Aumentar a retoma/ });
         const less = page.getByRole('button', { name: /Diminuir a retoma/ });
-        const reset = page.getByRole('button', { name: 'Repor exemplo' });
         await expect(amount).toHaveText('12 000 €');
         await more.click();
         await expect(amount).toHaveText('11 500 €');
@@ -163,9 +188,8 @@ for (const width of [390, 1440]) {
         await expect(amount).toHaveText('12 000 €');
         await less.click();
         await expect(amount).toHaveText('12 500 €');
-        await reset.click();
+        await more.click();
         await expect(amount).toHaveText('12 000 €');
-        await expect(reset).toBeDisabled();
       }
       if (slug === 'assistencia-pos-venda') {
         // Exercise the gesture without touching the visitor's actual system clipboard.
@@ -236,6 +260,8 @@ for (const width of [390, 1440]) {
         }
       }
       await page.evaluate(() => {
+        window.serviceHeader = document.querySelector('.stand-header');
+        window.serviceHeight = window.serviceHeader.offsetHeight;
         window.scrollFrames = [];
         const path = location.pathname;
         const sample = () => {
@@ -249,11 +275,14 @@ for (const width of [390, 1440]) {
       await page.waitForURL(origin + pathname(slugs[(i + 1) % slugs.length]));
       await expect(cover.locator('h1')).toContainText(expectedPage);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      assert.ok(await page.evaluate(() => window.serviceHeader === document.querySelector('.stand-header')));
       if (mobile) {
-        assert.ok(await page.evaluate(() => window.scrollFrames.filter((y) => y > 0).length > 2));
-      } else {
-        assert.ok(await page.evaluate(() => window.scrollFrames.every((y) => y === 0)));
+        const bar = page.locator('.stand-header');
+        await expect(bar).toHaveCSS('position', 'fixed');
+        assert.equal((await bar.boundingBox()).height, await page.evaluate(() => window.serviceHeight));
       }
+      // Both touch navigation and reduced motion skip the animated ascent.
+      assert.ok(await page.evaluate(() => window.scrollFrames.every((y) => y === 0)));
     }
     await page.waitForURL(origin + pathname(slugs[0]));
     await expect(cover.locator('h1')).toContainText(expectedPage);

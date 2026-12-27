@@ -1,9 +1,9 @@
 import { roadScenes } from './roadScenes';
 
-export const sections = ['hero', 'catalog', 'pause', 'visit'] as const;
+export const sections = ['hero', 'catalog', 'pause'] as const;
 export type Selection = Record<(typeof sections)[number], number>;
-const scene = (hero: number, catalog: number, pause: number, visit: number): Selection =>
-  ({ hero, catalog, pause, visit });
+const scene = (hero: number, catalog: number, pause: number): Selection =>
+  ({ hero, catalog, pause });
 
 // Reordering photographs in one section must not change the live sequence.
 function theme(name: string) {
@@ -12,7 +12,7 @@ function theme(name: string) {
     if (index < 0) throw new Error(`Missing ${section} background for ${name}`);
     return index;
   }
-  return { name, frames: scene(frame('hero'), frame('catalog'), frame('pause'), frame('visit')) };
+  return { name, frames: scene(frame('hero'), frame('catalog'), frame('pause')) };
 }
 export const concepts = [theme('Serra'), theme('Ponte'), theme('Luz e sombra')] as const;
 export const backgroundCycle = concepts.map(({ frames }) => frames);

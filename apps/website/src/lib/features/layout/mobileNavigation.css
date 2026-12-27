@@ -122,6 +122,14 @@
 @media (max-width: 1000px) {
   .design.site-home.has-address,
   .design.site.site-guide.has-address { --nav-address-height: 0px; }
+  /* Service pages have no mobile contact strip. Keep the same bar across scroll resets. */
+  .design.site.site-guide.site-inner.has-address > header.stand-header {
+    backdrop-filter: none;
+    position: fixed;
+    top: 0;
+    --nav-visible-height: var(--nav-row-height);
+    background: var(--bg);
+  }
   .design.site-home .nav-contact-strip,
   .design.site-guide .nav-contact-strip { display: none; }
   .design:is(.site-home, .site-service) .stand-header #stand-navigation > :is(a, button) { min-height: 54px; }

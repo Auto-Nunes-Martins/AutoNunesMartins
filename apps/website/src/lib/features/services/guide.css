@@ -20,20 +20,6 @@
 .design.site.site-inner > main.service-guide {
   --guide-frame: min(90%, 1392px);
 }
-/* Keep the original transition into the shared visit section. */
-@media (min-width: 701px) {
-  .design.site-service #contactos {
-    border-block-start: 0;
-  }
-  .design.site-service #contactos .studio-landscape::after {
-    position: absolute;
-    content: '';
-    inset: 0 0 auto;
-    height: clamp(84px, 9.5vw, 165px);
-    pointer-events: none;
-    background: linear-gradient(var(--directory-night), transparent);
-  }
-}
 .service-guide :is(#guia, #outros-servicos) {
   scroll-margin-top: calc(var(--nav-visible-height, 80px) + 20px);
 }

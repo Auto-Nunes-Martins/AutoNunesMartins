@@ -469,26 +469,6 @@ try {
   await banner.scrollIntoViewIfNeeded();
   assert.ok((await banner.getAttribute('src')).includes('version-13-'));
   assert.equal(await page.locator('.service-versions, #service-background-versions').count(), 0);
-  const desktop = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  await desktop.route('**/*', (route) =>
-    ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname)
-      ? route.continue()
-      : route.abort(),
-  );
-  await desktop.goto(origin);
-  const mapLink = desktop.locator('.map-link').first();
-  await mapLink.scrollIntoViewIfNeeded();
-  await mapLink.hover();
-  const hover = await mapLink.evaluate((node) => ({
-    underline: getComputedStyle(node).textDecorationLine,
-    color: getComputedStyle(node).color,
-    decoration: getComputedStyle(node).textDecorationColor,
-    arrow: getComputedStyle(node.querySelector('svg')).color,
-  }));
-  assert.equal(hover.underline, 'underline');
-  assert.equal(hover.color, hover.decoration);
-  assert.equal(hover.arrow, 'rgb(255, 255, 255)');
-  await desktop.close();
   console.log(
     'PASS: fullscreen background/image/control taps, downward completion/cancellation/finger tracking/fade, pinch and zoom preservation, viewport resize, reduced motion, portrait/landscape; native horizontal/vertical touch, drag feedback, touch/keyboard focus, share alignment, card inset/opacity, landscape layouts, mobile review sizing and equal heights at 320/390px, including full expanded text.',
   );

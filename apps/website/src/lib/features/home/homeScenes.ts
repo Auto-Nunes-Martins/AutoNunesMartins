@@ -1,5 +1,4 @@
 import { homeSceneImages } from '$lib/homeSceneImages';
-import { visitTheme, type VisitTheme } from './visitTheme';
 
 export type SceneBackground = {
   src: string;
@@ -12,8 +11,6 @@ export type SceneBackground = {
   height: number;
   focus: string;
   mobileFocus: string;
-  theme?: VisitTheme;
-  rightEdgeSubject?: boolean;
   exposure?: number;
   saturation?: number;
 };
@@ -36,5 +33,4 @@ const scene = (
 export const homeScenes = {
   catalog: scene('forest-wide', 'catalog-portrait', '50% 70%'),
   pause: scene('curves-wide', 'curves-portrait', '50% 48%'),
-  visit: { ...scene('visit-wide', 'visit-portrait', '50% 50%'), theme: visitTheme },
-} satisfies Record<'catalog' | 'pause' | 'visit', SceneBackground>;
+} satisfies Record<'catalog' | 'pause', SceneBackground>;

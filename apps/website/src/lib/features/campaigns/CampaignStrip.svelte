@@ -3697,6 +3697,15 @@
   .campaign-inner.three-offers {
     padding-bottom: 72px;
   }
+  /* Keep the established gap below the cards while the two shelves are stacked. */
+  @media (min-width: 701px) {
+    .campaign-inner {
+      padding-bottom: 82px;
+    }
+    .campaign-inner.three-offers {
+      padding-bottom: 114px;
+    }
+  }
   .campaign-rail.pair .now > strong {
     font-size: calc(clamp(32px, 2.8vw, 42px) - 3px);
   }

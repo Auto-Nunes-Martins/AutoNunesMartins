@@ -8,27 +8,14 @@
   import GuideCover from '$lib/features/services/GuideCover.svelte';
   import { serviceImages } from '$lib/features/services/serviceImages';
   import ServiceJourney from '$lib/features/services/ServiceJourney.svelte';
-  import ServiceVisit from '$lib/features/services/ServiceVisit.svelte';
   import ServiceGallery from '$lib/features/services/ServiceGallery.svelte';
   import { servicePath } from '$lib/features/services/services';
-  import { roadScenes } from '$lib/features/home/roadScenes';
   import '$lib/features/services/guide.css';
   import type { PageData } from './$types';
-
-  const [, ponte, luzESombra] = roadScenes.visit;
-  const visits = {
-    'consultoria-automovel': 'facades',
-    retoma: 'direct',
-    'revisao-e-preparacao': ponte,
-    garantia: ponte,
-    financiamento: 'map',
-    'assistencia-pos-venda': luzESombra,
-  } as const;
 
   let { data }: { data: PageData } = $props();
   const service = $derived(data.service);
   const guide = $derived(data.guide);
-  const visit = $derived(visits[service.slug]);
   const title = $derived(service.title + ' em Castelo Branco — Auto Nunes Martins');
   const canonical = $derived(new URL(servicePath(service.slug), page.url.origin).href);
 
@@ -55,6 +42,19 @@
     if (!directory || !card || window.scrollY < 2) return;
     const rect = card.getBoundingClientRect();
     if (rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+    // Let SvelteKit reset scroll immediately on mobile. Only the new content enters.
+    if (window.matchMedia('(max-width: 1000px), (pointer: coarse)').matches) {
+      return () => {
+        const content = document.querySelector<HTMLElement>('main.service-guide');
+        const timing = { duration: 230, easing: 'cubic-bezier(.22,.7,.25,1)' };
+        content?.animate([{ opacity: 0.55 }, { opacity: 1 }], timing);
+        content?.querySelector('.cover .frame')?.animate(
+          [{ transform: 'translateY(7px)' }, { transform: 'translateY(0)' }],
+          timing,
+        );
+      };
+    }
+
     const previousTop = directory.getBoundingClientRect().top;
     const keyboard = card.matches(':focus-visible');
 
@@ -78,15 +78,9 @@
 </svelte:head>
 <SocialMetadata {title} description={guide.lead} {canonical} />
 
-{#snippet serviceContacts(onContact: (event: MouseEvent) => void)}
-  {#if typeof visit === 'string'}
-    <ServiceVisit variant={visit} {onContact} />
-  {/if}
-{/snippet}
-
-{#key service.slug}
-  <SitePage guide guideMessage={guide.intro} serviceVisit={typeof visit === 'string' ? serviceContacts : visit}>
-    {#snippet routeContent({ contact })}
+<SitePage guide guideMessage={guide.intro}>
+  {#snippet routeContent({ contact })}
+    {#key service.slug}
       <main class="anm-guide service-guide">
         <GuideCover
           scene={serviceImages[service.slug]}
@@ -98,6 +92,6 @@
         <ServiceJourney {guide} slug={service.slug} {contact} />
         <ServiceGallery current={service.slug} related={guide.related} />
       </main>
-    {/snippet}
-  </SitePage>
-{/key}
+    {/key}
+  {/snippet}
+</SitePage>

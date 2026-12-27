@@ -34,7 +34,6 @@
   import HomeHero from '../home/hero/HomeHero.svelte';
   import '../home/serviceTypography.css';
   import { roadScenes } from '../home/roadScenes';
-  import type { SceneBackground } from '../home/homeScenes';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { createContactForm } from '$lib/contactForm.svelte';
   import ContactFeedback from '$lib/components/ContactFeedback.svelte';
@@ -112,7 +111,6 @@
   import VisitInvitation from '../contact/VisitInvitation.svelte';
   import '../contact/conversationButton.css';
   import PageEnding from './PageEnding.svelte';
-  import CompactFooter from './CompactFooter.svelte';
   import FormSelectField from '../contact/FormSelectField.svelte';
   import Reviews from '../reviews/Reviews.svelte';
   import type { PublicReview } from '@anm/types';
@@ -161,7 +159,6 @@
     about = false,
     guide = false,
     guideMessage,
-    serviceVisit,
     compare = false,
     favorites = false,
     stock = emptyStock('unavailable'),
@@ -184,7 +181,6 @@
     about?: boolean;
     guide?: boolean;
     guideMessage?: string;
-    serviceVisit?: SceneBackground | Snippet<[(event: MouseEvent) => void]>;
     compare?: boolean;
     favorites?: boolean;
     stock?: PublicStock;
@@ -569,7 +565,7 @@
   class:site-privacy={privacy || companyPage || compare || favorites}
   class:site-company={companyPage}
   class:site-guide={guide}
-  class:site-service={!!serviceVisit}
+  class:site-service={!!guideMessage}
   class:site-detail={!!car || !!publicVehicle}
   class:public-detail={!!publicVehicle}
   class:dark={isDark}
@@ -707,7 +703,7 @@
             preview?.showPanel();
           }}>Versões da página</button>
         {/if}
-      {:else if serviceVisit}
+      {:else if guideMessage}
         <a class="home-mobile-shortcut" href="#outros-servicos" onclick={() => (navOpen = false)}
           ><span class="nav-label">Outros serviços</span></a>
         <a class="home-mobile-shortcut" href="#contactos" onclick={() => (navOpen = false)}
@@ -1346,34 +1342,11 @@
     />
   {/if}
 
-  {#if typeof serviceVisit === 'function' || (guide && !serviceVisit)}
-    {#if typeof serviceVisit === 'function'}
-      {@render serviceVisit((event) => contact(guideMessage, event.currentTarget))}
-    {/if}
-    <CompactFooter
-      showContacts={false}
-      compact
-      onContact={(event) => contact(guideMessage, event.currentTarget)}
-    />
-  {:else}
-    <PageEnding background={$page.url.pathname === '/' ? roadScenes.visit[scenes.visit] : serviceVisit}
-      onContact={(event) => contact(guideMessage, event.currentTarget)}>
-      {#snippet mobileActions()}
-        {#if $page.url.pathname === '/' || serviceVisit}
-          <div class="visit-quick">
-            <button type="button" aria-haspopup="dialog" onclick={(event) => contact(guideMessage, event.currentTarget)}>
-              Mensagem <ArrowUpRight size={20} aria-hidden="true" />
-            </button>
-            {#if standContact.phone}
-              <a href={`tel:${standContact.phone.international}`}>
-                <Phone size={17} aria-hidden="true" /> Ligar
-              </a>
-            {/if}
-          </div>
-        {/if}
-      {/snippet}
-    </PageEnding>
-  {/if}
+  <PageEnding
+    showVisit={!guide || !!guideMessage}
+    visitId={$page.url.pathname === '/termos-de-utilizacao' ? 'stand-contactos' : 'contactos'}
+    onContact={(event) => contact(guideMessage, event.currentTarget)}
+  />
 
   <dialog
     bind:this={contactDialog}

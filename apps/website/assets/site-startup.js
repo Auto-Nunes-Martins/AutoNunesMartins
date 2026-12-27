@@ -125,7 +125,7 @@ function alignSiteFeaturedContent(hero) {
 function allowsSiteScrollStorage() {
   try {
     var choice = JSON.parse(localStorage.getItem('anm-site-consent-v1') || 'null');
-    return choice?.preferences === true && typeof choice.maps === 'boolean' &&
+    return choice?.preferences === true &&
       Number.isFinite(choice.expires) && choice.expires > Date.now();
   } catch (_) {
     return false;
