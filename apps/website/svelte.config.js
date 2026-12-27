@@ -1,7 +1,7 @@
-import node from '@sveltejs/adapter-node';
+import { adapter } from '../../deployment/svelte-adapter.mjs';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 export default {
   preprocess: vitePreprocess(),
-  kit: { adapter: node() },
+  kit: { adapter: adapter() },
 };

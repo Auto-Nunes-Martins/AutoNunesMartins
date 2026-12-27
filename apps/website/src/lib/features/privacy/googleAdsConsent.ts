@@ -5,6 +5,7 @@ const ANALYTICS_ID = 'G-8R2S370Q2Z';
 const ANALYTICS_DISABLED = `ga-disable-${ANALYTICS_ID}` as const;
 
 export function watchGoogleMeasurementConsent() {
+  if (import.meta.env.VITE_ANM_PREVIEW === 'true') return () => {};
   const page = window as Window & { dataLayer?: unknown[]; [ANALYTICS_DISABLED]?: boolean };
   let container: HTMLScriptElement | undefined;
   let analyticsTag: HTMLScriptElement | undefined;

@@ -26,7 +26,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (response.status >= 400) {
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('X-Robots-Tag', 'noindex, follow');
-  } else if (env.SITE_NOINDEX === 'true') {
+  } else if (env.VERCEL === '1' || env.SITE_NOINDEX === 'true') {
     response.headers.set('X-Robots-Tag', 'noindex, follow');
   }
   return response;

@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit()],
+  define: {
+    'import.meta.env.VITE_ANM_PREVIEW': JSON.stringify(process.env.VERCEL === '1' ? 'true' : 'false'),
+  },
   server: {
     port: Number(process.env.PORT) || 5173,
     strictPort: true,
