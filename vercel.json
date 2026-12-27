@@ -35,14 +35,7 @@
     },
     "backend": {
       "root": "backend",
-      "framework": "express",
-      "entrypoint": "index.mjs",
-      "buildCommand": "yarn build:vercel",
-      "functions": {
-        "index.mjs": {
-          "includeFiles": "dist/lib/server/**"
-        }
-      }
+      "framework": "express"
     }
   },
   "rewrites": [
@@ -59,13 +52,7 @@
       }
     },
     {
-      "source": "/api/public/reviews/:id/avatar/:version",
-      "destination": {
-        "service": "backend"
-      }
-    },
-    {
-      "source": "/api/public/vehicles/:slug/photos/:index",
+      "source": "/api/public/(.*)",
       "destination": {
         "service": "backend"
       }
