@@ -439,18 +439,7 @@ try {
         await expect.poll(() => section.locator('time').textContent()).not.toBe(initialCountdown);
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await expect(section.locator('.motion-toggle')).toHaveCount(0);
-        const ticker = section.locator('.ticker-track');
-        await section.locator('.ticker-window').hover();
-        assert.equal(
-          await ticker.evaluate((node) => getComputedStyle(node).animationPlayState),
-          'running',
-        );
-        const initialTickerPosition = await ticker.evaluate(
-          (node) => getComputedStyle(node).transform,
-        );
-        await expect
-          .poll(() => ticker.evaluate((node) => getComputedStyle(node).transform))
-          .not.toBe(initialTickerPosition);
+        await expect(section.locator('.campaign-ticker')).toHaveCount(0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
       }
       await expect(section.getByText(selected.model)).toHaveCount(0);

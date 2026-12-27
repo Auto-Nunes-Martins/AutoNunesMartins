@@ -12,6 +12,9 @@ import sharp from 'sharp';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const website = path.join(root, 'apps/website');
 const bytes = await readFile(path.join(website, 'static/images/social/auto-nunes-martins-v1.png'));
+const facadeBytes = await readFile(
+  path.join(website, 'src/lib/assets/optimized/facade-1-1024.webp'),
+);
 const homeBytes = await readFile(path.join(website, 'static/images/social/homepage-v2.jpg'));
 const framedBytes = await sharp({
   create: { width: 1260, height: 900, channels: 3, background: '#416f74' },
@@ -153,12 +156,23 @@ try {
     '/politica-de-privacidade',
     '/termos-de-utilizacao',
   ];
+  const serviceRoutes = [
+    '/servicos/consultoria-automovel',
+    '/servicos/retoma',
+    '/servicos/revisao-e-preparacao',
+    '/servicos/garantia',
+    '/servicos/financiamento',
+    '/servicos/assistencia-pos-venda',
+  ];
   const routes = [
+    ...serviceRoutes,
     ...brandImageRoutes,
+    '/contactos',
     ...noindexRoutes,
     ...vehicles.map((v) => `/viaturas/${v.slug}`),
   ];
   const agents = ['Discordbot/2.0', 'Twitterbot/1.0', 'facebookexternalhit/1.1', 'WhatsApp/2.0'];
+  let homeFacadeUrl;
   for (const [index, route] of routes.entries()) {
     const response = await fetch(origin + route, {
       headers: { 'user-agent': agents[index % agents.length] },
@@ -193,8 +207,11 @@ try {
       ...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g),
     ].map(([, json]) => JSON.parse(json));
     const primaryImages = structuredData.filter((entry) => 'primaryImageOfPage' in entry);
+    const showFacade = ['/', '/quem-somos', '/contactos'].includes(route);
     if (brandImageRoutes.includes(route)) {
-      const thumbnailUrl = `${origin}/images/auto-nunes-martins-miniatura.png`;
+      const thumbnailUrl = showFacade
+        ? one(head, 'og:image')
+        : `${origin}/images/auto-nunes-martins-miniatura.png`;
       assert.equal(decode(canonical[0][1]), origin + route);
       assert.deepEqual(primaryImages, [
         {
@@ -205,7 +222,7 @@ try {
         },
       ]);
       assert.ok(!html.slice(html.indexOf('</head>')).includes('auto-nunes-martins-miniatura.png'));
-      if (route === '/') {
+      if (route === '/viaturas') {
         const thumbnail = await fetch(thumbnailUrl);
         assert.equal(thumbnail.status, 200);
         assert.equal(thumbnail.headers.get('content-type')?.split(';')[0], 'image/png');
@@ -217,8 +234,21 @@ try {
       assert.deepEqual(primaryImages, [], route);
     }
     const photo = route === `/viaturas/${vehicles[0].slug}`;
-    const expectedBytes = photo ? framedBytes : bytes;
-    if (photo) {
+    const expectedBytes = showFacade ? facadeBytes : photo ? framedBytes : bytes;
+    if (showFacade) {
+      const url = one(head, 'og:image');
+      assert.equal(one(head, 'og:image:type'), 'image/webp');
+      assert.equal(one(head, 'og:image:width'), '1024');
+      assert.equal(one(head, 'og:image:height'), '768');
+      if (route === '/') {
+        homeFacadeUrl = url;
+      } else {
+        const facade = /<img\b[^>]*src="([^"]*facade-1-1024[^"]*)"/.exec(html);
+        assert.ok(facade, 'The first stand must be visible on Quem somos');
+        assert.equal(url, homeFacadeUrl, 'Both pages should share a single photo URL');
+        assert.equal(url, new URL(decode(facade[1]), origin).href);
+      }
+    } else if (photo) {
       assert.equal(
         one(head, 'og:image'),
         `${origin}/viaturas/${vehicles[0].slug}/social-image?v=${version}`,
@@ -243,7 +273,49 @@ try {
       );
     }
     if (noindexRoutes.includes(route)) assert.equal(one(head, 'robots'), 'noindex, follow');
-    if (['/', '/quem-somos'].includes(route)) assert.equal(metadata(head, 'robots').length, 0);
+    if (showFacade) assert.equal(metadata(head, 'robots').length, 0);
+    assert.match(html, /<a[^>]*href="\/contactos"[^>]*>Contactos e horários/, route);
+    if (route === '/') {
+      for (const service of serviceRoutes) assert.ok(html.includes(`href="${service}"`), service);
+    }
+    if (serviceRoutes.includes(route)) {
+      assert.equal(one(head, 'og:url'), origin + route);
+      assert.equal(metadata(head, 'robots').length, 0);
+      assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
+      assert.ok(html.includes('id="guia"') && html.includes('href="/#propostas-servicos"'));
+      assert.ok(html.includes('href="#outros-servicos"'), route);
+      const gallery = html.match(/<nav[^>]*id="outros-servicos"[\s\S]*?<\/nav>/)?.[0];
+      assert.ok(gallery, route);
+      assert.equal((gallery.match(/<a\b/g) ?? []).length, serviceRoutes.length - 1, route);
+      assert.doesNotMatch(html, /servicos-v2\//, route);
+      const details = html.slice(html.indexOf('id="guia"'), html.indexOf('id="outros-servicos"'));
+      assert.equal((details.match(/<h2\b/g) ?? []).length, 2, route);
+      assert.doesNotMatch(details, /type="range"|role="slider"/, route);
+      assert.doesNotMatch(html, /class="service-symbol\b/, route);
+      assert.equal((details.match(/<h3\b/g) ?? []).length, 3, route);
+      assert.match(details, /id="example-title"/, route);
+      assert.equal((gallery.match(/<picture\b/g) ?? []).length, serviceRoutes.length - 1, route);
+      assert.equal((gallery.match(/<img\b[^>]*loading="lazy"/g) ?? []).length, serviceRoutes.length - 1, route);
+      assert.doesNotMatch(gallery, /fetchpriority="high"/, route);
+      if (route === '/servicos/assistencia-pos-venda') assert.ok(html.includes('download="Auto-Nunes-Martins.vcf"'));
+      for (const other of serviceRoutes) {
+        assert.equal(gallery.includes(`href="${other}"`), other !== route, route + ' → ' + other);
+      }
+      assert.doesNotMatch(html, /id="faq-heading"|Perguntas frequentes|FAQPage/, route);
+      assert.equal((html.match(/id="contactos"/g) ?? []).length, 1, route);
+      assert.ok(html.includes('id="contactos-heading"') && html.includes('id="contactos-form-message"'), route);
+      assert.doesNotMatch(html, /id="plan-heading"/);
+    }
+    if (serviceRoutes.includes(route) || route === '/contactos') {
+      assert.match(html, /<button[^>]*class="invitation(?: |")/, route);
+    }
+    if (route === '/contactos') {
+      assert.equal(one(head, 'og:url'), origin + route);
+      assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
+      assert.ok(html.includes('Rua Dr. Hermano') && html.includes('Estrada de Montalvão'));
+      assert.ok(!html.includes('id="contactos-form-message"'), 'Do not duplicate the visit section');
+      assert.equal((html.match(/id="contactos"/g) ?? []).length, 1);
+    }
     const image = await fetch(one(head, 'og:image'), {
       headers: { 'user-agent': agents[index % agents.length] },
     });
@@ -266,7 +338,7 @@ try {
   }
   const robots = await (await fetch(`${origin}/robots.txt`)).text();
   assert.ok(robots.includes('Allow: /'));
-  for (const removed of ['/demo/porsche-911', '/demo/porsche-lab']) {
+  for (const removed of ['/demo/porsche-911', '/demo/porsche-lab', '/servicos/nao-existe']) {
     const response = await fetch(origin + removed);
     assert.equal(response.status, 404, removed);
     assert.equal(response.headers.get('x-robots-tag'), 'noindex, follow');
@@ -275,6 +347,8 @@ try {
   const sitemapResponse = await fetch(origin + '/sitemap.xml');
   assert.equal(sitemapResponse.status, 200);
   const sitemap = await sitemapResponse.text();
+  assert.ok(sitemap.includes(origin + '/contactos</loc>'));
+  for (const service of serviceRoutes) assert.ok(sitemap.includes(origin + service + '</loc>'));
   for (const vehicle of vehicles) assert.ok(sitemap.includes(origin + '/viaturas/' + vehicle.slug));
   console.log(
     `Validated ${routes.length} routes, 4 crawler user agents, public images, canonical/JSON-LD consistency and staging noindex.`,

@@ -26,7 +26,7 @@
   function revealCard(card: HTMLElement) {
     const bounds = viewport.getBoundingClientRect();
     const selected = card.getBoundingClientRect();
-    const inset = Math.max(20, Math.min(52, innerWidth * 0.05));
+    const inset = innerWidth > 1100 ? 16 : Math.max(20, Math.min(52, innerWidth * 0.05));
     const shift = reviewRevealOffset(
       selected.left,
       selected.right,
@@ -34,7 +34,7 @@
       bounds.right,
       inset,
     );
-    if (matchMedia('(max-width: 700px)').matches) {
+    if (matchMedia('(max-width: 700px), (min-width: 1101px)').matches) {
       viewport.scrollBy({
         left: -shift,
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
@@ -56,7 +56,7 @@
       : [...expandedReviews, index];
     const version = ++interaction;
     await tick();
-    if (version !== interaction || !matchMedia('(max-width: 1100px)').matches) return;
+    if (version !== interaction || (innerWidth > 1100 && reviews.length <= 3)) return;
     if (!expandedReviews.length) {
       readingCard = null;
       track.style.translate = '0px';
@@ -76,7 +76,12 @@
     function prepare() {
       if (expansion || !reviewSection.isConnected) return;
       approaching.disconnect();
-      marquee = brandMarquee(viewport, { paused: expandedReviews.length > 0 });
+      marquee = brandMarquee(
+        viewport,
+        { paused: expandedReviews.length > 0 },
+        '(min-width: 1101px)',
+        '(min-width: 1101px)',
+      );
       expansion = reviewExpansion(track);
     }
     const approaching = new IntersectionObserver(
@@ -124,8 +129,13 @@
 </script>
 
 {#if reviews.length}
-  <section class="reviews" bind:this={section} aria-labelledby="reviews-heading">
-    <div class="heading"><h2 id="reviews-heading">Quem veio, conta.</h2></div>
+  <section class="reviews" class:carousel={reviews.length > 3} bind:this={section} aria-labelledby="reviews-heading">
+    <div class="heading">
+      <h2 id="reviews-heading">
+        <span class="wide-heading">Quem veio, conta.</span>
+        <span class="phone-heading">Avaliações<span>.</span></span>
+      </h2>
+    </div>
     <div class="review-viewport" bind:this={viewport}>
       <div
         id="reviews-track"
@@ -239,6 +249,7 @@
     margin: auto;
     padding-block: var(--site-space-section);
   }
+  .phone-heading { display: none; }
   .heading {
     margin-bottom: var(--site-space-heading, 36px);
   }
@@ -412,21 +423,11 @@
   }
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
     article {
-      --tilt: -1deg;
-      transition:
-        transform 320ms ease,
-        box-shadow 320ms ease,
-        border-color 320ms ease;
-    }
-    article:nth-child(2) {
-      --tilt: 0.7deg;
-    }
-    article:nth-child(3) {
-      --tilt: -0.5deg;
+      transition: transform 230ms ease, box-shadow 230ms ease, border-color 230ms ease;
     }
     article:hover {
-      transform: perspective(1000px) translateY(-5px) rotateZ(var(--tilt)) rotateX(1deg);
-      box-shadow: 0 16px 30px #00000012;
+      transform: translateY(-4px);
+      box-shadow: 0 10px 20px -10px #0003;
       border-color: color-mix(in srgb, var(--text) 22%, var(--line));
     }
   }
@@ -501,7 +502,8 @@
     .review-viewport {
       --edge-fade: clamp(20px, 5vw, 52px);
       overflow: hidden;
-      padding-block: 7px 12px;
+      padding-block: 20px 30px;
+      margin-block: -13px -18px;
       mask-image: linear-gradient(
         to right,
         transparent,
@@ -551,11 +553,23 @@
     }
   }
   @media (max-width: 700px) {
+    .wide-heading { display: none; }
+    .phone-heading { display: inline; }
+    .phone-heading span { color: var(--red); }
+    /* Leave reading and horizontal movement under the visitor's control. */
     .review-viewport {
       overflow-x: auto;
-      scroll-padding-inline: var(--edge-fade);
+      padding-inline: var(--phone-gutter, 20px);
+      scroll-padding-inline: var(--phone-gutter, 20px);
+      scroll-snap-type: x mandatory;
+      overscroll-behavior-x: contain;
+      mask-image: none;
+      -webkit-mask-image: none;
       scrollbar-width: none;
     }
+    .review-grid { padding-right: 0; }
+    article { scroll-snap-align: start; }
+    .review-grid > article:only-child { width: calc(100vw - 2 * var(--phone-gutter, 20px)); }
     .review-viewport::-webkit-scrollbar {
       display: none;
     }
@@ -565,9 +579,6 @@
     }
     .duplicate {
       display: none;
-    }
-    .review-viewport:global([data-brand-loop='true']) .duplicate {
-      display: flex;
     }
     article {
       width: min(78vw, 316px);
@@ -609,6 +620,43 @@
     }
     article {
       scroll-snap-align: start;
+    }
+  }
+
+  @media (min-width: 1101px) {
+    .carousel .review-viewport {
+      container-type: inline-size;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 24px 16px 32px;
+      margin: -24px -16px -32px;
+      scroll-padding-inline: 16px;
+      mask-image: linear-gradient(to right, transparent, #000 15px, #000 calc(100% - 15px), transparent);
+    }
+    .carousel .review-track {
+      display: flex;
+      width: max-content;
+    }
+    .carousel .review-grid {
+      display: flex;
+      flex: none;
+      padding-right: 20px;
+    }
+    .carousel article {
+      width: calc((100cqi - 40px) / 3);
+      flex: none;
+    }
+    .carousel .review-grid.duplicate {
+      display: none;
+    }
+    .carousel .review-viewport:global([data-brand-loop='true']) .duplicate {
+      display: flex;
+    }
+    @media (prefers-reduced-motion: reduce), (scripting: none) {
+      .carousel .review-grid { padding-right: 0; }
+      .carousel .review-viewport { scrollbar-width: auto; }
+      .carousel article { scroll-snap-align: start; }
+      .carousel .review-viewport { scroll-snap-type: x proximity; }
     }
   }
 </style>

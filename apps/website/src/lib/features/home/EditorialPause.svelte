@@ -4,17 +4,18 @@
   import { responsivePhoto } from '../catalog/responsiveImages';
   import VisitLabel from '../contact/VisitLabel.svelte';
   import ScenePhotograph from './ScenePhotograph.svelte';
-  import type { SceneBackground } from './homeScenes';
+  import { roadScenes } from './roadScenes';
   let {
+    current = 0,
     onContact,
-    background,
   }: {
+    current?: number;
     onContact: (message: string, opener?: EventTarget | null) => void;
-    background?: SceneBackground;
   } = $props();
+  const background = $derived(roadScenes.pause[current]);
 </script>
 
-<section id="proximo-passo" class="editorial-pause" aria-labelledby="editorial-pause-title">
+<section id="proximo-passo" class="editorial-pause" class:panorama={background && background.width >= 3 * background.height} class:matched={background?.saturation !== undefined} aria-labelledby="editorial-pause-title">
   <div class="pause-landscape" aria-hidden="true">
     {#if background}<ScenePhotograph {background} />{:else}
       <img
@@ -267,6 +268,28 @@
     }
     to {
       transform: translate3d(0, 8vh, 0);
+    }
+  }
+  .matched .pause-landscape::before {
+    background: linear-gradient(90deg, #090a0dc4, #0c0d1059 55%, #0c0d1078),
+      linear-gradient(0deg,#07080ac2,transparent 65%);
+  }
+  @media (max-width: 700px) {
+    .matched .pause-landscape::before {
+      background: linear-gradient(90deg,#090a0dac,#0c0d105e),linear-gradient(0deg,#08090bc4,transparent 75%);
+    }
+  }
+  @media (max-width: 700px) {
+    /* Keep the vehicle between the copy and the actions on narrow screens. */
+    .editorial-pause.panorama > .pause-landscape {
+      inset: 0;
+      height: 100%;
+      animation: none;
+      transform: none;
+      will-change: auto;
+    }
+    .panorama .pause-note {
+      max-width: clamp(218px, 56vw, 270px);
     }
   }
 </style>

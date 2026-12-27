@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { tick } from 'svelte';
   import { Check, ChevronDown } from 'lucide-svelte';
   import { brandLogo } from '$lib/brandLogos';
@@ -16,6 +17,9 @@
     subtle = false,
     disabled = false,
     showBrandLogos = false,
+    optionContent,
+    boundary,
+    placement = 'auto',
   }: {
     id: string;
     label: string;
@@ -28,6 +32,9 @@
     subtle?: boolean;
     disabled?: boolean;
     showBrandLogos?: boolean;
+    optionContent?: Snippet<[number]>;
+    boundary?: string;
+    placement?: 'auto' | 'below';
   } = $props();
   let root: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -52,11 +59,13 @@
   function measurePosition() {
     const bounds = trigger.getBoundingClientRect();
     const viewport = window.visualViewport;
-    const top = viewport?.offsetTop ?? 0;
-    const bottom = top + (viewport?.height ?? window.innerHeight);
+    const region = boundary ? root.closest(boundary)?.getBoundingClientRect() : undefined;
+    const origin = viewport?.offsetTop ?? 0;
+    const top = Math.max(origin, region?.top ?? origin);
+    const bottom = Math.min(origin + (viewport?.height ?? window.innerHeight), region?.bottom ?? Infinity);
     const below = bottom - bounds.bottom - 16;
     const over = bounds.top - top - 16;
-    const nextAbove = below < Math.min(280, options.length * 44 + 12) && over > below;
+    const nextAbove = placement === 'auto' && below < Math.min(280, options.length * 44 + 12) && over > below;
     const nextHeight = Math.max(44, Math.min(280, nextAbove ? over : below));
     return () => {
       above = nextAbove;
@@ -65,6 +74,13 @@
   }
   async function reveal(index = Math.max(0, selected)) {
     if (disabled || !options.length) return;
+    // Make room for a few options on short screens before opening downwards.
+    if (placement === 'below' && !trigger.closest('dialog[open]')) {
+      const viewport = window.visualViewport;
+      const edge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight);
+      const needed = trigger.getBoundingClientRect().bottom + Math.min(options.length, 3) * 44 + 28 - edge;
+      if (needed > 0) window.scrollBy({ top: needed, behavior: 'instant' });
+    }
     measurePosition()();
     active = index;
     open = true;
@@ -134,6 +150,8 @@
       const query = normalize(typed);
       const repeated = [...query].every((letter) => letter === query[0]);
       const start = open ? active : selected;
+      // A longer prefix can still match the active brand above its models.
+      if (optionContent && open && !repeated && normalize(options[active]?.label ?? '').startsWith(query)) return;
       const candidates = options.map(
         (_, index) => (Math.max(0, start) + 1 + index) % options.length,
       );
@@ -227,7 +245,9 @@
           onclick={() => commit(index)}
           onkeydown={keydown}
         >
-          <span class="option-label"
+          {#if optionContent}
+            {@render optionContent(index)}
+          {:else}<span class="option-label"
             >{#if showBrandLogos && option.value && brandLogo(option.value)}<img
                 class="option-logo"
                 src={brandLogo(option.value)}
@@ -235,7 +255,7 @@
                 width="30"
                 height="22"
               />{/if}<span>{option.label}</span></span
-          >{#if option.value === value}<Check size={14} aria-hidden="true" />{/if}
+          >{/if}{#if option.value === value}<Check size={14} aria-hidden="true" />{/if}
         </button>
       {/each}
     </div>{/if}

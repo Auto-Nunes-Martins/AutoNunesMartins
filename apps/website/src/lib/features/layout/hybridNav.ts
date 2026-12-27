@@ -21,6 +21,7 @@ export function compactNavProgress(
 export function hybridNav(header: HTMLElement, initial: Options) {
   let options = initial;
   const root = header.parentElement!;
+  const phone = matchMedia('(max-width: 700px)');
   const mobile = matchMedia('(max-width: 700px), (pointer: coarse)');
   let geometry: { heroBottom: number; statsTop?: number } | undefined;
   let lastPinned: boolean | undefined;
@@ -34,12 +35,14 @@ export function hybridNav(header: HTMLElement, initial: Options) {
     header.removeAttribute('aria-hidden');
   };
   const draw = () => {
+    // The contact dialog fixes the body, which temporarily reports zero scroll.
+    if (document.documentElement.classList.contains('contact-scroll-locked')) return;
     if (!options.enabled) {
       return reset;
     }
     const y = Math.max(0, window.scrollY);
-    // The header cannot pin in the first 100px, regardless of the hero's height.
-    if (y >= 100 && !geometry) {
+    // The desktop header only needs the measured position after the first 100px.
+    if (!phone.matches && y >= 100 && !geometry) {
       const hero = root.querySelector<HTMLElement>('.home-hero, .site-intro');
       if (!hero) return reset;
       const stats = mobile.matches ? null : root.querySelector<HTMLElement>('.site-stats');
@@ -48,7 +51,10 @@ export function hybridNav(header: HTMLElement, initial: Options) {
         statsTop: stats ? stats.getBoundingClientRect().top + y : undefined,
       };
     }
-    const state = compactNavProgress(y, geometry?.heroBottom ?? 0, innerHeight, geometry?.statsTop);
+    // On phones, keep the same opaque navigation available throughout the journey.
+    const state = phone.matches
+      ? { pinned: true, progress: 1 }
+      : compactNavProgress(y, geometry?.heroBottom ?? 0, innerHeight, geometry?.statsTop);
     // Never fade a menu or a keyboard target out from under its current user.
     const wasPinned = y > 100 && root.classList.contains('nav-pinned');
     const engaged =

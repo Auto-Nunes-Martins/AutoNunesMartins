@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { emptyStock, type PublicVehicle } from '$lib/publicVehicles';
 vi.mock('./publicVehicles', () => ({ loadPublicStock: vi.fn() }));
 import { publicSitemap } from './publicSitemap';
+import { services, servicePath } from '../features/services/services';
 
 const vehicle = (index: number): PublicVehicle => ({
   slug: `audi-a3-2020-${index.toString(16).padStart(12, '0')}`,
@@ -39,6 +40,9 @@ describe('public sitemap', () => {
       expect(xml).toContain(`<loc>https://stand.example/viaturas/${vehicle(i).slug}</loc>`);
     expect(xml).toContain('<loc>https://stand.example/</loc>');
     expect(xml).toContain('<loc>https://stand.example/quem-somos</loc>');
+    expect(xml).toContain('<loc>https://stand.example/contactos</loc>');
+    for (const service of services)
+      expect(xml).toContain(`<loc>https://stand.example${servicePath(service.slug)}</loc>`);
     expect(xml).toContain('<loc>https://stand.example/viaturas?pagina=2</loc>');
     expect(xml).toContain('<loc>https://stand.example/viaturas?marca=Audi</loc>');
     expect(xml).not.toMatch(/demo|favoritos|comparar|lastmod|pagina=1|pageSize/);

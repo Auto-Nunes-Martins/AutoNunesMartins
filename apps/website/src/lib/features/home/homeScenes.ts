@@ -13,7 +13,9 @@ export type SceneBackground = {
   focus: string;
   mobileFocus: string;
   theme?: VisitTheme;
+  rightEdgeSubject?: boolean;
   exposure?: number;
+  saturation?: number;
 };
 const scene = (
   wide: keyof typeof homeSceneImages,

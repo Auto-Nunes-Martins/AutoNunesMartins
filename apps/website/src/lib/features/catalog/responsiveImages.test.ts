@@ -51,10 +51,10 @@ describe('featured photo preload and image cover demand', () => {
   );
   it('includes the full wide source behind the desktop and mobile cover crop', () => {
     const sizes = featuredPhotoSizesForRatio(3);
-    expect(sizes).toContain('calc(calc(100vw - 40px) * 1.621622)');
-    expect(sizes).toContain('calc(43.332vw * 1.818182)');
-    expect(sizes).toContain('calc(min(43.332vw, 771px) * 1.818182)');
-    expect(1.621622 * 1.85).toBeGreaterThanOrEqual(3);
-    expect(1.818182 * 1.65).toBeGreaterThanOrEqual(3);
+    expect(sizes).toContain('calc(100vw * 1.6875)');
+    expect(sizes).toContain('calc(min(81vw, 728px) * 1.6875)');
+    expect(sizes).toContain('calc(43.56vw * 1.6875)');
+    expect(sizes).toContain('calc(min(44.2vw, 785px) * 1.6875)');
+    expect(1.6875 * 16 / 9).toBe(3);
   });
 });

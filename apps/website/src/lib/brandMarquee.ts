@@ -1,8 +1,10 @@
-/** Slow, seamless mobile passage with native touch scrolling and explicit interaction pauses. */
-export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
+/** Slow, seamless passage with native touch scrolling and explicit interaction pauses. */
+export function brandMarquee(node: HTMLElement, initial = { paused: false }, media = '(max-width: 700px)', byCard?: string) {
   const primary = node.querySelector<HTMLElement>('[data-brand-primary]');
   if (!primary) return;
-  const mobile = matchMedia('(max-width: 700px)');
+  const enabled = matchMedia(media);
+  const paged = byCard ? matchMedia(byCard) : null;
+  let advanceTimer: ReturnType<typeof setTimeout> | undefined;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let visible = false,
     hovered = false,
@@ -21,7 +23,7 @@ export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
     !paused &&
     visible &&
     !document.hidden &&
-    mobile.matches &&
+    enabled.matches &&
     !reduced.matches &&
     period > viewportWidth + 1 &&
     !hovered &&
@@ -29,6 +31,8 @@ export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
     !resting &&
     !node.contains(document.activeElement);
   function stop() {
+    clearTimeout(advanceTimer);
+    advanceTimer = undefined;
     cancelAnimationFrame(frame);
     frame = 0;
     previousTime = 0;
@@ -45,15 +49,33 @@ export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
     node.scrollLeft = position;
     frame = requestAnimationFrame(step);
   }
+  // Give each complete row time to read. Native smooth scrolling can settle
+  // on a whole card even if the pointer arrives halfway through a move.
+  function advance() {
+    advanceTimer = undefined;
+    if (!canRun() || !paged?.matches || !primary?.childElementCount) return;
+    const stride = period / primary.childElementCount;
+    const current = Math.round(node.scrollLeft / stride) % primary.childElementCount;
+    const start = current * stride;
+    if (node.scrollLeft >= period - 1) node.scrollLeft = start;
+    node.scrollTo({ left: start + stride, behavior: 'smooth' });
+    advanceTimer = setTimeout(advance, 5200);
+  }
   function refresh() {
     if (!alive) return;
     node.dataset.brandLoop = String(
-      mobile.matches && !reduced.matches && period > viewportWidth + 1,
+      enabled.matches && !reduced.matches && period > viewportWidth + 1,
     );
     if (!canRun()) {
       stop();
       return;
     }
+    if (paged?.matches) {
+      if (frame) stop();
+      if (!advanceTimer) advanceTimer = setTimeout(advance, 5200);
+      return;
+    }
+    if (advanceTimer) stop();
     if (!frame) {
       position = node.scrollLeft % period;
       node.scrollLeft = position;
@@ -61,11 +83,16 @@ export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
     }
   }
   function measure() {
+    const oldPeriod = period;
     period = primary!.getBoundingClientRect().width;
+    if (paged?.matches && oldPeriod && period !== oldPeriod && primary!.childElementCount) {
+      const count = primary!.childElementCount;
+      node.scrollLeft = Math.round(node.scrollLeft * count / oldPeriod) * period / count;
+    }
     // ResizeObserver owns geometry; the animation only advances scrollLeft.
     viewportWidth = node.clientWidth;
     node.dataset.brandLoop = String(
-      mobile.matches && !reduced.matches && period > viewportWidth + 1,
+      enabled.matches && !reduced.matches && period > viewportWidth + 1,
     );
     refresh();
   }
@@ -107,7 +134,8 @@ export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
   observer.observe(node);
   resize.observe(node);
   resize.observe(primary);
-  mobile.addEventListener('change', measure);
+  paged?.addEventListener('change', measure);
+  enabled.addEventListener('change', measure);
   reduced.addEventListener('change', measure);
   document.addEventListener('visibilitychange', refresh);
   node.addEventListener('pointerdown', down);
@@ -130,7 +158,8 @@ export function brandMarquee(node: HTMLElement, initial = { paused: false }) {
       clearTimeout(restTimer);
       observer.disconnect();
       resize.disconnect();
-      mobile.removeEventListener('change', measure);
+      paged?.removeEventListener('change', measure);
+      enabled.removeEventListener('change', measure);
       reduced.removeEventListener('change', measure);
       document.removeEventListener('visibilitychange', refresh);
       node.removeEventListener('pointerdown', down);

@@ -32,9 +32,9 @@ dialog::backdrop {
 .contact-scrim {
   position: absolute;
   inset: 0;
-  background: #000b;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgb(8 10 14 / 34%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   touch-action: none;
 }
 .contact-viewport {
@@ -67,17 +67,15 @@ dialog::backdrop {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 9px;
+  box-shadow: 0 12px 60px rgb(0 0 0 / 32%), 0 2px 8px rgb(0 0 0 / 10%);
 }
 :global(html.contact-scroll-locked) {
   overflow: hidden;
   overscroll-behavior: none;
 }
 :global(html.contact-scroll-locked body) {
-  position: fixed;
-  top: var(--contact-scroll-top);
-  left: var(--contact-scroll-left);
-  width: 100%;
-  overflow: hidden;
+  /* Do not turn the body into a second scroll container when the root locks. */
+  overflow-x: clip;
 }
 .dialog-close {
   position: absolute;
@@ -187,6 +185,28 @@ dialog::backdrop {
       opacity: 1;
       transform: none;
     }
+  }
+}
+@media (max-width: 700px) {
+  .contact-dialog .contact-panel {
+    padding: 26px 21px 20px;
+  }
+  .contact-dialog .contact-panel > .kicker {
+    margin-bottom: 16px;
+  }
+  .contact-dialog .contact-panel > h2 {
+    font-size: clamp(22px, 6.9vw, 32px);
+    margin-bottom: 14px;
+  }
+  .contact-dialog h2 br {
+    display: none;
+  }
+  .contact-dialog .contact-panel > form {
+    margin-top: 16px;
+  }
+  .contact-dialog .dialog-close {
+    top: 10px;
+    right: 10px;
   }
 }
 .contact-dialog .pill {

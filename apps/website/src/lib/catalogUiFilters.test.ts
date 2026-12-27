@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogUiParams, catalogYearOptions, normalizeCatalogUi } from './catalogUiFilters';
+import { catalogUiParams, catalogYearOptions, normalizeCatalogUi, splitCatalogParams } from './catalogUiFilters';
 
 describe('visible public catalog filters', () => {
   it('changes discount ordering while retaining filters and resetting pagination', () => {
@@ -7,7 +7,16 @@ describe('visible public catalog filters', () => {
     expect(selected.toString()).toBe('marca=Audi&ordem=desconto_desc');
     expect(normalizeCatalogUi(selected).toString()).toBe(selected.toString());
   });
-  it('removes invisible filters and resets the page, retaining supported filters and unknown validation inputs', () => {
+  it('keeps arbitrary campaign data separate when editing and clearing filters', () => {
+    const original = new URLSearchParams('tag=a&preco_max=10000&tag=b&new%5B%5D=x&pagina=2');
+    const changed = catalogUiParams(original, 'marca', 'Audi');
+    const { filters, extras } = splitCatalogParams(changed);
+    expect(filters.toString()).toBe('preco_max=10000&marca=Audi');
+    expect(extras.toString()).toBe('tag=a&tag=b&new%5B%5D=x');
+    expect(splitCatalogParams(extras).filters.size).toBe(0);
+    expect(original.toString()).toBe('tag=a&preco_max=10000&tag=b&new%5B%5D=x&pagina=2');
+  });
+  it('removes invisible filters and resets the page while keeping extra URL parameters', () => {
     const clean = normalizeCatalogUi(
       new URLSearchParams(
         'marca=Audi&modelo=A3&preco_min=1000&preco_max=30000&km_min=1&km_max=50000&transmissao=MANUAL&combustivel=DIESEL&pagina=2&unknown=x',

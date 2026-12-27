@@ -100,24 +100,20 @@ export function relatedCardImageSizes(
   return `(max-width: 700px) ${cover(mobile)}, (max-width: 1000px) ${cover(slot(2))}, ${cover(slot(3))}`;
 }
 
-// Match the permanent hero's grid, including the tablet gap and its capped canvas.
-// sizes describes CSS pixels; the browser applies device density.
-export const featuredPhotoSizes =
-  '(max-width: 700px) calc(100vw - 40px), (max-width: 1050px) 43.332vw, min(43.332vw, 771px)';
+// Mirror the 16:9 hero grid in the preload and image before the first decode.
+// The desktop photo takes 1.12 / 2.12 of the frame after its 6% column gap.
+function featuredSizes(factor: number) {
+  const slot = (width: string) => factor > 1 ? `calc(${width} * ${factor})` : width;
+  return [
+    '(max-width: 700px) ' + slot('100vw'),
+    '(max-width: 1000px) and (max-aspect-ratio: 4/5) ' + slot('min(81vw, 728px)'),
+    '(max-width: 1000px) ' + slot('43.56vw'),
+    slot('min(44.2vw, 785px)'),
+  ].join(', ');
+}
 
-/** Seed the same cover demand in preload and img before the first decode.
- * Keep the existing conservative grid width for portraits and missing metadata.
- */
+export const featuredPhotoSizes = featuredSizes(1);
 export function featuredPhotoSizesForRatio(ratio = 0) {
-  if (!Number.isFinite(ratio) || ratio <= 1.65) return featuredPhotoSizes;
-  const cover = (width: string, frameRatio: number) => {
-    if (ratio <= frameRatio) return width;
-    const factor = Math.ceil((ratio / frameRatio) * 1_000_000) / 1_000_000;
-    return `max(${width}, calc(${width} * ${factor}))`;
-  };
-  return (
-    `(max-width: 700px) ${cover('calc(100vw - 40px)', 1.85)}, ` +
-    `(max-width: 1050px) ${cover('43.332vw', 1.65)}, ` +
-    cover('min(43.332vw, 771px)', 1.65)
-  );
+  if (!Number.isFinite(ratio) || ratio <= 16 / 9) return featuredPhotoSizes;
+  return featuredSizes(Math.ceil((ratio * 9 / 16) * 1_000_000) / 1_000_000);
 }

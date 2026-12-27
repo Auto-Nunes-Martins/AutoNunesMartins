@@ -207,4 +207,9 @@
       margin-top: 10px;
     }
   }
+  @media (max-width: 359px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
+    .stat:nth-child(even) { border-left: 1px solid var(--line); }
+    p { margin-top: 6px; font-size: 10px; }
+  }
 </style>

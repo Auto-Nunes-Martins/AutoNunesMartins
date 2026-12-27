@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { standTrust } from '../about/standTrust';
   import Accordion from './Accordion.svelte';
   const defaultQuestions = [
     {
@@ -19,24 +20,34 @@
   ];
   let {
     questions = defaultQuestions,
+    includeStand = false,
     heading = 'Perguntas frequentes',
     showIntro = false,
   }: {
     questions?: { question: string; answer: string }[];
     heading?: string;
+    includeStand?: boolean;
     showIntro?: boolean;
   } = $props();
+  const [years, sales] = standTrust.metrics;
+  const items = $derived(includeStand && years && sales ? [...questions, {
+    question: 'Quem é a Auto Nunes Martins?',
+    answer: `Somos um stand de automóveis em Castelo Branco. Em ${years.value} anos de atividade, vendemos mais de ${sales.value} viaturas.`,
+  }] : questions);
 </script>
 
-<section class="site-faq" aria-labelledby="faq-heading">
+<section class="site-faq" class:with-stand={items !== questions} aria-labelledby="faq-heading">
   <div class="faq-heading">
     <h2 id="faq-heading">{heading}<span>.</span></h2>
     {#if showIntro}<p>Visitar, guardar, conhecer melhor.<br />O essencial, sem complicar.</p>{/if}
   </div>
-  <Accordion items={questions} idPrefix="faq" />
+  <Accordion {items} idPrefix="faq" />
 </section>
 
 <style>
+  @media (min-width: 701px) {
+    .with-stand :global(.faq-item:last-child) { display: none; }
+  }
   .site-faq {
     width: var(--site-frame, 90%);
     max-width: var(--site-frame-max, 1720px);

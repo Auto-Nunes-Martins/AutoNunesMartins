@@ -8,12 +8,10 @@
   let {
     showContacts = true,
     compact = false,
-    contactHref = '/#contactos',
     onContact,
   }: {
     showContacts?: boolean;
     compact?: boolean;
-    contactHref?: string;
     onContact?: (event: MouseEvent) => void;
   } = $props();
 </script>
@@ -43,7 +41,7 @@
       <nav aria-label="Navegação do rodapé">
         <a href="/viaturas">Viaturas</a>
         <a href="/quem-somos">Quem somos</a>
-        <a href={contactHref}>Morada e horário <ArrowUpRight size={14} aria-hidden="true" /></a>
+        <a href="/contactos">Contactos e horários <ArrowUpRight size={14} aria-hidden="true" /></a>
       </nav>
     </div>
     {#if showContacts}
@@ -431,6 +429,17 @@
       flex-direction: column;
       align-items: flex-start;
       gap: 0;
+    }
+  }
+  @media (max-width: 380px) {
+    .condensed .top {
+      gap: 12px;
+    }
+    .condensed nav a {
+      white-space: normal;
+    }
+    .condensed nav a :global(svg) {
+      flex-shrink: 0;
     }
   }
 </style>

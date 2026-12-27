@@ -3,8 +3,13 @@ export function lockContactViewport(dialog: HTMLDialogElement, panel: HTMLElemen
   const root = document.documentElement;
   const viewport = window.visualViewport;
   const { scrollX: x, scrollY: y } = window;
-  root.style.setProperty('--contact-scroll-top', `${-y}px`);
-  root.style.setProperty('--contact-scroll-left', `${-x}px`);
+  // Keep the document in flow so sticky content and scroll-driven effects stay in place.
+  function preservePosition() {
+    if (window.scrollX !== x || window.scrollY !== y) {
+      window.scrollTo({ left: x, top: y, behavior: 'instant' });
+    }
+  }
+  window.addEventListener('scroll', preservePosition);
   root.classList.add('contact-scroll-locked');
   let frame = 0;
 
@@ -48,9 +53,8 @@ export function lockContactViewport(dialog: HTMLDialogElement, panel: HTMLElemen
     viewport?.removeEventListener('scroll', schedule);
     window.removeEventListener('resize', schedule);
     panel.removeEventListener('focusin', schedule);
+    window.removeEventListener('scroll', preservePosition);
     root.classList.remove('contact-scroll-locked');
-    root.style.removeProperty('--contact-scroll-top');
-    root.style.removeProperty('--contact-scroll-left');
-    window.scrollTo({ left: x, top: y, behavior: 'instant' });
+    preservePosition();
   };
 }

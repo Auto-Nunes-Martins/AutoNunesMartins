@@ -22,13 +22,38 @@ beforeEach(() => {
   vi.mocked(loadPublicBrands).mockReset().mockResolvedValue(brandDirectory);
 });
 describe('catalogue URL restoration', () => {
+  it.each([
+    ['preco_max=10000&gad_source=1&gad_campaignid=42&gbraid=example', 'preco_max=10000'],
+    ['utm_source=google&future_tag=x&future_tag=y&extra%5B%5D=1', ''],
+    [
+      'marca=Audi&fbclid=example&ordem=preco_asc&pagina=2&pageSize=9',
+      'marca=Audi&ordem=preco_asc&pagina=2&pageSize=9',
+    ],
+    ['tag=x&q=BMW&combustivel=DIESEL&tag=y', 'q=BMW&combustivel=DIESEL'],
+    ['preco_max=bad&tracking=1&preco_max=10000', 'preco_max=bad&preco_max=10000'],
+  ])('passes only catalogue fields to stock without redirecting %s', async (query, expected) => {
+    vi.mocked(loadPublicStock).mockResolvedValue(emptyStock('ready'));
+    await run('?' + query);
+    expect(loadPublicStock).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(loadPublicStock).mock.calls[0]?.[0].toString()).toBe(expected);
+  });
+
+  it('keeps campaign parameters on a necessary pagination redirect', async () => {
+    const stock = emptyStock('ready');
+    Object.assign(stock.catalog, { page: 8, totalPages: 2, total: 14 });
+    vi.mocked(loadPublicStock).mockResolvedValue(stock);
+    await expect(run('?marca=Audi&tracking=one&pagina=8&tracking=two')).rejects.toMatchObject({
+      status: 307,
+      location: '/viaturas?marca=Audi&tracking=one&pagina=2&tracking=two',
+    });
+  });
   it('loads year choices without the selected year so the dropdown can change directly to another year', async () => {
     const selected = emptyStock('ready');
     selected.catalog.facets.year = { min: 2022, max: 2022 };
     const choices = emptyStock('ready');
     choices.catalog.facets.year = { min: 2020, max: 2024 };
     vi.mocked(loadPublicStock).mockResolvedValueOnce(selected).mockResolvedValueOnce(choices);
-    expect(await run('?marca=Audi&ano_min=2022')).toEqual({
+    expect(await run('?marca=Audi&ano_min=2022&new_campaign=1')).toEqual({
       stock: selected,
       catalogYearRange: { min: 2020, max: 2024 },
       brandDirectory,

@@ -114,6 +114,8 @@
 <WebsiteIconHead />
 <NavigationProgress />
 {@render children()}
-<WhatsAppContact />
+{#if $page.url.pathname !== '/contactos' && !$page.url.pathname.startsWith('/servicos/')}
+  <WhatsAppContact />
+{/if}
 <NotificationHost />
 <ConsentPanel />

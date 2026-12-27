@@ -5,12 +5,14 @@
 
   let {
     onContact,
+    mobileActions,
     background = homeScenes.visit,
-  }: { onContact: (event: MouseEvent) => void; background?: SceneBackground } = $props();
+  }: { onContact: (event: MouseEvent) => void; mobileActions?: import('svelte').Snippet; background?: SceneBackground } = $props();
 </script>
 
 <VisitSection
   id="contactos"
+  {mobileActions}
   {background}
   backgroundTone="original"
   formTreatment="original"
@@ -21,4 +23,4 @@
   mapArtwork="original"
   harmonizedTypography
 />
-<CompactFooter showContacts={false} compact contactHref="#contactos" {onContact} />
+<CompactFooter showContacts={false} compact {onContact} />

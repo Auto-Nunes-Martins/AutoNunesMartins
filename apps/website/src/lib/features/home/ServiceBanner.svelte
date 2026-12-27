@@ -11,6 +11,7 @@
   import { logoDark, logoDarkSrcset } from '$lib/localAssets';
   import { serviceBannerImage as interiorPhoto } from '$lib/serviceBannerImage';
   import { coverImageSizes } from '$lib/coverImageSizes';
+  import { services, servicePath } from '../services/services';
 
   let {
     onContact,
@@ -22,38 +23,14 @@
     titleId?: string;
   } = $props();
 
-  const services = [
-    {
-      title: 'Consultoria automóvel',
-      icon: Compass,
-      copy: 'Conte-nos o que procura no seu próximo automóvel.',
-    },
-    {
-      title: 'Retoma do seu veículo',
-      icon: ArrowLeftRight,
-      copy: 'Fale connosco sobre a viatura que quer trocar.',
-    },
-    {
-      title: 'Revisão e preparação',
-      icon: Wrench,
-      copy: 'Conheça os detalhes da preparação da sua viatura.',
-    },
-    {
-      title: 'Viaturas com garantia',
-      icon: ShieldCheck,
-      copy: 'Esclareça a cobertura e as condições da garantia.',
-    },
-    {
-      title: 'Financiamento',
-      icon: Wallet,
-      copy: 'Converse com a equipa sobre financiamento e condições.',
-    },
-    {
-      title: 'Assistência pós-venda',
-      icon: Headphones,
-      copy: 'A conversa continua também depois da compra.',
-    },
-  ];
+  const icons = {
+    'consultoria-automovel': Compass,
+    retoma: ArrowLeftRight,
+    'revisao-e-preparacao': Wrench,
+    garantia: ShieldCheck,
+    financiamento: Wallet,
+    'assistencia-pos-venda': Headphones,
+  };
 </script>
 
 <div class="home-services" {id}>
@@ -111,24 +88,18 @@
         </div>
         <div class="service-list">
           {#each services as service}
-            <button
-              class="service-row"
-              onclick={(event) =>
-                onContact(
-                  `Gostava de saber mais sobre ${service.title.toLocaleLowerCase('pt-PT')}.`,
-                  event.currentTarget,
-                )}
-            >
+            {@const Icon = icons[service.slug]}
+            <a class="service-row" href={servicePath(service.slug)}>
               <span class="service-icon"
-                ><service.icon size={29} strokeWidth={1.35} aria-hidden="true" /></span
+                ><Icon size={29} strokeWidth={1.35} aria-hidden="true" /></span
               >
               <span class="service-copy"
-                ><span class="service-title">{service.title}</span><span class="service-description"
+                ><span class="service-short">{service.short}</span><span class="service-title">{service.title}</span><span class="service-description"
                   >{service.copy}</span
                 ></span
               >
               <ArrowUpRight class="service-arrow" size={15} aria-hidden="true" />
-            </button>
+            </a>
           {/each}
         </div>
       </div>
@@ -137,6 +108,7 @@
 </div>
 
 <style>
+  .service-short { display: none; }
   .home-services {
     width: 100%;
     margin: var(--site-space-section, 86px) auto 0;
@@ -149,7 +121,8 @@
   p {
     margin: 0;
   }
-  button {
+  button, .service-row {
+    text-decoration: none;
     font: inherit;
     color: inherit;
     cursor: pointer;
@@ -157,7 +130,7 @@
     border: 0;
     background: transparent;
   }
-  button:focus-visible {
+  button:focus-visible, .service-row:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 4px;
   }
@@ -336,7 +309,7 @@
   .essential h2 {
     font-size: 20px;
   }
-  .service-banner button:focus-visible {
+  .service-banner :is(button, .service-row):focus-visible {
     outline-color: var(--red, #e30613);
   }
   .service-banner .service-row:focus-visible .service-icon {

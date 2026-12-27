@@ -121,6 +121,7 @@
     pointer-events: none;
   }
   @media (max-width: 700px) {
+    :global(body:has(.site-home)) .whatsapp-float { display: none; }
     .before-home-stats {
       visibility: hidden;
       pointer-events: none;

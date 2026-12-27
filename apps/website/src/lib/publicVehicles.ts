@@ -210,7 +210,7 @@ export function publicCatalogSeo(params: URLSearchParams, origin: string, stock:
         v.value.toLowerCase() === params.get('modelo')?.toLowerCase(),
     )?.value ?? '';
   const label = [brand, model].filter(Boolean).join(' ');
-  const heading = label ? `${label} usados` : 'Viaturas';
+  const heading = label ? `${label} usados` : 'Viaturas disponíveis';
   const canonical = new URL('/viaturas', origin);
   for (const key of [
     'q',

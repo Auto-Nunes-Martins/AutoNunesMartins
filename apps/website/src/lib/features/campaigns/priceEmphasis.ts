@@ -15,7 +15,8 @@ export function priceEmphasis(node: HTMLElement, initialVehicle?: string) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const pointer = matchMedia('(hover: hover) and (pointer: fine)');
   const mobile = matchMedia('(max-width: 700px)');
-  const hoverTargets = [...feature.querySelectorAll<HTMLElement>('.hd-photo, .hd-price-motion')];
+  // The arrows and scrubber are siblings of the photo link inside the same stage.
+  const hoverTargets = [...feature.querySelectorAll<HTMLElement>('.hd-photo-stage, .hd-price-motion')];
   let pointerInside = pointer.matches && hoverTargets.some((target) => target.matches(':hover'));
   let visible = false;
   let entered = feature.dataset.carouselEntered === 'true';
@@ -39,7 +40,7 @@ export function priceEmphasis(node: HTMLElement, initialVehicle?: string) {
     );
   };
   const interacting = () =>
-    (pointer.matches && pointerInside) || !!feature.querySelector('.hd-photo:focus-visible');
+    (pointer.matches && pointerInside) || !!feature.querySelector('.hd-photo-stage :focus-visible');
   const remember = (next: Animation) => {
     animation = next;
     void next.finished

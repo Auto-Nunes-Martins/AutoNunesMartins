@@ -157,15 +157,15 @@
         src={background?.src ?? forest}
         srcset={background?.portrait ?? `${forestSmall} 640w, ${forest} 1280w`}
         style:object-position={background ? background.mobileFocus : undefined}
-        style:filter={background
+        style:filter={background?.saturation !== undefined ? `saturate(${background.saturation}) brightness(${background.exposure ?? 1})` : background
           ? `saturate(.45) blur(${photoBlur}px)${background.exposure === undefined ? '' : ` brightness(${background.exposure})`}`
           : undefined}
-        style:transform={background ? `scale(${photoZoom})` : undefined}
+        style:transform={background && background.saturation === undefined ? `scale(${photoZoom})` : undefined}
         sizes={background
           ? '(max-width: 700px) calc(116.25vw - 46.5px), max(25.5vw, 450px)'
           : '(max-width: 700px) calc(100vw - 40px), 34vw'}
-        width={background ? crop.width : 1280}
-        height={background ? crop.height : 1707}
+        width={background?.saturation !== undefined ? background.width : background ? crop.width : 1280}
+        height={background?.saturation !== undefined ? background.height : background ? crop.height : 1707}
         alt=""
         loading="lazy"
         decoding="async"
@@ -597,5 +597,8 @@
       opacity: 1;
       transform: none;
     }
+  }
+  .discover.discover .discover-landscape::after {
+    background: linear-gradient(90deg, #090a0dbe, #0c0d1038 86%), linear-gradient(0deg,#07080aba,transparent 58%);
   }
 </style>

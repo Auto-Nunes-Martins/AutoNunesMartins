@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
+  import { standSocialImage } from '$lib/socialImages';
   import PreferredBrandImage from '$lib/components/PreferredBrandImage.svelte';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { ArrowUpRight, ArrowDown } from 'lucide-svelte';
@@ -12,12 +13,13 @@
   const canonical = $derived(new URL('/quem-somos', $page.url.origin).href);
 </script>
 
-<PreferredBrandImage {canonical} />
+<PreferredBrandImage {canonical} image={standSocialImage.image} />
 
 <SocialMetadata
   title="Quem somos — Auto Nunes Martins"
   description="Conheça a Auto Nunes Martins e encontre os contactos para esclarecer dúvidas sobre a escolha do seu próximo automóvel."
   {canonical}
+  {...standSocialImage}
 />
 
 <svelte:head>

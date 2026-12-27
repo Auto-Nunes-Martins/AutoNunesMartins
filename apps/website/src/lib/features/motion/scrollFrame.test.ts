@@ -162,11 +162,13 @@ describe('scroll action read/write integration', () => {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     };
+    const documentClasses = new Set<string>();
     const doc = {
       hidden: false,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       documentElement: {
+        classList: { contains: (name: string) => documentClasses.has(name) },
         get scrollHeight() {
           return read('page height', 2000);
         },
@@ -207,6 +209,7 @@ describe('scroll action read/write integration', () => {
       header: header as unknown as HTMLElement,
       win,
       doc,
+      documentClasses,
     };
   }
 
@@ -385,6 +388,23 @@ describe('scroll action read/write integration', () => {
     expect(header.classList.contains('catalog-nav-hidden')).toBe(false);
     scroll();
     action.destroy();
+    advance();
+    expect(root.classList.contains('nav-compact')).toBe(false);
+  });
+
+  it('keeps the pinned header in place while the contact form fixes the body', () => {
+    const { header, root, win, documentClasses } = fixture();
+    const nav = catalogNavigation(header, { enabled: true, open: false, directional: false });
+    cleanup.push(nav.destroy);
+    const scroll = win.addEventListener.mock.calls.find(([event]) => event === 'scroll')![1];
+    expect(root.classList.contains('nav-compact')).toBe(true);
+    documentClasses.add('contact-scroll-locked');
+    win.scrollY = 0;
+    scroll();
+    advance();
+    expect(root.classList.contains('nav-compact')).toBe(true);
+    documentClasses.delete('contact-scroll-locked');
+    scroll();
     advance();
     expect(root.classList.contains('nav-compact')).toBe(false);
   });

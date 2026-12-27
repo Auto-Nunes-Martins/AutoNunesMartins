@@ -1,5 +1,6 @@
 import { publicCatalogSeo, publicHref, type PublicStock } from '$lib/publicVehicles';
 import { loadPublicStock } from './publicVehicles';
+import { services, servicePath } from '../features/services/services';
 
 const escapeXml = (value: string) =>
   value.replace(
@@ -41,7 +42,11 @@ export async function publicSitemap(origin: string, loadStock = loadPublicStock)
   }
   const slugs = new Set(pages.flatMap((page) => page.catalog.items.map((vehicle) => vehicle.slug)));
   if (slugs.size !== first.catalog.total) throw new Error('Stock changed while building sitemap');
-  const locations = new Set(['/', '/quem-somos'].map((path) => new URL(path, origin).href));
+  const locations = new Set(
+    ['/', '/quem-somos', '/contactos', ...services.map(({ slug }) => servicePath(slug))].map(
+      (path) => new URL(path, origin).href,
+    ),
+  );
   for (const page of pages) {
     const params =
       page.catalog.page === 1

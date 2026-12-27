@@ -1,0 +1,459 @@
+/* A single canvas for the phone homepage. The vehicle and offer cards keep
+   their own photography, prices, actions and desktop presentation. */
+.design.site :is(.visit-quick, .reply-time, .mobile-directions, .service-short) { display:none; }
+@media (max-width: 700px) {
+  .design.site:is(.site-home, .site-service) {
+    --phone-gutter: 20px;
+    --phone-gap: clamp(52px, 15vw, 72px);
+    --site-frame: calc(100% - var(--phone-gutter) * 2);
+    --site-space-section: var(--phone-gap);
+    --site-title-section: clamp(25px, 7.65vw, 35px);
+    --site-space-heading: 22px;
+  }
+  .design.site.site-home .read-line,
+  .design.site.site-home .site-stats,
+  .design.site.site-home .site-perspective,
+  .design.site.site-home .home-choice-group .next-steps,
+  .design.site.site-home .editorial-pause,
+  .design.site.site-home .compact-footer .invitation-wrap { display: none; }
+
+  .design.site.site-home.has-address {
+    --nav-row-height: 66px;
+    --nav-compact-row-height: 66px;
+  }
+  .design.site.site-home.has-address > .stand-header {
+    border-bottom: 0;
+    background: var(--bg);
+  }
+  .design.site.site-home .home-hero {
+    background-color: var(--bg);
+  }
+  .design.site.site-home .hd-composition {
+    width: var(--site-frame);
+    padding-inline: 0;
+  }
+  .design.site.site-home .home-hero .hd-landscape {
+    mask-image: linear-gradient(transparent, black 12%, black 70%, transparent 98%);
+  }
+  .design.site.site-home:not(.dark) .home-hero .hd-landscape {
+    mask-image: linear-gradient(transparent, black 28%, transparent 68%);
+  }
+  .design.site.site-home:not(.dark) .home-hero .hd-landscape img {
+    opacity: .42;
+  }
+  .design.site.site-home:not(.dark) .home-hero .hd-landscape.curves::after {
+    background: linear-gradient(90deg, #f5f5f1cb, #f5f5f126);
+  }
+  .design.site.site-home:not(.dark) .home-hero :is(h1, .hd-title-line, .hd-town, .price-amount) {
+    color: #1a1b1e;
+    text-shadow: none;
+  }
+  .design.site.site-home:not(.dark) .hd-featured .hd-caption {
+    color: var(--text);
+    text-shadow: none;
+  }
+  .design.site.site-home:not(.dark) .hd-featured .hd-caption :is(h2, .hd-details svg, .hd-price strong) { color: var(--text); }
+  .design.site.site-home:not(.dark) .hd-featured .hd-caption .hd-specs { color: var(--muted); }
+  .design.site.site-home:not(.dark) .mobile-catalog .filter-toggle { color: var(--text); border-color: var(--line); background: transparent; }
+
+  /* Both shelves use the same inset and leave a glimpse of the next car. */
+  .design.site.site-home .stock-shelves > .showroom {
+    margin: 0 auto;
+    padding: 0;
+    width: var(--site-frame);
+  }
+  .design.site.site-home .stock-shelves > :is(.campaign-strip, .showroom)::before,
+  .design.site.site-home .stock-shelves > .campaign-strip::after { content: none; }
+  .design.site.site-home .stock-shelves .campaign-strip > :not(.campaign-inner),
+  .design.site.site-home .stock-shelves .line-window { display: none; }
+  .design.site.site-home .stock-shelves > .campaign-strip {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    background: none;
+    min-height: 0;
+    color: var(--text);
+  }
+  .design.site.site-home .stock-shelves .campaign-inner {
+    display: block;
+    margin: 0 auto;
+    width: var(--site-frame);
+    padding: 0;
+    min-height: 0;
+  }
+  .design.site.site-home .stock-shelves .campaign-rail {
+    width: calc(100% + 2 * var(--phone-gutter));
+    margin: 0 calc(-1 * var(--phone-gutter));
+    padding: 3px var(--phone-gutter) 14px;
+    gap: 14px;
+    scroll-padding-inline: var(--phone-gutter);
+  }
+  .design.site.site-home .stock-shelves .campaign-rail:not(.single) {
+    grid-auto-columns: min(84vw, 370px);
+  }
+  .design.site.site-home.has-address .stock-shelves > :is(#selecao, #campanhas) {
+    scroll-margin-top: calc(var(--nav-row-height) + 99px);
+  }
+  .design.site.site-home .stock-heading .news-filters {
+    padding: 0 2px 0 0;
+    align-self: center;
+    margin: -7px 0 0;
+    justify-items: end;
+    border: 0;
+    background: transparent;
+  }
+  .design.site.site-home .news-filters[aria-expanded=true] { color: var(--red); }
+  .design.site.site-home .showroom .catalog-note { display: none; }
+  @media (scripting: enabled) {
+    .design.site.site-home .showroom .showroom-layout {
+      row-gap: 0;
+      grid-template-rows: 0fr auto;
+    }
+    .design.site.site-home .showroom .showroom-layout:has(.catalog-controls.expanded) {
+      grid-template-rows: 1fr auto;
+    }
+    .design.site.site-home .showroom .catalog-controls {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      overflow: clip;
+      visibility: hidden;
+      opacity: 0;
+      z-index: 3;
+    }
+    .design.site.site-home .showroom .home-basic-filters { padding-bottom: 22px; }
+    .design.site.site-home .showroom .catalog-controls.expanded {
+      opacity: 1;
+      visibility: inherit;
+      overflow: visible;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .design.site.site-home .showroom .showroom-layout {
+        transition: grid-template-rows 260ms cubic-bezier(.22,.7,.25,1);
+      }
+      .design.site.site-home .showroom .catalog-controls {
+        transition: opacity 160ms ease, visibility 240ms;
+      }
+    }
+    .design.site.site-home .stock-shelves .campaign-intro,
+    .design.site.site-home .stock-shelves .showroom-heading { display: none; }
+  }
+  @media (scripting: none) {
+    .design.site.site-home .stock-shelves .campaign-intro { margin-bottom: 24px; }
+    .design.site.site-home .stock-shelves .campaign-strip + .showroom { margin-top: 40px; }
+    .design.site.site-home .filter-toggle { display: none; }
+    .design.site.site-home .mobile-catalog { grid-template-columns: 1fr; }
+  }
+  .design.site.site-home :is(.home-services .services-heading h2, .faq-heading h2, .reviews h2, #contactos .visit-heading h2) {
+    font-size: var(--site-title-section);
+    font-weight: 550;
+    letter-spacing: -.05em;
+    line-height: 1.15;
+    margin: 0;
+  }
+  .design.site.site-home .home-services {
+    margin-top: calc(var(--phone-gap) - 14px);
+    scroll-margin-top: 88px;
+  }
+  .design.site.site-home .service-banner {
+    border: 0;
+    color: var(--text);
+    background: transparent;
+    overflow: visible;
+  }
+  .design.site.site-home .service-banner::before,
+  .design.site.site-home .service-banner :is(picture, .heading-rule, .brand-column, .service-description, .service-title) {
+    display: none;
+  }
+  .design.site.site-home .service-banner .banner-content {
+    display: block;
+    width: var(--site-frame);
+    min-height: 0;
+    margin: auto;
+    padding: 0;
+  }
+  .design.site.site-home .home-services .services-heading { margin: 0 0 var(--site-space-heading); }
+  .design.site.site-home .services-heading h2::after { content: '.'; color: var(--red); }
+  .design.site.site-home .service-banner .service-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+  }
+  .design.site.site-home .service-list .service-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px 8px;
+    padding: 20px 16px 20px 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    min-width: 0;
+  }
+  .design.site.site-home .service-list .service-row:nth-child(even) { padding-inline: 20px 0; }
+  .design.site.site-home .service-list .service-row:nth-child(even)::before {
+    content: '';
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    left: 0;
+    width: 1px;
+    background: var(--line);
+  }
+  .design.site.site-home .service-list .service-row:nth-last-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .design.site.site-home .service-row .service-icon {
+    width: auto;
+    color: inherit;
+    justify-content: start;
+  }
+  .design.site.site-home .service-row .service-icon svg { width: 25px; height: 25px; }
+  .design.site.site-home .service-row .service-copy { grid-area: 2 / 1 / 3 / -1; }
+  .design.site.site-home .service-row .service-short {
+    display: block;
+    font: 500 clamp(15px,4.3vw,19px)/1.3 'ANM Inter', Arial, sans-serif;
+    letter-spacing: -.03em;
+  }
+  .design.site.site-home .service-row .service-arrow { color: var(--muted); width: 16px; height: 16px; }
+  .design.site.site-home .service-row:is(:active, :focus-visible) .service-icon { color: var(--red); }
+  .design.site.site-home .service-row:focus-visible { outline-offset: -2px; }
+  .design.site.site-home .home-choice-group { margin: 0; padding: 0; }
+  .design.site.site-home .home-choice-group .reviews { padding: var(--phone-gap) 0 0; }
+  .design.site.site-home > .site-faq[aria-labelledby] {
+    background: transparent;
+    box-shadow: none;
+    clip-path: none;
+    padding: var(--phone-gap) 0 0;
+    margin: 0 auto;
+    width: var(--site-frame);
+  }
+  .design.site.site-home .site-faq .faq-heading { margin-bottom: var(--site-space-heading); }
+  .design.site:is(.site-home, .site-service) .faq-item button {
+    min-height: 64px;
+    gap: 20px;
+    padding: 18px 0;
+    font-size: clamp(16px,4.2vw,18px);
+    letter-spacing: -.025em;
+    font-weight: 450;
+  }
+  .design.site:is(.site-home, .site-service) .faq-item .chevron { margin: 0; width: 18px; height: 18px; }
+  .design.site:is(.site-home, .site-service) .contact-panel > p.reply-time {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 0;
+  }
+  .design.site:is(.site-home, .site-service) .contact-panel > h2 { margin-bottom: 12px; }
+  .design.site:is(.site-home, .site-service) .contact-panel > form { margin-top: 16px; }
+  .design.site:is(.site-home, .site-service) .contact-dialog :is(input, select, textarea) { font-size: 16px; }
+}
+
+/* The selected theme echoes the hero behind the heading only. Each street is a
+   directions link on a phone, with no intermediary map or tiny targets. */
+@media (max-width: 700px) {
+  .site:is(.site-home, .site-service) #contactos {
+    --photo: clamp(245px, 65vw, 330px);
+    --paper: #0c0c0e;
+    --text: #f5f5f1;
+    --muted: #b6b7bd;
+    --line: #ffffff24;
+    background: var(--paper);
+    color: var(--text);
+    border: 0;
+    scroll-margin-top: 40px;
+  }
+  .site:is(.site-home, .site-service):not(.dark) #contactos {
+    --paper: var(--site-page-background, #f5f5f1);
+    --text: #18191c;
+    --muted: #52535a;
+    --line: #19192026;
+  }
+  .site:is(.site-home, .site-service) #contactos .studio-landscape {
+    height: var(--photo);
+    mask-image: linear-gradient(transparent 1%, #000 27%, #000 60%, transparent 99%);
+  }
+  .site:is(.site-home, .site-service) #contactos .studio-landscape::before {
+    background:
+      linear-gradient(90deg, #0c0c0ebd, #0c0c0e35),
+      linear-gradient(transparent 28%, #0c0c0e48 45%, transparent 75%);
+  }
+  .site:is(.site-home, .site-service):not(.dark) #contactos .studio-landscape::before {
+    background:
+      linear-gradient(90deg, #f2f2f2df, #f2f2f262),
+      linear-gradient(transparent 28%, #f2f2f2a6 45%, transparent 75%);
+  }
+  .site:is(.site-home, .site-service) #contactos .studio-inner {
+    display: block;
+    margin: 0 auto;
+    width: var(--site-frame);
+    padding: 0 0 var(--phone-gap);
+  }
+  .site:is(.site-home, .site-service) #contactos .visit-heading {
+    height: auto;
+    min-height: 0;
+    padding: calc(var(--photo) * .36) 0 36px;
+    margin: 0;
+    border: 0;
+  }
+  .site:is(.site-home, .site-service) #contactos .visit-heading h2 {
+    color: var(--text);
+    text-shadow: none;
+    max-width: none;
+  }
+  .site:is(.site-home, .site-service) #contactos :is(.mobile-body-photo,.direct-actions,.heading-line) { display:none; }
+  .site:is(.site-home, .site-service) #contactos .visit-quick {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    margin-top: 24px;
+    gap: 12px;
+  }
+  .site:is(.site-home, .site-service) #contactos .visit-quick :is(a, button) {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 52px;
+    padding: 0 18px;
+    gap: 9px;
+    font: 550 15px/1.2 'ANM Inter', Arial, sans-serif;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--text);
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+  .site:is(.site-home, .site-service) #contactos .visit-quick button {
+    justify-content: space-between;
+    color: white;
+    background: var(--red);
+    border: none;
+  }
+  .site:is(.site-home, .site-service) #contactos :is(button,a):active { opacity: .8; }
+  .site:is(.site-home, .site-service) #contactos :is(button,a):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+  .site:is(.site-home, .site-service) #contactos .location {
+    position: relative;
+    margin-top: 0;
+    padding: 0;
+    border: 0;
+    height: auto !important;
+    min-height: 0;
+    overflow: visible;
+    background: transparent;
+  }
+  .site:is(.site-home, .site-service) #contactos .location::before { content: none; }
+  .site:is(.site-home, .site-service) #contactos .location :is(.location-map, .map-preview-note, .map-resize-handle, address:has(+ .map-link), .sr-only[role="status"]) { display:none; }
+  .site:is(.site-home, .site-service) #contactos .location-copy {
+    display: block;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+  }
+  .site:is(.site-home, .site-service) #contactos :is(.location-copy,.opening-hours,.channels) h3 {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 550;
+    letter-spacing: -.035em;
+    margin: 0 0 8px;
+  }
+  .site:is(.site-home, .site-service) #contactos :is(.location-copy,.opening-hours) h3 svg { display: none; }
+  .site:is(.site-home, .site-service) #contactos .map-link {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    min-height: 74px;
+    line-height: 1.5;
+    gap: 12px;
+    margin: 0;
+    text-decoration: none;
+    color: var(--text);
+    border-bottom: 1px solid var(--line);
+  }
+  .site:is(.site-home, .site-service) #contactos .map-link .map-desktop { display:none; }
+  .site:is(.site-home, .site-service) #contactos .mobile-directions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    font-weight: 500;
+    text-align: left;
+    letter-spacing: -.025em;
+    font-size: 16px;
+  }
+  .site:is(.site-home, .site-service) #contactos .mobile-directions small {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+    font-weight: 400;
+    letter-spacing: -.01em;
+  }
+  .site:is(.site-home, .site-service) #contactos .map-link svg { color: var(--muted); width: 19px; height: 19px; }
+  .site:is(.site-home, .site-service) #contactos .mobile-directions svg { color: var(--red); }
+  .site:is(.site-home, .site-service) #contactos .contact-details {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 30px;
+    margin-top: 36px;
+  }
+  .site:is(.site-home, .site-service) #contactos .opening-hours {
+    padding: 0;
+    border: none;
+  }
+  .site:is(.site-home, .site-service) #contactos dl {
+    margin-top: 18px;
+    gap: 13px;
+    font-size: clamp(13px,3.8vw,16px);
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .site:is(.site-home, .site-service) #contactos dl > div {
+    display: grid;
+    grid-template-columns: 39% 1fr;
+    column-gap: 8px;
+  }
+  .site:is(.site-home, .site-service) #contactos dt { color: var(--muted); }
+  .site:is(.site-home, .site-service) #contactos dd { color: var(--text); white-space: normal; text-wrap: balance; }
+  .site:is(.site-home, .site-service) #contactos .channels { padding: 20px 0 0; gap: 0; border-top: 1px solid var(--line); }
+  .site:is(.site-home, .site-service) #contactos .channels > div {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: 0 10px;
+  }
+  .site:is(.site-home, .site-service) #contactos .channels h3 {
+    font-size: 15px;
+    letter-spacing: -.015em;
+    font-weight: 400;
+    gap: 7px;
+    margin: 0;
+    color: var(--muted);
+  }
+  .site:is(.site-home, .site-service) #contactos .channels a.contact-value {
+    display: flex;
+    align-items: center;
+    grid-column: 2;
+    justify-self: end;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0;
+    min-height: 44px;
+    font-size: clamp(14px,3.85vw,16px);
+    color: var(--text);
+  }
+  .site:is(.site-home, .site-service) #contactos .channels a.contact-value.email { font-size: clamp(13px,3.7vw,16px); }
+  @media (scripting: enabled) {
+    .site:is(.site-home, .site-service) #contactos .original-form-divider { display: none; }
+  }
+  @media (scripting: none) {
+    .site:is(.site-home, .site-service) #contactos .visit-quick button { display: none; }
+  }
+  @media (max-width: 359px) {
+    .site:is(.site-home, .site-service) #contactos .visit-quick :is(a,button) { padding-inline: 12px; font-size: 14px; }
+    .site:is(.site-home, .site-service) #contactos .channels h3 svg { display: none; }
+  }
+}

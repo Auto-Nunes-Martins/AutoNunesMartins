@@ -1,6 +1,7 @@
 <script lang="ts">
   import PromotionRibbonFabric from './PromotionRibbonFabric.svelte';
   import { onMount } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { ArrowLeft, ArrowRight, ArrowUpRight, TicketPercent, Sparkles } from 'lucide-svelte';
   import { campaignFraming, photoFraming } from '@anm/types';
   import { catalogPlaceholder } from '$lib/localAssets';
@@ -19,6 +20,8 @@
   import { visibleClock } from './visibleClock';
 
   let { vehicles }: { vehicles: PublicVehicle[] } = $props();
+  // On phones the shared stock switch replaces the animated campaign heading and artwork.
+  const showArtwork = new MediaQuery('(min-width: 701px)');
   let now = $state<number | null>(null);
   let rail = $state<HTMLDivElement>();
   let campaignElement = $state<HTMLElement>();
@@ -82,10 +85,10 @@
     return () => observer.disconnect();
   });
   $effect(() => {
-    if (campaignElement) return perspectiveMotion(campaignElement, true);
+    if (campaignElement && showArtwork.current) return perspectiveMotion(campaignElement, true);
   });
   $effect(() => {
-    if (campaignElement) return campaignMotion(campaignElement);
+    if (campaignElement && showArtwork.current) return campaignMotion(campaignElement);
   });
   $effect(() => {
     if (!campaignElement) return;
@@ -94,22 +97,6 @@
     });
   });
 </script>
-
-{#snippet tickerAsterisk()}
-  <svg
-    class="ticker-dot"
-    width="14"
-    height="14"
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1"
-    aria-hidden="true"
-    focusable="false"
-  >
-    <path d="M8 1v14M1 8h14M3.05 3.05l9.9 9.9M3.05 12.95l9.9-9.9" />
-  </svg>
-{/snippet}
 
 {#if offers.length}
   <section
@@ -361,25 +348,6 @@
             </a>
           </article>
         {/each}
-      </div>
-      <div class="campaign-ticker">
-        <div class="ticker-window" aria-hidden="true">
-          <div class="ticker-track">
-            {#each [0, 1] as group}
-              <div class="ticker-group">
-                {#each [0, 1, 2, 3, 4, 5, 6, 7] as item}
-                  <span
-                    >Viaturas com desconto <ArrowUpRight
-                      size={18}
-                      strokeWidth={1.5}
-                    />{@render tickerAsterisk()}
-                    Campanhas por tempo limitado {@render tickerAsterisk()}</span
-                  >
-                {/each}
-              </div>
-            {/each}
-          </div>
-        </div>
       </div>
     </div>
     <div class="campaign-blend" aria-hidden="true"></div>
@@ -688,60 +656,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .campaign-ticker {
-    cursor: default;
-    user-select: none;
-    position: relative;
-    display: flex;
-    height: 33px;
-    background: #1c1112;
-    color: #dfc7c0;
-    border-block: 1px solid #ffffff0c;
-  }
-  .ticker-window {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
-  }
-  .campaign-strip:global([data-motion-active='false']) .ticker-track {
-    animation-play-state: paused;
-  }
-  .ticker-track {
-    display: flex;
-    width: max-content;
-    animation: campaign-ticker 100s linear infinite;
-  }
-  .ticker-group {
-    display: flex;
-    flex-shrink: 0;
-    min-width: 100vw;
-  }
-  .ticker-group > span {
-    display: flex;
-    flex: 1 0 auto;
-    align-items: center;
-    height: 31px;
-    gap: 24px;
-    padding-right: 24px;
-    font-size: 9px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    font-weight: 550;
-  }
-  .ticker-group :global(svg),
-  .ticker-dot {
-    color: #fa8b72;
-  }
-  .ticker-dot {
-    flex: 0 0 14px;
-  }
-  @keyframes campaign-ticker {
-    to {
-      transform: translateX(-50%);
-    }
-  }
   @keyframes campaign-glow {
     from {
       background-position: 0% 50%;
@@ -885,7 +799,6 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ticker-track,
     .campaign-art > span,
     .campaign-strip::before {
       animation: none;
@@ -1112,10 +1025,6 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .ticker-group :global(svg),
-  .ticker-dot {
-    color: #ff9d85;
-  }
   @media (hover: hover) {
     article:hover {
       translate: 0 -4px;
@@ -1316,21 +1225,10 @@
   :global(html[data-theme='light']) .before {
     color: #62575b;
   }
-  :global(html[data-theme='light']) .campaign-ticker {
-    background: #ded1cd;
-    color: #65252e;
-    border-color: #e306131c;
-  }
-  :global(html[data-theme='light']) .ticker-group :global(svg),
-  :global(html[data-theme='light']) .ticker-dot {
-    color: var(--red);
-  }
   :global(html[data-theme='light']) .rail-controls button {
     color: var(--text);
     border-color: #17171933;
     background: #ffffff80;
-  }
-  @media (prefers-reduced-motion: reduce) {
   }
   .campaign-strip {
     background: var(--bg);
@@ -1488,14 +1386,6 @@
   .campaign-inner {
     padding-bottom: 32px;
   }
-  .campaign-ticker {
-    z-index: 2;
-    background: transparent;
-    border: 0;
-  }
-  :global(html[data-theme='light']) .campaign-ticker {
-    background: transparent;
-  }
   @media (max-width: 700px) {
     .campaign-inner {
       padding-bottom: 24px;
@@ -1533,17 +1423,6 @@
     .campaign-heading-lead {
       padding-right: 80px;
     }
-  }
-  .campaign-ticker {
-    flex: 0 1 330px;
-    height: 28px;
-    min-width: 0;
-    opacity: 0.85;
-  }
-  .ticker-group > span {
-    height: 28px;
-    font-size: 8px;
-    gap: 18px;
   }
   .campaign-copy {
     padding: 14px 16px;
@@ -1600,9 +1479,6 @@
     }
   }
   @media (max-width: 1100px) and (min-width: 701px) {
-    .campaign-ticker {
-      flex-basis: 210px;
-    }
     .campaign-photo {
       aspect-ratio: 5 / 4;
     }
@@ -1615,15 +1491,6 @@
       flex-wrap: wrap;
       gap: 12px;
       margin-bottom: 12px;
-    }
-    .campaign-ticker {
-      order: 3;
-      flex: 1 0 100%;
-      height: 22px;
-    }
-    .ticker-group > span {
-      height: 22px;
-      font-size: 7px;
     }
     .campaign-photo {
       aspect-ratio: 1.08;
@@ -1644,15 +1511,6 @@
     .campaign-blend {
       height: 45px;
     }
-  }
-  .campaign-ticker {
-    height: 28px;
-    width: 100%;
-    opacity: 0.8;
-  }
-  .ticker-group > span {
-    height: 28px;
-    font-size: 8px;
   }
   .campaign-inner {
     padding-top: 18px;
@@ -1685,13 +1543,6 @@
     bottom: 65px;
   }
   @media (max-width: 700px) {
-    .campaign-ticker {
-      height: 24px;
-    }
-    .ticker-group > span {
-      height: 24px;
-      font-size: 7px;
-    }
     .campaign-inner {
       padding-top: 14px;
       padding-bottom: 134px;
@@ -2529,10 +2380,6 @@
   .campaign-inner {
     padding-top: 32px;
     padding-bottom: 40px;
-  }
-  .campaign-ticker {
-    margin-top: 14px;
-    translate: 0 4px;
   }
   .campaign-copy {
     padding-block: 12px;

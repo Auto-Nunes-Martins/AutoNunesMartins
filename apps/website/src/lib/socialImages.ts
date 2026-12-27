@@ -1,7 +1,18 @@
+import { facade1 } from './localPhotos';
 import { publicPhoto, type PublicVehicle } from './publicVehicles';
 
+// Use the very same asset as the first photo on Quem somos, without a separate crop.
+export const standSocialImage = {
+  image: facade1.src,
+  imageAlt: 'Fachada da Auto Nunes Martins com toldos vermelhos e viaturas em exposição no exterior',
+  imageType: 'image/webp',
+  imageWidth: 1024,
+  imageHeight: 768,
+  brandImage: false,
+};
+
 export const homepageDescription =
-  'Encontre o seu próximo carro na Auto Nunes Martins. Explore as viaturas disponíveis e fale connosco para marcar uma visita.';
+  'Conheça as viaturas disponíveis na Auto Nunes Martins, em Castelo Branco. Compare preços e características e marque uma visita ao stand.';
 export function vehicleSocialImage(vehicle: PublicVehicle) {
   if (!vehicle.photos.length) return {};
   const version = vehicle.socialPhotoVersion;

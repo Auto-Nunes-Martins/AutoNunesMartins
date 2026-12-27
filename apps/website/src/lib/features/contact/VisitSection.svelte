@@ -18,6 +18,7 @@
   import type { SceneBackground } from '../home/homeScenes';
 
   let {
+    mobileActions,
     id = 'contactos-proposta',
     contact = standContact,
     comparison = false,
@@ -36,6 +37,7 @@
     harmonizedTypography = false,
     background,
   }: {
+    mobileActions?: import('svelte').Snippet;
     id?: string;
     contact?: StandContact;
     comparison?: boolean;
@@ -200,6 +202,14 @@
       />
     {/if}
   </div>
+  {#snippet directions(address: string | null)}
+    <span class="map-desktop">Abrir no mapa</span>
+    <span class="mobile-directions">
+      <MapPin size={20} strokeWidth={1.7} aria-hidden="true" />
+      <span>{address?.split('\n')[0]}<small>{address?.split('\n').slice(1).join(', ')}</small></span>
+    </span>
+    <ArrowUpRight size={16} aria-hidden="true" />
+  {/snippet}
   <div class="studio-inner">
     <div class="visit-copy">
       {#if background}
@@ -225,6 +235,7 @@
         <h2 id={`${id}-heading`}>
           Venha <span class="heading-tail">conhecer-nos<span class="period">.</span></span>
         </h2>
+        {@render mobileActions?.()}
       </div>
 
       <div class="location" id={`${id}-map-preview`} class:original-map={mapArtwork === 'original'} class:has-embedded-map={embeddedMapActive}
@@ -294,7 +305,7 @@
               rel="noopener noreferrer"
               aria-describedby={demoId}
             >
-              Abrir no mapa <ArrowUpRight size={16} aria-hidden="true" /><span class="sr-only">
+              {@render directions(contact.address)}<span class="sr-only">
                 (abre num novo separador)</span
               >
             </a>
@@ -307,7 +318,7 @@
               target="_blank"
               rel="noopener noreferrer"
             >
-              Abrir no mapa <ArrowUpRight size={16} aria-hidden="true" />
+              {@render directions(contact.additionalAddress)}
               <span class="sr-only">(abre num novo separador)</span>
             </a>
           {/if}
@@ -491,6 +502,7 @@
 </section>
 
 <style>
+  .mobile-directions { display: none; }
   .mobile-body-photo {
     display: none;
   }
@@ -1180,6 +1192,39 @@
     }
     .opening-hours dl {
       max-width: 370px;
+    }
+  }
+  @media (width > 900px) {
+    :global(:is(.site-home, .site-service)) .has-form-divider dd {
+      white-space: normal;
+      text-wrap: balance;
+    }
+  }
+  @media (width > 1100px) {
+    :global(:is(.site-home, .site-service)) .has-form-divider .contact-details {
+      grid-template-columns: minmax(205px, .84fr) minmax(0, 1.16fr);
+      gap: 18px;
+    }
+    :global(:is(.site-home, .site-service)) .has-form-divider .opening-hours {
+      padding-left: 18px;
+    }
+  }
+  @media (900px < width <= 1100px) {
+    :global(:is(.site-home, .site-service)) .has-form-divider .channels {
+      grid-template-columns: max-content minmax(0, 1fr);
+      gap: 16px;
+    }
+    :global(:is(.site-home, .site-service)) .has-form-divider :global(.inline-contact .form-row) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+  }
+  @media (900px < width <= 1500px) {
+    /* Keep a clear margin for the edge of the road in all three frames.
+       Take space from the central gap so the map and fields stay stable. */
+    :global(:is(.site-home, .site-service)) .has-form-divider.landscape-window .studio-inner {
+      width: min(var(--site-frame), 90%, calc(100% - 104px));
+      --column-gap: clamp(42px, 5vw, 75px);
     }
   }
   @media (max-width: 900px) {

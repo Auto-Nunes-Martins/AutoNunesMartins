@@ -183,3 +183,97 @@
       rotate(calc(2deg - var(--approach) * 4deg));
   }
 }
+
+/* Phone homepage: a single row of stock and short paths to the stand. */
+.design.site-home .news-filters { display: none; }
+@media (min-width: 701px) {
+  .design.site-home .stand-header #stand-navigation > a.home-whatsapp { display: none; }
+}
+@media (max-width: 700px) {
+  .design.site.site-home .showroom-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .design.site.site-home .showroom-heading h2 {
+    font-size: clamp(24px, 8.15vw, 36px);
+    margin: 0;
+  }
+  .design.site.site-home .news-filters {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--text);
+    background: var(--site-panel-bg);
+  }
+  .design.site-home .news-filters[aria-expanded=true] { border-color: currentColor; }
+  .design.site-home .news-filters.filtered::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--red);
+  }
+  .design.site.site-home .showroom-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .design.site.site-home .showroom .car-grid {
+    --discover-extra-height: 0px;
+    display: grid;
+    grid-template-columns: none;
+    grid-template-rows: auto;
+    grid-auto-flow: column;
+    grid-auto-columns: min(84vw, 370px);
+    margin-inline: -20px;
+    padding: 3px 20px 14px;
+    gap: 14px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 20px;
+    scrollbar-width: none;
+  }
+  .design.site.site-home .showroom .car-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .design.site.site-home .showroom .car-grid > * {
+    grid-column: auto;
+    grid-row: auto;
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .design.site.site-home .showroom .car-grid > :last-child { scroll-snap-align: end; }
+  .design.site.site-home .showroom .car-grid > .vehicle-card {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    height: auto;
+  }
+  .design.site.site-home .showroom .vehicle-card .card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .design.site.site-home .showroom .vehicle-card .card-info { flex: 1; }
+  .design.site.site-home .showroom .discover {
+    height: 100%;
+    padding-block: 20px 34px;
+  }
+  .design.site.site-home .about:not(:target),
+  .design.site.site-home .cabin-reveal:not(:has(:target)),
+  .design.site.site-home .service-banner .brand-column,
+  .design.site.site-home .site-perspective.grouped,
+  .design.site.site-home .visit-invitation:not(.compact-comparison),
+  .design.site.site-home .home-choice-after-visit:not(:has(:target)) { display: none; }
+}

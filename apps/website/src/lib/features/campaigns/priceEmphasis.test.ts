@@ -18,7 +18,7 @@ function setup(reduce = false, isMobile = false) {
   const hover = Object.assign(new EventTarget(), { matches: () => false });
   const feature = Object.assign(new EventTarget(), {
     dataset: { carouselEntered: 'true' },
-    querySelectorAll: () => [hover],
+    querySelectorAll: (selector: string) => selector.split(', ').includes('.hd-photo-stage') ? [hover] : [],
     querySelector: (selector: string) =>
       selector === '.hd-photo-motion' ? { animate: photoAnimate } : null,
     getBoundingClientRect: () => ({ top: 0, bottom: 500 }),

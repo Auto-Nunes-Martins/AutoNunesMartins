@@ -807,7 +807,8 @@
     --discover-extra-height: 84px;
     padding-bottom: var(--discover-extra-height);
   }
-  .design.site.site-home .car-grid > .discover {
+  .design.site.site-home .car-grid > .discover,
+  .design.site.site-home .catalog-preview > .discover {
     min-height: 0;
     height: calc(100% + var(--discover-extra-height));
     padding-top: 18px;
@@ -906,4 +907,12 @@
   font-weight: 600;
   font-display: optional;
   src: url('@fontsource/barlow/files/barlow-latin-600-italic.woff2') format('woff2');
+}
+
+.catalog-preview {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  align-self: stretch;
+  grid-template-rows: minmax(0, 1fr);
 }

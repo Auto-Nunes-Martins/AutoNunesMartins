@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { homepageDescription, vehicleSocialImage } from '$lib/socialImages';
+  import { homepageDescription, standSocialImage, vehicleSocialImage } from '$lib/socialImages';
   import {
     sizedPhoto,
     vehiclePhotoSet,
@@ -29,13 +29,17 @@
   import type { UnavailableVehicle } from '$lib/unavailableVehicle';
   import type { PublicHighlights } from '$lib/homepageHighlights';
   import { filterHomeStock } from '../home/filterHomeStock';
+  import StockShelves from '../home/StockShelves.svelte';
+  import { backgroundCycle, type Selection } from '../home/sceneCombinations';
   import HomeHero from '../home/hero/HomeHero.svelte';
   import '../home/serviceTypography.css';
-  import { homeScenes } from '../home/homeScenes';
+  import { roadScenes } from '../home/roadScenes';
+  import type { SceneBackground } from '../home/homeScenes';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { createContactForm } from '$lib/contactForm.svelte';
   import ContactFeedback from '$lib/components/ContactFeedback.svelte';
-  import { LoaderCircle, RotateCcw } from 'lucide-svelte';
+  import { whatsappUrl } from '$lib/whatsappContact';
+  import { LoaderCircle, RotateCcw, SlidersHorizontal } from 'lucide-svelte';
   import ContactFormFooter from '$lib/components/ContactFormFooter.svelte';
   import { lockContactViewport } from '../contact/contactViewport';
   import siteFont400 from '@fontsource/inter/files/inter-latin-400-normal.woff2?url';
@@ -56,6 +60,8 @@
   import { page } from '$app/stores';
   import { publicPhoto } from '$lib/publicVehicles';
   import { vehicleDetails } from '../vehicles/vehicleDetails';
+  import { dev } from '$app/environment';
+  import HeroBackgroundPreview from '../home/hero/HeroBackgroundPreview.svelte';
   import DiscoverVehicles from '../home/DiscoverVehicles.svelte';
   import PromotionTerms from '../campaigns/PromotionTerms.svelte';
   import CardPromotionPrice from '../campaigns/CardPromotionPrice.svelte';
@@ -96,6 +102,7 @@
   import CabinReveal from '../home/CabinReveal.svelte';
   import ServiceBanner from '../home/ServiceBanner.svelte';
   import StandStats from '../home/StandStats.svelte';
+  import { standTrust } from '../about/standTrust';
   import PublicStockBrands from '../home/PublicStockBrands.svelte';
   import type { PublicBrandDirectory } from '$lib/catalogBrandLinks';
   import HomeChoiceGuide from '../home/HomeChoiceGuide.svelte';
@@ -105,6 +112,7 @@
   import VisitInvitation from '../contact/VisitInvitation.svelte';
   import '../contact/conversationButton.css';
   import PageEnding from './PageEnding.svelte';
+  import CompactFooter from './CompactFooter.svelte';
   import FormSelectField from '../contact/FormSelectField.svelte';
   import Reviews from '../reviews/Reviews.svelte';
   import type { PublicReview } from '@anm/types';
@@ -144,12 +152,16 @@
   import './navAddress.css';
   import './lightTheme.css';
   import './mobileSpacing.css';
+  import '../home/mobileJourney.css';
   let {
     id,
     catalog = false,
     privacy = false,
     legalInformation = false,
     about = false,
+    guide = false,
+    guideMessage,
+    serviceVisit,
     compare = false,
     favorites = false,
     stock = emptyStock('unavailable'),
@@ -170,6 +182,9 @@
     privacy?: boolean;
     legalInformation?: boolean;
     about?: boolean;
+    guide?: boolean;
+    guideMessage?: string;
+    serviceVisit?: SceneBackground | Snippet<[(event: MouseEvent) => void]>;
     compare?: boolean;
     favorites?: boolean;
     stock?: PublicStock;
@@ -192,6 +207,7 @@
     >;
     galleryRuntime?: VehicleDetailRuntime;
   } = $props();
+  const companyPage = $derived(about || guide);
   // Detail routes provide their runtime before SSR; the homepage never imports it.
   const VehiclePhotoRail = $derived(galleryRuntime?.VehiclePhotoRail!);
   const RelatedCarousel = $derived(galleryRuntime?.RelatedCarousel!);
@@ -247,9 +263,18 @@
   const theme = usePublicTheme();
   const { dark } = theme;
   let isDark = $derived($dark);
+  let scenes = $state({ ...backgroundCycle[0]! });
+  let cycling = $state(true);
+  function advanceBackground(next: Selection) {
+    scenes = { ...next };
+  }
+  const homeWhatsapp = whatsappUrl(standContact.whatsapp);
+  const [, , , responseHours] = standTrust.metrics;
+  let newsFilters = $state(false);
   let homeBrand = $state('');
   let homeYear = $state('');
   let homeOrder = $state('relevancia');
+  const homepageTitle = 'Viaturas em Castelo Branco | Auto Nunes Martins';
   const homeCars = $derived(stock.catalog.items.map(publicCard));
   const homeBrands = $derived([...new Set(homeCars.map((item) => item.brand))].sort());
   const homeYears = $derived([...new Set(homeCars.map((item) => item.year))].sort((a, b) => b - a));
@@ -259,6 +284,7 @@
     homeOrder = 'relevancia';
   }
   let navOpen = $state(false);
+  let preview = $state<{ showPanel(): Promise<void> }>();
   let contactDialog: HTMLDialogElement;
   let contactFormMounted = $state(false);
   let contactPanel = $state<HTMLElement>();
@@ -449,12 +475,13 @@
     canonical={publicVehicleCanonical(publicVehicle, $page.url.origin)}
     {...vehicleSocialImage(publicVehicle)}
   />
-{:else if !favorites && !compare && !about && !catalog && !privacy && !errorStatus}
+{:else if !favorites && !compare && !companyPage && !catalog && !privacy && !errorStatus}
   <SocialMetadata
     title={car
       ? `${car.brand} ${car.model} — Auto Nunes Martins`
-      : 'Auto Nunes Martins — Automóveis usados'}
+      : homepageTitle}
     description={homepageDescription}
+    {...(id ? {} : standSocialImage)}
     canonical={new URL(id ? $page.url.pathname : '/', $page.url.origin).href}
   />
 {/if}
@@ -480,7 +507,7 @@
       {/each}
     {/if}
   {/if}
-  {#if !favorites && !compare && !about && !id && !catalog && !privacy && !publicVehicle && !errorStatus}
+  {#if !favorites && !compare && !companyPage && !id && !catalog && !privacy && !publicVehicle && !errorStatus}
     <link rel="canonical" href={new URL('/', $page.url.origin).href} />
   {/if}
 
@@ -488,7 +515,7 @@
   <link rel="preload" href={siteFont500} as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href={siteFont600} as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href={siteTitleFont} as="font" type="font/woff2" crossorigin="anonymous" />
-  {#if favorites || compare || about || id || catalog || privacy || publicVehicle || errorStatus}
+  {#if favorites || compare || companyPage || id || catalog || privacy || publicVehicle || errorStatus}
     <link
       rel="preload"
       href={siteTitleItalic}
@@ -497,12 +524,12 @@
       crossorigin="anonymous"
     />
   {/if}
-  {#if !favorites && !compare && !about && !catalog && !privacy && !publicVehicle && !errorStatus}<title
+  {#if !favorites && !compare && !companyPage && !catalog && !privacy && !publicVehicle && !errorStatus}<title
       >{car
         ? `${car.brand} ${car.model} — Auto Nunes Martins`
-        : 'Auto Nunes Martins — Automóveis usados'}</title
+        : homepageTitle}</title
     ><meta name="description" content={homepageDescription} />{/if}
-  {#if id && !favorites && !compare && !about && !catalog && !privacy && !publicVehicle && !errorStatus}<meta
+  {#if id && !favorites && !compare && !companyPage && !catalog && !privacy && !publicVehicle && !errorStatus}<meta
       name="robots"
       content="noindex, follow"
     />{/if}</svelte:head
@@ -516,14 +543,14 @@
 />
 
 <div
-  id={!favorites && !compare && !about && !id && !catalog && !privacy && !publicVehicle
+  id={!favorites && !compare && !companyPage && !id && !catalog && !privacy && !publicVehicle
     ? 'inicio'
     : undefined}
   class="design site"
   class:gallery-pointer-focus={galleryPointerFocus}
   class:site-home={!favorites &&
     !compare &&
-    !about &&
+    !companyPage &&
     !id &&
     !catalog &&
     !privacy &&
@@ -532,15 +559,17 @@
   class:site-inner={!!(
     favorites ||
     compare ||
-    about ||
+    companyPage ||
     id ||
     catalog ||
     privacy ||
     publicVehicle ||
     errorStatus
   )}
-  class:site-privacy={privacy || about || compare || favorites}
-  class:site-company={about}
+  class:site-privacy={privacy || companyPage || compare || favorites}
+  class:site-company={companyPage}
+  class:site-guide={guide}
+  class:site-service={!!serviceVisit}
   class:site-detail={!!car || !!publicVehicle}
   class:public-detail={!!publicVehicle}
   class:dark={isDark}
@@ -588,7 +617,7 @@
       enabled: !!(
         favorites ||
         compare ||
-        about ||
+        companyPage ||
         id ||
         catalog ||
         privacy ||
@@ -599,7 +628,7 @@
       open: navOpen,
     }}
     use:hybridNav={{
-      enabled: !favorites && !compare && !about && !id && !catalog && !privacy && !publicVehicle,
+      enabled: !favorites && !compare && !companyPage && !id && !catalog && !privacy && !publicVehicle,
       open: navOpen,
       close: () => (navOpen = false),
     }}
@@ -632,7 +661,7 @@
         !id &&
         !catalog &&
         !privacy &&
-        !about &&
+        !companyPage &&
         !publicVehicle &&
         !errorStatus
           ? 'page'
@@ -662,6 +691,28 @@
             >{/if}</span
         ></a
       >
+      {#if $page.url.pathname === '/'}
+        <a class="home-mobile-shortcut" href="#propostas-servicos" onclick={() => (navOpen = false)}
+          ><span class="nav-label">Serviços</span></a>
+        <a class="home-mobile-shortcut" href="#contactos" onclick={() => (navOpen = false)}
+          ><span class="nav-label">Contactos e horários</span></a>
+        {#if homeWhatsapp}
+          <a class="home-mobile-shortcut home-whatsapp" href={homeWhatsapp} target="_blank"
+            rel="noopener noreferrer" referrerpolicy="no-referrer" onclick={() => (navOpen = false)}
+            ><span class="nav-label">WhatsApp{standContact.whatsapp?.demo ? ' — demonstração' : ''}</span></a>
+        {/if}
+        {#if dev}
+          <button type="button" class="home-mobile-shortcut" onclick={() => {
+            navOpen = false;
+            preview?.showPanel();
+          }}>Versões da página</button>
+        {/if}
+      {:else if serviceVisit}
+        <a class="home-mobile-shortcut" href="#outros-servicos" onclick={() => (navOpen = false)}
+          ><span class="nav-label">Outros serviços</span></a>
+        <a class="home-mobile-shortcut" href="#contactos" onclick={() => (navOpen = false)}
+          ><span class="nav-label">Contactos e horários</span></a>
+      {/if}
       <div class="mobile-theme"><ThemeToggle dark={isDark} onchange={toggleTheme} /></div>
     </nav>
     <div class="header-actions">
@@ -744,7 +795,7 @@
         </div>
       {/if}
     </main>
-  {:else if favorites || compare || catalog || privacy || about}
+  {:else if favorites || compare || catalog || privacy || companyPage}
     {@render routeContent?.({ card: vehicleCard, contact })}
   {:else if id && !car}
     <main class="not-found">
@@ -1105,82 +1156,105 @@
     </main>
   {:else}
     <main>
-      <HomeHero {homeHighlights} stockVehicles={stock?.catalog.items ?? []} />
+      {#if dev}<HeroBackgroundPreview bind:this={preview} bind:scenes bind:cycling />{/if}
+      <HomeHero
+        scene={scenes.hero}
+        onrotate={cycling ? advanceBackground : undefined}
+        {homeHighlights}
+        brands={stock.catalog.facets.brands.length ? stock.catalog.facets.brands : brandDirectory.brands}
+        models={stock.catalog.facets.models}
+        stockVehicles={stock.catalog.items}
+      />
       <StandStats />
 
-      <CampaignStrip vehicles={campaigns} />
-      <StandSelection vehicles={standSelection} />
+      <StockShelves closeFilters={() => newsFilters = false}>
+        {#snippet filters()}
+          <button type="button" class="news-filters" aria-expanded={newsFilters}
+            class:filtered={!!homeBrand || !!homeYear || homeOrder !== 'relevancia'}
+            aria-controls="news-options" aria-label="Filtros das novidades" onclick={() => newsFilters = !newsFilters}>
+            <SlidersHorizontal size={19} aria-hidden="true" />
+          </button>
+        {/snippet}
+        <CampaignStrip vehicles={campaigns} />
+        <StandSelection vehicles={standSelection} />
 
-      <section class="showroom" id="selecao">
-        <div class="showroom-heading">
-          <div>
-            <h2>
-              Novidades no stand<span class="heading-period">.</span>
-            </h2>
-          </div>
-        </div>
-        <div class="showroom-layout">
-          <div class="catalog-controls" role="group" aria-label="Filtrar viaturas">
-            <div class="home-basic-filters">
-              <Select
-                id="home-brand"
-                showBrandLogos
-                label="Marca"
-                value={homeBrand}
-                options={[
-                  { value: '', label: 'Todas as marcas' },
-                  ...homeBrands.map((value) => ({ value, label: value })),
-                ]}
-                onChange={(value) => (homeBrand = value)}
-                subtle
-              />
-              <Select
-                id="home-year"
-                label="Ano mínimo"
-                value={homeYear}
-                options={[
-                  { value: '', label: 'Todos os anos' },
-                  ...homeYears.map((year) => ({ value: String(year), label: String(year) })),
-                ]}
-                onChange={(value) => (homeYear = value)}
-                subtle
-              />
-              <Select
-                id="home-sort"
-                label="Ordenar por"
-                value={homeOrder}
-                options={Object.entries(sortOptions).map(([value, label]) => ({ value, label }))}
-                onChange={(value) => (homeOrder = value)}
-                subtle
-              />
-              <button
-                class="home-clear"
-                onclick={clearHomeFilters}
-                disabled={!homeBrand && !homeYear && homeOrder === 'relevancia'}
-                >Limpar filtros</button
-              >
+        <section class="showroom" id="selecao">
+          <div class="showroom-heading">
+            <div>
+              <h2>
+                Novidades no stand<span class="heading-period">.</span>
+              </h2>
             </div>
-
-            <p class="catalog-note">
-              O primeiro passo é descobrir.<br />O próximo, conhecer de perto.
-            </p>
           </div>
-          <div class="car-grid" style={`--home-result-rows:${Math.max(1, selected.length)}`}>
-            {#each selected as vehicle, index (vehicle.id)}{@render vehicleCard(
-                vehicle,
-                index,
-              )}{/each}{#if selected.length === 0}<div class="no-results" aria-live="polite">
-                <h3>A sua pesquisa<br />pede outro caminho.</h3>
+          <div class="showroom-layout">
+            <div class="catalog-controls" id="news-options" class:expanded={newsFilters} role="group" aria-label="Filtrar viaturas">
+              <div class="home-basic-filters">
+                <Select
+                  id="home-brand"
+                  showBrandLogos
+                  label="Marca"
+                  value={homeBrand}
+                  options={[
+                    { value: '', label: 'Todas as marcas' },
+                    ...homeBrands.map((value) => ({ value, label: value })),
+                  ]}
+                  onChange={(value) => (homeBrand = value)}
+                  subtle
+                />
+                <Select
+                  id="home-year"
+                  label="Ano mínimo"
+                  value={homeYear}
+                  options={[
+                    { value: '', label: 'Todos os anos' },
+                    ...homeYears.map((year) => ({ value: String(year), label: String(year) })),
+                  ]}
+                  onChange={(value) => (homeYear = value)}
+                  subtle
+                />
+                <Select
+                  id="home-sort"
+                  label="Ordenar por"
+                  value={homeOrder}
+                  options={Object.entries(sortOptions).map(([value, label]) => ({ value, label }))}
+                  onChange={(value) => (homeOrder = value)}
+                  subtle
+                />
                 <button
-                  onclick={() => {
-                    clearHomeFilters();
-                  }}>Limpar filtros <ArrowUpRight size={17} aria-hidden="true" /></button
+                  class="home-clear"
+                  onclick={clearHomeFilters}
+                  disabled={!homeBrand && !homeYear && homeOrder === 'relevancia'}
+                  >Limpar filtros</button
                 >
-              </div>{/if}
-            <DiscoverVehicles background={homeScenes.catalog} />
+              </div>
+
+              <p class="catalog-note">
+                O primeiro passo é descobrir.<br />O próximo, conhecer de perto.
+              </p>
+            </div>
+            <div class="car-grid" style={`--home-result-rows:${Math.max(1, selected.length)}`}>
+              {#each selected as vehicle, index (vehicle.id)}{@render vehicleCard(
+                  vehicle,
+                  index,
+                )}{/each}{#if selected.length === 0}<div class="no-results" aria-live="polite">
+                  <h3>A sua pesquisa<br />pede outro caminho.</h3>
+                  <button
+                    onclick={() => {
+                      clearHomeFilters();
+                    }}>Limpar filtros <ArrowUpRight size={17} aria-hidden="true" /></button
+                  >
+                </div>{/if}
+              {#if dev}
+                <div class="catalog-preview">
+                  <DiscoverVehicles background={roadScenes.catalog[scenes.catalog]} />
+                </div>
+              {:else}
+                <DiscoverVehicles background={roadScenes.catalog[scenes.catalog]} />
+              {/if}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </StockShelves>
 
       <div class="home-brands"><PublicStockBrands directory={brandDirectory} /></div>
 
@@ -1214,11 +1288,11 @@
         <HomeNextSteps />
         {#if reviews.length}<Reviews {reviews} />{/if}
       </div>
-      <EditorialPause onContact={contact} background={homeScenes.pause} />
+      <EditorialPause current={scenes.pause} onContact={contact} />
     </main>
   {/if}
 
-  {#if $page.url.pathname !== '/' && !favorites && !compare && !about && !catalog && !privacy && !errorStatus}<section
+  {#if $page.url.pathname !== '/' && !favorites && !compare && !companyPage && !catalog && !privacy && !errorStatus}<section
       class="services"
       aria-label="Próximos passos"
     >
@@ -1240,14 +1314,14 @@
     </section>{/if}
   {#if (catalog || privacy) && !errorStatus}
     <Faq />
-  {:else if favorites || compare || about || catalog || privacy || publicVehicle || errorStatus}
+  {:else if favorites || compare || companyPage || catalog || privacy || publicVehicle || errorStatus}
     <!-- The shared contact/footer follows the content without duplicating the homepage FAQ. -->
   {:else if !id}
     <VisitInvitation onContact={contact} logoSrc={logoLight} />
     {#if $page.url.pathname === '/'}
       <div class="home-choice-after-visit"><HomeChoiceGuide /></div>
     {/if}
-    <Faq />
+    <Faq includeStand={$page.url.pathname === '/'} />
   {:else}
     <Faq
       heading="Perguntas com resposta"
@@ -1272,7 +1346,34 @@
     />
   {/if}
 
-  <PageEnding onContact={(event) => contact(undefined, event.currentTarget)} />
+  {#if typeof serviceVisit === 'function' || (guide && !serviceVisit)}
+    {#if typeof serviceVisit === 'function'}
+      {@render serviceVisit((event) => contact(guideMessage, event.currentTarget))}
+    {/if}
+    <CompactFooter
+      showContacts={false}
+      compact
+      onContact={(event) => contact(guideMessage, event.currentTarget)}
+    />
+  {:else}
+    <PageEnding background={$page.url.pathname === '/' ? roadScenes.visit[scenes.visit] : serviceVisit}
+      onContact={(event) => contact(guideMessage, event.currentTarget)}>
+      {#snippet mobileActions()}
+        {#if $page.url.pathname === '/' || serviceVisit}
+          <div class="visit-quick">
+            <button type="button" aria-haspopup="dialog" onclick={(event) => contact(guideMessage, event.currentTarget)}>
+              Mensagem <ArrowUpRight size={20} aria-hidden="true" />
+            </button>
+            {#if standContact.phone}
+              <a href={`tel:${standContact.phone.international}`}>
+                <Phone size={17} aria-hidden="true" /> Ligar
+              </a>
+            {/if}
+          </div>
+        {/if}
+      {/snippet}
+    </PageEnding>
+  {/if}
 
   <dialog
     bind:this={contactDialog}
@@ -1300,8 +1401,11 @@
           <div class="contact-panel" bind:this={contactPanel}>
             <p class="kicker">VAMOS CONVERSAR</p>
             <h2 id="contact-heading" bind:this={contactHeading} tabindex="-1">
-              O que tem<br />em mente?
+              O que tem <br />em mente?
             </h2>
+            {#if $page.url.pathname === '/' && responseHours}
+              <p class="reply-time"><Clock3 size={15} aria-hidden="true" /> Resposta garantida em {responseHours.value} horas</p>
+            {/if}
             <form use:submission.enhance aria-busy={sending}>
               <ContactFeedback {submission} />
               <label
@@ -1328,7 +1432,7 @@
                     <option>Informações gerais</option>
                     <option>Conhecer uma viatura</option>
                     <option>Marcar uma visita</option>
-                    <option>Falar sobre uma retoma</option>
+                    <option selected={$page.url.pathname === '/servicos/retoma'}>Falar sobre uma retoma</option>
                   </select></FormSelectField
                 ></label
               ><label
@@ -1528,7 +1632,7 @@
       {@const waitingPhoto =
         !favorites &&
         !compare &&
-        !about &&
+        !companyPage &&
         !id &&
         !catalog &&
         !privacy &&

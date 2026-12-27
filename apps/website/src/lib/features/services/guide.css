@@ -1,0 +1,94 @@
+.design.site.site-inner > main.anm-guide {
+  --guide-frame: min(var(--site-frame, 92%), 1392px);
+  --guide-space: clamp(68px, 6.7vw, 114px);
+  min-block-size: auto;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  background: var(--bg);
+}
+/* WebKit can apply a second scroll offset during hydration.
+   As on the homepage, let the navigation controller own the anchor position. */
+.design.site-service {
+  overflow-anchor: none;
+  --directory-night: #101113;
+}
+.design.site-service.dark {
+  --directory-night: var(--bg);
+}
+.design.site.site-inner > main.service-guide {
+  --guide-frame: min(90%, 1392px);
+}
+/* Keep the original transition into the shared visit section. */
+@media (min-width: 701px) {
+  .design.site-service #contactos {
+    border-block-start: 0;
+  }
+  .design.site-service #contactos .studio-landscape::after {
+    position: absolute;
+    content: '';
+    inset: 0 0 auto;
+    height: clamp(84px, 9.5vw, 165px);
+    pointer-events: none;
+    background: linear-gradient(var(--directory-night), transparent);
+  }
+}
+.service-guide :is(#guia, #outros-servicos) {
+  scroll-margin-top: calc(var(--nav-visible-height, 80px) + 20px);
+}
+.anm-guide .guide-frame {
+  width: var(--guide-frame);
+  margin-inline: auto;
+}
+.anm-guide :where(a, button) {
+  text-decoration: none;
+  color: inherit;
+}
+.anm-guide :where(a, button):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 5px;
+}
+.anm-guide .guide-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.135em;
+  line-height: 1.55;
+  text-transform: uppercase;
+}
+.anm-guide .guide-label::before {
+  content: '';
+  height: 2px;
+  width: 25px;
+  background: var(--red);
+}
+.anm-guide .guide-title {
+  margin: 0;
+  font-size: clamp(38px, 4.2vw, 68px);
+  letter-spacing: -0.055em;
+  font-weight: 500;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.anm-guide .guide-title span {
+  color: var(--red);
+}
+@media (max-width: 760px) {
+  .design.site.site-inner > main.anm-guide {
+    --guide-frame: 90%;
+    --guide-space: 52px;
+  }
+  .anm-guide .guide-label {
+    font-size: 11px;
+    margin-bottom: 12px;
+    gap: 10px;
+  }
+  .anm-guide .guide-title {
+    font-size: clamp(32px, 8.35vw, 46px);
+  }
+}

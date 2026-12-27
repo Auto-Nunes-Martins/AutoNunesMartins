@@ -396,3 +396,20 @@ footer {
     background: HighlightText;
   }
 }
+
+/* Keep all three decisions and the privacy link available on the first screen. */
+@media (max-width: 700px) {
+  .home-notice .brand { display: none; }
+  .home-notice .notice-inner {
+    gap: 12px;
+    padding-block: 16px max(14px, env(safe-area-inset-bottom));
+  }
+  .home-notice .intro p { font-size: 14px; line-height: 1.4; }
+}
+@media (min-width: 360px) and (max-width: 700px) {
+  .home-notice .notice-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-notice .notice-actions button { padding-inline: 3px; font-size: 13px; }
+  .home-notice .notice-actions .customize { grid-column: auto; }
+}

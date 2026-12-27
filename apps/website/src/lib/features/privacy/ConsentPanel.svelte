@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { flushSync, onMount, tick } from 'svelte';
   import { X } from 'lucide-svelte';
   import { logoDark, logoDarkSrcset, logoLight, logoLightSrcset } from '$lib/localAssets';
@@ -102,7 +103,11 @@
 {/snippet}
 
 {#if showNotice}
-  <section class="notice" aria-labelledby="consent-notice-title">
+  <section
+    class="notice"
+    class:home-notice={page.url.pathname === '/' || page.route.id === '/servicos/[slug]'}
+    aria-labelledby="consent-notice-title"
+  >
     <div class="notice-inner">
       <div class="brand">
         <img

@@ -132,14 +132,7 @@ export async function mobileCampaignEffects(browser, origin) {
       }
       const campaign = page.locator('#campanhas');
       await campaign.scrollIntoViewIfNeeded();
-      const ticker = campaign.locator('.ticker-group').first();
-      assert.equal(await ticker.locator('.lucide-arrow-up-right').count(), 8);
-      assert.equal(await ticker.locator('svg.ticker-dot').count(), 16);
-      assert.ok(!(await ticker.textContent()).includes('✳'));
-      assert.equal(
-        await ticker.locator('svg.ticker-dot').first().getAttribute('viewBox'),
-        '0 0 16 16',
-      );
+      assert.equal(await campaign.locator('.campaign-ticker').count(), 0);
       const top = await campaign
         .locator('h2')
         .evaluate((n) => n.getBoundingClientRect().top + scrollY);
@@ -242,7 +235,7 @@ export async function mobileCampaignEffects(browser, origin) {
         }
       }
       console.log(
-        `Effects: ${width}px swipe/hover, ticker SVG, scroll endpoints and reduced motion passed.`,
+        `Effects: ${width}px swipe/hover, no ticker, scroll endpoints and reduced motion passed.`,
       );
     } finally {
       await page.close();

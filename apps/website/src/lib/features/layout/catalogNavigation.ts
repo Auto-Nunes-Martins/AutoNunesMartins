@@ -10,6 +10,8 @@ export function catalogNavigation(header: HTMLElement, initial: Options) {
   let travel = 0;
   const show = () => header.classList.remove('catalog-nav-hidden');
   const draw = () => {
+    // The contact dialog fixes the body, which temporarily reports zero scroll.
+    if (document.documentElement.classList.contains('contact-scroll-locked')) return;
     if (!options.enabled) {
       const y = window.scrollY;
       return () => {
