@@ -1,5 +1,12 @@
 # Identidade visual — Auto Nunes Martins
 
+## Composição da página
+
+Começar pelo telemóvel. Ao criar ou alterar uma secção, ver a página completa no telemóvel e no computador.
+Verificar a hierarquia, as proporções, os alinhamentos com a grelha, o enquadramento das fotografias e
+o ritmo visual na passagem entre secções. Se a informação competir com o conteúdo à volta, rever também
+a sua posição na página. Ao afinar o desktop, preservar a composição já aprovada para mobile.
+
 ## Estabilidade visual e carregamento
 
 Tratar a estabilidade do layout como requisito de cada alteração, não apenas do estado final.
@@ -11,10 +18,13 @@ Verificar homepage, catálogo e ficha em desktop e mobile: entrada direta, refre
 refresh com scroll restaurado, fontes/imagens a carregar, filtros, formulário e navegação.
 Não declarar CLS ou SEO aprovados apenas com svelte-check: medir num build de produção.
 
-Correções aplicadas: fontes locais ANM Inter com preload dos pesos principais e display=optional
-(em ligação lenta pode manter Arial nessa navegação, evitando substituição tardia); DiscoverVehicles
-usa altura automática e linhas de grelha uniformes, sem ResizeObserver; o header reserva a
-geometria sticky antes da hidratação. As fotos da ficha já reservam proporção 4/3.
+O site pré-carrega os pesos principais da ANM Inter. Com `font-display: swap`, o navegador mostra
+o texto enquanto carrega a Inter e substitui a fonte provisória assim que a Inter estiver disponível.
+Usar `var(--site-font)` para manter o ajuste de largura, ascendente e descendente por peso. Ao rever
+a tipografia, comparar quebras de linha e posição dos controlos antes e depois da troca.
+
+O DiscoverVehicles usa altura automática e linhas de grelha uniformes, sem ResizeObserver. O cabeçalho
+reserva espaço antes da hidratação. As fotos da ficha já reservam proporção 4/3.
 Pendente: medição de CLS em produção e testes de refresh com scroll restaurado nas diferentes
 dimensões de ecrã. Não confundir regras antigas de cenas já removidas com problemas ativos.
 Manter noindex nas páginas demonstrativas até à revisão de conteúdo e publicação real.

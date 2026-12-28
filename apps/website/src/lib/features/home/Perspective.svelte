@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { perspectiveMotion } from './perspectiveMotion';
   // Defaults preserve the homepage; other editorial pages share its exact light treatment.
   let {
@@ -9,6 +9,7 @@
     middle = 'começa por',
     highlight = 'fazer sentido.',
     grouped = false,
+    children,
   }: {
     id?: string;
     eyebrow?: string;
@@ -16,6 +17,7 @@
     middle?: string;
     highlight?: string;
     grouped?: boolean;
+    children?: Snippet;
   } = $props();
   let section: HTMLElement;
   onMount(() => perspectiveMotion(section));
@@ -25,6 +27,7 @@
   bind:this={section}
   class="site-perspective"
   class:grouped
+  class:with-details={!!children}
   aria-labelledby={id}
 >
   <div class="perspective-inner">
@@ -42,6 +45,9 @@
         >
       </h2>
     </div>
+    {#if children}
+      <div class="details">{@render children()}</div>
+    {/if}
   </div>
 </section>
 
@@ -177,6 +183,39 @@
     }
     .travelling-line {
       transform: translateX(0);
+    }
+  }
+  .with-details .perspective-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding-block: var(--site-space-section);
+  }
+  .with-details .eyebrow {
+    max-width: none;
+    margin: 0;
+  }
+  .with-details h2 {
+    text-wrap: balance;
+  }
+  @media (min-width: 761px) {
+    .with-details .perspective-inner {
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      align-content: center;
+      gap: 0 8%;
+    }
+    .with-details .eyebrow {
+      align-self: end;
+      margin-bottom: 20px;
+    }
+    .with-details [data-approach-target] {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .with-details .details {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      align-self: center;
     }
   }
   @media (max-width: 900px) {

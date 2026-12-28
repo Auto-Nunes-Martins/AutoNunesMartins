@@ -439,7 +439,7 @@
   h2 {
     --perspective-base: var(--text);
     margin: 0;
-    font-family: 'ANM Inter', 'Inter', sans-serif;
+    font-family: var(--site-font);
     font-size: clamp(28px, 3vw, 42px);
     font-weight: 550;
     letter-spacing: -0.055em;

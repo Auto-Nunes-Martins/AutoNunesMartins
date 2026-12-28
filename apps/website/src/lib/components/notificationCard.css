@@ -4,7 +4,7 @@
   --notice-text: #20281f;
   --notice-muted: #55614f;
   --notice-line: #cdd8c6;
-  font-family: 'ANM Inter', Arial, sans-serif;
+  font-family: var(--site-font);
 }
 
 :where(html)[data-theme='dark'] .notice-palette {

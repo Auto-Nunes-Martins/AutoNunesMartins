@@ -9,7 +9,7 @@
   isolation: isolate;
   color: var(--hd-ink);
   background: var(--hd-paper);
-  font-family: 'ANM Inter', Arial, sans-serif;
+  font-family: var(--site-font);
   overflow: clip;
   min-height: 710px;
 }
@@ -272,9 +272,6 @@
   flex: 1;
   background: color-mix(in srgb, currentColor 24%, transparent);
 }
-.hd-root .hd-progress button[aria-pressed='true'] > span {
-  background: #fff;
-}
 .hd-root .hd-progress button {
   flex: 1 1 0;
   width: auto;
@@ -288,11 +285,6 @@
 }
 .hd-root .hd-progress button:hover {
   background: transparent;
-}
-@media (hover: hover) and (pointer: fine) {
-  .hd-root .hd-progress button[aria-pressed='false']:hover span {
-    background: color-mix(in srgb, currentColor 45%, transparent);
-  }
 }
 .hd-root .hd-scroll {
   position: absolute;

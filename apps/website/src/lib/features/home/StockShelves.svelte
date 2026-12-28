@@ -63,7 +63,7 @@
     }
     .stock-heading h2 {
       margin: 0;
-      font: 550 var(--site-title-section)/1.15 'ANM Inter', Arial, sans-serif;
+      font: 550 var(--site-title-section)/1.15 var(--site-font);
       letter-spacing: -.05em;
     }
     .stock-heading h2 span { color: var(--red); }
@@ -79,7 +79,7 @@
     }
     .stock-switch button {
       position: relative;
-      font: 550 clamp(19px, 5.7vw, 28px)/1.15 'ANM Inter', Arial, sans-serif;
+      font: 550 clamp(19px, 5.7vw, 28px)/1.15 var(--site-font);
       letter-spacing: -.044em;
       min-height: 56px;
       padding: 8px 0 16px;

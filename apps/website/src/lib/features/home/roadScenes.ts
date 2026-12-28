@@ -11,8 +11,11 @@ import catalogoLuz from '$lib/assets/optimized/paisagens-v2/catalogo-luz-e-sombr
 import passoSerra from '$lib/assets/optimized/paisagens-v2/passo-serra-rev.webp';
 import passoPonte from '$lib/assets/optimized/paisagens-v2/passo-ponte-rev.webp';
 import passoLuz from '$lib/assets/optimized/paisagens-v2/passo-luz-e-sombra-rev.webp';
+import visitaSerra from '$lib/assets/optimized/paisagens-v2/contactos-serra-rev.webp';
+import visitaPonte from '$lib/assets/optimized/paisagens-v2/contactos-ponte-07.webp';
+import visitaLuz from '$lib/assets/optimized/paisagens-v2/contactos-luz-e-sombra-07.webp';
 
-type Option = SceneBackground & { name: string };
+type Option = SceneBackground & { name: string; warmth?: number };
 type Frame = Pick<SceneBackground, 'focus' | 'exposure' | 'saturation'>;
 const wide = [1672, 941] as const;
 const portrait = [1024, 1536] as const;
@@ -52,4 +55,12 @@ export const roadScenes = {
     photo('Ponte', passoPonte, panorama, '59% 50%', { saturation: 0.55, exposure: 1.03 }),
     photo('Luz e sombra', passoLuz, panorama, '59% 50%', { saturation: 0.59, exposure: 1.04 }),
   ],
-} satisfies Record<'hero' | 'catalog' | 'pause', Option[]>;
+  visit: [
+    {
+      ...photo('Serra', visitaSerra, [1671, 941], '50% 27%', { focus: '50% 20%', saturation: 0.55, exposure: 0.99 }),
+      warmth: 0.14,
+    },
+    photo('Ponte', visitaPonte, [1942, 809], '42% 38%', { focus: '50% 38%', saturation: 0.67 }),
+    photo('Luz e sombra', visitaLuz, [1942, 809], '65.5% 36%', { focus: '50% 38%', saturation: 0.58, exposure: 1.06 }),
+  ],
+} satisfies Record<'hero' | 'catalog' | 'pause' | 'visit', Option[]>;

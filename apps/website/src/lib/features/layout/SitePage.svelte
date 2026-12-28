@@ -1343,6 +1343,7 @@
   {/if}
 
   <PageEnding
+    visitScene={$page.url.pathname === '/' ? scenes.visit : undefined}
     showVisit={!guide || !!guideMessage}
     visitId={$page.url.pathname === '/termos-de-utilizacao' ? 'stand-contactos' : 'contactos'}
     onContact={(event) => contact(guideMessage, event.currentTarget)}
@@ -1377,7 +1378,7 @@
               O que tem <br />em mente?
             </h2>
             {#if $page.url.pathname === '/' && responseHours}
-              <p class="reply-time"><Clock3 size={15} aria-hidden="true" /> Resposta garantida em {responseHours.value} horas</p>
+              <p class="reply-time"><Clock3 size={15} aria-hidden="true" /> Resposta em {responseHours.value} horas</p>
             {/if}
             <form use:submission.enhance aria-busy={sending}>
               <ContactFeedback {submission} />

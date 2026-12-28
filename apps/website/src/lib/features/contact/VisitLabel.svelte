@@ -12,7 +12,7 @@
     gap: 10px;
     margin: 0;
     color: #ececef;
-    font-family: 'ANM Inter', Arial, sans-serif;
+    font-family: var(--site-font);
     font-size: 10px;
     font-weight: 400;
     line-height: 1.65;

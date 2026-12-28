@@ -370,7 +370,7 @@
   }
 }
 .design.site {
-  font-family: 'ANM Inter', Arial, sans-serif;
+  font-family: var(--site-font);
 }
 .home-basic-filters {
   display: grid;

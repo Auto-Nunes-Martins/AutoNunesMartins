@@ -103,7 +103,7 @@
   .invitation > span {
     position: relative;
     isolation: isolate;
-    font-family: 'ANM Barlow', 'ANM Inter', Arial, sans-serif;
+    font-family: 'ANM Barlow', var(--site-font);
     font-style: normal;
     font-size: clamp(48px, 7vw, 106px);
     line-height: 1.02;

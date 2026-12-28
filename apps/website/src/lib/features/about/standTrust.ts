@@ -1,10 +1,10 @@
-/** Business metrics supplied by the owner for this homepage. */
+/** Business metrics shared by the homepage and the company page. */
 export const standTrust = {
   metrics: [
     { value: 15, suffix: '', label: 'anos no mercado' },
     { value: 500, suffix: '+', label: 'viaturas vendidas' },
     { value: 2500, suffix: '+', label: 'clientes satisfeitos' },
-    { value: 24, suffix: 'h', label: 'resposta garantida' },
+    { value: 24, suffix: 'h', label: 'prazo de resposta' },
   ],
   // Specific commercial terms remain unset; do not infer them from the headline metrics.
   guaranteeDurationMonths: null,

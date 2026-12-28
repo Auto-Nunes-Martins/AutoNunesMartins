@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowUpRight, ArrowDown, ChevronRight, MessageCircle } from 'lucide-svelte';
+  import '../contact/contactAction.css';
   import { roadScenes } from '$lib/features/home/roadScenes';
   import type { ServiceImage } from './serviceImages';
 
@@ -63,7 +64,7 @@
     <h1 id="page-title">{title}<span>.</span></h1>
     <p class="lead">{lead}</p>
     <div class="cover-actions">
-      <button onclick={(e) => onAction(e.currentTarget)} aria-haspopup="dialog" type="button"
+      <button class:anm-contact-action={!service} onclick={(e) => onAction(e.currentTarget)} aria-haspopup="dialog" type="button"
         >{action} <ArrowUpRight size={20} aria-hidden="true" /></button
       >
       {#if whatsapp}
@@ -160,6 +161,15 @@
     margin: clamp(18px, 1.5vw, 25px) 0;
   }
 
+  .directory p.label::before {
+    width: 28px;
+    height: 2px;
+    border-radius: 0;
+  }
+  .directory button,
+  .directory .write {
+    font-weight: 600;
+  }
   .directory h1 {
     max-width: 7em;
   }
@@ -211,8 +221,10 @@
   }
   button {
     border: 0;
-    background: #d90714;
     gap: 24px;
+  }
+  .service button {
+    background: #d90714;
   }
   .write {
     border: 1px solid #ffffff73;
@@ -227,7 +239,7 @@
     margin-top: 12px;
   }
   @media (hover: hover) {
-    button:hover {
+    .service button:hover {
       background: #c00410;
     }
     .write:hover {
@@ -237,14 +249,15 @@
     .more:hover {
       box-shadow: inset 0 -1px #fff;
     }
-    button:hover :global(svg) {
+    .service button:hover :global(svg) {
       transform: rotate(45deg);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
     a,
-    button,
-    :is(a, button) :global(svg) {
+    .service button,
+    a :global(svg),
+    .service button :global(svg) {
       transition:
         background 0.22s,
         border-color 0.22s,

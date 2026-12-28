@@ -70,21 +70,18 @@
   justify-self: end;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 56px;
   margin-inline: clamp(6px, 2cqi, 16px);
   padding: 0;
   cursor: pointer;
-  background: #0c0d10a8;
-  border: 0;
-  box-shadow: inset 0 0 0 1px #ffffff26, 0 2px 6px #0002;
+  background: #1112149c;
+  border: 1px solid #ffffff24;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px #0003;
   color: #fff;
   outline-offset: -3px;
-  border-radius: 50%;
-  transition: opacity 160ms ease, background-color 160ms ease, color 160ms ease, scale 120ms ease;
-}
-.hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next) svg {
-  transition: translate 160ms ease;
+  transition: opacity 320ms ease-in-out, background-color 180ms ease, border-color 180ms ease, scale 120ms ease;
 }
 .hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next):active {
   scale: .93;
@@ -102,11 +99,9 @@
 .hd-root[data-featured-card] .hd-photo-prev { justify-self: start; }
 @media (hover: hover) {
   .hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next):hover {
-    background: #fffffff5;
-    color: #141518;
+    background: #242529eb;
+    border-color: #ffffff60;
   }
-  .hd-root[data-featured-card] .hd-photo-prev:hover svg { translate: -2px 0; }
-  .hd-root[data-featured-card] .hd-photo-next:hover svg { translate: 2px 0; }
 }
 .hd-root[data-featured-card] .hd-controls {
   grid-area: image;
@@ -139,86 +134,18 @@
   background: #ffffff66;
   box-shadow: 0 1px 3px #0007;
 }
-/* One continuous white marker follows the decoded image, never the pending request. */
-.hd-root[data-featured-card] .hd-progress::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: calc(50% - 1.5px);
-  width: calc(100% / var(--steps));
-  height: 3px;
-  border-radius: 1px;
-  background: white;
-  clip-path: inset(0 3px round 1px);
-  transform: translateX(calc(var(--position) * 100%));
-  pointer-events: none;
-}
-/* A short pointer above the hovered track keeps it distinct from the white
-   current-position marker. The vehicle label stays centred even at the ends. */
-.hd-root[data-featured-card] .hd-progress button::before {
-  content: attr(data-label);
-  position: absolute;
-  bottom: calc(50% + 17px);
-  left: 50%;
-  translate: -50% 3px;
-  padding: 5px 10px;
-  color: #fff;
-  background: #101113dc;
-  border: 1px solid #ffffff26;
-  border-radius: 6px;
-  font: 550 12px/1.35 'ANM Inter', Arial, sans-serif;
-  white-space: nowrap;
-  max-width: 82cqi;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-}
-.hd-root[data-featured-card] .hd-progress button > span {
-  position: relative;
-}
-.hd-root[data-featured-card] .hd-progress button > span::before {
-  content: '';
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  width: 8px;
-  height: 5px;
-  background: white;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  opacity: 0;
-  translate: -50% -3px;
-}
-.hd-root[data-featured-card] .hd-progress button:focus-visible > span {
-  background: #fffc;
-}
-.hd-root[data-featured-card] .hd-progress button:focus-visible::before,
-.hd-root[data-featured-card] .hd-progress button:focus-visible > span::before {
-  opacity: 1;
-  translate: -50% 0;
+.hd-root[data-featured-card] .hd-progress button[aria-pressed='true'] > span {
+  background: var(--red, #e30613);
 }
 @media (hover: hover) and (pointer: fine) {
-  .hd-root[data-featured-card] .hd-progress button[aria-pressed]:hover > span {
-    background: #ffffffc7;
+  /* Grow only the mark so crossing a boundary never moves the next target. */
+  .hd-root[data-featured-card] .hd-progress button:hover > span {
+    scale: 1.06 1.35;
   }
-  .hd-root[data-featured-card] .hd-progress button:hover::before,
-  .hd-root[data-featured-card] .hd-progress button:hover > span::before {
-    opacity: 1;
-    translate: -50% 0;
-  }
-  .hd-root[data-featured-card] .hd-progress:has(button:hover) button:not(:hover)::before,
-  .hd-root[data-featured-card] .hd-progress:has(button:hover) button:not(:hover) > span::before { opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hd-root[data-featured-card] .hd-progress::after {
-    transition: transform 350ms cubic-bezier(.22,.75,.22,1);
-  }
   .hd-root[data-featured-card] .hd-progress button > span {
-    transition: background-color 140ms ease;
-  }
-  .hd-root[data-featured-card] .hd-progress button::before,
-  .hd-root[data-featured-card] .hd-progress button > span::before {
-    transition: opacity 85ms ease, translate 150ms ease-out;
+    transition: scale 160ms ease-out, background-color 150ms ease;
   }
 }
 .hd-root[data-featured-card] .hd-caption-stack {
@@ -296,11 +223,32 @@
   min-height: 44px;
   line-height: 1.2;
   font-size: clamp(13px, 2.2cqi, 16px);
-  font-weight: 500;
-  letter-spacing: -.02em;
+  font-weight: 550;
+  letter-spacing: -.015em;
+  gap: 9px;
+  white-space: nowrap;
 }
-.hd-root .hd-details svg { color: #ff414b; transition: translate 200ms ease; }
-.hd-root .hd-details:is(:hover, :focus-visible) svg { translate: 2px -2px; }
+.hd-root .hd-details svg { color: #ff414b; }
+@media (min-width: 701px) {
+  .hd-root .hd-detail-label {
+    position: relative;
+  }
+  .hd-root .hd-detail-label::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -4px;
+    height: 1px;
+    background: currentColor;
+    transform-origin: left;
+    scale: 0 1;
+  }
+  .hd-root .hd-details:is(:hover, :focus-visible) .hd-detail-label::after { scale: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .hd-root .hd-detail-label::after { transition: scale 200ms ease; }
+    .hd-root .hd-details svg { transition: translate 200ms ease; }
+    .hd-root .hd-details:is(:hover, :focus-visible) svg { translate: 2px -2px; }
+  }
+}
 @container showcase (max-width: 520px) {
   .hd-root[data-featured-card] .hd-caption {
     column-gap: 8px;

@@ -15,10 +15,7 @@ dialog {
   color: var(--text);
   background: var(--surface);
   font:
-    400 16px/1.5 'ANM Inter',
-    Inter,
-    system-ui,
-    sans-serif;
+    400 16px/1.5 var(--site-font);
   text-align: left;
 }
 :global(html[data-theme='light']) :is(.notice, dialog) {

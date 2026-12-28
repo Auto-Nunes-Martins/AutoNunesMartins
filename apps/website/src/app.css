@@ -6,6 +6,10 @@
 @import '@fontsource/barlow/600.css';
 @import '@fontsource/barlow/600-italic.css';
 
+:root {
+  --site-font: 'ANM Inter', 'ANM Inter Fallback', Arial, sans-serif;
+}
+
 /* Public baseline only. Auto Nunes Martins defines its own local, preloaded font faces. */
 html,
 body {

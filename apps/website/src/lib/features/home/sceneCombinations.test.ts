@@ -4,7 +4,8 @@ import { backgroundCycle, concepts, sections, same } from './sceneCombinations';
 
 describe('homepage background preview', () => {
   const themes = ['Serra', 'Ponte', 'Luz e sombra'];
-  it('uses three distinct photographs in each synchronized theme, in the chosen order', () => {
+  it('uses distinct photographs for all four sections in each synchronized theme, in the chosen order', () => {
+    expect(sections).toContain('visit');
     expect(concepts.map(item => item.name)).toEqual(themes);
     expect(backgroundCycle).toHaveLength(themes.length);
     backgroundCycle.forEach((selection, i) => {

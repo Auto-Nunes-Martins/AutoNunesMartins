@@ -1,5 +1,9 @@
 # Public website publication reviews
 
+## Public website interface changes
+
+Use the [public website visual identity](docs/site-visual-identity.md) for every new feature and design change. Start with mobile and review the complete rendered page on both mobile and desktop. Check visual hierarchy, proportions, grid alignment, image framing and visual rhythm across neighbouring sections. Reconsider placement when an element competes with nearby content or disrupts the reading order. Preserve approved mobile layouts when refining desktop.
+
 ## Public image delivery experiment
 
 For requests about the single-photo experiment or restoring responsive images (including “Desfaz a experiência de foto única”), first read `docs/photo-delivery-experiment.md`. It identifies the isolated image commit, durable remote tags and targeted rollback procedure. Preserve later changes, the WebP84 compression recipe, Storage masters and unrelated CRM fixes. This is operational context, not an additional approval policy.

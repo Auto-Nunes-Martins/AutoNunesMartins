@@ -67,7 +67,7 @@
     grid-column: 1 / -1;
     grid-row: 2;
     padding: 0 46px 0 0;
-    font: 450 clamp(13px,3.95cqi,16px)/1.5 'ANM Inter', Arial, sans-serif;
+    font: 450 clamp(13px,3.95cqi,16px)/1.5 var(--site-font);
     color: #cccdd1;
     gap: 4px 9px;
   }

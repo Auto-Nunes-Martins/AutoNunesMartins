@@ -103,7 +103,7 @@
     border-left: 1px solid var(--line);
   }
   .stat-value {
-    font-family: 'ANM Inter', Arial, sans-serif;
+    font-family: var(--site-font);
     font-size: clamp(32px, 3.2vw, 46px);
     font-weight: 600;
     line-height: 1;

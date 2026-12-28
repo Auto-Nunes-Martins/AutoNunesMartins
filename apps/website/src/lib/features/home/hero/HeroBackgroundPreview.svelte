@@ -88,7 +88,7 @@
     bottom: max(14px, env(safe-area-inset-bottom));
     left: 14px;
     z-index: 45;
-    font: 500 13px/1.35 'ANM Inter', Arial, sans-serif;
+    font: 500 13px/1.35 var(--site-font);
     color: #fafafa;
     color-scheme: dark;
     text-align: left;

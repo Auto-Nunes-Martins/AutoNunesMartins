@@ -212,7 +212,7 @@
   .design.site.site-home .service-row .service-copy { grid-area: 2 / 1 / 3 / -1; }
   .design.site.site-home .service-row .service-short {
     display: block;
-    font: 500 clamp(15px,4.3vw,19px)/1.3 'ANM Inter', Arial, sans-serif;
+    font: 500 clamp(15px,4.3vw,19px)/1.3 var(--site-font);
     letter-spacing: -.03em;
   }
   .design.site.site-home .service-row .service-arrow { color: var(--muted); width: 16px; height: 16px; }

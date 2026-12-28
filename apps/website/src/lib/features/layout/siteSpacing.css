@@ -736,7 +736,7 @@
   inset: auto;
   margin: 0;
   font-size: clamp(64px, 7.1vw, 110px);
-  font-family: 'ANM Barlow', 'ANM Inter', Arial, sans-serif;
+  font-family: 'ANM Barlow', var(--site-font);
   font-weight: 600;
   line-height: 0.98;
   letter-spacing: -0.065em;
@@ -862,37 +862,74 @@
     bottom: auto;
   }
 }
-/* Dedicated local faces avoid a late external font swap in the public Auto Nunes Martins site. */
 @font-face {
   font-family: 'ANM Inter';
   font-style: normal;
   font-weight: 400;
-  font-display: optional;
+  font-display: swap;
   src: url('@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'ANM Inter';
   font-style: normal;
   font-weight: 500;
-  font-display: optional;
+  font-display: swap;
   src: url('@fontsource/inter/files/inter-latin-500-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'ANM Inter';
   font-style: normal;
   font-weight: 600;
-  font-display: optional;
+  font-display: swap;
   src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'ANM Inter';
   font-style: normal;
   font-weight: 700;
-  font-display: optional;
+  font-display: swap;
   src: url('@fontsource/inter/files/inter-latin-700-normal.woff2') format('woff2');
 }
+/* Match the widths of the site's Portuguese copy at each weight. Inter's ascent
+ * and descent are divided by the corresponding size adjustment. */
+@font-face {
+  font-family: 'ANM Inter Fallback';
+  font-weight: 400;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 105.9%;
+  ascent-override: 91.48%;
+  descent-override: 22.78%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'ANM Inter Fallback';
+  font-weight: 500;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 107%;
+  ascent-override: 90.54%;
+  descent-override: 22.54%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'ANM Inter Fallback';
+  font-weight: 600;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 101.3%;
+  ascent-override: 95.63%;
+  descent-override: 23.81%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'ANM Inter Fallback';
+  font-weight: 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 102.3%;
+  ascent-override: 94.70%;
+  descent-override: 23.58%;
+  line-gap-override: 0%;
+}
 .design.site {
-  font-family: 'ANM Inter', Arial, sans-serif;
+  font-family: var(--site-font);
 }
 @font-face {
   font-family: 'ANM Barlow';

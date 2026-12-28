@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { ArrowUpRight, Clock3, Phone, Mail } from 'lucide-svelte';
+  import ContactSymbol from '$lib/features/contact/ContactSymbol.svelte';
   import SitePage from '$lib/features/layout/SitePage.svelte';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { standContact as stand } from '$lib/features/contact/standContact';
@@ -15,22 +16,21 @@
     'Consulte os telefones, o email e os horários da Auto Nunes Martins. Veja como chegar aos dois stands em Castelo Branco.';
   const canonical = $derived(new URL('/contactos', page.url.origin).href);
   const whatsapp = whatsappUrl(stand.whatsapp);
-  let enhanced = $state(true);
   const stands = [
-    {
-      address: stand.address,
-      map: stand.directionsUrl,
-      photo: facade1,
-      alt: standSocialImage.imageAlt,
-    },
     {
       address: stand.additionalAddress,
       map: stand.additionalAddress
         ? 'https://www.google.com/maps/search/?api=1&query=' +
           encodeURIComponent(stand.additionalAddress.replace(/\n/g, ', '))
         : null,
+      photo: facade1,
+      alt: standSocialImage.imageAlt,
+    },
+    {
+      address: stand.address,
+      map: stand.directionsUrl,
       photo: facade2,
-      alt: 'Fachada envidraçada do segundo stand da Auto Nunes Martins',
+      alt: 'Fachada envidraçada da Auto Nunes Martins na Rua Dr. Hermano',
     },
   ];
 </script>
@@ -44,32 +44,21 @@
 
 <SitePage guide>
   {#snippet routeContent({ contact })}
-    <main class="contact-page anm-guide" class:enhanced id="contactos">
-      <button
-        type="button"
-        role="switch"
-        class="compare-style"
-        aria-label="Estilo Fale connosco"
-        aria-checked={enhanced}
-        onclick={() => (enhanced = !enhanced)}
-      >
-        Estilo 07
-        <span aria-hidden="true">{enhanced ? 'ON' : 'OFF'}</span>
-      </button>
+    <main class="contact-page anm-guide" id="contactos">
       <GuideCover
         scene="contactos"
         title="Contactos e horários"
         lead="Ligue-nos, escreva-nos ou visite um dos nossos dois espaços."
         action="Enviar mensagem"
         {whatsapp}
-        message="Resposta garantida em 24 horas."
+        message="Resposta em 24 horas."
         onAction={(opener) => contact(undefined, opener)}
       />
       <div class="guide-frame">
         <div class="pair info">
           <section aria-labelledby="direct-heading">
             <h2 id="direct-heading">
-              <Phone size={25} aria-hidden="true" />Contactos diretos<span>.</span>
+              <ContactSymbol icon={Phone} />Contactos diretos<span>.</span>
             </h2>
             <div class="numbers">
               {#each [stand.phone, stand.additionalPhone] as number}
@@ -88,7 +77,7 @@
           </section>
           <section aria-labelledby="schedule-heading">
             <h2 id="schedule-heading">
-              <Clock3 size={25} aria-hidden="true" />Horário de atendimento<span>.</span>
+              <ContactSymbol icon={Clock3} />Horário de atendimento<span>.</span>
             </h2>
             <dl>
               {#each stand.hours as slot}
@@ -102,7 +91,7 @@
         </div>
         <section class="places" aria-labelledby="addresses-heading">
           <p class="guide-label">Visitar o stand</p>
-          <h2 id="addresses-heading" class="guide-title">Como chegar<span>.</span></h2>
+          <h2 id="addresses-heading" class="guide-title">Onde estamos<span>.</span></h2>
           <div class="pair addresses">
             {#each stands as place}
               {#if place.address && place.map}
@@ -145,99 +134,6 @@
 </SitePage>
 
 <style>
-  .contact-page {
-    position: relative;
-  }
-  .compare-style {
-    position: absolute;
-    top: 14px;
-    right: calc((100% - var(--guide-frame)) / 2);
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 6px 8px 6px 15px;
-    border-radius: 24px;
-    border: 1px solid #ffffff50;
-    background: #101113eb;
-    color: #fff;
-    font: 600 12px/1 'ANM Inter', Arial, sans-serif;
-    cursor: pointer;
-  }
-  .compare-style:focus-visible {
-    outline: 2px solid white;
-    outline-offset: 3px;
-  }
-  .compare-style span {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    position: relative;
-    border-radius: 18px;
-    width: 58px;
-    height: 28px;
-    padding-inline: 8px;
-    box-sizing: border-box;
-    background: #47484c;
-    font-size: 10px;
-  }
-  .compare-style span::before {
-    position: absolute;
-    left: 4px;
-    content: '';
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: white;
-  }
-  .enhanced .compare-style span {
-    justify-content: flex-start;
-    background: #df0714;
-  }
-  .enhanced .compare-style span::before {
-    transform: translateX(30px);
-  }
-  .enhanced :global(.directory p.label)::before {
-    width: 28px;
-    height: 2px;
-    border-radius: 0;
-  }
-  .enhanced :global(.cover-actions :is(button, .write)) {
-    font-weight: 600;
-  }
-  .enhanced :global(.cover-actions button:not(:hover)) {
-    background: #df0714;
-  }
-  .enhanced .info h2 :global(svg) {
-    box-sizing: border-box;
-    width: clamp(36px, 3.4vw, 48px);
-    height: clamp(36px, 3.4vw, 48px);
-    padding: clamp(8px, 0.9vw, 12px);
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    color: var(--text);
-  }
-  .enhanced .email :global(svg),
-  .enhanced .map-link :global(svg) {
-    color: var(--red);
-  }
-  .enhanced .map-link {
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    padding-inline: clamp(9px, 1vw, 16px);
-    min-height: 44px;
-    font-weight: 600;
-  }
-  .enhanced .location:is(:hover, :focus-visible) .map-link {
-    border-color: var(--red);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .compare-style span,
-    .compare-style span::before {
-      transition: transform 160ms ease, background-color 160ms ease;
-    }
-  }
   .pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -257,14 +153,12 @@
     font-weight: 500;
     line-height: 1.2;
   }
-  .info h2 :global(svg) {
-    flex: none;
+  .info h2 :global(.symbol) {
     margin-right: 14px;
-    color: var(--red);
-    stroke-width: 1.65;
   }
-  .info h2 span,
-  .location :global(svg) {
+  .info h2 > span,
+  .email :global(svg),
+  .map-link :global(svg) {
     color: var(--red);
   }
   .numbers {
@@ -290,8 +184,7 @@
     letter-spacing: -0.02em;
     margin-top: 12px;
   }
-  .numbers :global(svg),
-  .email :global(svg) {
+  .numbers :global(svg) {
     color: var(--muted);
   }
   dl,
@@ -330,68 +223,118 @@
     margin-top: clamp(30px, 3.2vw, 52px);
   }
   .location {
-    display: block;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 7px;
+    background: #101113;
+    color: #fff;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .location:focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: 4px;
   }
   picture {
-    display: block;
-    background: var(--surface);
-    aspect-ratio: 1.89;
+    grid-area: 1 / 1;
+    width: 100%;
+    aspect-ratio: 1.5;
+    min-height: calc(50cqw + 110px);
     overflow: hidden;
-    border-radius: 6px;
     position: relative;
   }
   picture img {
-    display: block;
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 50% 56%;
+    object-position: 50% 70%;
   }
   .where {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
+    display: grid;
+    grid-area: 1 / 1;
+    align-self: end;
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    padding-top: 22px;
+    gap: clamp(8px, 3cqw, 20px);
+    padding: clamp(15px, 3.6cqw, 24px) clamp(14px, 4.5cqw, 28px);
   }
-  h3 {
-    font-size: clamp(22px, 2vw, 32px);
+  .where::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -85% 0 0;
+    background: linear-gradient(
+      transparent,
+      rgb(8 9 12 / 25%) 25%,
+      rgb(8 9 12 / 76%) 55%,
+      rgb(8 9 12 / 96%)
+    );
+  }
+  .where h3 {
+    color: #fff;
+    font-size: clamp(17px, 5.2cqw, 28px);
     font-weight: 500;
     line-height: 1.2;
     letter-spacing: -0.045em;
+    text-wrap: balance;
   }
   .where p {
-    font-size: clamp(15px, 1.15vw, 18px);
-    color: var(--muted);
-    margin-top: 6px;
+    color: #e1e2e4;
+    margin-top: 5px;
+    font-size: clamp(13px, 3.9cqw, 16px);
+    line-height: 1.4;
+    letter-spacing: -0.015em;
   }
   .map-link {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 42px;
-    font-size: 16px;
-    font-weight: 500;
-    flex-shrink: 0;
-    border-bottom: 1px solid var(--line);
     letter-spacing: -0.016em;
+    color: #fff;
+    background: #0c0d0f55;
+    border: 1px solid #ffffff70;
+    border-radius: 5px;
+    padding-inline: clamp(9px, 3cqw, 16px);
+    min-height: 44px;
+    font-weight: 600;
+    font-size: clamp(14px, 3.8cqw, 16px);
+    gap: clamp(5px, 1.8cqw, 10px);
+  }
+  @container (max-width: 325px) {
+    .where {
+      gap: 7px;
+      padding-inline: 12px;
+    }
+    .where h3 {
+      font-size: 16px;
+    }
+    .map-link {
+      padding-inline: 7px;
+      font-size: 13px;
+    }
+    .map-link :global(svg) {
+      width: 16px;
+    }
+  }
+  .location:is(:hover, :focus-visible) .map-link {
+    border-color: var(--red);
   }
   @media (hover: hover) {
-    .numbers a:hover :global(svg),
-    .email:hover :global(svg) {
+    .numbers a:hover :global(svg) {
       color: var(--red);
     }
     .email:hover {
       text-decoration: underline;
       text-underline-offset: 5px;
     }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .location:hover img {
       transform: scale(1.035);
-    }
-    .location:hover .map-link {
-      border-color: currentColor;
     }
     .location:hover :global(svg),
     .numbers a:hover :global(svg) {
@@ -415,19 +358,11 @@
       grid-template-columns: 0.92fr 1.15fr;
       gap: 32px;
     }
-    .where {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
-    }
     .info h2 {
       font-size: 23px;
     }
     dl div {
       font-size: 15px;
-    }
-    picture {
-      aspect-ratio: 1.55;
     }
   }
   @media (max-width: 760px) {
@@ -443,10 +378,6 @@
     .info h2 {
       font-size: clamp(22px, 5.9vw, 29px);
       margin-bottom: 16px;
-    }
-    .info h2 :global(svg) {
-      width: 21px;
-      margin-right: 11px;
     }
     .numbers {
       display: flex;
@@ -464,18 +395,6 @@
       margin-top: 0;
       gap: 9px;
     }
-    .where {
-      flex-direction: row;
-      align-items: center;
-      padding-top: 16px;
-    }
-    .where p {
-      font-size: 14px;
-    }
-    .map-link {
-      font-size: 14px;
-      gap: 5px;
-    }
     .addresses {
       margin-top: 23px;
     }
@@ -489,18 +408,8 @@
     dd {
       max-width: 60%;
     }
-    h3 {
-      font-size: clamp(19px, 5.2vw, 24px);
-    }
-    picture {
-      aspect-ratio: 1.65;
-    }
   }
   @media (max-width: 375px) {
-    .where {
-      flex-direction: column;
-      align-items: flex-start;
-    }
     .numbers {
       display: grid;
     }

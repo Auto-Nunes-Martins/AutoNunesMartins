@@ -5,6 +5,7 @@
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { ArrowUpRight, ArrowDown } from 'lucide-svelte';
   import { aboutContent as content } from './aboutContent';
+  import { standTrust } from './standTrust';
   import { photo } from '../catalog/responsiveImages';
   import TeamContacts from '../contact/TeamContacts.svelte';
   import { entrance } from '../motion/designMotion';
@@ -125,7 +126,16 @@
     </div>
   </section>
 
-  <Perspective id="company-essence" {...content.essence} />
+  <Perspective id="company-essence" {...content.essence}>
+    <dl class="stand-figures" aria-label="O stand em números">
+      {#each standTrust.metrics as metric (metric.label)}
+        <div>
+          <dt>{metric.label}</dt>
+          <dd>{metric.value}{#if metric.suffix}<span>{metric.suffix}</span>{/if}</dd>
+        </div>
+      {/each}
+    </dl>
+  </Perspective>
 
   <TeamContacts people={content.team} introduction={content.teamIntroduction} />
 </main>
@@ -269,6 +279,41 @@
   .origins h2 {
     max-width: 440px;
   }
+  .stand-figures {
+    margin: 0;
+  }
+  .stand-figures div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 14px;
+  }
+  .stand-figures div + div {
+    border-top: 1px solid var(--line);
+  }
+  .stand-figures dt {
+    font-size: clamp(16px, 1.35vw, 20px);
+    line-height: 1.4;
+    letter-spacing: -0.025em;
+    color: var(--muted);
+  }
+  .stand-figures dt::first-letter {
+    text-transform: uppercase;
+  }
+  .stand-figures dd {
+    margin: 0;
+    font-size: clamp(28px, 2.6vw, 40px);
+    line-height: 1;
+    letter-spacing: -0.05em;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .stand-figures dd span {
+    font-size: 0.75em;
+    margin-left: 0.06em;
+    color: var(--red);
+  }
   .prose {
     max-width: 66ch;
     font-size: 17px;
@@ -358,6 +403,7 @@
     height: 100%;
     object-fit: cover;
     object-position: 50% 60%;
+    scale: 1.02;
   }
 
   .approach-copy .prose {
@@ -608,6 +654,14 @@
     pointer-events: none;
   }
   @media (prefers-reduced-motion: no-preference) {
+    @media (hover: hover) {
+      .detail-photo img {
+        transition: scale 0.65s cubic-bezier(0.2, 0.7, 0.25, 1);
+      }
+      .detail-photo:hover img {
+        scale: 1.055;
+      }
+    }
     :global(.motion-on) .detail-photo img {
       position: absolute;
       top: -6%;

@@ -115,7 +115,7 @@
   }
   h2 {
     margin: 0;
-    font-family: 'ANM Inter', sans-serif;
+    font-family: var(--site-font);
     font-size: clamp(36px, 5vw, 68px);
     font-weight: 600;
     letter-spacing: -0.055em;

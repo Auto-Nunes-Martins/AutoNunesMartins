@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { backgroundCycle, type Selection } from '../sceneCombinations';
   import MobileCatalog from './MobileCatalog.svelte';
-  import { MapPin, ArrowUpRight, ArrowDown, CalendarDays, Gauge, Fuel, ArrowLeft, ArrowRight } from 'lucide-svelte';
+  import { MapPin, ArrowUpRight, ArrowDown, CalendarDays, Gauge, Fuel } from 'lucide-svelte';
   import { photoSwipe } from '$lib/photoSwipe';
   import { highlightPhotoDimensions, type PublicHighlights } from '$lib/homepageHighlights';
   import {
@@ -431,7 +431,9 @@
             onclick={() => select(index - 1)}
             onkeydown={keyboard}
           >
-            <ArrowLeft size={22} strokeWidth={1.85} aria-hidden="true" />
+            <svg viewBox="0 0 24 32" width="25" height="38" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M16 5 8 16 16 27" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
           <button
             class="hd-photo-next"
@@ -441,15 +443,16 @@
             onclick={() => select(index + 1)}
             onkeydown={keyboard}
           >
-            <ArrowRight size={22} strokeWidth={1.85} aria-hidden="true" />
+            <svg viewBox="0 0 24 32" width="25" height="38" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="m8 5 8 11-8 11" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
           <div class="hd-controls" role="group" aria-label="Navegar pelos destaques">
-            <div class="hd-progress" style:--steps={items.length} style:--position={displayedIndex}>
+            <div class="hd-progress">
               {#each items as item, position}
                 <button
                   type="button"
                   aria-label={`Ver destaque ${position + 1}: ${item.vehicle.brand} ${item.vehicle.model}`}
-                  data-label={item.vehicle.brand + ' ' + item.vehicle.model}
                   aria-pressed={position === displayedIndex}
                   aria-controls="hd-vehicle-caption"
                   onclick={() => select(position)}
