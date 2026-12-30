@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { checkHomeReading } from './homeReading.browser.mjs';
 const app = path.resolve(process.env.WEBSITE_BUILD_ROOT || '.');
 const slug = 'nissan-legacy-aaaaaaaaaaaa';
 let label = 'Nissan';
@@ -12,6 +13,7 @@ const vehicle = () => ({
   slug,
   brand: label,
   model: 'Qashqai',
+  specifications: { version: '1.5 dCi' },
   year: 2020,
   fuel: 'DIESEL',
   mileage: 42000,
@@ -26,8 +28,15 @@ const brands = () => [
   { value: label, count: 1 },
   { value: 'BYD', count: 1 },
   { value: 'XEV', count: 1 },
+  { value: 'Ford', count: 1 },
+  { value: 'MINI', count: 1 },
+  { value: 'Citroën', count: 1 },
+  { value: 'Kia', count: 1 },
+  { value: 'Toyota', count: 2 },
+  { value: 'Fiat', count: 0 },
 ];
 let apiReads = 0;
+let reviews = [];
 const api = createServer((req, res) => {
   assert.equal(req.method, 'GET');
   apiReads++;
@@ -35,6 +44,10 @@ const api = createServer((req, res) => {
   let data;
   if (u.pathname.endsWith('/brands')) data = brands();
   else if (u.pathname.endsWith('/homepage-highlights')) data = { configured: true, items: [] };
+  else if (u.pathname.endsWith('/reviews')) {
+    if (reviews === null) return res.writeHead(503).end();
+    data = { items: reviews };
+  }
   else if (u.pathname.endsWith('/related')) data = [];
   else if (u.pathname.endsWith('/' + slug)) data = vehicle();
   else
@@ -129,6 +142,9 @@ try {
       await context.addInitScript(
         (theme) => {
           localStorage.setItem('anm-theme', theme);
+          localStorage.setItem('anm-site-consent-v1', JSON.stringify({
+            preferences: false, ads: false, analytics: false, maps: false, expires: Date.now() + 600000,
+          }));
         },
         width === 390 ? 'dark' : 'light',
       );
@@ -139,51 +155,180 @@ try {
         new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
       );
       await page.goto(origin);
-      const section = page.locator('section.stock-brands');
-      const nissan = section
-        .locator('a')
-        .filter({ hasText: /nissan/i })
-        .first();
-      if (width > 700) {
-        await section.scrollIntoViewIfNeeded();
-        const logo = nissan.locator('img.brand-logo');
-        await logo.evaluate((img) => {
-          img.loading = 'eager';
-          return img.decode();
-        });
-        assert.ok(await logo.evaluate((img) => img.naturalWidth > 0));
-        assert.ok(await nissan.isVisible());
-        const fallback = section.locator('a').filter({ hasText: 'XEV' }).first();
-        assert.equal(await fallback.locator('img').count(), 0);
+      const section = page.locator('#news-options details');
+      const menu = section.locator('summary');
+      assert.equal(await section.locator('a').count(), 8);
+      await menu.click();
+      assert.equal(await page.locator('.stock-shelves + #newsletter + #why-us + .home-choice-group').count(), 1);
+      assert.equal(await page.locator('.home-choice-group > #sobre:only-child').count(), 1);
+      assert.equal(await page.locator('#sobre #proximo-passo details').count(), 3);
+      assert.equal(await page.locator('main + #contactos').count(), 1);
+      const nissan = section.getByRole('link', { name: /nissan/i }).first();
+      await section.scrollIntoViewIfNeeded();
+      assert.equal(await section.getByRole('link', { name: 'Fiat' }).count(), 0);
+      const logo = nissan.locator('img');
+      await logo.evaluate((img) => {
+        img.loading = 'eager';
+        return img.decode();
+      });
+      assert.ok(await logo.evaluate((img) => img.naturalWidth > 0));
+      assert.ok(await nissan.isVisible());
+      const fallback = section.locator('a').filter({ hasText: 'XEV' }).first();
+      assert.equal(await fallback.locator('img').count(), 0);
+      assert.ok(await fallback.isVisible());
+      const byd = section.getByRole('link', { name: 'BYD' }).first().locator('img');
+      await byd.evaluate((img) => {
+        img.loading = 'eager';
+        return img.decode();
+      });
+      if (!legacy)
+        await section.screenshot({ path: path.join(output, 'home-brands-' + width + '.png') });
+      assert.equal(await section.getByRole('link').count(), 8);
+      const last = section.getByRole('link', { name: /Toyota/ });
+      assert.equal(await last.getAttribute('aria-label'), 'Toyota');
+      assert.equal(await section.getByRole('heading').count(), 0);
+      assert.equal(await last.locator('small').textContent(), '2 viaturas');
+      assert.equal(await last.getAttribute('href'), '/viaturas?marca=Toyota');
+      const rail = section.locator('#available-brands');
+      const first = section.getByRole('link').first();
+      await first.focus();
+      await page.keyboard.press('End');
+      assert.ok(await last.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Home');
+      assert.ok(await first.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('ArrowDown');
+      assert.ok(await section.getByRole('link').nth(1).evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Escape');
+      assert.ok(await menu.evaluate(el => el === document.activeElement));
+      if (!legacy) {
+        assert.equal(await page.locator('.news-picker, .composition-picker, .brand-picker, .site-faq').count(), 0);
+        assert.equal(await page.locator('#news-cards article').first().getAttribute('data-card'), 'Capa 3');
+        assert.equal(await page.locator('.reviews article').count(), 0, 'No demo reviews in a build');
+        await page.goto(origin + '/?marcas=1');
+        assert.equal(await page.locator('.brand-picker, .composition-picker, .news-picker').count(), 0);
+        const car = page.locator('#news-cards article.vehicle-card').first();
+        const original = await car.locator('.card-detail-link').getAttribute('href');
+        assert.equal(original, '/viaturas/' + slug);
+        assert.equal(await page.locator('.brand-preview,.stock-brands').count(), 0);
+        assert.equal(await rail.locator('a').count(), 8);
+        await menu.click();
+        assert.equal(await last.getAttribute('href'), '/viaturas?marca=Toyota');
         assert.ok(await fallback.isVisible());
-        const byd = section.locator('a').filter({ hasText: 'BYD' }).first().locator('img');
-        await byd.evaluate((img) => {
-          img.loading = 'eager';
-          return img.decode();
-        });
-        if (!legacy)
-          await section.screenshot({ path: path.join(output, 'public-brands-' + width + '.png') });
-      } else {
-        assert.equal(
-          await section.isVisible(),
-          false,
-          'preserve existing mobile layout: brand directory is desktop only',
-        );
-        const select = page.locator('#home-brand');
-        await select.scrollIntoViewIfNeeded();
-        await select.click();
-        const option = page
-          .getByRole('option')
-          .filter({ hasText: /nissan/i })
-          .first();
-        const logo = option.locator('img');
-        await logo.evaluate((img) => img.decode());
-        assert.ok(await logo.evaluate((img) => img.naturalWidth > 0));
-        if (!legacy)
-          await page
-            .locator('.home-basic-filters')
-            .screenshot({ path: path.join(output, 'public-brands-' + width + '.png') });
         await page.keyboard.press('Escape');
+        const clear = page.locator('#news-options').getByRole('button', { name: 'Limpar filtros' });
+        const resetArea = page.locator('#news-options .reset');
+        const resetHeight = () => resetArea.evaluate(el => el.getBoundingClientRect().height);
+        assert.equal(await resetHeight(), 0, 'collapsed filters reserve no space for reset');
+        if (width <= 700) await page.locator('.news-filters').click();
+        assert.equal(await resetHeight(), 0, 'no reset space before choosing a filter');
+        assert.equal(await clear.count(), 0);
+        const firstBrand = page.locator('.brand-shortcuts button').first();
+        await firstBrand.click();
+        assert.equal(await firstBrand.getAttribute('aria-pressed'), 'true');
+        assert.equal(await rail.locator('a').count(), 8);
+        await resetArea.evaluate(el => Promise.allSettled(el.getAnimations().map(anim => anim.finished)));
+        assert.ok((await resetArea.boundingBox()).height >= 44);
+        await clear.click();
+        assert.equal(await clear.count(), 0);
+        await resetArea.evaluate(el => Promise.allSettled(el.getAnimations().map(anim => anim.finished)));
+        assert.equal(await resetHeight(), 0);
+        for (const choice of ['home-year', 'home-sort']) {
+          const field = page.locator('#' + choice);
+          await field.click();
+          const popup = page.locator('#' + choice + '-list');
+          await popup.evaluate(async menu => {
+            await Promise.allSettled(menu.getAnimations().map(anim => anim.finished));
+          });
+          assert.ok(await popup.evaluate(menu => {
+            const bounds = menu.getBoundingClientRect();
+            const topOption = menu.firstElementChild.getBoundingClientRect();
+            const y = topOption.top + topOption.height / 2;
+            return bounds.left >= 0 && bounds.right <= innerWidth + 1 &&
+              menu.scrollWidth <= menu.clientWidth + 1 &&
+              menu.contains(document.elementFromPoint(bounds.right - 20, y));
+          }), choice + ' options must be reachable over the vehicle cards');
+          await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('Enter');
+          await clear.waitFor();
+          await field.click();
+          await page.keyboard.press('Home');
+          await page.keyboard.press('Enter');
+          assert.equal(await clear.count(), 0);
+        }
+        await menu.click();
+        assert.equal(await last.getAttribute('href'), '/viaturas?marca=Toyota');
+        await page.keyboard.press('Escape');
+        assert.equal(await car.locator('.card-detail-link').getAttribute('href'), original);
+        assert.equal(await car.locator('.card-favorite button, .card-compare button').count(), 2);
+        const discovery = page.locator('#news-cards .discover');
+        assert.equal(await discovery.getAttribute('href'), '/viaturas');
+        assert.equal(await discovery.evaluate(el => getComputedStyle(el).borderRadius),
+          await car.evaluate(el => getComputedStyle(el).borderRadius));
+        assert.equal(await car.getAttribute('data-card'), 'Capa 3');
+        const model = await car.locator('h3').boundingBox();
+        const version = await car.locator('.card-version').boundingBox();
+        assert.ok(version.x >= model.x + model.width && version.y < model.y + model.height);
+        const price = await car.locator('.card-price').boundingBox();
+        const value = await car.locator('.card-price strong').boundingBox();
+        const facts = car.locator('.card-specs');
+        assert.ok(Math.abs(value.x + value.width - price.x - price.width) < 1);
+        assert.ok((await facts.boundingBox()).y > price.y + price.height);
+        assert.equal(await facts.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
+        assert.equal(await car.locator('.card-price').evaluate(el =>
+          getComputedStyle(el, '::before').borderTopWidth), '1px');
+        assert.equal(await section.locator('#available-brands').count(), 1);
+        // Decoration inside the photo link has no vehiclePhoto action. It cannot
+        // change a loaded cover back to a placeholder or hold the entire grid.
+        await car.scrollIntoViewIfNeeded();
+        await page.waitForSelector('#news-cards article[data-photo-batch="shown"]');
+        assert.equal(await car.evaluate(async article => {
+          const decoration = document.createElement('img');
+          decoration.className = 'ribbon-fabric';
+          decoration.alt = '';
+          decoration.src = article.querySelector('picture img').currentSrc;
+          article.querySelector('.card-image').append(decoration);
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const state = article.dataset.photoBatch;
+          decoration.remove();
+          return state;
+        }), 'shown');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        // A short drag stays on this service. Crossing halfway should snap
+        // to the next card, even when reversing direction immediately.
+        const photos = page.locator('#service-photos');
+        await photos.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        const box = await photos.boundingBox();
+        const step = await photos.evaluate(el =>
+          el.children[1].getBoundingClientRect().left - el.children[0].getBoundingClientRect().left);
+        async function dragService(fraction, position) {
+          const start = box.x + box.width * (fraction > 0 ? .85 : .15);
+          const y = box.y + box.height * .5;
+          await page.mouse.move(start, y);
+          await page.mouse.down();
+          await page.mouse.move(start - step * fraction, y, { steps: 6 });
+          await page.mouse.up();
+          await page.waitForFunction(left => {
+            const rail = document.getElementById('service-photos');
+            return rail && Math.abs(rail.scrollLeft - left) < 1;
+          }, position * step);
+        }
+        await dragService(.35, 0);
+        await dragService(.65, 1);
+        await dragService(-.35, 1);
+        await dragService(-.65, 0);
+        const services = photos.locator('a');
+        await services.first().focus();
+        for (const key of ['Tab', 'Shift+Tab']) {
+          for (let i = 1; i < await services.count(); i++) {
+            await page.keyboard.press(key);
+            assert.ok(await photos.evaluate(row => {
+              const link = document.activeElement;
+              const bounds = row.getBoundingClientRect();
+              const box = link.getBoundingClientRect();
+              return link.parentElement === row && box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+            }), 'The focused service must fit inside the rail');
+          }
+        }
       }
       await page.goto(origin + '/viaturas/' + slug);
       const facts = page.locator('.detail-facts');
@@ -208,12 +353,10 @@ try {
           (await facts.locator('dt').filter({ hasText: 'Marca' }).locator('svg').count()) > 0,
         );
         await page.goto(origin);
-        await section.scrollIntoViewIfNeeded();
-        await page.waitForFunction(() =>
-          [...document.querySelectorAll('.stock-brands a')]
-            .filter((a) => /nissan/i.test(a.textContent))
-            .every((a) => !a.querySelector('img')),
-        );
+        await menu.click();
+        await nissan.locator('img').waitFor({ state: 'hidden' });
+        assert.ok(await nissan.locator('.make span').isVisible());
+        assert.equal(await nissan.locator('.make span').textContent(), 'N');
         assert.ok(await nissan.isVisible());
       }
       assert.deepEqual(errors, []);
@@ -222,6 +365,7 @@ try {
         'PASS built public Nissan SSR/static200 + brands/detail ' + width + 'px legacy=' + legacy,
       );
     }
+  await checkHomeReading(browser, origin, items => { reviews = items; });
   assert.ok(apiReads > 0);
   console.log('All fixture API requests were GET; no business data changed.');
 } finally {

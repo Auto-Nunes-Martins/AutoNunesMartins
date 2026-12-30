@@ -113,6 +113,32 @@ const selected = { ...vehicles[1], price: '19900.00', priceValidUntil: '2026-11-
 let selectionCount = 1;
 let campaignCount = 1;
 let pendingHighlights;
+
+// The first selection also has a curated hero photo. Additional selections
+// come from the campaign response only and must be reachable in the same rail.
+async function checkStandSelection(page, count) {
+  await expect(page.locator('#selecao-do-stand, .stand-selection')).toHaveCount(0);
+  const hero = page.locator('.home-hero .hd-feature');
+  const controls = hero.locator('.hd-progress button');
+  await expect(controls).toHaveCount(1 + count);
+  const caption = hero.locator('.hd-caption:not(.hd-caption-sizing)');
+  for (let i = 0; i < count; i++) {
+    await controls.nth(i + 1).click();
+    const slug = i ? 'hero-check-' + String(i + 2).padStart(12, 'a') : selected.slug;
+    await expect(caption.locator('h2 a')).toHaveAttribute('href', '/viaturas/' + slug);
+    await expect(hero.locator('a.hd-photo')).toHaveAttribute('href', '/viaturas/' + slug);
+    await expect(caption.locator('.hd-price .readable-price')).toHaveText(/19\s*900/);
+    await expect(caption.locator('time')).toBeVisible();
+    await expect(caption.locator('time')).toHaveAttribute('datetime', selected.priceValidUntil);
+    await expect(caption.locator('.promotion-terms')).toHaveCount(0);
+    await expect(caption).not.toContainText(/promoção|desconto|sale/i);
+  }
+  // Return immediately, including while the previous photo is still fading.
+  await controls.first().click();
+  await expect(caption.locator('h2 a')).toHaveAttribute('href', '/viaturas/' + promoted[0].slug);
+  await expect(hero.locator('img.featured-photo-pending, img.featured-photo-outgoing')).toHaveCount(0);
+  await expect(caption.locator('time')).toHaveCount(0);
+}
 const backend = createServer((request, response) => {
   const url = new URL(request.url, 'http://fixture');
   if (url.pathname.endsWith('/campaigns')) campaignRequests++;
@@ -255,17 +281,23 @@ try {
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.ok(html.includes('id="campanhas"'));
-    assert.ok(html.includes('id="selecao-do-stand"'));
+    assert.ok(!html.includes('id="selecao-do-stand"'));
+    assert.ok(html.includes('datetime="' + selected.priceValidUntil + '"'));
     assert.ok(/<div[^>]*class="card-promotion(?:\s|")/.test(html));
     assert.ok(html.includes('class="card-promotion-overlay'));
     for (const width of [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 950 } });
       await page.goto(origin);
       await expect(page.locator('#selecao')).toBeVisible();
+      await checkStandSelection(page, 1);
+      await expect(page.locator('.stock-shelves + #newsletter + #why-us + .home-choice-group')).toHaveCount(1);
+      await expect(page.locator('#selecao .card-promotion').first()).toBeVisible();
+      await expect(page.locator('#selecao .card-promotion-overlay').first()).toBeVisible();
+      if (width <= 700) {
+        await expect(page.locator('#campanhas')).toBeHidden();
+        await page.locator('.stock-switch [aria-controls="campanhas"]').click();
+      }
       await expect(page.locator('#campanhas')).toBeVisible();
-      await expect(page.locator('#selecao-do-stand')).toBeVisible();
-      await expect(page.locator('.card-promotion').first()).toBeVisible();
-      await expect(page.locator('.card-promotion-overlay').first()).toBeVisible();
       await expect(page.locator('#campanhas .now strong')).toContainText(/21\s*900/);
       await expect(page.locator('#campanhas time')).toHaveAttribute('aria-label', /seg/);
       const countdown = await page.locator('#campanhas time').textContent();
@@ -273,8 +305,15 @@ try {
       await page
         .locator('#campanhas')
         .screenshot({ path: path.join(output, `production-campaigns-${width}.png`) });
-      await expect(page.locator('.card-price').first()).toContainText(/21\s*900/);
+      await expect(page.locator('#campanhas [data-card]')).toHaveCount(0);
+      if (width <= 700) {
+        await page.locator('.stock-switch [aria-controls="selecao"]').click();
+        await expect(page.locator('#selecao')).toBeVisible();
+      }
+      await expect(page.locator('#selecao .vehicle-card').first()).toHaveAttribute('data-card', 'Capa 3');
+      await expect(page.locator('#selecao .card-price').first()).toContainText(/21\s*900/);
       await page.goto(origin + '/viaturas');
+      await expect(page.locator('.catalog-grid .vehicle-card').first()).toHaveAttribute('data-card', 'Capa 3');
       await expect(page.locator('.card-promotion').first()).toBeVisible();
       await expect(page.locator('.card-promotion-overlay').first()).toBeVisible();
       await expect(page.locator('.card-price').first()).toContainText(/21\s*900/);
@@ -443,26 +482,8 @@ try {
         await page.emulateMedia({ reducedMotion: 'reduce' });
       }
       await expect(section.getByText(selected.model)).toHaveCount(0);
-      const selection = page.getByRole('region', { name: 'Seleção do stand' });
-      await expect(selection.locator('article')).toHaveCount(1);
-      await expect(selection.locator('article a')).toHaveAttribute(
-        'href',
-        '/viaturas/' + selected.slug,
-      );
-      await expect(selection.locator('article a')).toContainText(/19\s*900/);
-      await expect(selection.locator('time')).toHaveAttribute('datetime', selected.priceValidUntil);
+      await checkStandSelection(page, 1);
       await expect(section.locator('.reduction')).toContainText(/1600\s*€|1\s*600\s*€/);
-      await expect(selection.locator('.promotion-terms')).toHaveCount(0);
-      await expect(selection).not.toContainText(/promoção|desconto|sale/i);
-      assert.ok(
-        await selection.evaluate(
-          (node) =>
-            !!(
-              node.compareDocumentPosition(document.querySelector('#selecao')) &
-              Node.DOCUMENT_POSITION_FOLLOWING
-            ),
-        ),
-      );
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await section.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
@@ -483,7 +504,9 @@ try {
         animations: 'disabled',
       });
       await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
-      await selection.screenshot({
+      await page.locator('.hd-progress button').nth(1).click();
+      await expect(page.locator('.hd-caption:not(.hd-caption-sizing) time')).toBeVisible();
+      await page.locator('.home-hero .hd-feature').screenshot({
         path: path.join(output, `selecao-site-${width}.png`),
         animations: 'disabled',
       });
@@ -498,7 +521,7 @@ try {
         selectionCount = count;
         campaignCount = count;
         await page.goto(origin);
-        await expect(selection.locator('article')).toHaveCount(count);
+        await checkStandSelection(page, count);
         await expect(section.locator('article')).toHaveCount(count);
         await expect(section.locator('.countdown-unit')).toHaveCount(count * 4);
         const currentCardSize = await section.locator('article').first().boundingBox();
@@ -651,6 +674,31 @@ try {
       });
       await page.addInitScript(() => {
         window.heroLayoutProbe = { frames: [], shifts: [], reserveWrites: [] };
+        // The CSS recovery view can be the document's first contentful paint.
+        // Observe the actual hero after layout, before its first visible paint, in
+        // the same observer delivery as the site's own reservation. Never retry
+        // an unset or incorrect reserve once the loading screen is gone.
+        let observingFeature = false;
+        const loadingScreen = () =>
+          document.documentElement.dataset.siteStyles === 'loading' &&
+          document.getElementById('site-style-fallback')?.offsetHeight > 0 &&
+          document.getElementById('site-document')?.getClientRects().length === 0;
+        function observeFirstLayout(hero, feature) {
+          observingFeature = true;
+          const observer = new ResizeObserver(() => {
+            if (loadingScreen() && !feature.offsetHeight) return;
+            window.heroLayoutProbe.firstLayout = {
+              time: performance.now(),
+              feature: feature.offsetHeight,
+              reserve: hero.style.getPropertyValue('--hero-feature-height'),
+              height: hero.getBoundingClientRect().height,
+              backdrop: hero.querySelector('.hd-landscape').getBoundingClientRect().height,
+              hydrated: hero.hasAttribute('data-canvas-pinned'),
+            };
+            observer.disconnect();
+          });
+          observer.observe(feature, { box: 'border-box' });
+        }
         let previousReserve = '';
         new MutationObserver(() => {
           const hero = document.querySelector('.hd-root');
@@ -684,8 +732,10 @@ try {
             const label = stat?.querySelector('p');
             const feature = hero.querySelector('.hd-feature');
             const photo = hero.querySelector('.hd-photo img');
+            if (feature && !observingFeature) observeFirstLayout(hero, feature);
             window.heroLayoutProbe.frames.push({
               time: performance.now(),
+              fallback: !rect.height && loadingScreen(),
               painted: performance
                 .getEntriesByType('paint')
                 .some((entry) => entry.name === 'first-contentful-paint'),
@@ -763,7 +813,9 @@ try {
           result.frames.some((frame) => frame.hydrated),
           'Observe hydrated layout',
         );
-        const frames = streaming ? result.frames.filter((frame) => frame.painted) : result.frames;
+        const frames = streaming
+          ? result.frames.filter((frame) => frame.painted && !frame.fallback)
+          : result.frames;
         assert.ok(frames.length > 1, 'Observe rendered geometry');
         if (streaming) {
           const firstPaint = result.paint.find(
@@ -780,10 +832,21 @@ try {
             result.timeOrigin + firstPaint < result.delivery.tailEpoch,
             'The prefix must paint before the tail arrives',
           );
-          assert.ok(
-            result.reserveWrites[0]?.time < firstPaint,
-            'Reserve the hero before its first paint',
-          );
+          const first = result.firstLayout;
+          assert.ok(first?.feature > 0 && !first.hydrated, 'Observe the first visible server-rendered layout');
+          assert.equal(first.reserve, first.feature + 'px', 'Reserve the correct height before painting the hero');
+          assert.ok(result.timeOrigin + first.time < result.delivery.tailEpoch);
+          assert.ok(result.reserveWrites.length > 0);
+          if (result.reserveWrites[0].time >= firstPaint) {
+            assert.ok(
+              result.frames.some(frame => frame.fallback && frame.time <= first.time),
+              'Only the separate CSS loading screen can paint before reservation',
+            );
+          }
+          for (const frame of frames) {
+            assert.ok(Math.abs(frame.height - first.height) < .1, 'Hero stable from its first layout');
+            assert.ok(Math.abs(frame.landscapeHeight - first.backdrop) < .1, 'Backdrop stable from its first layout');
+          }
           assert.ok(
             frames.some((frame) => !frame.finalInitializerPresent),
             'Observe the painted prefix without the final initializer',
@@ -815,10 +878,10 @@ try {
             `${width}px ${phase}: visible featured card flashed after entry`,
           );
         }
-        // Trust metrics follow the hero and precede the vehicle selection in production.
+        // The figures always live inside the company introduction after the vehicle grid.
         await page.locator('.site-stats').scrollIntoViewIfNeeded();
         await page.locator('.site-stats.entered').waitFor();
-        await expect(page.locator('.site-stats + #selecao')).toHaveCount(1);
+        await expect(page.locator('.stock-shelves + #newsletter + #why-us .opening .site-stats')).toHaveCount(1);
         await page.evaluate(async () => {
           const stat = document.querySelector('.site-stats .stat');
           await Promise.all(

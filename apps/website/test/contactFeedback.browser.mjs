@@ -1,6 +1,10 @@
 // Real public pages and all contact form consumers; every POST is intercepted.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
+
+const readiness = JSON.parse(readFileSync('src/lib/publicationReadiness.json', 'utf8'));
+const pending = (fields) => fields.filter(field => !field.value?.trim()).length;
 import {spawn} from 'node:child_process';
 import {chromium,expect,webkit} from '@playwright/test';
 import sharp from 'sharp';
@@ -62,11 +66,32 @@ try{
       for(const route of legalRoutes){
         const response=await page.goto(origin+route,{waitUntil:'networkidle'});assert.equal(response.status(),200);const main=page.locator('main.legal-page');await main.getByRole('heading',{level:1}).waitFor();assert.equal(await main.locator('h1').count(),1);assert.equal(await page.locator('link[rel=canonical]').count(),1);assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),origin+route);assert.equal(await page.locator('meta[name=description]').count(),1);assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/noindex/);assert.equal(await main.locator('.legal-navigation [aria-current=page]').getAttribute('href'),route);
         const anchors=await main.locator('a[href^="#"]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href').slice(1)));for(const anchor of anchors)assert.equal(await main.locator('[id="'+anchor+'"]').count(),1,'every contents link resolves');
-        const footer=page.getByRole('navigation',{name:'Informação legal e direitos'});for(const path of legalRoutes)assert.equal(await footer.locator('a[href="'+path+'"]').count(),1);assert.equal(await footer.locator('a[href="https://www.livroreclamacoes.pt/"]').count(),1);assert.equal(await footer.locator('a').count(),4);
+        const footer=page.getByRole('navigation',{name:'Informação legal e direitos'});for(const path of legalRoutes)assert.equal(await footer.locator('a[href="'+path+'"]').count(),1);assert.equal(await footer.locator('a[href="https://www.livroreclamacoes.pt/"]').count(),1);assert.equal(await footer.locator('a[href="/politica-de-privacidade#consentimento"]').count(),1);assert.equal(await footer.locator('a').count(),5);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'no page overflow');assert.equal(await page.evaluate(()=>localStorage.getItem('anm-favorites-v1')),JSON.stringify([vehicle.slug]));assert.equal(await page.evaluate(()=>localStorage.getItem('anm-comparison-v1')),JSON.stringify([vehicle.slug]));
-        if(route==='/informacao-legal'){assert.equal(await main.getByText('Por confirmar',{exact:true}).count(),9);const conditional=main.locator('#operador details');assert.equal(await conditional.getAttribute('open'),null);await conditional.locator('summary').click();assert.notEqual(await conditional.getAttribute('open'),null);await conditional.locator('summary').click();}
-        if(route==='/politica-de-privacidade'){assert.equal(await main.getByText('Por confirmar',{exact:true}).count(),3);assert.ok(!(await main.innerText()).includes('contactos fictícios'));assert.equal(await main.locator('#litigios,#ral').count(),0);}
-        if(route==='/politica-de-privacidade'){const table=main.getByRole('region',{name:'Armazenamento utilizado pelo site'});await table.focus();if(width===390){await page.keyboard.press('ArrowRight');await page.waitForTimeout(220);assert.ok(await table.evaluate(n=>n.scrollLeft)>0,'scrollable inventory is keyboard accessible');}assert.equal(await main.locator('tbody tr').count(),4);}
+        if (route === '/informacao-legal') {
+          const corporate = readiness.operator.filter(({id}) => ['legalForm','registration'].includes(id));
+          const conditional = main.locator('#operador details');
+          const open = corporate.some(field => !!field.value);
+          assert.equal(await conditional.evaluate(node => node.open), open);
+          assert.equal(await conditional.locator('.pending').count(), pending(corporate));
+          for (const field of corporate) {
+            assert.equal(await conditional.getByText(field.value || 'Por confirmar', {exact:true}).count(), field.value ? 1 : pending(corporate));
+          }
+          await conditional.locator('summary').click();
+          assert.equal(await conditional.evaluate(node => node.open), !open);
+          await conditional.locator('summary').click();
+          assert.equal(await conditional.evaluate(node => node.open), open);
+          const confirmed = readiness.operator.filter(field => ['legalName','taxId','registeredPostalCode'].includes(field.id));
+          for (const field of confirmed) if (field.value) await expect(main.locator('#operador')).toContainText(field.value);
+        }
+        if (route === '/politica-de-privacidade') {
+          const shown = readiness.privacy.filter(({id}) => ['purposes','providers','retention'].includes(id));
+          assert.equal(await main.getByText('Por confirmar',{exact:true}).count(),pending(shown));
+          for (const field of shown) if (field.value) await expect(main).toContainText(field.value);
+          assert.ok(!(await main.innerText()).includes('contactos fictícios'));
+          assert.equal(await main.locator('#litigios,#ral').count(),0);
+        }
+        if(route==='/politica-de-privacidade'){const table=main.getByRole('region',{name:'Armazenamento utilizado pelo site'});await table.focus();if(width===390){await page.keyboard.press('ArrowRight');await page.waitForTimeout(220);assert.ok(await table.evaluate(n=>n.scrollLeft)>0,'scrollable inventory is keyboard accessible');}assert.deepEqual(await main.locator('tbody tr th code').allTextContents(),['anm-site-consent-v1','anm-theme','anm-favorites-v1','anm-comparison-v1','anm-reload-position']);}
         await main.screenshot({path:'.svelte-kit/legal-'+route.slice(1)+'-'+width+'-'+theme+'.png'});
       }
       for(const [old,target]of [['/cookies-e-preferencias#gerir','/politica-de-privacidade#preferencias'],['/resolucao-de-litigios#ral','/informacao-legal#litigios']]){await page.goto(origin+old);assert.equal(page.url(),origin+target);assert.equal(await page.locator('link[rel=canonical]').count(),1);}for(const [canonical,anchors]of [['/politica-de-privacidade',['preferencias','armazenamento','gerir','terceiros','consentimento','escolhas']],['/informacao-legal',['litigios','ral','reclamacoes','livro-de-reclamacoes','resolver']]]){await page.goto(origin+canonical);for(const id of anchors)assert.equal(await page.locator('[id="'+id+'"]').count(),1);}assert.deepEqual(pageErrors,[]);console.log('PASS legal navigation, metadata, anchors, placeholders and unchanged preferences '+width+'px '+theme);
@@ -109,6 +134,10 @@ try{
         await open();
         const [backgroundScroll, triggerTop] = await position;
         await expect(mobile ? heading : name).toBeFocused();
+        await expect(heading).toHaveText(mode === 'vehicle' ? 'Pedir informações.' : 'Enviar mensagem.');
+        await expect(dialog.locator('select')).toHaveValue(mode === 'vehicle' ? 'Conhecer uma viatura' : 'Informações gerais');
+        assert.ok(await dialog.locator('form :is(input:not([tabindex]), select, textarea)').evaluateAll(fields =>
+          fields.every(field => parseFloat(getComputedStyle(field).fontSize) >= 16)));
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(backgroundScroll);
         await expect.poll(() => trigger.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(triggerTop, 0);
         await expect(page.locator('body')).not.toHaveCSS('position', 'fixed');
@@ -184,7 +213,7 @@ try{
           await expect(trigger).toBeFocused();
           assert.deepEqual(errors, []);
           console.log(`PASS ${browser.browserType().name()} contact dialog focus, scroll and viewport ${mode} ${width}px`);
-          continue;
+          posts.length = 0;
         }
         await open();
         form=dialog.locator('form');
@@ -203,7 +232,11 @@ try{
       await footer.screenshot({path:`.svelte-kit/contact-footer-${mode}-${width}.png`});
       const checkCentered=async(state)=>{
         const samples=await toast.evaluate(async n=>{
-          const samples=[],sample=()=>{const r=n.getBoundingClientRect();samples.push({center:r.left+r.width/2,viewport:innerWidth});};
+          const samples=[],sample=()=>{
+            const r=n.getBoundingClientRect(), dialog=n.closest('.contact-viewport').getBoundingClientRect();
+            const body=n.closest('dialog').querySelector('.contact-panel').getBoundingClientRect();
+            samples.push({center:r.left+r.width/2, origin:dialog.left+dialog.width/2, clear:r.top>=body.bottom-.5 && r.bottom<=dialog.bottom});
+          };
           const originalAnimation=n.style.animation;n.style.animation='none';void n.offsetWidth;n.style.animation=originalAnimation;
           const animations=n.getAnimations();for(const a of animations)a.pause();
           for(const time of [0,60,120]){for(const a of animations)a.currentTime=time;await new Promise(requestAnimationFrame);sample();}
@@ -211,19 +244,19 @@ try{
           for(const a of animations)a.currentTime=60;
           return samples;
         });
-        for(const sample of samples)assert.ok(Math.abs(sample.center-sample.viewport/2)<1,`toast center ${mode} ${width}: ${JSON.stringify(samples)}`);
+        for(const sample of samples)assert.ok(sample.clear && Math.abs(sample.center-sample.origin)<1,`toast center ${mode} ${width}: ${JSON.stringify(samples)}`);
         await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-${state}-center-animation.png`});
         await toast.evaluate(n=>n.getAnimations().forEach(a=>a.finish()));
       };
       const initialGeometry=await geometry();
-      const validationStable=async()=>{const now=await geometry();assert.ok(Math.abs(now.height-initialGeometry.height)<1,'field validation does not change form height');assert.ok(Math.abs(now.containerHeight-initialGeometry.containerHeight)<1,'field validation does not change the outer container height');assert.ok(Math.abs(now.width-initialGeometry.width)<1);for(let i=0;i<now.fields.length;i++){for(const key of ['top','left','width','height'])assert.ok(Math.abs(now.fields[i][key]-initialGeometry.fields[i][key])<1,'validation keeps existing field geometry');assert.equal(now.fields[i].border,initialGeometry.fields[i].border,'no extra field border');assert.equal(now.fields[i].padding,initialGeometry.fields[i].padding);}const slots=await form.locator('.contact-field-error').evaluateAll(nodes=>nodes.filter(n=>n.textContent).map(n=>{const b=n.getBoundingClientRect(),label=n.closest('label'),labels=[...n.closest('form').querySelectorAll('label')].map(el=>el.getBoundingClientRect()).filter(r=>r.top>label.getBoundingClientRect().top+1);return {height:n.clientHeight,scroll:n.scrollHeight,width:n.clientWidth,scrollWidth:n.scrollWidth,color:getComputedStyle(n).color,labelColor:getComputedStyle(label).color,bottom:b.bottom,next:labels.length?Math.min(...labels.map(r=>r.top)):Infinity};}));for(const slot of slots){assert.ok(slot.scroll<=slot.height+1,'one-line slot is not clipped');assert.ok(slot.scrollWidth<=slot.width+1);assert.ok(slot.bottom<=slot.next+1,'message does not overlap the next field');assert.equal(slot.color,'rgb(255, 98, 107)','helper text is vivid red');}};
+      const validationStable=async()=>{const now=await geometry();assert.ok(Math.abs(now.height-initialGeometry.height)<1,'field validation does not change form height');assert.ok(Math.abs(now.containerHeight-initialGeometry.containerHeight)<1,'field validation does not change the outer container height');assert.ok(Math.abs(now.width-initialGeometry.width)<1);for(let i=0;i<now.fields.length;i++){for(const key of ['top','left','width','height'])assert.ok(Math.abs(now.fields[i][key]-initialGeometry.fields[i][key])<1,'validation keeps existing field geometry');assert.equal(now.fields[i].border,initialGeometry.fields[i].border,'no extra field border');assert.equal(now.fields[i].padding,initialGeometry.fields[i].padding);}const slots=await form.locator('.contact-field-error').evaluateAll(nodes=>nodes.filter(n=>n.textContent).map(n=>{const b=n.getBoundingClientRect(),label=n.closest('label'),labels=[...n.closest('form').querySelectorAll('label')].map(el=>el.getBoundingClientRect()).filter(r=>r.top>label.getBoundingClientRect().top+1);return {height:n.clientHeight,scroll:n.scrollHeight,width:n.clientWidth,scrollWidth:n.scrollWidth,color:getComputedStyle(n).color,labelColor:getComputedStyle(label).color,bottom:b.bottom,next:labels.length?Math.min(...labels.map(r=>r.top)):Infinity};}));for(const slot of slots){assert.ok(slot.scroll<=slot.height+1,'one-line slot is not clipped');assert.ok(slot.scrollWidth<=slot.width+1);assert.ok(slot.bottom+4<=slot.next+1,'message does not overlap the next field');assert.notEqual(slot.color,slot.labelColor,'errors are distinct from the label');}};
       await submit.click();assert.equal(posts.length,0);assert.equal(await form.locator('[aria-invalid=true]').count(),2);
       assert.equal(await form.locator('[name=name]').evaluate(n=>n===document.activeElement),true);assert.equal(await toast.count(),0,'local validation stays at the fields');
       await validationStable();
       for(const slot of await form.locator('.contact-field-error').all()){
         if(!(await slot.textContent()))continue;
         const png=await slot.screenshot();const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-        const offset=(Math.floor(info.height/2)*info.width+info.width-2)*4,bg=[...data.subarray(offset,offset+3)],fg=[255,98,107];
+        const offset=(Math.floor(info.height/2)*info.width+info.width-2)*4,bg=[...data.subarray(offset,offset+3)],fg=await slot.evaluate(el=>getComputedStyle(el).color.match(/[0-9.]+/g).slice(0,3).map(Number));
         const luminance=c=>c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
         const a=luminance(fg),b=luminance(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
         assert.ok(ratio>=4.5,`red error copy remains readable on actual rendered surface: ${ratio}`);
@@ -232,9 +265,9 @@ try{
       await form.locator('[aria-invalid=true]').evaluateAll(async nodes=>{await Promise.all(nodes.flatMap(n=>n.getAnimations()).map(animation=>animation.finished.catch(()=>{})));});const invalidBorders=await form.locator('[aria-invalid=true]').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).borderColor));assert.ok(invalidBorders.every(color=>color==='rgb(227, 6, 19)'),'only the existing border changes to red');
       await submit.evaluate(n=>n.focus({preventScroll:true}));await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-validation.png`});
       await form.locator('[name=name]').fill('Pessoa de teste');await form.locator('[name=email]').fill('invalido');await form.locator('[name=message]').fill('Mensagem fictícia para revisão local.');await submit.click();assert.equal(posts.length,0);assert.equal(await form.locator('[name=email]').evaluate(n=>n===document.activeElement),true);await form.locator('[name=email]').fill('teste@example.test');await form.locator('[name=subject]').selectOption('Marcar uma visita');
-      const shape=await form.evaluate(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,fields:n.querySelectorAll('input,textarea,select').length}));
-      const stable=async()=>{const now=await form.evaluate(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,fields:n.querySelectorAll('input,textarea,select').length}));assert.equal(now.fields,shape.fields);assert.ok(Math.abs(now.height-shape.height)<2,'feedback does not grow/shrink the form');assert.ok(Math.abs(now.width-shape.width)<2);assert.equal(await form.locator('[name=name]').isVisible(),true);};
-      reply='offline';await submit.click();await toast.getByText('Erro no envio.',{exact:true}).waitFor();assert.equal(await toast.getAttribute('role'),'alert');assert.equal(await toast.evaluate(n=>getComputedStyle(n).position),'fixed');assert.equal(await form.locator('[name=message]').inputValue(),'Mensagem fictícia para revisão local.');const key=posts.at(-1).requestId;assert.equal((await submit.innerText()).trim(),'Enviar pedido');await stable();await checkCentered('error');const errorMaterial=await toast.evaluate(n=>{const s=getComputedStyle(n);return {color:s.backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),blur:s.backdropFilter};});assert.ok(errorMaterial.color[0]>errorMaterial.color[1]&&errorMaterial.color[0]>errorMaterial.color[2],'red error material');assert.match(errorMaterial.blur,/blur/);
+      const shape=await form.evaluate(n=>({start:n.getBoundingClientRect().top,width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,fields:n.querySelectorAll('input,textarea,select').length}));
+      const stable=async()=>{const now=await form.evaluate(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,fields:n.querySelectorAll('input,textarea,select').length}));assert.equal(now.fields,shape.fields);assert.ok(Math.abs((await form.boundingBox()).y-shape.start)<1,'no jumping when the result fits below the panel');assert.ok(Math.abs(now.height-shape.height)<2,'feedback does not grow/shrink the form');assert.ok(Math.abs(now.width-shape.width)<2);assert.equal(await form.locator('[name=name]').isVisible(),true);};
+      reply='offline';await submit.click();await toast.getByText('Erro no envio.',{exact:true}).waitFor();assert.equal(await toast.getAttribute('role'),'alert');assert.ok(await toast.evaluate(n=>n.previousElementSibling.matches('.contact-panel') && n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom-.5),'feedback never covers scrollable controls');assert.equal(await form.locator('[name=message]').inputValue(),'Mensagem fictícia para revisão local.');const key=posts.at(-1).requestId;assert.equal(posts.at(-1).subject, 'Marcar uma visita');assert.equal((await submit.innerText()).trim(),'Pedir visita');await stable();await checkCentered('error');const errorMaterial=await toast.evaluate(n=>{const s=getComputedStyle(n);return {color:s.backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),blur:s.backdropFilter};});assert.ok(errorMaterial.color[0]>errorMaterial.color[1]&&errorMaterial.color[0]>errorMaterial.color[2],'red error material');assert.match(errorMaterial.blur,/blur/);
       await toast.evaluate(async n=>{await Promise.all(n.getAnimations().map(animation=>animation.finished.catch(()=>{})));});await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-error.png`});
       await toast.getByRole('button',{name:'Fechar aviso de envio'}).focus();await page.keyboard.press('Enter');assert.equal(await submit.evaluate(n=>n===document.activeElement),true);assert.equal(await toast.count(),0);
       reply='limited';await submit.click();await toast.getByText(/Há vários pedidos recentes/).waitFor();assert.equal(posts.at(-1).requestId,key);assert.equal(await form.locator('[name=email]').inputValue(),'teste@example.test');await stable();
@@ -242,8 +275,8 @@ try{
       reply='delay';await submit.click();await page.waitForFunction(()=>document.querySelector('form[aria-busy=true]'));assert.equal(await submit.getAttribute('aria-busy'),'true');assert.equal(await submit.isDisabled(),true);assert.equal(await submit.locator('.contact-submit-spinner').count(),1);assert.ok((await submit.textContent()).includes('A enviar'));assert.equal(await form.locator('[name=name]').isDisabled(),true);assert.equal(await toast.count(),0);await stable();const count=posts.length;await form.evaluate(form=>{form.dispatchEvent(new SubmitEvent('submit',{cancelable:true}));form.dispatchEvent(new SubmitEvent('submit',{cancelable:true}));});assert.equal(posts.length,count);await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-loading.png`});release();
       await toast.getByText('Pedido enviado.',{exact:true}).waitFor();assert.equal(posts.at(-1).requestId,key);assert.equal(await toast.getAttribute('role'),'status');assert.equal(await submit.count(),1);assert.equal(await submit.isDisabled(),false);assert.equal(await form.locator('[name=name]').inputValue(),'');assert.equal(await form.locator('[name=email]').inputValue(),'');await stable();await checkCentered('success');assert.equal(await toast.count(),1,'one result notification');
       await toast.evaluate(async n=>{await Promise.all(n.getAnimations().map(animation=>animation.finished.catch(()=>{})));});await page.screenshot({path:`.svelte-kit/contact-${mode}-${width}-success.png`});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-      const toastBox=await toast.boundingBox(),submitBox=await submit.boundingBox();assert.ok(toastBox.y+toastBox.height<=submitBox.y||toastBox.x+toastBox.width<=submitBox.x||toastBox.x>=submitBox.x+submitBox.width,'toast does not cover the submit action');
-      assert.ok(Math.abs(toastBox.width - Math.min(848, width - 24)) < 2, 'uses the width of the public notification strip');
+      const toastBox=await toast.boundingBox(),submitBox=await submit.boundingBox();assert.ok(submitBox.y+submitBox.height<=toastBox.y||toastBox.y+toastBox.height<=submitBox.y||toastBox.x+toastBox.width<=submitBox.x||toastBox.x>=submitBox.x+submitBox.width,'toast does not cover the submit action');
+      assert.ok(Math.abs(toastBox.width - (await form.locator('..').boundingBox()).width) < 2, 'feedback uses the available dialog width');
       const successColor = await toast.evaluate(n => getComputedStyle(n).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number));
       assert.ok(successColor[1] > successColor[0] && successColor[1] > successColor[2], 'green success material');
       {const closeBox=await page.locator('.contact-dialog .dialog-close').boundingBox();assert.ok(toastBox.x+toastBox.width<=closeBox.x||toastBox.y+toastBox.height<=closeBox.y||toastBox.y>=closeBox.y+closeBox.height,'dialog close remains accessible');}

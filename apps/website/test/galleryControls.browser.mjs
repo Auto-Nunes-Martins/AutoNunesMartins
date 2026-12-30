@@ -1,24 +1,10 @@
 // Local fixtures only; does not contact or change the live backend.
 // Run from apps/website: node test/galleryControls.browser.mjs
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import sharp from 'sharp';
-
-const photos = await Promise.all(
-  ['#f5f5f0', '#111820', '#6c8475'].map((color, n) =>
-    sharp(
-      Buffer.from(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${n === 1 ? 1600 : 900}"><rect width="1200" height="${n === 1 ? 1600 : 900}" fill="${color}"/><text x="400" y="450" font-size="80">Foto ${n + 1}</text></svg>`,
-      ),
-    )
-      .png()
-      .toBuffer(),
-  ),
-);
+import { galleryFixture } from './galleryBrowserFixture.mjs';
 
 const coverFraming = {
   desktop: { x: 22, y: 76, zoom: 1.35 },
@@ -50,76 +36,16 @@ const vehicles = Array.from({ length: 5 }, (_, i) => {
     ...(i === 0 ? { galleryFraming: [coverFraming] } : {}),
   };
 });
-const backend = createServer((req, res) => {
-  const url = new URL(req.url, 'http://fixture');
-  if (/\/photos\/\d+$/.test(url.pathname)) {
-    res.setHeader('content-type', 'image/png');
-    res.setHeader('x-photo-version', String(Number(url.pathname.split('/').at(-1)) + 1).repeat(64));
-    res.end(photos[Number(url.pathname.split('/').at(-1))]);
-    return;
-  }
-  res.setHeader('content-type', 'application/json');
-  res.end(
-    JSON.stringify(
-      url.pathname.endsWith('/photos/access')
-        ? { versions: [1, 2, 3].map((n) => String(n).repeat(64)) }
-        : url.pathname.endsWith('/related')
-          ? vehicles
-          : (vehicles.find((vehicle) => url.pathname.endsWith(`/${vehicle.slug}`)) ?? vehicles[0]),
-    ),
-  );
-});
-await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
-const api = `http://127.0.0.1:${backend.address().port}`;
-const reserve = createServer();
-await new Promise((resolve) => reserve.listen(0, '127.0.0.1', resolve));
-const port = reserve.address().port;
-await new Promise((resolve) => reserve.close(resolve));
-await mkdir('.svelte-kit', { recursive: true });
-const fixtureDirectory = await mkdtemp(path.resolve('.svelte-kit/global-gallery-controls-'));
-const configPath = path.join(fixtureDirectory, 'vite.config.mjs');
-await writeFile(
-  configPath,
-  'import base from ' +
-    JSON.stringify(path.resolve('vite.config.ts')) +
-    ';export default {...base,server:{...base.server,fs:{allow:' +
-    JSON.stringify([path.resolve('../..'), await realpath('../../node_modules')]) +
-    '}}};',
-);
-const origin = `http://127.0.0.1:${port}`;
-const vite = spawn(
-  process.execPath,
-  [
-    '../../node_modules/vite/bin/vite.js',
-    '--host',
-    '127.0.0.1',
-    '--port',
-    String(port),
-    '--strictPort',
-    '--config',
-    configPath,
-  ],
-  {
-    env: { ...process.env, PUBLIC_BACKEND_URL: api, INTERNAL_BACKEND_URL: api },
-    stdio: 'pipe',
-  },
-);
-let logs = '';
-vite.stdout.on('data', (data) => {
-  logs += data;
-});
-vite.stderr.on('data', (data) => {
-  logs += data;
-});
+const output = path.resolve(process.env.SCREENSHOT_DIR || '.svelte-kit');
+await mkdir(output, { recursive: true });
+const fixtureDirectory = await mkdtemp(path.join(output, 'gallery-controls-'));
+const {
+  origin,
+  routePhotos,
+  close: closeSite,
+} = await galleryFixture(vehicles, (n) => String(n).repeat(64));
 let browser;
 try {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      if ((await fetch(origin)).ok) break;
-    } catch {}
-    if (attempt > 100 || vite.exitCode !== null) throw new Error(logs);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
   browser = await chromium.launch({
     headless: true,
     channel: process.env.BROWSER_CHANNEL || 'chrome',
@@ -140,19 +66,7 @@ try {
       });
       page.setDefaultTimeout(15000);
       try {
-        await page.route('**/*', async (route) => {
-          const url = new URL(route.request().url());
-          if (url.pathname.includes('/photos/') && !url.pathname.endsWith('/access'))
-            return route.fulfill({
-              contentType: 'image/png',
-              headers: {
-                'x-photo-version': String(Number(url.pathname.split('/').at(-1)) + 1).repeat(64),
-              },
-              body: photos[Number(url.pathname.split('/').at(-1))] ?? photos[0],
-            });
-          if (!['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
-          return route.continue();
-        });
+        await routePhotos(page);
         const hasSavedFraming = reducedMotion === 'no-preference';
         const vehicle = vehicles[hasSavedFraming ? 0 : 1];
         await page.goto(`${origin}/viaturas/${vehicle.slug}`);
@@ -234,7 +148,7 @@ try {
         const equipment = page.locator('.public-story li').first();
         assert.equal(
           await equipment.evaluate((item) => getComputedStyle(item).fontSize),
-          width > 700 ? '16px' : '14px',
+          width === 1440 ? '16.56px' : '15px',
         );
         assert.ok(
           await equipment.locator('..').evaluate((list) => list.scrollWidth <= list.clientWidth),
@@ -398,7 +312,6 @@ try {
         console.log(`PASS fullscreen controls ${width}px ${reducedMotion}`);
       } catch (error) {
         console.error(errors);
-        console.error(logs.slice(-3000));
         await page.screenshot({ path: path.join(fixtureDirectory, 'gallery-control-failure.png') });
         throw error;
       } finally {
@@ -407,7 +320,5 @@ try {
     }
 } finally {
   await browser?.close();
-  vite.kill();
-  await new Promise((resolve) => backend.close(resolve));
-  // Retain the generated local config and screenshots for review; no filesystem cleanup.
+  await closeSite();
 }

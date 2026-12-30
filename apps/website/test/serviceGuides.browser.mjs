@@ -73,9 +73,10 @@ for (const width of [390, 1440]) {
       await page.waitForURL(origin + pathname(slug));
       await expect(cover.getByRole('heading', { level: 1 })).toHaveCount(1);
       await expect(page.locator('#guia h2')).toHaveCount(2);
-      await expect(
-        page.locator('#guia input:not([type=checkbox]), #faq-heading, .site-faq'),
-      ).toHaveCount(0);
+      await expect(page.locator('#guia input:not([type=checkbox])')).toHaveCount(0);
+      const questions = page.locator('#guia + .site-faq .faq-item button');
+      await expect(questions).toHaveCount(3);
+      await expect(questions.first()).toHaveAttribute('aria-expanded', 'false');
       await expect(page.locator('#guia input[type=checkbox]')).toHaveCount(
         slug === 'revisao-e-preparacao' ? 4 : 0,
       );
@@ -134,6 +135,12 @@ for (const width of [390, 1440]) {
       assert.deepEqual(await stepStyles(), still, 'Step icons stay still');
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       await expect.poll(pose).toEqual(firstFrame);
+      await questions.first().click();
+      await expect(questions.first()).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('#faq-answer-0')).not.toBeEmpty();
+      await questions.first().click();
+      await expect(questions.first()).toHaveAttribute('aria-expanded', 'false');
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       if (slug === 'consultoria-automovel') {
         const choices = page.locator('#guia .situations button');
         await expect(choices).toHaveCount(3);

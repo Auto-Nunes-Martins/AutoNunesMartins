@@ -81,7 +81,7 @@ console.error = (...args) => {
 };
 try {
   for (const [path, status, title, heading] of [
-    ['/pagina-inexistente', 404, 'Página não encontrada', 'Este caminho não está por aqui.'],
+    ['/pagina-inexistente', 404, 'Página não encontrada', 'Não encontrámos esta página.'],
     [
       '/viaturas/missing-abcdef123456',
       404,

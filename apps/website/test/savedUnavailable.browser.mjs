@@ -8,7 +8,13 @@ import { chromium } from 'playwright';
 const origin = process.env.WEBSITE_URL || 'http://localhost:5173';
 const output = path.resolve('.svelte-kit/saved-unavailable-review');
 await mkdir(output, { recursive: true });
-const realSlugs = ['audi-a3-sportback-30-tfsi-2022-527ff7026c07', 'audi-a6-avant-2023-eb5212472e45', 'audi-q3-35-tdi-quattro-2021-525fd2168c63'];
+// Use the current local public inventory instead of stale slugs from a previous import.
+assert.ok(['localhost','127.0.0.1'].includes(new URL(origin).hostname));
+const sitemap = await fetch(origin + '/sitemap.xml');
+assert.equal(sitemap.status, 200);
+const realSlugs = [...(await sitemap.text()).matchAll(/<loc>[^<]+\/viaturas\/([a-z0-9-]+)<\/loc>/g)]
+  .map(match => match[1]).slice(0, 3);
+assert.equal(realSlugs.length, 3, 'three published photos are required for this local fixture');
 const photos = await Promise.all(realSlugs.map(async slug => {
   const access = await fetch(`${origin}/viaturas/${slug}/photos/access`);
   assert.equal(access.status, 200, 'read an existing public demonstration photo');

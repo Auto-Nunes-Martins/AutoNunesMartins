@@ -28,6 +28,12 @@ try {
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
     );
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (value) => { window.copiedAddress = value; } },
+      });
+    });
     await page.goto(origin + '/contactos');
     await page.getByRole('button', { name: 'Recusar', exact: true }).click();
     const bridge = page.locator('.directory picture img');
@@ -44,8 +50,8 @@ try {
       const photoBox = await card.locator('picture').boundingBox();
       const caption = await card.locator('.where').boundingBox();
       const button = await card.locator('.map-link').boundingBox();
-      assert.ok(Math.abs(photoBox.y + photoBox.height - caption.y - caption.height) < 1);
-      assert.ok(caption.y > photoBox.y + photoBox.height / 2);
+      assert.ok(caption.y >= photoBox.y + photoBox.height, 'Address follows the photo without covering the facade');
+      assert.ok(caption.y - photoBox.y - photoBox.height < 24, 'Caption stays attached to its stand');
       assert.ok(button.height >= 44 && button.x + button.width <= caption.x + caption.width);
     }
     await expect(page.locator('#visit-title')).toHaveCount(0);
@@ -69,6 +75,23 @@ try {
     await page.keyboard.press('Escape');
     await expect(page.locator('.contact-dialog')).toBeHidden();
 
+    await page.locator('.directions a').click();
+    await expect(page.locator('#addresses-heading')).toBeInViewport();
+    for (const street of ['Estrada de Montalvão', 'Rua Dr. Hermano 1']) {
+      const button = page.getByRole('button', { name: 'Copiar morada do stand da ' + street });
+      await button.click();
+      const zip = street.startsWith('Rua') ? '6000-215' : '6000-050';
+      assert.equal(await page.evaluate(() => window.copiedAddress), street + ', ' + zip + ' Castelo Branco');
+      await expect(page.getByText('Morada copiada', { exact: true })).toBeVisible();
+      const request = page.getByRole('button', { name: 'Pedir visita ao stand da ' + street });
+      await request.click();
+      await expect(page.locator('.contact-dialog textarea')).toHaveValue(new RegExp(street));
+      await expect(page.locator('.contact-dialog select')).toHaveValue('Marcar uma visita');
+      await expect(page.locator('#contact-heading')).toHaveText('Pedir uma visita.');
+      await expect(page.locator('.contact-dialog [type=submit]')).toHaveText('Pedir visita');
+      await page.keyboard.press('Escape');
+      await expect(request).toBeFocused();
+    }
     await page.goto(origin + '/quem-somos');
     const secondStand = page.locator('.detail-photo img');
     await expect(secondStand).toHaveCSS('scale', '1.02');
@@ -78,20 +101,30 @@ try {
       await page.mouse.move(0, 0);
       await expect(secondStand).toHaveCSS('scale', '1.02');
     }
-    const figures = page.locator('.site-perspective .stand-figures');
+    const figures = page.locator('#company-essence .stand-figures');
     await expect(figures.locator('dd')).toHaveText(['15', '500+', '2500+', '24h']);
     await expect(page.locator('.site-stats')).toHaveCount(0);
     assert.ok(await figures.evaluate((node) => node.scrollWidth <= node.clientWidth));
 
-    for (const path of ['/servicos/retoma', '/', '/viaturas', '/termos-de-utilizacao']) {
+    for (const path of ['/servicos/retoma', '/', '/viaturas', '/quem-somos', '/termos-de-utilizacao']) {
       await page.goto(origin + path);
       const section = page.locator('section[aria-labelledby="visit-title"]');
       await expect(section).toHaveCount(1);
       if (width >= 820 && path === '/') await checkAction(section.locator('.action'));
       await expect(page.locator('#contactos')).toHaveCount(1);
-      await expect(section.locator('iframe')).toHaveCount(0);
+      await expect(section.locator('iframe, [role=switch]')).toHaveCount(0);
+      await expect(section.locator('.details h3 svg:visible')).toHaveCount(2);
+      await expect(section.locator('.details')).toHaveAttribute('id',
+        path === '/termos-de-utilizacao' ? 'stand-contactos-details' : 'contactos-details');
+      await expect(section.locator('.map-frame:visible')).toHaveCount(width >= 820 ? 2 : 0);
       await expect(section.locator('h2')).toHaveText('Fale connosco.');
+      await expect(section.locator('.landscape picture')).toHaveCount(1);
+      const facade = section.locator('.landscape picture img');
+      await expect(facade).toHaveAttribute('src', /facade-2-/);
+      await expect(facade).toHaveAttribute('loading', 'lazy');
       await section.scrollIntoViewIfNeeded();
+      await facade.evaluate(image => image.decode());
+      await expect(facade).toHaveCSS('object-position', width <= 800 ? '26% 50%' : '50% 49%');
       await expect(page.locator('.whatsapp-float')).toBeHidden();
       assert.deepEqual(
         await section.locator('.places a').evaluateAll((items) => items.map((item) => item.href)),
@@ -115,21 +148,34 @@ try {
         const addresses = section.locator('.places a');
         for (const index of [0, 1, 0, 1]) {
           await addresses.nth(index).hover();
-          const backgrounds = await addresses.evaluateAll((links) =>
-            links.map((link) => getComputedStyle(link).backgroundColor !== 'rgba(0, 0, 0, 0)'),
-          );
-          assert.deepEqual(backgrounds, [index === 0, index === 1]);
+          await expect(addresses.nth(index).locator('svg')).toHaveCSS('color', 'rgb(227, 6, 19)');
+          await expect(addresses.nth(1 - index).locator('svg')).toHaveCSS('color', 'rgb(188, 191, 195)');
+          await expect(addresses.nth(index)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
         }
       }
-      if (width === 1440 && path === '/') {
-        const firstAddress = section.locator('.places a').first();
-        await firstAddress.hover();
-        await expect(firstAddress).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-        await expect(firstAddress.locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
-      }
       if (path === '/viaturas') {
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await expect(page.locator('.whatsapp-float')).toBeVisible();
+        // Keep the shortcut in free space, never above the comparison control or card data.
+        const floating = page.locator('.whatsapp-float');
+        const align = async (target) => floating.evaluate((link, target) => {
+          const box = link.getBoundingClientRect();
+          const cards = [...document.querySelectorAll('.catalog-grid .vehicle-card')];
+          const rightmost = cards.filter((card) => card.getBoundingClientRect().right >= box.left);
+          const card = rightmost[2] ?? rightmost[1] ?? rightmost[0];
+          const rect = card.querySelector(target).getBoundingClientRect();
+          const point = target === '.card-image' ? rect.top + 68 : rect.top + rect.height / 2;
+          window.scrollBy({ top: point - box.top - box.height / 2, behavior: 'instant' });
+        }, target);
+        await align('.card-body');
+        await expect(floating).toHaveClass(/over-action/);
+        await expect(floating).toBeHidden();
+        await align('.card-image');
+        await expect(floating).toBeVisible();
+        if (width <= 700) {
+          await page.locator('.filter-toggle').click();
+          await expect(floating).toBeHidden();
+          await page.keyboard.press('Escape');
+          await expect(page.locator('.filter-toggle')).toHaveAttribute('aria-expanded', 'false');
+        }
       }
     }
     assert.deepEqual(errors, []);

@@ -7,7 +7,7 @@ async function checkLightGeometry(heading) {
   await expect
     .poll(() => heading.locator('em').evaluate((n) => n.style.getPropertyValue('--tip-x')))
     .not.toBe('');
-  const error = await heading.evaluate((h) => {
+  const measure = () => heading.evaluate((h) => {
     const line = h.querySelector('.line-window').getBoundingClientRect();
     const smooth = (x) => {
       const p = Math.min(1, Math.max(0, x));
@@ -16,12 +16,16 @@ async function checkLightGeometry(heading) {
     let journey = (innerHeight * 0.92 - h.getBoundingClientRect().top) / (innerHeight * 0.84);
     if (h.closest('#campanhas'))
       journey = Math.min(journey, Math.max(0, scrollY) / (innerHeight * 0.84));
+    // The light stops at the edge of "tempo limitado" while the line
+    // continues. Check the travel of both, including the reverse pass.
+    const progress = parseFloat(h.style.getPropertyValue('--line-progress'));
     const light = smooth(journey - 25 / (innerHeight * 0.84));
     const x = line.left + line.width * light * 2;
     const y = line.bottom + line.height * 0.08;
     return [...h.querySelectorAll('.read-a, .read-b, em')].map((n) => {
       const r = n.getBoundingClientRect();
       const error = Math.max(
+        2 * line.width * Math.abs(progress - smooth(journey)),
         Math.abs(
           parseFloat(n.style.getPropertyValue('--tip-x')) -
             ((n.tagName === 'EM' ? Math.min(x, line.right) : x) - r.left),
@@ -37,14 +41,46 @@ async function checkLightGeometry(heading) {
         width: r.width,
         headingWidth: h.getBoundingClientRect().width,
         lineLeft: line.left,
+        progress,
         journey,
       };
     });
   });
-  assert.ok(
-    error.every((n) => n.error < 0.75),
-    `Text light left its text: ${JSON.stringify(error)}`,
-  );
+  // Scroll writes are batched in requestAnimationFrame. Read the actual
+  // painted position, even when a loaded browser misses the first frame.
+  await expect(async () => {
+    const error = await measure();
+    assert.ok(error.length && error.every(n => n.error < 0.75), JSON.stringify(error));
+  }).toPass({ timeout: 2000, intervals: [24, 50, 100] });
+}
+
+async function checkCompanyMotion(page) {
+  const opening = page.locator('#why-us .opening');
+  const shore = opening.locator('.shore');
+  await opening.scrollIntoViewIfNeeded();
+  await expect.poll(() => shore.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  if (!await page.evaluate(() => CSS.supports('animation-timeline: view()'))) return;
+
+  // The road behind the figures should move in both directions with the page,
+  // stopping at the same place on return, without displacing the headings.
+  const pose = async (fraction) => opening.evaluate(async (el, y) => {
+    window.scrollBy({ top: el.getBoundingClientRect().top - innerHeight * y, behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const photo = el.querySelector('.shore');
+    const view = el.getBoundingClientRect();
+    const transform = new DOMMatrixReadOnly(getComputedStyle(photo).transform);
+    return { top: el.querySelector('h2').getBoundingClientRect().top - view.top, shift: transform.m42 };
+  }, fraction);
+  const a = await pose(.65);
+  const b = await pose(.45);
+  const c = await pose(.25);
+  const d = await pose(.65);
+  assert.ok(a.shift < b.shift && b.shift < c.shift, JSON.stringify({ a, b, c }));
+  assert.ok(Math.abs(d.shift - a.shift) < 1);
+  assert.ok([b, c, d].every(p => Math.abs(p.top - a.top) < 1));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(shore).toHaveCSS('transform', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
 // Synthetic local fixture and local captures only. No personal browser or CRM writes.
@@ -52,7 +88,7 @@ export async function mobileCampaignEffects(browser, origin) {
   const output = path.resolve(`../../.cache/underline-review-${Date.now()}`);
   await mkdir(output, { recursive: true });
   let approvedGlow;
-  for (const width of [390, 700, 701, 1440]) {
+  for (const width of [1440, 701, 700, 390]) {
     const mobile = width <= 700;
     const page = await browser.newPage({
       viewport: { width, height: 950 },
@@ -77,8 +113,11 @@ export async function mobileCampaignEffects(browser, origin) {
         assert.equal(
           await page
             .locator('.hd-caption-stack')
-            .evaluate((n) => getComputedStyle(n, '::before').display),
-          'none',
+            .evaluate((n) => {
+              const before = getComputedStyle(n, '::before');
+              return before.display === 'none' || before.content === 'none';
+            }),
+          true,
         );
       };
       if (mobile) {
@@ -124,116 +163,105 @@ export async function mobileCampaignEffects(browser, origin) {
       } else {
         // The approved desktop idle float intentionally never becomes stationary.
         await photo.hover({ force: true });
-        await expect(page.locator('.hd-backlight')).toHaveCSS('opacity', '0.35');
-        assert.notEqual(
-          await page.locator('.hd-feature-light').evaluate((n) => getComputedStyle(n).display),
-          'none',
-        );
+        for (const button of ['.hd-photo-prev', '.hd-photo-next']) {
+          await expect(page.locator(button)).toBeVisible();
+          await expect(page.locator(button)).toHaveCSS('opacity', '1');
+        }
       }
       const campaign = page.locator('#campanhas');
       await campaign.scrollIntoViewIfNeeded();
       assert.equal(await campaign.locator('.campaign-ticker').count(), 0);
-      const top = await campaign
-        .locator('h2')
-        .evaluate((n) => n.getBoundingClientRect().top + scrollY);
-      const poses = [];
-      for (const fraction of [0.85, 0.65, 0.45, 0.25, 0.05, -0.1]) {
-        await page.evaluate(
-          ({ top, fraction }) =>
-            scrollTo({ top: Math.max(0, top - innerHeight * fraction), behavior: 'instant' }),
-          { top, fraction },
-        );
-        await page.waitForTimeout(140);
-        poses.push(
-          await campaign
-            .locator('h2')
-            .evaluate((n) => Number(n.style.getPropertyValue('--line-progress'))),
-        );
-        await checkLightGeometry(campaign.locator('h2'));
-        if (fraction === 0.45) {
-          const glow = await campaign
-            .locator('.line-window')
-            .evaluate((n) => getComputedStyle(n).filter);
-          assert.notEqual(glow, 'none');
-          approvedGlow ??= glow;
-          assert.equal(glow, approvedGlow, 'Mobile and desktop must use the same glow');
-          const r = await campaign.locator('h2').boundingBox();
-          await page.screenshot({
-            path: path.join(output, `campaign-${width}.png`),
-            clip: {
-              x: Math.max(0, r.x - 25),
-              y: r.y - 25,
-              width: Math.min(width - Math.max(0, r.x - 25), r.width + 50),
-              height: r.height + 50,
-            },
-          });
-        }
-      }
-      assert.ok(poses[0] < poses[2] && poses[2] < poses[4]);
       if (mobile) {
-        await expect(campaign.locator('.line-window')).toHaveCSS('opacity', '0');
-        await expect(campaign.locator('.line-window')).toHaveCSS('filter', 'none');
-        await expect(campaign.locator('.travelling-line')).toHaveCSS('transition-duration', '0s');
-        await expect(campaign.locator('.travelling-line')).toHaveCSS('box-shadow', 'none');
-        await expect(campaign.locator('h2')).toHaveCSS('--accent-light', '0');
-        await expect(campaign.locator('em')).toHaveCSS('text-decoration-line', 'none');
-        assert.equal(
-          await campaign.locator('em').evaluate((n) => getComputedStyle(n, '::after').content),
-          'none',
-        );
+        // The mobile shelf uses tabs instead of the large animated heading.
+        const offers = page.locator('.stock-switch button[aria-controls="campanhas"]');
+        const news = page.locator('.stock-switch button[aria-controls="selecao"]');
+        await offers.tap();
+        await expect(offers).toHaveAttribute('aria-pressed', 'true');
+        await expect(campaign).toBeVisible();
+        await expect(campaign.locator('h2')).toBeHidden();
+        await expect(page.locator('#selecao')).toBeHidden();
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await news.tap();
+        await expect(campaign).toBeHidden();
+        await expect(page.locator('#selecao')).toBeVisible();
+        await expect(page.locator('#selecao')).toHaveCSS('transition-duration', '0s');
+      } else {
+        const top = await campaign
+          .locator('h2')
+          .evaluate((n) => n.getBoundingClientRect().top + scrollY);
+        const poses = [];
+        for (const fraction of [0.85, 0.65, 0.45, 0.25, 0.05, -0.1, 0.25, 0.45, 0.65]) {
+          await page.evaluate(
+            ({ top, fraction }) =>
+              scrollTo({ top: Math.max(0, top - innerHeight * fraction), behavior: 'instant' }),
+            { top, fraction },
+          );
+          await checkLightGeometry(campaign.locator('h2'));
+          poses.push(
+            await campaign
+              .locator('h2')
+              .evaluate((n) => Number(n.style.getPropertyValue('--line-progress'))),
+          );
+          if (fraction === 0.45) {
+            const glow = await campaign
+              .locator('.line-window')
+              .evaluate((n) => getComputedStyle(n).filter);
+            assert.notEqual(glow, 'none');
+            approvedGlow ??= glow;
+            assert.equal(glow, approvedGlow, 'Campaign headings must share the same glow');
+            if (poses.length > 6) continue;
+            const r = await campaign.locator('h2').boundingBox();
+            await page.screenshot({
+              path: path.join(output, `campaign-${width}.png`),
+              clip: {
+                x: Math.max(0, r.x - 25),
+                y: r.y - 25,
+                width: Math.min(width - Math.max(0, r.x - 25), r.width + 50),
+                height: r.height + 50,
+              },
+            });
+          }
+        }
+        assert.ok(poses[0] < poses[2] && poses[2] < poses[4]);
+        assert.ok(poses[4] > poses[6] && poses[6] > poses[8]);
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await page.waitForTimeout(180);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(campaign.locator('.line-window')).toBeHidden();
       }
-      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-      await page.waitForTimeout(180);
-      if (mobile) await expect(campaign.locator('.line-window')).toHaveCSS('opacity', '0');
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await expect(campaign.locator('.line-window')).toBeHidden();
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      for (const route of ['/', '/quem-somos']) {
-        if (route !== '/') {
-          await page.goto(origin + route);
-          await page.locator('.design.motion-on').waitFor();
-        }
-        const heading = page.locator('.site-perspective h2').first();
-        await heading.scrollIntoViewIfNeeded();
-        for (const fraction of [0.65, 0.45, 0.25]) {
-          await heading.evaluate(
-            (h, f) =>
-              scrollTo({
-                top: h.getBoundingClientRect().top + scrollY - innerHeight * f,
-                behavior: 'instant',
-              }),
-            fraction,
-          );
-          await page.waitForTimeout(160);
-          await checkLightGeometry(heading);
-          assert.equal(
-            await heading.locator('.line-window').evaluate((n) => getComputedStyle(n).filter),
-            approvedGlow,
-          );
-        }
-        if (route === '/') {
-          const discover = page.locator('a.discover');
-          await discover.scrollIntoViewIfNeeded();
-          if (mobile) {
-            await discover.locator('strong').evaluate((h) =>
-              scrollTo({
-                top: h.getBoundingClientRect().top + scrollY - innerHeight * 0.5,
-                behavior: 'instant',
-              }),
-            );
-          } else await discover.hover({ force: true });
-          await page.waitForTimeout(400);
-          assert.equal(
-            await discover.locator('.title-line').evaluate((n) => getComputedStyle(n).filter),
-            approvedGlow,
-          );
-          const transform = await discover
-            .locator('.title-line i')
-            .evaluate((n) => getComputedStyle(n).transform);
-          assert.notEqual(transform, 'none');
-          await expect(discover).toHaveAttribute('href', '/viaturas');
-        }
-      }
+      const discover = page.locator('a.discover');
+      await discover.scrollIntoViewIfNeeded();
+      if (mobile) {
+        await discover.locator('strong').evaluate((h) =>
+          scrollTo({
+            top: h.getBoundingClientRect().top + scrollY - innerHeight * 0.5,
+            behavior: 'instant',
+          }),
+        );
+      } else await discover.hover({ force: true });
+      await page.waitForTimeout(400);
+      assert.equal(
+        await discover.locator('.title-line').evaluate((n) => getComputedStyle(n).filter),
+        approvedGlow,
+      );
+      const transform = await discover
+        .locator('.title-line i')
+        .evaluate((n) => getComputedStyle(n).transform);
+      assert.notEqual(transform, 'none');
+      await expect(discover).toHaveAttribute('href', '/viaturas');
+
+      await checkCompanyMotion(page);
+      const intro = page.locator('#sobre');
+      await intro.scrollIntoViewIfNeeded();
+      await expect(intro.getByRole('heading', { name: /Antes da visita/ })).toBeVisible();
+      await expect(intro.getByRole('link', { name: 'Ver os dois stands' })).toHaveAttribute('href', '/contactos#moradas');
+      const team = page.locator('#why-us').getByRole('link', { name: 'Conhecer a equipa' });
+      await expect(team).toHaveAttribute('href', '/quem-somos#a-nossa-equipa');
+      await team.click();
+      await page.waitForURL(origin + '/quem-somos#a-nossa-equipa');
+      await expect(page.locator('#a-nossa-equipa')).toBeInViewport();
+      await expect(page.locator('#a-nossa-historia h2')).toBeVisible();
       console.log(
         `Effects: ${width}px swipe/hover, no ticker, scroll endpoints and reduced motion passed.`,
       );

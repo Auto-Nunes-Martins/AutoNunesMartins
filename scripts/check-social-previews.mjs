@@ -144,6 +144,7 @@ try {
     '/quem-somos',
     '/viaturas',
     '/viaturas?marca=Audi',
+    '/viaturas?marca=Audi&modelo=A3',
     '/viaturas?pagina=2',
     '/viaturas?marca=Audi&pagina=2',
   ];
@@ -182,6 +183,9 @@ try {
     const html = await response.text();
     const head = /<head>([\s\S]*?)<\/head>/.exec(html)?.[1];
     assert.ok(head, route);
+    assert.match(html, /<html[^>]+lang="pt-PT"/, route);
+    assert.equal((html.match(/<h1\b/g) ?? []).length, 1, route);
+    assert.equal((html.match(/<main\b/g) ?? []).length, 1, route);
     const title = [...head.matchAll(/<title>(.*?)<\/title>/g)];
     assert.equal(title.length, 1, route);
     assert.equal(one(head, 'og:title'), decode(title[0][1]), route);
@@ -265,6 +269,11 @@ try {
     }
     if (route.startsWith('/viaturas/audi-')) {
       const ld = structuredData[0];
+      assert.deepEqual(ld['@type'], ['Product', 'Car']);
+      assert.equal(ld.offers.priceCurrency, 'EUR');
+      assert.equal(Number(ld.offers.price), Number(vehicles[0].price));
+      assert.ok(!ld.aggregateRating && !ld.review);
+      assert.equal(structuredData[1]['@type'], 'BreadcrumbList');
       assert.equal(ld.url, one(head, 'og:url'));
       assert.equal(
         ld.image?.[0],
@@ -288,7 +297,7 @@ try {
       assert.ok(gallery, route);
       assert.equal((gallery.match(/<a\b/g) ?? []).length, serviceRoutes.length - 1, route);
       assert.doesNotMatch(html, /servicos-v2\//, route);
-      const details = html.slice(html.indexOf('id="guia"'), html.indexOf('id="outros-servicos"'));
+      const details = html.slice(html.indexOf('id="guia"'), html.indexOf('aria-labelledby="faq-heading"'));
       assert.equal((details.match(/<h2\b/g) ?? []).length, 2, route);
       assert.doesNotMatch(details, /type="range"|role="slider"/, route);
       assert.doesNotMatch(html, /class="service-symbol\b/, route);
@@ -301,12 +310,23 @@ try {
       for (const other of serviceRoutes) {
         assert.equal(gallery.includes(`href="${other}"`), other !== route, route + ' → ' + other);
       }
-      assert.doesNotMatch(html, /id="faq-heading"|Perguntas frequentes|FAQPage/, route);
+      assert.equal((html.match(/id="faq-heading"/g) ?? []).length, 1, route);
+      assert.match(html, /id="faq-answer-0"/, route);
+      assert.doesNotMatch(html, /FAQPage/, route);
       assert.equal((html.match(/id="contactos"/g) ?? []).length, 1, route);
-      assert.ok(html.includes('id="contactos-heading"') && html.includes('id="contactos-form-message"'), route);
+      assert.ok(html.includes('id="visit-title"') && html.includes('id="contactos-details"'), route);
+      assert.equal((html.match(/class="contact-dialog\b/g) ?? []).length, 1, route);
+      assert.doesNotMatch(html, /<button[^>]*class="invitation(?: |")/, route);
       assert.doesNotMatch(html, /id="plan-heading"/);
     }
-    if (serviceRoutes.includes(route) || route === '/contactos') {
+    if (route === '/contactos') {
+      const graph = structuredData.find(item => item['@graph'])?.['@graph'];
+      assert.equal(graph?.length, 2);
+      for (const stand of graph) {
+        assert.equal(stand['@type'], 'AutoDealer');
+        assert.ok(html.includes(stand.address.streetAddress));
+        assert.ok(html.includes('id="' + new URL(stand.url).hash.slice(1) + '"'));
+      }
       assert.match(html, /<button[^>]*class="invitation(?: |")/, route);
     }
     if (route === '/contactos') {
@@ -348,6 +368,9 @@ try {
   assert.equal(sitemapResponse.status, 200);
   const sitemap = await sitemapResponse.text();
   assert.ok(sitemap.includes(origin + '/contactos</loc>'));
+  assert.ok(sitemap.includes(origin + '/viaturas?marca=Audi&amp;modelo=A3</loc>'));
+  assert.ok(sitemap.includes(origin + '/viaturas?pagina=2</loc>'));
+  for (const route of noindexRoutes) assert.ok(!decode(sitemap).includes(origin + route + '</loc>'));
   for (const service of serviceRoutes) assert.ok(sitemap.includes(origin + service + '</loc>'));
   for (const vehicle of vehicles) assert.ok(sitemap.includes(origin + '/viaturas/' + vehicle.slug));
   console.log(

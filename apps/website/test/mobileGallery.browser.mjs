@@ -38,6 +38,13 @@ const vehicles = Array.from({ length: 5 }, (_, i) => {
 });
 const backend = createServer((req, res) => {
   res.setHeader('content-type', 'application/json');
+  if (req.url === '/api/public/reviews') {
+    const items = [10, 1, 2].map((repeat, index) => ({
+      id: 'check-' + index, avatarVersion: null, authorName: 'Teste ' + index, rating: 4.5,
+      text: 'Texto de teste suficientemente longo para verificar a expansão da avaliação. '.repeat(repeat),
+    }));
+    return res.end(JSON.stringify({ items }));
+  }
   res.end(JSON.stringify(req.url.endsWith('/related') ? vehicles : vehicles[0]));
 });
 await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
@@ -406,12 +413,12 @@ try {
   await page.goto(origin);
   const review = page.locator('.reviews article').first();
   await review.scrollIntoViewIfNeeded();
-  assert.ok((await review.boundingBox()).width < 310);
-  const reviews = page.locator('.review-grid:not(.duplicate) article');
+  assert.ok(Math.abs((await review.boundingBox()).width - (await page.locator('#reviews-track').boundingBox()).width) < 1);
+  const reviews = page.locator('#reviews-track article');
   async function equalReviewHeights(min = 0, max = Number.MAX_VALUE) {
     await page.waitForFunction(
       ({ min, max }) => {
-        const cards = [...document.querySelectorAll('.review-grid:not(.duplicate) article')];
+        const cards = [...document.querySelectorAll('#reviews-track article')];
         const heights = cards.map((card) => card.getBoundingClientRect().height);
         return (
           heights.length === 3 &&

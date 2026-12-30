@@ -46,7 +46,15 @@ async function run(route,width,initialFailures) {
     await page.waitForFunction(({route,id})=>route==='favoritos'?!!document.querySelector(`[data-selection-id="${id}"] .vehicle-card`):!!document.querySelector(`#vehicle-${id} .price`),{route,id:ids[0]});
     assert.equal(await count(),3);
   }else{
-    await slot(0).locator('img').evaluate(n=>n.decode());
+    // Capture the same displayed thumbnail that the retry will preserve.
+    // The responsive cover can still change its candidate on the first frame after decode.
+    await page.waitForFunction(id => document.querySelector(
+      `[data-selection-id="${id}"] img`
+    )?.closest('[data-photo-batch="shown"]'), ids[0]);
+    await slot(0).locator('img').evaluate(async n => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await n.decode();
+    });
     const originalPhoto=await slot(0).locator('img').evaluate(n=>{const c=document.createElement('canvas'),s=Math.min(1,640/n.naturalWidth);c.width=Math.round(n.naturalWidth*s);c.height=Math.round(n.naturalHeight*s);c.getContext('2d').drawImage(n,0,0,c.width,c.height);return c.toDataURL();});
     states=[503,503,503];blockNewPhotos=true;
     if(route==='favoritos')await page.locator('.saved-unavailable button').click();
