@@ -18,6 +18,17 @@ describe('review preview', () => {
     expect(Array.from(result.text)).toHaveLength(REVIEW_PREVIEW_CHARS);
     expect(result.truncated).toBe(true);
   });
+  it('avoids a second full stop before an ellipsis', () => {
+    expect(reviewExcerpt('Muito bom. Voltarei.', 12).text).toBe('Muito bom…');
+  });
+  it('uses the last complete sentence when it fills most of the preview', () => {
+    const sentence = 'Precisava de espaço para duas cadeiras e um carrinho de bebé.';
+    expect(reviewExcerpt(sentence + ' Fomos ao stand e experimentámos a bagageira com calma.', 102))
+      .toEqual({ text: sentence, truncated: true });
+  });
+  it('respects word breaks across newlines', () => {
+    expect(reviewExcerpt('Atendimento\nexcelente do início ao fim.', 18).text).toBe('Atendimento…');
+  });
   it('does not split Unicode code points', () => {
     expect(reviewExcerpt('🚗'.repeat(130)).text).toBe('🚗'.repeat(119) + '…');
   });

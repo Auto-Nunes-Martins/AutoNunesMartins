@@ -6,10 +6,12 @@
     $props();
   let expanded = $state<number | null>(null);
   let reducedMotion = $state(true);
+  let interactive = $state(false);
   const toggle = (index: number) => {
     expanded = expanded === index ? null : index;
   };
   onMount(() => {
+    interactive = true;
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => {
       reducedMotion = preference.matches;
@@ -28,7 +30,8 @@
         <button
           type="button"
           id={idPrefix + '-question-' + index}
-          aria-expanded={isExpanded}
+          disabled={!interactive}
+          aria-expanded={!interactive || isExpanded}
           aria-controls={idPrefix + '-answer-' + index}
           onclick={() => toggle(index)}
         >
@@ -56,10 +59,12 @@
         id={idPrefix + '-answer-' + index}
         role="region"
         aria-labelledby={idPrefix + '-question-' + index}
-        aria-hidden={!isExpanded}
-        inert={!isExpanded}
+        aria-hidden={interactive && !isExpanded}
+        inert={interactive && !isExpanded}
       >
-        {#if isExpanded}
+        {#if !interactive}
+          <div class="answer static"><p>{item.answer}</p></div>
+        {:else if isExpanded}
           <div
             class="answer"
             transition:slide={{ duration: reducedMotion ? 0 : 320, easing: cubicOut }}
@@ -77,10 +82,20 @@
   p {
     margin: 0;
   }
-  .faq-list {
-    min-width: 0;
+  /* Keep the answer available if the client bundle never arrives. */
+  @media (scripting: enabled) {
+    .static { animation: wait-for-client 3s step-end; }
+  }
+  @keyframes wait-for-client {
+    from { position: absolute; visibility: hidden; }
+    to { position: static; visibility: visible; }
+  }
+  @media (scripting: none) {
+    .chevron { display: none; }
+    button:disabled { opacity: 1; cursor: default; }
   }
   .faq-list {
+    min-width: 0;
     border-top: 1px solid var(--line);
   }
   .faq-item {

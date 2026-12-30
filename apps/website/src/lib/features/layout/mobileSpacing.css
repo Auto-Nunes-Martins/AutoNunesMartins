@@ -125,14 +125,8 @@
     font-size: 14px;
     line-height: 1.7;
   }
-  .design.site.site-home .home-choice-group .reviews {
-    padding-block: 48px 0;
-  }
   .design.site.site-home .reviews h2 {
     font-size: var(--site-title-section);
-  }
-  .design.site.site-home .home-choice-group + .editorial-pause {
-    margin-top: 48px;
   }
   .design.site.site-home .pause-inner {
     padding-block: 40px;
@@ -163,18 +157,7 @@
     min-height: 156px;
     padding-top: 24px;
   }
-  .design.site.site-home .home-choice-after-visit {
-    padding-block: 24px 48px;
-  }
-  .design.site.site-home .choice-guide h2 {
-    font-size: 26px;
-  }
-  .design.site.site-home .faq-heading {
-    margin-bottom: 24px;
-  }
-  .design.site.site-home .site-faq h2 {
-    max-width: none;
-  }
+
 }
 
 @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
@@ -274,6 +257,5 @@
   .design.site.site-home .cabin-reveal:not(:has(:target)),
   .design.site.site-home .service-banner .brand-column,
   .design.site.site-home .site-perspective.grouped,
-  .design.site.site-home .visit-invitation:not(.compact-comparison),
-  .design.site.site-home .home-choice-after-visit:not(:has(:target)) { display: none; }
+  .design.site.site-home .visit-invitation:not(.compact-comparison) { display: none; }
 }

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import JsonLd from '$lib/components/JsonLd.svelte';
+  import { stagedVehicles } from '$lib/features/catalog/stagedVehicles.svelte';
+  import { photoGroup } from '$lib/features/catalog/photoGroup';
   import { homepageDescription, standSocialImage, vehicleSocialImage } from '$lib/socialImages';
   import {
     sizedPhoto,
@@ -30,23 +33,19 @@
   import type { PublicHighlights } from '$lib/homepageHighlights';
   import { filterHomeStock } from '../home/filterHomeStock';
   import StockShelves from '../home/StockShelves.svelte';
-  import { backgroundCycle, type Selection } from '../home/sceneCombinations';
   import HomeHero from '../home/hero/HomeHero.svelte';
-  import '../home/serviceTypography.css';
   import { roadScenes } from '../home/roadScenes';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { createContactForm } from '$lib/contactForm.svelte';
   import ContactFeedback from '$lib/components/ContactFeedback.svelte';
   import { whatsappUrl } from '$lib/whatsappContact';
-  import { LoaderCircle, RotateCcw, SlidersHorizontal } from 'lucide-svelte';
+  import { LoaderCircle, SlidersHorizontal } from 'lucide-svelte';
   import ContactFormFooter from '$lib/components/ContactFormFooter.svelte';
   import { lockContactViewport } from '../contact/contactViewport';
   import siteFont400 from '@fontsource/inter/files/inter-latin-400-normal.woff2?url';
   import siteFont500 from '@fontsource/inter/files/inter-latin-500-normal.woff2?url';
   import siteFont600 from '@fontsource/inter/files/inter-latin-600-normal.woff2?url';
-  import siteTitleFont from '@fontsource/barlow/files/barlow-latin-600-normal.woff2?url';
-  import siteTitleItalic from '@fontsource/barlow/files/barlow-latin-600-italic.woff2?url';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { usePublicTheme } from '$lib/publicTheme';
   import {
     emptyStock,
@@ -60,12 +59,13 @@
   import { publicPhoto } from '$lib/publicVehicles';
   import { vehicleDetails } from '../vehicles/vehicleDetails';
   import { dev } from '$app/environment';
-  import HeroBackgroundPreview from '../home/hero/HeroBackgroundPreview.svelte';
   import DiscoverVehicles from '../home/DiscoverVehicles.svelte';
+  import DiscoverPreview from '../home/DiscoverPreview.svelte';
   import PromotionTerms from '../campaigns/PromotionTerms.svelte';
   import CardPromotionPrice from '../campaigns/CardPromotionPrice.svelte';
   import CardPromotionOverlay from '../campaigns/CardPromotionOverlay.svelte';
-  import StandSelection from '../home/StandSelection.svelte';
+  import { campaignLook } from '../campaigns/campaignLooks';
+  import CampaignComparison from '../campaigns/CampaignComparison.svelte';
   import CampaignStrip from '../campaigns/CampaignStrip.svelte';
   import { hybridNav } from './hybridNav';
   import { catalogNavigation } from './catalogNavigation';
@@ -95,27 +95,23 @@
   import { publicCardImageSizes, relatedCardImageSizes } from '../catalog/responsiveImages';
   import { coverPhotoSizes } from '$lib/coverPhotoSizes';
   import { designMotion, entrance, conditionalEntrance } from '../motion/designMotion';
-  import Perspective from '../home/Perspective.svelte';
   import Faq from '../ui/Faq.svelte';
   import VehicleSpecIcon from '../../components/VehicleSpecIcon.svelte';
-  import CabinReveal from '../home/CabinReveal.svelte';
-  import ServiceBanner from '../home/ServiceBanner.svelte';
-  import StandStats from '../home/StandStats.svelte';
+  import BeforeVisit from '../home/BeforeVisit.svelte';
+  import HomeFlowPreview from '../home/HomeFlowPreview.svelte';
   import { standTrust } from '../about/standTrust';
-  import PublicStockBrands from '../home/PublicStockBrands.svelte';
-  import type { PublicBrandDirectory } from '$lib/catalogBrandLinks';
-  import HomeChoiceGuide from '../home/HomeChoiceGuide.svelte';
-  import HomeNextSteps from '../home/HomeNextSteps.svelte';
-  import EditorialPause from '../home/EditorialPause.svelte';
+  import Newsletter from '../home/Newsletter.svelte';
+  import { catalogBrandLinks, type PublicBrandDirectory } from '$lib/catalogBrandLinks';
   import RedDot from '../ui/RedDot.svelte';
   import VisitInvitation from '../contact/VisitInvitation.svelte';
   import '../contact/conversationButton.css';
   import PageEnding from './PageEnding.svelte';
   import FormSelectField from '../contact/FormSelectField.svelte';
+  import NewsFilterFeature from '../home/NewsFilterFeature.svelte';
+  import WhyChooseUs from '../home/WhyChooseUs.svelte';
   import Reviews from '../reviews/Reviews.svelte';
   import type { PublicReview } from '@anm/types';
   import { standContact } from '../contact/standContact';
-  import Select from '../ui/Select.svelte';
   import FavoriteButton from '../../components/FavoriteButton.svelte';
   import { useFavorites } from '$lib/favorites';
   const { ids: favoriteIds } = useFavorites();
@@ -144,7 +140,6 @@
       },
     };
   }
-  import { sortOptions } from '../catalog/catalog';
   import './siteSpacing.css';
   import './initialLightTheme.css';
   import './navAddress.css';
@@ -192,12 +187,12 @@
     homeHighlights?: PublicHighlights | Promise<PublicHighlights>;
     campaigns?: PublicVehicle[];
     standSelection?: PublicVehicle[];
-    reviews?: PublicReview[];
+    reviews?: PublicReview[] | null;
     routeContent?: Snippet<
       [
         {
           card: Snippet<[PublicCard | null, number]>;
-          contact: (message?: string, opener?: EventTarget | null) => Promise<void>;
+          contact: (message?: string, opener?: EventTarget | null, topic?: ContactSubject) => Promise<void>;
         },
       ]
     >;
@@ -214,14 +209,9 @@
   const publicVehicleCanonical = (
     ...args: Parameters<VehicleDetailRuntime['publicVehicleCanonical']>
   ) => galleryRuntime!.publicVehicleCanonical(...args);
-  const vehicleJsonLdScript = (...args: Parameters<VehicleDetailRuntime['vehicleJsonLdScript']>) =>
-    galleryRuntime!.vehicleJsonLdScript(...args);
   const vehicleBreadcrumbItems = (
     ...args: Parameters<VehicleDetailRuntime['vehicleBreadcrumbItems']>
   ) => galleryRuntime!.vehicleBreadcrumbItems(...args);
-  const vehicleBreadcrumbJsonLdScript = (
-    ...args: Parameters<VehicleDetailRuntime['vehicleBreadcrumbJsonLdScript']>
-  ) => galleryRuntime!.vehicleBreadcrumbJsonLdScript(...args);
   const descriptionText = (...args: Parameters<VehicleDetailRuntime['descriptionText']>) =>
     galleryRuntime!.descriptionText(...args);
   const vehicleSeo = (...args: Parameters<VehicleDetailRuntime['vehicleSeo']>) =>
@@ -259,18 +249,28 @@
   const theme = usePublicTheme();
   const { dark } = theme;
   let isDark = $derived($dark);
-  let scenes = $state({ ...backgroundCycle[0]! });
-  let cycling = $state(true);
-  function advanceBackground(next: Selection) {
-    scenes = { ...next };
-  }
   const homeWhatsapp = whatsappUrl(standContact.whatsapp);
   const [, , , responseHours] = standTrust.metrics;
+  const cardLook = $derived(campaignLook(dev
+    ? ($page.state as { cardLook?: string })?.cardLook ?? $page.url.searchParams.get('cartao')
+    : null));
+  const newOffers = $derived(dev && (
+    ($page.state as { newOffers?: boolean })?.newOffers ?? $page.url.searchParams.get('ofertas') !== 'original'
+  ));
+  const joined = $derived.by(() => {
+    if (!dev) return false;
+    const value = ($page.state as { homeFlow?: string })?.homeFlow ?? $page.url.searchParams.get('ritmo') ?? '';
+    // Older preview links encoded the shelves in the first position.
+    return value === 'depois' || /^1[01]{2,3}$/.test(value);
+  });
   let newsFilters = $state(false);
+  const brandLinks = $derived(catalogBrandLinks(
+    brandDirectory.status === 'ready' ? brandDirectory.brands : stock.catalog.facets.brands,
+  ));
   let homeBrand = $state('');
   let homeYear = $state('');
   let homeOrder = $state('relevancia');
-  const homepageTitle = 'Viaturas em Castelo Branco | Auto Nunes Martins';
+  const homepageTitle = 'Stand de automóveis em Castelo Branco — Auto Nunes Martins';
   const homeCars = $derived(stock.catalog.items.map(publicCard));
   const homeBrands = $derived([...new Set(homeCars.map((item) => item.brand))].sort());
   const homeYears = $derived([...new Set(homeCars.map((item) => item.year))].sort((a, b) => b - a));
@@ -280,7 +280,8 @@
     homeOrder = 'relevancia';
   }
   let navOpen = $state(false);
-  let preview = $state<{ showPanel(): Promise<void> }>();
+  let live = $state(false);
+  onMount(() => { live = true; });
   let contactDialog: HTMLDialogElement;
   let contactFormMounted = $state(false);
   let contactPanel = $state<HTMLElement>();
@@ -348,7 +349,17 @@
   }));
   const submission = createContactForm();
   const sending = $derived(submission.state.phase === 'sending');
-  let reason = $state('Gostava de saber mais.');
+  const contactTopics = ['Informações gerais', 'Conhecer uma viatura', 'Marcar uma visita', 'Falar sobre uma retoma'] as const;
+  type ContactSubject = (typeof contactTopics)[number];
+  let initialSubject: ContactSubject = 'Informações gerais';
+  let subject = $state<ContactSubject>('Informações gerais');
+  const contactTitle = $derived(
+    subject === 'Marcar uma visita' ? 'Pedir uma visita' :
+    subject === 'Conhecer uma viatura' ? 'Pedir informações' :
+    subject === 'Falar sobre uma retoma' ? 'Falar de retoma' : 'Enviar mensagem',
+  );
+  let initialReason = 'Gostava de saber mais.';
+  let reason = $state(initialReason);
   let zoom = $state(0);
   let mainPhotoDrag = $state<number>();
   let viewerPhotoDrag = $state<number>();
@@ -377,7 +388,11 @@
   $effect(() => {
     if (publicVehicle && zoom > Math.max(0, galleryCount - 1)) zoom = 0;
   });
+  const hasHomeFilters = $derived(!!homeBrand || !!homeYear || homeOrder !== 'relevancia');
+  let newsGrid = $state<HTMLDivElement>();
   const selected = $derived(filterHomeStock(homeCars, homeBrand, homeYear, homeOrder));
+  stagedVehicles(() => selected, () => newsGrid);
+  const quickBrands = $derived([...new Set(homeCars.map(car => car.brand))].slice(0, 6));
   $effect(() => {
     id;
     publicVehicle?.slug;
@@ -387,15 +402,26 @@
   function toggleTheme() {
     theme.toggle();
   }
-  async function contact(message?: string, opener?: EventTarget | null) {
+  async function contact(
+    message?: string,
+    opener?: EventTarget | null,
+    topic: ContactSubject = $page.url.pathname === '/servicos/retoma'
+      ? 'Falar sobre uma retoma' : car ? 'Conhecer uma viatura' : 'Informações gerais',
+  ) {
     if (contactDialog.open) return;
     contactFormMounted = true;
     contactOpener = opener instanceof HTMLElement ? opener : undefined;
-    if (submission.state.phase === 'success') submission.reset();
-    if (submission.state.phase === 'idle')
-      reason =
-        message ||
-        (car ? `Gostava de conhecer o ${car.brand} ${car.model}.` : 'Gostava de saber mais.');
+    const nextReason = message ||
+      (car ? `Gostava de conhecer o ${car.brand} ${car.model}.` : 'Gostava de saber mais.');
+    // Change the suggested message on a new visit request, never a customer's own draft.
+    const completed = submission.state.phase === 'success';
+    if (completed) submission.reset();
+    if (completed || (reason === initialReason && subject === initialSubject && !sending && submission.state.kind !== 'conflict')) {
+      initialSubject = topic;
+      subject = topic;
+      initialReason = nextReason;
+      reason = nextReason;
+    }
     const touchLayout = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
     await tick();
     if (contactDialog.open || !contactPanel || !contactName || !contactHeading) return;
@@ -405,7 +431,7 @@
     unlockContact?.();
     unlockContact = lockContactViewport(contactDialog, contactPanel);
     contactDialog.showModal();
-    if (touchLayout) contactPanel.scrollTop = 0;
+    contactPanel.scrollTop = 0;
     const initialFocus = touchLayout ? contactHeading : contactName;
     if (document.activeElement !== initialFocus) initialFocus.focus({ preventScroll: true });
   }
@@ -465,6 +491,8 @@
 </script>
 
 {#if publicVehicle}
+  <JsonLd data={galleryRuntime!.vehicleStructuredData(publicVehicle, $page.url.origin)} />
+  <JsonLd data={galleryRuntime!.vehicleBreadcrumbData(publicVehicle, $page.url.origin)} />
   <SocialMetadata
     title={vehicleSeo(publicVehicle).title}
     description={vehicleSeo(publicVehicle).description}
@@ -488,8 +516,6 @@
     <title>{seo.title}</title>
     <meta name="description" content={seo.description} />
     <link rel="canonical" href={publicVehicleCanonical(publicVehicle, $page.url.origin)} />
-    {@html vehicleJsonLdScript(publicVehicle, $page.url.origin)}
-    {@html vehicleBreadcrumbJsonLdScript(publicVehicle, $page.url.origin)}
     {#if !thumbnailSession?.hasPixels()}
       {#each publicVehicle.photos as _, i}
         <link
@@ -510,16 +536,6 @@
   <link rel="preload" href={siteFont400} as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href={siteFont500} as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href={siteFont600} as="font" type="font/woff2" crossorigin="anonymous" />
-  <link rel="preload" href={siteTitleFont} as="font" type="font/woff2" crossorigin="anonymous" />
-  {#if favorites || compare || companyPage || id || catalog || privacy || publicVehicle || errorStatus}
-    <link
-      rel="preload"
-      href={siteTitleItalic}
-      as="font"
-      type="font/woff2"
-      crossorigin="anonymous"
-    />
-  {/if}
   {#if !favorites && !compare && !companyPage && !catalog && !privacy && !publicVehicle && !errorStatus}<title
       >{car
         ? `${car.brand} ${car.model} — Auto Nunes Martins`
@@ -543,6 +559,7 @@
     ? 'inicio'
     : undefined}
   class="design site"
+  data-interactive={live || undefined}
   class:gallery-pointer-focus={galleryPointerFocus}
   class:site-home={!favorites &&
     !compare &&
@@ -687,6 +704,8 @@
             >{/if}</span
         ></a
       >
+      <a class="nav-contacts" href="/contactos" aria-current={$page.url.pathname === '/contactos' ? 'page' : undefined}
+        onclick={() => (navOpen = false)}><span class="nav-label">Contactos</span></a>
       {#if $page.url.pathname === '/'}
         <a class="home-mobile-shortcut" href="#propostas-servicos" onclick={() => (navOpen = false)}
           ><span class="nav-label">Serviços</span></a>
@@ -697,17 +716,15 @@
             rel="noopener noreferrer" referrerpolicy="no-referrer" onclick={() => (navOpen = false)}
             ><span class="nav-label">WhatsApp{standContact.whatsapp?.demo ? ' — demonstração' : ''}</span></a>
         {/if}
-        {#if dev}
-          <button type="button" class="home-mobile-shortcut" onclick={() => {
-            navOpen = false;
-            preview?.showPanel();
-          }}>Versões da página</button>
-        {/if}
       {:else if guideMessage}
         <a class="home-mobile-shortcut" href="#outros-servicos" onclick={() => (navOpen = false)}
           ><span class="nav-label">Outros serviços</span></a>
         <a class="home-mobile-shortcut" href="#contactos" onclick={() => (navOpen = false)}
           ><span class="nav-label">Contactos e horários</span></a>
+      {:else}
+        <a class="home-mobile-shortcut" href={$page.url.pathname === '/contactos' ? '#contactos-details' : '/contactos'}
+          aria-current={$page.url.pathname === '/contactos' ? 'page' : undefined}
+          onclick={() => (navOpen = false)}><span class="nav-label">Contactos e horários</span></a>
       {/if}
       <div class="mobile-theme"><ThemeToggle dark={isDark} onchange={toggleTheme} /></div>
     </nav>
@@ -746,17 +763,21 @@
             ></span
           ></a
         >{/if}
-      <button
-        class="mobile-menu icon-button"
-        aria-label={navOpen ? 'Fechar menu' : 'Abrir menu'}
-        aria-controls="stand-navigation"
-        aria-expanded={navOpen}
-        onclick={() => (navOpen = !navOpen)}
-        >{#if navOpen}<X size={21} aria-hidden="true" />{:else}<Menu
-            size={21}
-            aria-hidden="true"
-          />{/if}</button
-      >
+      {#if !live}
+        <a class="mobile-menu icon-button" href="#atalhos" aria-label="Navegação no rodapé"><Menu size={21} aria-hidden="true" /></a>
+      {:else}
+        <button
+          class="mobile-menu icon-button"
+          aria-label={navOpen ? 'Fechar menu' : 'Abrir menu'}
+          aria-controls="stand-navigation"
+          aria-expanded={navOpen}
+          onclick={() => (navOpen = !navOpen)}
+          >{#if navOpen}<X size={21} aria-hidden="true" />{:else}<Menu
+              size={21}
+              aria-hidden="true"
+            />{/if}</button
+        >
+      {/if}
     </div>
   </header>
 
@@ -769,26 +790,13 @@
     >
       {#if errorStatus === 404 && unavailableVehicle}
         <UnavailableVehiclePanel vehicle={unavailableVehicle} />
-      {:else if errorStatus === 404 && $page.url.pathname.startsWith('/viaturas/')}
-        <MissingVehiclePanel heading={content.heading} message={content.message} />
       {:else}
-        <p class="kicker">UM DESVIO DE PERCURSO · {errorStatus}</p>
-        <h1>{content.heading}</h1>
-        <p class="error-description">{content.message}</p>
-      {/if}
-      {#if !(errorStatus === 404 && (unavailableVehicle || $page.url.pathname.startsWith('/viaturas/')))}
-        <div class="error-actions">
-          {#if errorStatus === 503}
-            <a class="pill primary" href={$page.url.pathname + $page.url.search} data-sveltekit-reload>
-              Tentar novamente <RotateCcw size={18} aria-hidden="true" />
-            </a>
-          {:else}
-            <a class="pill primary" href="/viaturas"
-              >Explorar viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
-            >
-          {/if}
-          <a class="pill" href="/">Página inicial <ArrowUpRight size={18} aria-hidden="true" /></a>
-        </div>
+        <MissingVehiclePanel
+          status={errorStatus}
+          heading={content.heading}
+          message={content.message}
+          retry={errorStatus === 503 ? $page.url.pathname + $page.url.search : undefined}
+        />
       {/if}
     </main>
   {:else if favorites || compare || catalog || privacy || companyPage}
@@ -1049,7 +1057,7 @@
           <button
             class="trade-in-contact"
             onclick={(event) =>
-              contact('Gostava de apresentar a minha viatura para retoma.', event.currentTarget)}
+              contact('Gostava de apresentar a minha viatura para retoma.', event.currentTarget, 'Falar sobre uma retoma')}
           >
             <span
               ><strong>Tem uma viatura para retoma?</strong><small
@@ -1087,9 +1095,7 @@
           </div>
         </div>
         <section class="detail-facts" use:entrance>
-          <div>
-            <h2>Todos os detalhes.<br /><span>Uma só escolha.</span></h2>
-          </div>
+          <h2>Ficha técnica<span>.</span></h2>
           <dl>
             {#each detailSpecs as spec}<div>
                 <dt>
@@ -1103,7 +1109,7 @@
         </section>
         {#if publicVehicle && descriptionText(publicVehicle.description)}
           <section class="vehicle-description" aria-labelledby="vehicle-description-title">
-            <h2 id="vehicle-description-title">Descrição da viatura.</h2>
+            <h2 id="vehicle-description-title">Descrição<span>.</span></h2>
             <RichDescription value={publicVehicle.description} />
           </section>
         {/if}
@@ -1123,22 +1129,26 @@
               loading="lazy"
             />
             <div>
-              <p class="kicker">A ESCOLHA É SUA.</p>
-              <h2>O caminho<br />também.</h2>
-              <button class="pill" onclick={(event) => contact(undefined, event.currentTarget)}
-                >Vamos falar <ArrowUpRight size={18} aria-hidden="true" /></button
+              <h2>{car.brand} {car.model}</h2>
+              <button
+                class="pill"
+                onclick={(event) => publicVehicle.availability === 'RESERVED'
+                  ? contact(`Gostava de confirmar se a reserva do ${car.brand} ${car.model} se mantém.`, event.currentTarget)
+                  : contact(`Gostava de combinar uma visita para conhecer o ${car.brand} ${car.model}.`, event.currentTarget, 'Marcar uma visita')}
               >
+                {publicVehicle.availability === 'RESERVED' ? 'Consultar disponibilidade' : 'Combinar visita'}
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </button>
             </div>
-            <span class="band-index" aria-hidden="true"
-              ><ArrowUpRight size="1em" strokeWidth={1} /></span
-            >
           </section>
         {/if}
         <PublicVehicleStory vehicle={publicVehicle} />
       </section>
       <section class="related">
-        <p class="kicker">PREÇOS PRÓXIMOS DO SEU</p>
-        <h2>Continue a explorar.</h2>
+        <div class="more-vehicles">
+          <h2>Outras viaturas<span>.</span></h2>
+          <a href="/viaturas">Ver catálogo <ArrowUpRight size={16} aria-hidden="true" /></a>
+        </div>
         {#await relatedVehicles}
           <div class="related-grid" role="status" aria-label="A consultar sugestões atuais">
             {#each [0, 1, 2] as index}{@render vehicleCard(null, index, false)}{/each}
@@ -1146,33 +1156,33 @@
         {:then vehicles}
           {#if vehicles.length}
             {#key publicVehicle.slug}<RelatedCarousel {vehicles} card={vehicleCard} />{/key}
-          {:else}<p><a href="/viaturas">Explorar todas as viaturas</a></p>{/if}
-        {:catch}<p><a href="/viaturas">Consultar sugestões no catálogo</a></p>{/await}
+          {:else}<p>Não há sugestões para esta viatura neste momento.</p>{/if}
+        {:catch}<p>Não foi possível carregar as sugestões.</p>{/await}
       </section>
     </main>
   {:else}
     <main>
-      {#if dev}<HeroBackgroundPreview bind:this={preview} bind:scenes bind:cycling />{/if}
+      {#if dev}
+        <HomeFlowPreview {joined} />
+      {/if}
       <HomeHero
-        scene={scenes.hero}
-        onrotate={cycling ? advanceBackground : undefined}
         {homeHighlights}
+        {standSelection}
         brands={stock.catalog.facets.brands.length ? stock.catalog.facets.brands : brandDirectory.brands}
         models={stock.catalog.facets.models}
         stockVehicles={stock.catalog.items}
       />
-      <StandStats />
 
-      <StockShelves closeFilters={() => newsFilters = false}>
+      <StockShelves {joined} closeFilters={() => newsFilters = false}>
         {#snippet filters()}
+          {#if dev && campaigns.length}<CampaignComparison {cardLook} enabled={newOffers} />{/if}
           <button type="button" class="news-filters" aria-expanded={newsFilters}
-            class:filtered={!!homeBrand || !!homeYear || homeOrder !== 'relevancia'}
+            class:filtered={hasHomeFilters}
             aria-controls="news-options" aria-label="Filtros das novidades" onclick={() => newsFilters = !newsFilters}>
             <SlidersHorizontal size={19} aria-hidden="true" />
           </button>
         {/snippet}
-        <CampaignStrip vehicles={campaigns} />
-        <StandSelection vehicles={standSelection} />
+        <CampaignStrip {cardLook} vehicles={campaigns} preview={newOffers} />
 
         <section class="showroom" id="selecao">
           <div class="showroom-heading">
@@ -1182,119 +1192,61 @@
               </h2>
             </div>
           </div>
-          <div class="showroom-layout">
-            <div class="catalog-controls" id="news-options" class:expanded={newsFilters} role="group" aria-label="Filtrar viaturas">
-              <div class="home-basic-filters">
-                <Select
-                  id="home-brand"
-                  showBrandLogos
-                  label="Marca"
-                  value={homeBrand}
-                  options={[
-                    { value: '', label: 'Todas as marcas' },
-                    ...homeBrands.map((value) => ({ value, label: value })),
-                  ]}
-                  onChange={(value) => (homeBrand = value)}
-                  subtle
-                />
-                <Select
-                  id="home-year"
-                  label="Ano mínimo"
-                  value={homeYear}
-                  options={[
-                    { value: '', label: 'Todos os anos' },
-                    ...homeYears.map((year) => ({ value: String(year), label: String(year) })),
-                  ]}
-                  onChange={(value) => (homeYear = value)}
-                  subtle
-                />
-                <Select
-                  id="home-sort"
-                  label="Ordenar por"
-                  value={homeOrder}
-                  options={Object.entries(sortOptions).map(([value, label]) => ({ value, label }))}
-                  onChange={(value) => (homeOrder = value)}
-                  subtle
-                />
-                <button
-                  class="home-clear"
-                  onclick={clearHomeFilters}
-                  disabled={!homeBrand && !homeYear && homeOrder === 'relevancia'}
-                  >Limpar filtros</button
-                >
-              </div>
-
+          <div class="showroom-layout" id="news-stage" class:with-shortcuts={brandLinks.length > 0}>
+            <div
+              class="catalog-controls"
+              id="news-options"
+              class:expanded={newsFilters}
+              role="group"
+              aria-label="Filtrar viaturas"
+            >
+              <NewsFilterFeature brands={homeBrands} years={homeYears} shortcuts={quickBrands}
+                directory={brandLinks}
+                bind:brand={homeBrand} bind:order={homeOrder} bind:year={homeYear}
+                active={hasHomeFilters} reset={clearHomeFilters} />
               <p class="catalog-note">
                 O primeiro passo é descobrir.<br />O próximo, conhecer de perto.
               </p>
             </div>
-            <div class="car-grid" style={`--home-result-rows:${Math.max(1, selected.length)}`}>
-              {#each selected as vehicle, index (vehicle.id)}{@render vehicleCard(
-                  vehicle,
-                  index,
-                )}{/each}{#if selected.length === 0}<div class="no-results" aria-live="polite">
+            <div class="result-frame">
+            <div use:photoGroup bind:this={newsGrid} class="car-grid" id="news-cards"
+              data-results={selected.length} style={`--home-result-rows:${Math.max(1, selected.length)}`}>
+              {#each selected as vehicle, index (vehicle.id)}
+                {@render vehicleCard(vehicle, index)}
+              {/each}
+              {#if selected.length === 0}<div class="no-results" aria-live="polite">
                   <h3>A sua pesquisa<br />pede outro caminho.</h3>
-                  <button
-                    onclick={() => {
-                      clearHomeFilters();
-                    }}>Limpar filtros <ArrowUpRight size={17} aria-hidden="true" /></button
-                  >
+                  {#if hasHomeFilters}
+                    <button onclick={clearHomeFilters}>Limpar filtros <ArrowUpRight size={17} aria-hidden="true" /></button>
+                  {/if}
                 </div>{/if}
               {#if dev}
-                <div class="catalog-preview">
-                  <DiscoverVehicles background={roadScenes.catalog[scenes.catalog]} />
-                </div>
+                <DiscoverPreview />
               {:else}
-                <DiscoverVehicles background={roadScenes.catalog[scenes.catalog]} />
+                <DiscoverVehicles background={roadScenes.catalog} />
               {/if}
+            </div>
             </div>
           </div>
         </section>
       </StockShelves>
 
-      <div class="home-brands"><PublicStockBrands directory={brandDirectory} /></div>
-
-      <section class="about" id="sobre">
-        <div class="about-head" use:entrance>
-          <h2>Não vendemos<br />a mesma escolha<br /><span>a toda a gente.</span></h2>
-        </div>
-        <div class="about-content" use:entrance={120}>
-          <p>
-            Os seus dias, os seus planos, o que espera de um carro. É por aí que começa a conversa.
-          </p>
-          <p class="muted">
-            Acreditamos em informação clara e no tempo certo para decidir. Descubra a seleção,
-            conheça os detalhes e fale connosco sobre aquilo que procura.
-          </p>
-          <button
-            class="conversation-pill"
-            onclick={(event) => contact(undefined, event.currentTarget)}
-            >Vamos conhecer-nos <ArrowUpRight size={18} aria-hidden="true" /></button
-          >
-          <div class="about-signature">
-            <span>AUTO NUNES MARTINS</span><span>COMÉRCIO DE AUTOMÓVEIS</span>
-          </div>
-        </div>
-      </section>
-
-      <CabinReveal />
-      <ServiceBanner onContact={contact} />
-      <Perspective grouped lead="A escolha certa" middle="começa por" highlight="fazer sentido." />
+      <Newsletter />
+      <WhyChooseUs />
       <div class="home-choice-group">
-        <HomeNextSteps />
-        {#if reviews.length}<Reviews {reviews} />{/if}
+        <Reviews {reviews} />
+        <BeforeVisit />
       </div>
-      <EditorialPause current={scenes.pause} onContact={contact} />
     </main>
   {/if}
 
-  {#if $page.url.pathname !== '/' && !favorites && !compare && !companyPage && !catalog && !privacy && !errorStatus}<section
+  {#if $page.url.pathname !== '/' && !publicVehicle && !favorites && !compare && !companyPage && !catalog && !privacy && !errorStatus}<section
       class="services"
       aria-label="Próximos passos"
     >
       <div>
         {#each [['01', 'Dar o próximo passo.', 'Conheça a viatura ao seu ritmo. Combine uma visita e esclareça as suas dúvidas.', 'Quero combinar uma visita.'], ['02', 'Mudar de companhia.', 'Tem uma viatura para retoma? Conte-nos um pouco sobre ela e sobre os seus planos.', 'Gostava de falar sobre uma retoma.'], ['03', 'Saber os detalhes.', 'Equipamento, documentação e condições: reúna a informação antes de decidir.', 'Gostava de esclarecer algumas dúvidas.']] as service, index}<article
-            use:conditionalEntrance={car || publicVehicle ? false : index * 90}
+            use:conditionalEntrance={index * 90}
           >
             <span>{service[0]}<ArrowUpRight size={22} aria-hidden="true" /></span>
             <h3>{service[1]}</h3>
@@ -1308,20 +1260,11 @@
           </article>{/each}
       </div>
     </section>{/if}
-  {#if (catalog || privacy) && !errorStatus}
-    <Faq />
-  {:else if favorites || compare || companyPage || catalog || privacy || publicVehicle || errorStatus}
-    <!-- The shared contact/footer follows the content without duplicating the homepage FAQ. -->
-  {:else if !id}
+  {#if !catalog && !favorites && !compare && !companyPage && !privacy && !publicVehicle && !errorStatus && !id && $page.url.pathname !== '/'}
     <VisitInvitation onContact={contact} logoSrc={logoLight} />
-    {#if $page.url.pathname === '/'}
-      <div class="home-choice-after-visit"><HomeChoiceGuide /></div>
-    {/if}
-    <Faq includeStand={$page.url.pathname === '/'} />
-  {:else}
+  {:else if id && !publicVehicle && !errorStatus && !companyPage && !privacy && !favorites && !compare}
     <Faq
       heading="Perguntas com resposta"
-      showIntro={false}
       questions={[
         {
           question: 'Como posso visitar o stand?',
@@ -1343,7 +1286,6 @@
   {/if}
 
   <PageEnding
-    visitScene={$page.url.pathname === '/' ? scenes.visit : undefined}
     showVisit={!guide || !!guideMessage}
     visitId={$page.url.pathname === '/termos-de-utilizacao' ? 'stand-contactos' : 'contactos'}
     onContact={(event) => contact(guideMessage, event.currentTarget)}
@@ -1372,16 +1314,11 @@
             onclick={() => contactDialog.close()}
             aria-label="Fechar"><X size={22} aria-hidden="true" /></button
           >
+          <h2 id="contact-heading" bind:this={contactHeading} tabindex="-1">
+            {contactTitle}<span>.</span>
+          </h2>
           <div class="contact-panel" bind:this={contactPanel}>
-            <p class="kicker">VAMOS CONVERSAR</p>
-            <h2 id="contact-heading" bind:this={contactHeading} tabindex="-1">
-              O que tem <br />em mente?
-            </h2>
-            {#if $page.url.pathname === '/' && responseHours}
-              <p class="reply-time"><Clock3 size={15} aria-hidden="true" /> Resposta em {responseHours.value} horas</p>
-            {/if}
             <form use:submission.enhance aria-busy={sending}>
-              <ContactFeedback {submission} />
               <label
                 >Nome<input
                   bind:this={contactName}
@@ -1402,15 +1339,23 @@
                 /></label
               ><label
                 >Assunto<FormSelectField
-                  ><select name="subject">
-                    <option>Informações gerais</option>
-                    <option>Conhecer uma viatura</option>
-                    <option>Marcar uma visita</option>
-                    <option selected={$page.url.pathname === '/servicos/retoma'}>Falar sobre uma retoma</option>
+                  ><select name="subject" onchange={(event) => subject = event.currentTarget.value as ContactSubject}>
+                    {#each contactTopics as topic}
+                      <option selected={subject === topic}>{topic}</option>
+                    {/each}
                   </select></FormSelectField
                 ></label
               ><label
-                >Mensagem<textarea
+                ><span class="message-label">
+                  Mensagem
+                  {#if $page.url.pathname === '/' && responseHours}
+                    <span class="reply-time" id="contact-reply-time" aria-hidden="true">
+                      <Clock3 size={14} strokeWidth={1.7} aria-hidden="true" />
+                      <span>Resposta em {responseHours.value} horas</span>
+                    </span>
+                  {/if}
+                </span><textarea
+                  aria-describedby={$page.url.pathname === '/' && responseHours ? 'contact-reply-time' : undefined}
                   name="message"
                   required
                   maxlength="5000"
@@ -1423,7 +1368,7 @@
                   type="submit"
                   aria-busy={sending}
                   disabled={sending || submission.state.kind === 'conflict'}
-                  >{sending ? 'A enviar…' : 'Enviar pedido'}
+                  >{sending ? 'A enviar…' : subject === 'Marcar uma visita' ? 'Pedir visita' : subject === 'Informações gerais' ? 'Enviar mensagem' : 'Enviar pedido'}
                   {#if sending}<LoaderCircle
                       class="contact-submit-spinner"
                       size={18}
@@ -1433,6 +1378,7 @@
               </ContactFormFooter>
             </form>
           </div>
+          <ContactFeedback {submission} />
         </div>
       </div>
     {/if}
@@ -1590,16 +1536,16 @@
 
 {#snippet vehicleCard(
   vehicle: PublicCard | null,
-  index: number,
-  animate: boolean = true,
+  _index: number,
+  _animate: boolean = true,
   relatedCount: number = 0,
 )}
   <article
     class="vehicle-card"
+    data-card={vehicle ? 'Capa 3' : undefined}
     class:public-card={!!vehicle}
     class:pending-card={!vehicle}
     aria-hidden={!vehicle ? 'true' : undefined}
-    use:conditionalEntrance={vehicle && animate ? (index % 2) * 110 : false}
   >
     {#if vehicle}
       {@const framing = vehicle.cardFraming}
@@ -1661,20 +1607,21 @@
               belowCategory={!!vehicle.category}
             />
           {/if}
-          <span class="card-arrow"><ArrowUpRight size={23} aria-hidden="true" /></span></a
-        >
+          <span class="card-arrow"><ArrowUpRight size={23} aria-hidden="true" /></span>
+        </a>
         <div class="card-compare">
           <CompareButton id={vehicle.id} name={`${vehicle.brand} ${vehicle.model}`} overlay />
         </div>
       </div>
       <div class="card-body">
         <div class="card-info">
-          <a class="card-detail-link" href={vehicle.href} data-photo-count={vehicle.photoCount}
-            ><h3>{vehicle.brand} {vehicle.model}</h3>
-            {#if 'version' in vehicle && vehicle.version}<span class="card-version"
-                >{vehicle.version}</span
-              >{/if}</a
-          >
+          <a class="card-detail-link" href={vehicle.href} data-photo-count={vehicle.photoCount}>
+            <span class="make">{vehicle.brand}</span>
+            <h3>{vehicle.model}</h3>
+            {#if 'version' in vehicle && vehicle.version}
+              <span class="card-version">{vehicle.version}</span>
+            {/if}
+          </a>
           <div class="card-favorite">
             <FavoriteButton id={vehicle.id} name={`${vehicle.brand} ${vehicle.model}`} />
           </div>
@@ -1726,7 +1673,105 @@
   @import './pageDialogs.css';
   @import './responsivePage.css';
   @import '../catalog/vehicleCard.css';
+  @import '../home/newsCardStyles.css';
+  @import '../home/newsLayouts.css';
 
+  /* Keep the wider filter panels above the adjacent vehicle cards. */
+  #news-options { z-index: 5; }
+  @media (scripting: enabled) and (max-width: 700px) {
+    #news-stage.with-shortcuts { grid-template-rows: auto auto; }
+    #news-stage.with-shortcuts #news-options { opacity: 1; visibility: inherit; overflow: visible; }
+  }
+
+  .vehicle-page .more-vehicles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 18px;
+    border-top: 1px solid var(--line);
+    padding-block: clamp(24px, 3vw, 48px) 12px;
+  }
+  .vehicle-page .more-vehicles h2 { margin: 0; }
+  .more-vehicles a { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; font-size: 14px; }
+  .more-vehicles :global(svg), .more-vehicles span, .vehicle-description span { color: var(--red); }
+  .vehicle-page .vehicle-description h2 {
+    font: var(--site-heading-weight) clamp(25px, 2.2vw, 36px)/1.15 var(--site-font);
+    letter-spacing: var(--site-heading-track);
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout > .detail-facts {
+    gap: 22px;
+    padding: clamp(24px, 2.6vw, 40px) 0;
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout > .detail-facts h2 {
+    margin: 0;
+    font-size: clamp(25px, 2.2vw, 36px);
+    line-height: 1.15;
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .detail-facts h2 > span { color: var(--red); }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-facts dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(18px, 3vw, 52px);
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-facts dl > div {
+    padding: 16px 0;
+    align-items: center;
+    gap: 6px;
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-facts dd { font-weight: 520; }
+  @media (max-width: 1200px) {
+    :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-facts dl > div {
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      flex-direction: column;
+      padding: 13px 0;
+      gap: 4px;
+    }
+    :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-facts dd {
+      text-align: left;
+      font-size: 17px;
+      line-height: 1.35;
+      letter-spacing: -.025em;
+    }
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-band {
+    height: auto;
+    border-radius: 6px;
+    display: grid;
+    align-items: center;
+    min-height: clamp(196px, 17vw, 278px);
+    isolation: isolate;
+  }
+  .vehicle-page .vehicle-layout .detail-band > img {
+    position: absolute;
+    inset: 0;
+    height: calc(100% + 66px);
+    margin: -33px 0 0;
+    filter: none;
+    z-index: -2;
+  }
+  .vehicle-page .detail-band::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, #0b0c11ee, #0b0c11a8 50%, #0b0c112b);
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .vehicle-layout .detail-band > div {
+    position: relative;
+    inset: auto;
+    padding: clamp(20px, 2.4vw, 42px);
+  }
+  :global(.design.site.site-detail.public-detail) .vehicle-page .detail-band h2 {
+    overflow-wrap: anywhere;
+    max-width: 20ch;
+    margin: 0 0 20px;
+    font: var(--site-heading-weight) clamp(26px, 2.6vw, 42px)/1.1 var(--site-font);
+    letter-spacing: var(--site-heading-track);
+    text-wrap: balance;
+  }
+  .vehicle-page .detail-band button { max-width: 100%; }
   .contact-thumbnail > img,
   .detail-band > img {
     object-position: var(--photo-desktop, 50% 50%);

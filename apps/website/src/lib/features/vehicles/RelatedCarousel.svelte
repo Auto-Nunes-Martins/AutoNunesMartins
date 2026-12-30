@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { photoGroup } from '$lib/features/catalog/photoGroup';
   import { onMount, tick, type Snippet } from 'svelte';
   import { ArrowLeft, ArrowRight } from 'lucide-svelte';
   import { publicCard, type PublicCard, type PublicVehicle } from '$lib/publicVehicles';
@@ -279,7 +280,9 @@
     style={`--count:${items.length};--movement-duration:${movementDuration}ms;--movement-easing:${movementEasing}`}
   >
     <div class="carousel-stage">
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Arrow keys and swipe operate this carousel, alongside its explicit buttons.) -->
+      <!-- Arrow keys and swipe operate this carousel, alongside its explicit buttons. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
         class="viewport"
         bind:this={viewport}
@@ -295,7 +298,7 @@
         onfocusin={focused}
         ondragstart={(e) => e.preventDefault()}
       >
-        <div class="track" class:static={!loops} bind:this={track}>
+        <div use:photoGroup class="track" class:static={!loops} bind:this={track}>
           {#if loops}{#each ordered as vehicle, index (vehicle.slug)}<div
                 class="slide ghost"
                 inert

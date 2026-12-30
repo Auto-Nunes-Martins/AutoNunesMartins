@@ -1,14 +1,19 @@
 <script lang="ts">
   import { ArrowUpRight, Clock3, MapPin, Phone } from 'lucide-svelte';
+  import { onMount } from 'svelte';
+  import VisitMap from './VisitMaps.svelte';
   import './contactAction.css';
   import VisitLandscape from './VisitLandscape.svelte';
   import { standContact as contact } from './standContact';
 
-  let { id = 'contactos', scene, onContact }: {
+  let { id = 'contactos', onContact, showMaps }: {
     id?: string;
-    scene?: number;
+    showMaps: boolean;
     onContact: (event: MouseEvent) => void;
   } = $props();
+
+  let interactive = $state(false);
+  onMount(() => { interactive = true; });
 
   const spaces = [contact.address, contact.additionalAddress].flatMap((address, index) => {
     if (!address) return [];
@@ -22,7 +27,7 @@
 
 {#snippet hours()}
   <div class="schedule">
-    <h3><Clock3 size={20} aria-hidden="true" /> Horário</h3>
+    <h3><Clock3 size={20} strokeWidth={1.65} aria-hidden="true" /> Horário</h3>
     <ul>
       {#each contact.hours as row}
         <li>
@@ -36,19 +41,17 @@
 
 {#snippet places()}
   <div class="places">
-    <h3><MapPin size={20} aria-hidden="true" /> Visite-nos</h3>
-    {#each spaces as space}
-      <a
-        href={space.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={'Abrir no mapa — ' + space.street + ', ' + space.city}
-      >
-        <span>{space.street}<small>{space.city}</small></span><ArrowUpRight
-          size={20}
-          aria-hidden="true"
-        />
-      </a>
+    <h3><MapPin size={20} strokeWidth={1.65} aria-hidden="true" /> Visite-nos</h3>
+    {#each spaces as space, index}
+      <div class="place">
+        <a class="address-link" href={space.url} target="_blank" rel="noopener noreferrer"
+          aria-label={'Abrir no mapa — ' + space.street + ', ' + space.city}>
+          <span class="address">{space.street}<small>{space.city}</small></span>
+          <ArrowUpRight size={20} aria-hidden="true" />
+        </a>
+        <VisitMap place={index === 0 ? 'hermano' : 'montalvao'} street={space.street} url={space.url}
+          active={showMaps} />
+      </div>
     {/each}
   </div>
 {/snippet}
@@ -104,9 +107,15 @@
       </div>
     {/if}
     <div class="actions">
-      <button class="action anm-contact-action" type="button" aria-haspopup="dialog" onclick={onContact}
-        >Enviar mensagem <ArrowUpRight size={19} aria-hidden="true" /></button
-      >
+      {#if interactive}
+        <button class="action anm-contact-action" type="button" aria-haspopup="dialog" onclick={onContact}>
+          Enviar mensagem <ArrowUpRight size={19} aria-hidden="true" />
+        </button>
+      {:else if contact.email}
+        <a class="action anm-contact-action email-link" href={'mailto:' + contact.email}>
+          Enviar email <ArrowUpRight size={19} aria-hidden="true" />
+        </a>
+      {/if}
     </div>
   </div>
 {/snippet}
@@ -114,14 +123,14 @@
 <section {id} aria-labelledby="visit-title">
   <div class="direct">
     <div class="vista">
-      <VisitLandscape {scene} />
+      <VisitLandscape />
       <div class="frame">
         <p>Auto Nunes Martins · Castelo Branco</p>
         <h2 id="visit-title">Fale connosco<b>.</b></h2>
         {@render ways()}
       </div>
     </div>
-    <div class="frame details">
+    <div id={id + '-details'} class="frame details">
       {@render places()}
       {@render hours()}
     </div>
@@ -132,9 +141,11 @@
   section {
     --section-gap: clamp(36px, 4vw, 60px);
     --accent: #df0714;
+    --visit-radius: 9px;
     --rule: #ffffff29;
     scroll-margin-top: var(--nav-visible-height, 80px);
   }
+  .details { scroll-margin-top: var(--nav-visible-height, 80px); }
   section > div {
     color: #fafaf8;
     font-size: var(--site-type-reading, 16px);
@@ -158,13 +169,13 @@
   }
   h2,
   h3 {
-    font-weight: 500;
+    font-weight: var(--site-heading-weight);
     line-height: 1.04;
     letter-spacing: -0.055em;
   }
   h2 {
-    font-size: clamp(48px, 5.7vw, 84px);
-    letter-spacing: -0.06em;
+    font-size: clamp(46px, 5vw, 76px);
+    letter-spacing: var(--site-heading-track);
     line-height: 1.08;
   }
   h3 {
@@ -224,8 +235,18 @@
     font-size: 1.13em;
     letter-spacing: -0.03em;
   }
-  .places a > :global(svg:last-child) {
-    margin-left: auto;
+  .address-link > :global(svg) { flex: none; margin-left: auto; }
+  .address-link:focus-visible > :global(svg) { color: var(--red, #e30613); }
+  @media (hover: hover) {
+    .address-link:hover > :global(svg) { color: var(--red, #e30613); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .address-link > :global(svg) {
+      transition: transform 320ms cubic-bezier(.25,.55,.3,1), color 210ms ease;
+    }
+    @media (hover: hover) {
+      .address-link:hover > :global(svg) { transform: translate(2.5px, -2.5px); }
+    }
   }
   small {
     display: block;
@@ -268,6 +289,7 @@
     font-size: clamp(19px, 1.65vw, 24px);
     min-height: 38px;
   }
+  .actions .email-link { display: inline-flex; align-items: center; }
   .action {
     justify-content: center;
     gap: 13px;
@@ -400,14 +422,81 @@
     padding-block: clamp(30px, 3vw, 44px) var(--section-gap);
   }
   @media (hover: hover) {
-    .places a:hover {
-      color: white;
-      background: #ffffff0b;
-    }
     .mail a:hover,
     .numbers a:hover {
       text-decoration: underline;
       text-underline-offset: 5px;
+    }
+  }
+  .schedule ul {
+    padding-inline: clamp(16px, 1.8vw, 28px);
+    border-radius: var(--visit-radius);
+    background: linear-gradient(130deg, #242629, #1d1e21);
+    box-shadow: inset 0 0 0 1px #ffffff0b;
+  }
+  .schedule li { font-variant-numeric: tabular-nums; gap: 8px; border: 0; }
+  .schedule li + li { border-top: 1px solid #ffffff19; }
+  @media (min-width: 801px) and (pointer: fine), (min-width: 1024px) {
+    /* Both addresses together match the height of the opening hours. */
+    .details {
+      --map-display: block;
+      --detail-gap: 12px;
+      --address-width: clamp(246px, 19vw, 304px);
+      grid-template-columns: minmax(405px, 1.25fr) minmax(0, 1fr);
+      column-gap: clamp(16px, 2vw, 32px);
+      padding-block: 25px 22px;
+    }
+    .details h3 { font-size: clamp(16px, 1.58vw, 21px); font-weight: 590; margin: 0; }
+    .details h3 :global(svg) { width: .94em; height: .94em; margin-right: 9px; }
+    .details .schedule {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: var(--detail-gap);
+    }
+    .places {
+      display: grid;
+      grid-template-rows: auto repeat(2, minmax(99px, 1fr));
+      row-gap: var(--detail-gap);
+    }
+    .place {
+      display: grid;
+      min-width: 0;
+      container-type: inline-size;
+      grid-template: 1fr / var(--address-width) minmax(0, 1fr);
+      border-radius: var(--visit-radius);
+      background: linear-gradient(110deg, #242629, #1d1e21);
+      box-shadow: inset 0 0 0 1px #ffffff0b;
+    }
+    .places .address-link {
+      min-height: 46px;
+      padding: 0 8px 0 clamp(16px, 1.8vw, 28px);
+      border: 0;
+      background: none;
+      gap: 8px;
+      border-radius: var(--visit-radius);
+    }
+    .address { font: 610 clamp(15px, 5.2cqw, 18px)/1.23 var(--site-font); letter-spacing: -.03em; }
+    .address small { margin-top: 5px; font-size: clamp(13px, 4.2cqw, 15px); font-weight: 450; }
+    .address-link > :global(svg) { width: 19px; height: 19px; color: #bcbfc3; }
+    .places .address-link:focus-visible { outline-offset: -3px; }
+    .details ul {
+      display: grid;
+      grid-template-rows: repeat(3, 1fr);
+      flex: 1;
+    }
+    .details li {
+      align-items: center;
+      font-size: clamp(14px, 1.12vw, 17px);
+      padding-block: 0;
+      line-height: 1.3;
+    }
+    @media (max-width: 1130px) {
+      .details li { display: grid; align-content: center; gap: 5px; }
+      .details { --address-width: 224px; }
+      .places .address-link { padding-inline: 14px 2px; gap: 4px; }
+      .details li span:first-child { font-size: 13px; }
+      .details .time { text-align: left; font-size: 15px; }
     }
   }
   @media (min-width: 801px) {
@@ -469,9 +558,7 @@
       width: 100%;
     }
     .direct h2 {
-      letter-spacing: -0.055em;
-      line-height: 1.04;
-      font-size: clamp(36px, 10vw, 62px);
+      font-size: clamp(33px, 9.65vw, 58px);
     }
     .direct .ways {
       display: grid;
@@ -493,9 +580,12 @@
     .vista {
       padding-block: 58px 32px;
     }
-    .details {
-      gap: 34px;
-    }
+    .details { gap: 32px; padding-block: 32px 40px; }
+    .places a { min-height: 74px; }
+    .places h3 { margin-bottom: 10px; }
+    .schedule h3 { margin-bottom: 18px; }
+    .schedule li { padding-block: 15px; column-gap: 12px; }
+    .schedule .time { text-wrap: pretty; }
     li {
       font-size: 14px;
     }

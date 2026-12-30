@@ -234,9 +234,12 @@
   padding-top: 12px;
 }
 .design.site.site-detail .purchase h1 {
+  overflow-wrap: anywhere;
+  letter-spacing: var(--site-heading-track);
+  font-weight: var(--site-heading-weight);
   font-size: clamp(34px, 3.2vw, 48px);
   margin-block: 24px 16px;
-  line-height: 1.06;
+  line-height: 1.1;
 }
 .design.site.site-detail .purchase-price {
   margin-top: 30px;
@@ -263,8 +266,10 @@
 .design.site.site-detail .detail-facts h2,
 .design.site.site-detail .equipment h2,
 .design.site.site-detail .related h2 {
-  font-size: clamp(34px, 3.4vw, 56px);
-  line-height: 1.14;
+  letter-spacing: var(--site-heading-track);
+  font-weight: var(--site-heading-weight);
+  font-size: clamp(32px, 3vw, 48px);
+  line-height: var(--site-heading-leading);
 }
 .design.site.site-detail .detail-facts dl {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -817,6 +822,8 @@
   flex-shrink: 0;
 }
 .design.site.site-detail.public-detail .detail-facts dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   text-align: left;
   font-size: 15px;
   line-height: 1.65;
@@ -846,6 +853,7 @@
     gap: 32px;
   }
   .design.site.site-detail.public-detail .detail-facts dl > div {
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr);
     padding-block: 22px;
   }
   .design.site.site-detail.public-detail .vehicle-photography {
@@ -915,7 +923,7 @@
     overflow-wrap: anywhere;
   }
   .design.site.site-detail.public-detail .quick-specs small {
-    font-size: 11px;
+    font-size: var(--site-caption-size);
   }
   .design.site.site-detail.public-detail .fine-print {
     margin-top: 0;
@@ -929,6 +937,8 @@
     line-height: 1.15;
   }
   .design.site.site-detail.public-detail .detail-facts dt {
+    gap: 6px;
+    letter-spacing: var(--site-copy-track);
     font-size: 13px;
   }
   .design.site.site-detail.public-detail .detail-facts dd {

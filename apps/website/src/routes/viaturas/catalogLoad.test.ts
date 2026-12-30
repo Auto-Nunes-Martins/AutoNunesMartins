@@ -29,6 +29,8 @@ describe('catalogue URL restoration', () => {
       'marca=Audi&fbclid=example&ordem=preco_asc&pagina=2&pageSize=9',
       'marca=Audi&ordem=preco_asc&pagina=2&pageSize=9',
     ],
+    ['marca=Audi&modelo=A3&tracking=site', 'marca=Audi&modelo=A3'],
+    ['marca=Audi&modelo=A3&modelo=A1', 'marca=Audi&modelo=A3&modelo=A1'],
     ['tag=x&q=BMW&combustivel=DIESEL&tag=y', 'q=BMW&combustivel=DIESEL'],
     ['preco_max=bad&tracking=1&preco_max=10000', 'preco_max=bad&preco_max=10000'],
   ])('passes only catalogue fields to stock without redirecting %s', async (query, expected) => {

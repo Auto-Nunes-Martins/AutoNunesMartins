@@ -92,18 +92,19 @@ describe('navbar first-paint parity', () => {
     (viewport) => {
       const bottom = 94 + 700 + viewport * 0.04;
       const distance = Math.max(100, Math.min(180, viewport * 0.18));
-      const statsTop = bottom + 42;
+      // A late company section must not delay the navigation on restored desktop scroll.
+      const statsTop = bottom + 2200;
       const modes = [
-        { width: 1440, coarse: false, anchor: statsTop },
-        { width: 390, coarse: false, anchor: undefined },
-        { width: 852, coarse: true, anchor: undefined },
+        { width: 1440, coarse: false },
+        { width: 390, coarse: false },
+        { width: 852, coarse: true },
       ];
-      for (const { width, coarse, anchor } of modes) {
-        const start = anchor ?? bottom - distance;
+      for (const { width, coarse } of modes) {
+        const start = bottom - distance;
         const end = start + distance;
         for (const scroll of [0, start - 1, start, start + 1, bottom, end - 1, end, end + 100]) {
           expect(startupProgress(viewport, 700, 94, scroll, width, coarse, statsTop).get('--nav-progress'))
-            .toBeCloseTo(compactNavProgress(scroll, bottom, viewport, anchor).progress, 12);
+            .toBeCloseTo(compactNavProgress(scroll, bottom, viewport).progress, 12);
         }
       }
     },

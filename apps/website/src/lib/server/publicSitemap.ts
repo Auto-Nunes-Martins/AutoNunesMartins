@@ -60,6 +60,13 @@ export async function publicSitemap(origin: string, loadStock = loadPublicStock)
       publicCatalogSeo(new URLSearchParams({ marca: brand.value }), origin, first).canonical,
     );
   }
+  // A facet alone is not evidence that a specific model is still in the published inventory.
+  const current = pages.flatMap((page) => page.catalog.items);
+  for (const { brand, value, count } of first.catalog.facets.models) {
+    if (count < 1 || !current.some((item) => item.brand === brand && item.model === value)) continue;
+    const seo = publicCatalogSeo(new URLSearchParams({ marca: brand, modelo: value }), origin, first);
+    if (!seo.noindex && seo.model) locations.add(seo.canonical);
+  }
   for (const slug of slugs) locations.add(new URL(publicHref(slug), origin).href);
   // Demo/legal/favourites/comparison pages carry noindex and are deliberately omitted.
   // No invented lastmod: the public projection does not expose a modification date.

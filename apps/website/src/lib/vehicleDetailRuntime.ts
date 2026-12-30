@@ -1,8 +1,8 @@
 import {
   publicVehicleCanonical,
-  vehicleJsonLdScript,
+  vehicleStructuredData,
   vehicleBreadcrumbItems,
-  vehicleBreadcrumbJsonLdScript,
+  vehicleBreadcrumbData,
 } from './vehicleStructuredData';
 import { vehicleShareData } from './vehicleShare';
 import { vehicleSeo } from './vehicleSeo';
@@ -44,9 +44,9 @@ export const vehicleDetailRuntime = {
   PublicVehicleStory,
   BackLink,
   publicVehicleCanonical,
-  vehicleJsonLdScript,
+  vehicleStructuredData,
   vehicleBreadcrumbItems,
-  vehicleBreadcrumbJsonLdScript,
+  vehicleBreadcrumbData,
   descriptionText,
   vehicleSeo,
   vehicleShareData,

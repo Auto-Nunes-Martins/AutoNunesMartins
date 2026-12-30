@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stagedVehicles } from '$lib/features/catalog/stagedVehicles.svelte';
+  import { photoGroup } from '$lib/features/catalog/photoGroup';
   import PreferredBrandImage from '$lib/components/PreferredBrandImage.svelte';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import type { Snippet } from 'svelte';
@@ -7,14 +9,18 @@
   import { goto, beforeNavigate } from '$app/navigation';
   import { ArrowLeft, ArrowRight, CarFront, SlidersHorizontal, TriangleAlert, X } from 'lucide-svelte';
   import {
+    hasCatalogSelection,
     publicCard,
     publicCatalogSeo,
+    formatVehiclePrice,
     fuelLabels,
     type PublicCard,
     type PublicStock,
   } from '$lib/publicVehicles';
   import Select from '../ui/Select.svelte';
+  import StockNotice from './StockNotice.svelte';
   import CatalogEditorial from './CatalogEditorial.svelte';
+  import { catalogSummary } from '$lib/catalogIntro';
   import type { PublicBrandDirectory } from '$lib/catalogBrandLinks';
   import { catalogSticky } from './catalogSticky';
   import { catalogInputErrors } from './catalogFilters';
@@ -40,8 +46,7 @@
   let draftQuery = $state<string | null>(null);
   let updating = $state(false);
   let paging = $state(false);
-  let resultsGrid: HTMLDivElement;
-  let pageAnimation: Animation | undefined;
+  let resultsGrid = $state<HTMLDivElement>();
   let navigationError = $state('');
   let debounce: ReturnType<typeof setTimeout> | undefined;
   let requestVersion = 0;
@@ -54,6 +59,11 @@
     pages: stock.catalog.totalPages,
     items: stock.catalog.items.map(publicCard),
   });
+  stagedVehicles(() => results.items, () => resultsGrid);
+  // Only an applied, valid search can turn the notice into the empty result.
+  const emptySearch = $derived(stock.status === 'ready' && results.total === 0 &&
+    hasCatalogSelection(params) && (brandDirectory.status !== 'ready' || brandDirectory.brands.length > 0));
+  const showNotice = $derived(stock.status === 'ready' && (results.items.length > 0 || emptySearch));
   const brands = $derived(stock.catalog.facets.brands.map((item) => item.value));
   const fuels = $derived(
     stock.catalog.facets.fuels.map((item) => ({
@@ -83,11 +93,11 @@
   let filterToggle: HTMLButtonElement;
   function filterValue(key: FilterKey) {
     const value = formParams.get(key) ?? '';
+    if (key === 'preco_max' && /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value))) return formatVehiclePrice(value);
     if (key === 'combustivel') return fuelLabels[value as keyof typeof fuelLabels] ?? value;
     return value;
   }
   function resetDraft() {
-    pageAnimation?.cancel();
     paging = false;
     clearTimeout(debounce);
     requestVersion += 1;
@@ -102,7 +112,6 @@
   });
   onDestroy(() => {
     clearTimeout(debounce);
-    pageAnimation?.cancel();
     requestVersion += 1;
   });
   async function applyDraft() {
@@ -136,7 +145,6 @@
     }
   }
   function update(key: string, value: string, delay = 0) {
-    pageAnimation?.cancel();
     paging = false;
     clearTimeout(debounce);
     requestVersion += 1;
@@ -180,35 +188,13 @@
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     paging = true;
     try {
-      if (!reduced) {
-        pageAnimation = resultsGrid.animate([{ opacity: 1 }, { opacity: 0.25 }], {
-          duration: 140,
-          easing: 'ease-out',
-          fill: 'forwards',
-        });
-        await pageAnimation.finished;
-      }
-      if (version !== requestVersion) return;
       await goto(href, { noScroll: true, keepFocus: true });
-      if (version !== requestVersion) return;
-      await showResults(!reduced);
-      if (version !== requestVersion) return;
-      pageAnimation?.cancel();
-      if (!reduced) {
-        pageAnimation = resultsGrid.animate([{ opacity: 0.25 }, { opacity: 1 }], {
-          duration: 260,
-          easing: 'ease-out',
-        });
-        await pageAnimation.finished;
-      }
+      if (version === requestVersion) await showResults(!reduced);
     } catch {
       if (version === requestVersion)
         navigationError = 'Não foi possível mudar de página. Tente novamente.';
     } finally {
-      if (version === requestVersion) {
-        pageAnimation?.cancel();
-        paging = false;
-      }
+      if (version === requestVersion) paging = false;
     }
   }
 </script>
@@ -220,13 +206,13 @@
 {/if}
 
 <SocialMetadata
-  title={`${seo.heading} — Auto Nunes Martins`}
+  title={seo.title}
   description={seo.description}
   canonical={seo.canonical}
 />
 
 <svelte:head>
-  <title>{seo.heading} — Auto Nunes Martins</title>
+  <title>{seo.title}</title>
   <meta name="description" content={seo.description} />
   <link rel="canonical" href={seo.canonical} />
   <meta name="robots" content={seo.noindex ? 'noindex, follow' : 'index, follow'} />
@@ -237,7 +223,8 @@
     <div class="active-filters" class:desktop-chips={desktop} class:mobile-chips={!desktop} role="group" aria-label="Filtros selecionados">
       {#each active as key}
         <button onclick={() => update(key, '')} aria-label={`Remover filtro ${filterLabels[key]}: ${filterValue(key)}`}>
-          {filterLabels[key]}: {filterValue(key)}<X size={13} aria-hidden="true" />
+          <span>{#if key === 'preco_max'}Até {filterValue(key)}{:else if key === 'ano_min'}Desde {filterValue(key)}{:else if !desktop && ['marca', 'modelo'].includes(key)}{filterValue(key)}{:else}{filterLabels[key]}: {filterValue(key)}{/if}</span>
+          <X size={13} aria-hidden="true" />
         </button>
       {/each}
       <button class="clear-all" onclick={clear}>Limpar filtros</button>
@@ -248,19 +235,15 @@
 <main class="catalog" id="inicio">
   <div class="catalog-intro">
     <div>
-      <p class="eyebrow">A SELEÇÃO · AO SEU RITMO</p>
-      <h1>{seo.heading}<span aria-hidden="true">.</span></h1>
-      <p class="intro-count">
-        {#if stock.status === 'unavailable'}Estamos a tentar recuperar a seleção.
-        {:else if stock.status === 'invalid'}Ajuste os filtros para explorar a seleção.
-        {:else}
-          Descubra a seleção e encontre o que procura.
-        {/if}
+      <p class="eyebrow">Catálogo de viaturas
+        {#if results.items.length}<span>{results.total} {results.total === 1 ? 'viatura' : 'viaturas'}</span>{/if}
       </p>
+      <h1>{#if emptySearch}A sua pesquisa{:else if seo.label && seo.heading.endsWith(seo.label)}{seo.heading.slice(0, -seo.label.length)}<em>{seo.label}</em>{:else}{seo.heading}{/if}<span aria-hidden="true">.</span></h1>
+      {#if !emptySearch}<p class="intro-count">{catalogSummary(params, stock, seo.label)}</p>{/if}
     </div>
-    <p>
-      Comece pelo que importa para si.<br />Compare os detalhes. Guarde os favoritos.
-    </p>
+    {#if results.items.length}
+      <p>Guarde os seus favoritos e compare até três viaturas lado a lado.</p>
+    {/if}
   </div>
   <p class="sr-only" role="status" aria-atomic="true">
     {#if busy}A atualizar resultados…
@@ -268,7 +251,7 @@
     {:else if stock.status === 'invalid'}Os filtros precisam de ser corrigidos.
     {:else}{results.total} {results.total === 1 ? 'viatura encontrada' : 'viaturas encontradas'}.{/if}
   </p>
-  <div class="catalog-layout">
+  <div class="catalog-layout" class:sortable={results.items.length > 0}>
     <aside class="catalog-filters" aria-label="Filtros de viaturas">
       <div class="filter-sticky" use:catalogSticky>
         <button
@@ -280,7 +263,7 @@
         >
           <SlidersHorizontal size={17} aria-hidden="true" /> Filtros {active.length
             ? `(${active.length})`
-            : ''}<span>{filtersOpen ? 'Fechar −' : 'Abrir +'}</span>
+            : ''}<span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
         </button>
         <div id="catalog-filter-panel" class:expanded={filtersOpen}>
           <form
@@ -293,6 +276,7 @@
           >
             <div class="filter-heading">
               <h2>O que procura?</h2>
+              <a class="native-option clear" href="/viaturas">Limpar</a>
               <button
                 type="button"
                 class="clear"
@@ -313,6 +297,7 @@
             {@render filterChips(true)}
             <Select
               id="catalog-brand"
+              nativeFallback
               showBrandLogos
               label="Marca"
               name="marca"
@@ -343,6 +328,7 @@
             >
             <Select
               id="catalog-year"
+              nativeFallback
               label="Ano mínimo"
               name="ano_min"
               value={formParams.get('ano_min') ?? ''}
@@ -357,6 +343,7 @@
             {#if navigationError}<p class="range-note" role="alert">{navigationError}</p>{/if}
             <Select
               id="catalog-fuel"
+              nativeFallback
               label="Combustível"
               name="combustivel"
               value={formParams.get('combustivel') ?? ''}
@@ -364,6 +351,21 @@
               options={[{ value: '', label: 'Todos' }, ...fuels]}
               onChange={(value) => update('combustivel', value)}
             />
+            {#if seo.model}
+              <label class="native-option">Modelo
+                <select name="modelo">
+                  <option value="">Qualquer modelo</option>
+                  <option selected value={seo.model}>{seo.brand} {seo.model}</option>
+                </select>
+              </label>
+            {/if}
+            <label class="native-option">Ordenar por
+              <select name="ordem">
+                {#each Object.entries(sortOptions) as [key, label]}
+                  <option value={key === 'relevancia' ? '' : key} selected={key === (params.get('ordem') ?? 'relevancia')}>{label}</option>
+                {/each}
+              </select>
+            </label>
             <button class="apply-filters" type="submit" disabled={busy || inputErrors.length > 0}
               >{busy ? 'A atualizar…' : 'Ver resultados'}<ArrowRight
                 size={16}
@@ -375,13 +377,13 @@
       </div>
     </aside>
     <section class="catalog-results" aria-labelledby="catalog-results-heading" aria-busy={busy}>
-      <div class="results-toolbar">
+      <div class="results-toolbar" class:empty-search={emptySearch}>
         <div>
           <h2 id="catalog-results-heading" bind:this={resultsHeading} tabindex="-1">
-            As suas possibilidades<span>.</span>
+            {#if emptySearch}Aviso de entrada{:else if results.items.length}{results.total} {results.total === 1 ? 'viatura' : 'viaturas'}<span>.</span>{:else}Resultados da pesquisa{/if}
           </h2>
         </div>
-        <div class="sort-label">
+        {#if results.items.length}<div class="sort-label">
           <Select
             id="catalog-sort"
             label="Ordenar por"
@@ -392,14 +394,15 @@
             onChange={(value) => update('ordem', value)}
             subtle
           />
-        </div>
+        </div>{/if}
       </div>
       {@render filterChips(false)}
-      <div class="catalog-grid" bind:this={resultsGrid}>
+      <div class="result-frame">
+      <div use:photoGroup class="catalog-grid" bind:this={resultsGrid}>
         {#each results.items as vehicle, index (vehicle.id)}{@render card(
             vehicle,
             index,
-          )}{:else}<div class="empty-state" class:unavailable={stock.status === 'unavailable'}>
+          )}{:else}{#if !emptySearch}<div class="empty-state" class:unavailable={stock.status === 'unavailable'}>
             <span class="empty-symbol" aria-hidden="true">
               {#if stock.status === 'unavailable'}<TriangleAlert size={22} />
               {:else if active.length || stock.status === 'invalid'}<SlidersHorizontal size={22} />
@@ -410,30 +413,28 @@
                 ? 'Catálogo temporariamente indisponível.'
                 : stock.status === 'invalid'
                   ? 'Verifique os filtros da pesquisa.'
-                  : active.length
-                    ? 'Ainda não encontrámos essa combinação.'
-                    : results.total
-                      ? 'Esta página não tem viaturas.'
-                      : 'Ainda não há viaturas publicadas.'}
+                  : results.total
+                    ? 'Esta página não tem viaturas.'
+                    : 'Ainda não há viaturas publicadas.'}
             </h3>
             <p>
               {stock.status === 'unavailable'
                 ? 'Não foi possível consultar o stock. Tente novamente mais tarde.'
                 : stock.status === 'invalid'
                   ? 'Use valores válidos e intervalos em que o mínimo não excede o máximo.'
-                  : active.length
-                    ? 'Experimente alargar o preço, o ano ou escolher outra marca.'
-                      : 'Volte mais tarde para conhecer as novidades do stand.'}
+                  : results.total
+                    ? 'Volte à primeira página para consultar as viaturas.'
+                    : 'Volte mais tarde para conhecer as novidades do stand.'}
             </p>
             {#if stock.status !== 'unavailable' && (active.length || stock.status === 'invalid' || results.total)}
-              <button onclick={clear}>
+              <a class="empty-reset" href="/viaturas" onclick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); clear(); } }}>
                 {active.length || stock.status === 'invalid' ? 'Limpar filtros' : 'Voltar à primeira página'} <ArrowRight size={16} aria-hidden="true" />
-              </button>
+              </a>
             {/if}
-          </div>{/each}
+          </div>{/if}{/each}
       </div>
-    </section>
-    <div class="catalog-tail">
+      </div>
+      {#snippet pagination()}
       {#if results.total}<nav class="pagination" aria-label="Paginação de viaturas">
           {#if results.page > 1}<a
               href={catalogUrl(params, 'pagina', String(results.page - 1))}
@@ -460,9 +461,15 @@
               ><span>Seguinte</span><ArrowRight size={16} aria-hidden="true" /></span
             >{/if}
         </nav>{/if}
-    </div>
+      {/snippet}
+      {#if results.pages > 1}{@render pagination()}{/if}
+      {#if showNotice}
+        <StockNotice {params} brands={brandDirectory.brands.length ? brandDirectory.brands : stock.catalog.facets.brands}
+          models={stock.catalog.facets.models} blocked={busy || draftQuery !== null} empty={emptySearch} />
+      {/if}
+    </section>
   </div>
-  <CatalogEditorial {params} {stock} {brandDirectory} />
+  <CatalogEditorial {params} {stock} {brandDirectory} {emptySearch} />
 </main>
 
 <style>
@@ -509,13 +516,20 @@
     cursor: default;
   }
   .eyebrow {
+    font: var(--site-eyebrow);
     display: flex;
     align-items: center;
-    min-height: 44px;
-    line-height: 20px;
-    font-size: var(--site-type-label);
-    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    letter-spacing: .1em;
     color: var(--muted);
+  }
+  .eyebrow span {
+    display: none;
+    margin-left: auto;
+    font: 520 13px/1.3 var(--site-font);
+    letter-spacing: -.015em;
+    text-transform: none;
+    color: var(--text);
   }
   .catalog-intro {
     display: flex;
@@ -528,26 +542,41 @@
   h1 {
     font-family: inherit;
     /* A page title keeps a continuous scale across the stacked-filter breakpoint. */
-    font-size: clamp(36px, 4.1vw, 64px);
-    font-weight: 500;
-    line-height: 1.12;
-    letter-spacing: -0.045em;
-    margin-top: 18px;
-    max-width: 15ch;
+    font-size: var(--site-page-size);
+    font-weight: var(--site-heading-weight);
+    line-height: var(--site-heading-leading);
+    letter-spacing: var(--site-heading-track);
+    margin-top: 14px;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  h1 em {
+    font-style: italic;
+    font-weight: inherit;
   }
   h1 span {
     color: var(--red);
   }
-  .intro-count {
-    margin-top: 16px;
-    color: var(--muted);
-    font-size: 13px;
+  .catalog-intro > div {
+    min-width: 0;
   }
-  .catalog-intro > p {
+  .intro-count {
+    margin-top: 14px;
     color: var(--muted);
     font-size: var(--site-type-reading);
     line-height: var(--site-leading-reading);
-    max-width: 35ch;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .catalog-intro > p {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: var(--site-leading-reading);
+    flex: 0 0 29ch;
+    text-wrap: balance;
+  }
+  @media (max-width: 1000px) {
+    .catalog-intro > p { display: none; }
   }
   .catalog-layout {
     --filter-heading-height: 44px;
@@ -576,10 +605,7 @@
     top: calc(var(--nav-visible-height, 0px) + 24px);
     transform: none;
   }
-  .catalog-tail {
-    grid-column: 2;
-    min-width: 0;
-  }
+  .catalog-results { min-width: 0; }
   .filter-toggle {
     display: none;
   }
@@ -595,17 +621,18 @@
     margin-bottom: var(--filter-heading-space);
   }
   .filter-heading h2 {
+    line-height: 1.25;
     font-size: 20px;
-    font-weight: 500;
-    letter-spacing: -0.035em;
+    font-weight: var(--site-heading-weight);
+    letter-spacing: var(--site-subheading-track);
   }
   .clear {
+    font-weight: 500;
     border: 0;
     background: none;
     color: var(--muted);
     font-size: 12px;
     min-height: 44px;
-    text-decoration: underline;
   }
   label {
     display: grid;
@@ -613,34 +640,85 @@
     font-size: 12px;
     min-width: 0;
   }
-  .search-field {
-    gap: var(--search-label-gap);
-    line-height: var(--search-label-height);
+  #inicio .catalog-layout {
+    --control-paper: #19191c;
+    --control-line: color-mix(in srgb, var(--text) 22%, transparent);
+    --control-hover: color-mix(in srgb, var(--text) 7%, transparent);
+    --control-edge: color-mix(in srgb, var(--text) 46%, transparent);
   }
-  input {
+  :global(html[data-theme='light']) #inicio .catalog-layout { --control-paper: #fbfbf9; --site-panel-bg: #fdfdfb; }
+  #inicio .catalog-layout :global(label) {
+    font: 520 13px/18px var(--site-font);
+    letter-spacing: -.012em;
+    color: var(--muted);
+  }
+  #inicio .catalog-layout :global(:is(input:not([type=hidden], [hidden]), .select-trigger)), #inicio .filter-toggle {
+    box-sizing: border-box;
+    background: var(--site-panel-bg);
+    color: var(--text);
     width: 100%;
     min-width: 0;
     min-height: 44px;
-    padding: 10px 11px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    font-size: var(--site-type-control, 16px);
+    padding: 10px 12px;
+    border: 1px solid var(--control-line);
+    border-radius: 9px;
+    font: 470 14px/1.35 var(--site-font);
+    letter-spacing: -.018em;
+    gap: 7px;
   }
-  input::placeholder {
-    color: var(--muted);
-    opacity: 1;
+  #inicio .catalog-layout :global(input::placeholder) { color: var(--muted); opacity: 1; }
+  #inicio .catalog-layout :global(:is(input:focus, .open .select-trigger)), #inicio .filter-toggle[aria-expanded=true] {
+    border-color: var(--control-edge);
+    background: var(--control-paper);
   }
-  .catalog-filters :global(.site-select .select-trigger),
-  .catalog-filters :global(.site-select .select-list button) {
-    font-size: var(--site-type-control);
-  }
-  .catalog input:focus,
-  .catalog :global(.site-select .select-trigger:focus),
-  .catalog :global(.site-select.open .select-trigger) {
+  #inicio .catalog-layout :global(input:focus) {
     outline: none;
-    border-color: var(--red);
-    box-shadow: inset 0 0 0 0.35px var(--red);
+    box-shadow: inset 0 0 0 1px var(--control-edge);
+  }
+  #inicio .catalog-layout :global(button:focus-visible) { outline: 2px solid var(--red); outline-offset: 3px; }
+  #inicio .catalog-layout :global(.open .select-trigger > svg) { color: var(--text); }
+  #inicio .catalog-layout :global(.select-list) {
+    background: var(--control-paper);
+    border: 1px solid var(--control-line);
+    border-radius: 9px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--control-edge) transparent;
+    overscroll-behavior: auto;
+    box-shadow: 0 10px 24px -8px #0004;
+  }
+  #inicio .catalog-layout :global(.select-list button) {
+    padding: 7px 8px;
+    gap: 6px;
+    color: var(--text);
+    background: transparent;
+    box-shadow: none;
+    border-radius: 5px;
+    font: 460 14px/1.35 var(--site-font);
+    letter-spacing: -.015em;
+  }
+  #inicio .catalog-layout :global(.select-list button[aria-selected=true]) {
+    background: var(--control-hover);
+    font-weight: 580;
+  }
+  #inicio .catalog-layout :global(.select-list:not(:has(button:hover)) button.highlighted) {
+    box-shadow: inset 0 0 0 1px var(--control-edge);
+    background: var(--control-hover);
+  }
+  .clear { padding-inline: 8px; margin-right: -8px; text-decoration: none; }
+  .clear:not(:disabled):hover, .clear-all:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+  .search-field { gap: var(--search-label-gap); line-height: var(--search-label-height); }
+  @media (hover: hover) {
+    #inicio .catalog-layout :global(:is(input, .select-trigger):hover), #inicio .filter-toggle:hover,
+    .active-filters button:hover { border-color: var(--control-edge); }
+    #inicio .catalog-layout :global(.select-list button:hover) { background: var(--control-hover); }
+  }
+  @media (max-width: 800px) {
+    #inicio .catalog-layout :global(input:not([type=hidden])) { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #inicio .catalog-layout :global(:is(input, .select-trigger, .select-list button)), #inicio .filter-toggle, .active-filters button {
+      transition: background-color 200ms, border-color 200ms, color 180ms;
+    }
   }
   .range-note {
     color: var(--muted);
@@ -660,9 +738,9 @@
     background: var(--text);
     color: var(--bg);
     border: 0;
-    border-radius: 3px;
+    border-radius: 9px;
     padding: 12px 16px;
-    font-size: var(--site-type-body);
+    font: 540 14px/1.35 var(--site-font);
   }
   .results-toolbar {
     display: flex;
@@ -672,10 +750,11 @@
     margin-bottom: 28px;
   }
   .results-toolbar h2 {
+    line-height: 1.2;
     font-size: clamp(23px, 2.2vw, 32px);
     letter-spacing: -0.04em;
-    font-weight: 500;
-    scroll-margin-top: 24px;
+    font-weight: var(--site-heading-weight);
+    scroll-margin-top: calc(var(--nav-visible-height, 76px) + 22px);
   }
   .results-toolbar h2 span {
     color: var(--red);
@@ -695,15 +774,17 @@
   .desktop-chips { margin: 0; }
   .mobile-chips { display: none; }
   .active-filters button {
+    line-height: 1.35;
+    font-weight: 500;
     display: flex;
     align-items: center;
     gap: 8px;
     border: 1px solid var(--line);
     background: transparent;
-    border-radius: 3px;
+    border-radius: 8px;
     padding: 8px 10px;
     min-height: 36px;
-    font-size: 11px;
+    font-size: var(--site-caption-size);
     max-width: 100%;
     overflow-wrap: anywhere;
     text-align: left;
@@ -727,6 +808,34 @@
     border-radius: 6px;
     background: linear-gradient(115deg, color-mix(in srgb, var(--empty-accent) 6%, transparent), transparent 76%);
   }
+  .results-toolbar.empty-search { position: relative; margin: 0; height: 0; }
+  .empty-search h2 {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    scroll-margin-top: calc(var(--nav-visible-height, 76px) + 22px);
+  }
+  .native-option { display: none; }
+  @media (scripting: none) {
+    #inicio :is(.active-filters, .desktop-chips, .filter-toggle, .sort-label, .filter-heading button) { display: none; }
+    #inicio #catalog-filter-panel { display: block; }
+    .native-option { display: grid; align-items: center; }
+    #catalog-filter-panel :global(select) {
+      min-width: 0;
+      width: 100%;
+      padding-inline: 9px;
+      min-height: 46px;
+      font: 16px var(--site-font);
+      border-radius: 7px;
+      background: var(--control-paper);
+      color: var(--text);
+      border: 1px solid var(--control-line);
+    }
+    #catalog-filter-panel :global(select:focus-visible) { outline: 2px solid var(--red); }
+  }
   .empty-state.unavailable { --empty-accent: light-dark(#805000, #e8b052); }
   .empty-symbol {
     display: grid;
@@ -738,10 +847,10 @@
     background: color-mix(in srgb, currentColor 11%, transparent);
   }
   .empty-state h3 {
-    font-size: 30px;
+    font-size: clamp(23px, 2.2vw, 32px);
     line-height: 1.15;
     letter-spacing: -0.04em;
-    font-weight: 500;
+    font-weight: var(--site-heading-weight);
     margin: 12px 0;
   }
   .empty-state p {
@@ -750,8 +859,8 @@
     font-size: 14px;
     line-height: 1.7;
   }
-  .empty-state button {
-    display: flex;
+  .empty-state .empty-reset {
+    display: inline-flex;
     align-items: center;
     gap: 24px;
     min-height: 44px;
@@ -761,10 +870,10 @@
     margin-top: 20px;
     background: transparent;
   }
-  .empty-state button {
+  .empty-state .empty-reset {
     position: relative;
   }
-  .empty-state button::after {
+  .empty-state .empty-reset::after {
     content: '';
     position: absolute;
     inset: auto 0 -1px;
@@ -777,7 +886,7 @@
     background: var(--red);
     color: #fff;
   }
-  .empty-state button:focus-visible::after {
+  .empty-state .empty-reset:focus-visible::after {
     clip-path: inset(0);
   }
   @media (hover: hover) {
@@ -785,7 +894,7 @@
       background: var(--red);
       color: #fff;
     }
-    .empty-state button:hover::after {
+    .empty-state .empty-reset:hover::after {
       clip-path: inset(0);
     }
   }
@@ -795,25 +904,26 @@
         background-color 320ms ease,
         color 320ms ease;
     }
-    .empty-state button::after {
+    .empty-state .empty-reset::after {
       transition: clip-path 420ms ease;
     }
     .apply-filters :global(svg),
-    .empty-state button :global(svg) {
+    .empty-state .empty-reset :global(svg) {
       transition: transform 220ms ease;
     }
     .apply-filters:not(:disabled):focus-visible :global(svg),
-    .empty-state button:focus-visible :global(svg) {
+    .empty-state .empty-reset:focus-visible :global(svg) {
       transform: translateX(3px);
     }
     @media (hover: hover) {
       .apply-filters:not(:disabled):hover :global(svg),
-      .empty-state button:hover :global(svg) {
+      .empty-state .empty-reset:hover :global(svg) {
         transform: translateX(3px);
       }
     }
   }
   .pagination {
+    font-variant-numeric: tabular-nums;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -821,7 +931,7 @@
     padding-top: 24px;
     margin-top: 36px;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--site-label-size);
   }
   .pagination div {
     display: flex;
@@ -886,43 +996,44 @@
     .filter-sticky {
       transform: none;
     }
-    .catalog-tail {
-      grid-column: 1;
-      margin-top: -28px;
-    }
-    .catalog {
-      padding-top: 32px;
-    }
-    .catalog-intro {
-      gap: 24px;
-      align-items: start;
-      flex-direction: column;
-      padding-bottom: 28px;
-    }
+    .catalog { padding-top: 22px; }
+    .catalog-intro { padding-bottom: 16px; }
+    .catalog-intro > div { width: 100%; }
+    .eyebrow span { display: block; }
+    h1 { margin-top: 10px; }
+    .intro-count { margin-top: 10px; font-size: 15px; line-height: 1.48; }
     .catalog-layout {
+      position: relative;
       grid-template-columns: minmax(0, 1fr);
-      padding-top: 24px;
-      gap: 28px;
+      padding-top: 14px;
+      gap: 14px;
     }
     .desktop-chips { display: none; }
-    .mobile-chips { display: flex; }
-    .results-toolbar { margin-bottom: 18px; }
-    .filter-toggle {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 0;
-      min-height: 48px;
-      border: 0;
-      border-bottom: 1px solid var(--line);
-      background: transparent;
-      font-size: 14px;
+    .mobile-chips { display: flex; gap: 6px; margin-bottom: 14px; }
+    .active-filters button { padding: 6px 9px; gap: 5px; }
+    .results-toolbar { margin: 0; }
+    #catalog-results-heading, .sort-label :global(label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
-    .filter-toggle span {
-      margin-left: auto;
-      color: var(--muted);
-      font-size: 12px;
+    #catalog-results-heading { scroll-margin-top: calc(var(--nav-visible-height, 76px) + 75px); }
+    .filter-toggle { display: flex; align-items: center; }
+    #inicio .sortable .filter-toggle { width: calc(42% - 5px); }
+    .filter-toggle span { margin-left: auto; font-size: 17px; line-height: 1; }
+    .sort-label {
+      position: absolute;
+      right: 0;
+      top: 14px;
+      width: calc(58% - 5px);
+    }
+    #inicio .sort-label :global(.select-trigger) { justify-content: space-between; }
+    #inicio .sort-label :global(.select-list) {
+      width: max(100%, 204px);
+      right: 0;
+      left: auto;
     }
     #catalog-filter-panel {
       display: none;
@@ -941,13 +1052,14 @@
     .apply-filters {
       grid-column: 1/-1;
     }
-    .results-toolbar {
-      flex-direction: row;
-      align-items: end;
+  }
+  @media (max-width: 365px) {
+    #inicio .filter-toggle, #inicio .sort-label :global(.select-trigger) {
+      padding-inline: 8px;
+      font-size: 13px;
+      gap: 4px;
     }
-    .sort-label {
-      width: 180px;
-    }
+    .filter-toggle span { display: none; }
   }
   @media (max-width: 540px) {
     form {
@@ -956,13 +1068,6 @@
     .catalog-grid {
       grid-template-columns: minmax(0, 1fr);
       gap: 32px;
-    }
-    .results-toolbar {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .sort-label {
-      width: 100%;
     }
     .pagination > a > span,
     .pagination > .disabled > span {

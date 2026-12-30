@@ -10,6 +10,7 @@
   const sections = [
     { id: 'responsavel', label: 'Responsável e contacto' },
     { id: 'pedidos', label: 'Os seus pedidos' },
+    { id: 'newsletter', label: 'Newsletter' },
     { id: 'finalidades', label: 'Finalidades e fundamento' },
     { id: 'conservacao', label: 'Acesso e conservação' },
     { id: 'navegacao', label: 'Navegação e terceiros' },
@@ -61,6 +62,21 @@
       limitar abusos e evitar duplicados. Estes metadados não guardam o IP original, email ou corpo
       da mensagem; são identificadores pseudonimizados, não uma garantia de anonimato. Isso não
       elimina eventuais registos de acesso do alojamento.
+    </p>
+  </section>
+  <section id="newsletter">
+    <h2>Newsletter</h2>
+    <p>
+      A subscrição é facultativa e serve para receber novidades sobre viaturas e campanhas da
+      Auto Nunes Martins. Só adicionamos o email à lista quando confirma a subscrição com o código
+      que enviamos através do Resend. O código é válido por dez minutos. Usamos identificadores
+      técnicos temporários para limitar os pedidos.
+    </p>
+    <p>
+      Guardamos o email, a data de confirmação e a versão do pedido enquanto mantiver a subscrição.
+      Para retirar o email da lista, escolha «Cancelar subscrição» na
+      <a href="/#newsletter">secção da newsletter</a> e confirme com o código recebido.
+      Também pode pedir ajuda à equipa através do contacto indicado nesta página.
     </p>
   </section>
   <section id="finalidades">

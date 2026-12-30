@@ -1,3 +1,21 @@
+@media (min-width: 1001px) and (max-width: 1280px) {
+  .design.site .stand-header #stand-navigation { gap: clamp(6px, calc(11vw - 106px), 34px); }
+}
+
+/* In the static document the footer navigation, phone, email and directions remain links. */
+.design.site:not([data-interactive]) :is(
+  .theme-command, .nav-favorites, #stand-navigation > a[href="/comparar"],
+  .detail-compare, .detail-photo-compare, .detail-photo-favorite, .card-favorite, .card-compare,
+  .hero-actions > button, .cover-actions > button, .invitation-wrap, .visit-options, .addresses .copy,
+  .review-window .review-more, .reviews .controls
+) { visibility: hidden; pointer-events: none; }
+@media (scripting: none) {
+  .design.site:not([data-interactive]) :is(
+    .theme-command, .nav-favorites, #stand-navigation > a[href="/comparar"],
+    .hero-actions > button, .cover-actions > button, .invitation-wrap, .visit-options,
+    .review-window .review-more, .reviews .controls, .detail-compare, .trade-in-contact, .purchase > button, .detail-band button
+  ) { display: none; }
+}
 @media (max-width: 1000px) {
   .design .stand-header #stand-navigation {
     position: absolute;
@@ -53,6 +71,7 @@
       transform 240ms ease,
       color 160ms ease;
   }
+  .design .stand-header #stand-navigation > a.nav-contacts { display: none; }
   .design .stand-header #stand-navigation.open > :is(a, button) {
     transform: translateY(0);
   }
@@ -117,7 +136,7 @@
 }
 
 @media (min-width: 1001px) {
-  .design:is(.site-home, .site-service) .stand-header #stand-navigation > .home-mobile-shortcut { display: none; }
+  .design.site .stand-header #stand-navigation > .home-mobile-shortcut { display: none; }
 }
 @media (max-width: 1000px) {
   .design.site-home.has-address,

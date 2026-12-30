@@ -4,6 +4,8 @@ type Detail = [title: string, text: string];
 
 export type Guide = {
   lead: string;
+  searchTitle?: string;
+  description: string;
   action: string;
   intro: string;
   heading: string;
@@ -13,6 +15,8 @@ export type Guide = {
 
 export const guides: Record<ServiceSlug, Guide> = {
   'consultoria-automovel': {
+    description:
+      'Precisa de ajuda para escolher um carro? Compare motorizações, espaço e equipamento com a nossa equipa em Castelo Branco.',
     lead: 'Comparamos consigo os modelos que se adaptam à sua rotina e ao seu orçamento.',
     heading: 'A escolha dos modelos',
     details: [
@@ -34,6 +38,8 @@ export const guides: Record<ServiceSlug, Guide> = {
     related: ['retoma', 'financiamento'],
   },
   retoma: {
+    description:
+      'Quer dar o seu carro à retoma? Saiba que dados enviar e como avaliamos a sua viatura no stand em Castelo Branco.',
     lead: 'Avaliamos o seu carro e explicamos quanto falta pagar pela viatura que escolheu.',
     heading: 'Como avaliamos o seu carro',
     details: [
@@ -55,6 +61,9 @@ export const guides: Record<ServiceSlug, Guide> = {
     related: ['consultoria-automovel', 'financiamento'],
   },
   'revisao-e-preparacao': {
+    searchTitle: 'Revisão e preparação de viaturas',
+    description:
+      'Saiba que registos de manutenção pode consultar e peça à equipa os detalhes da revisão e dos trabalhos previstos antes da entrega.',
     lead: 'Conheça o historial disponível e os trabalhos previstos para a sua viatura antes da entrega.',
     heading: 'Da revisão à entrega',
     details: [
@@ -76,6 +85,8 @@ export const guides: Record<ServiceSlug, Guide> = {
     related: ['garantia', 'assistencia-pos-venda'],
   },
   garantia: {
+    description:
+      'Consulte as condições de garantia da viatura que lhe interessa e saiba que informações enviar à Auto Nunes Martins em caso de avaria.',
     lead: 'Esclarecemos o que a garantia cobre e como pedir ajuda se surgir um problema.',
     heading: 'A garantia da sua viatura',
     details: [
@@ -97,6 +108,9 @@ export const guides: Record<ServiceSlug, Guide> = {
     related: ['assistencia-pos-venda', 'revisao-e-preparacao'],
   },
   financiamento: {
+    searchTitle: 'Financiamento automóvel',
+    description:
+      'Saiba como preparar um pedido de financiamento automóvel e comparar o efeito da entrada, da retoma e do prazo na prestação e no total a pagar.',
     lead: 'Ajudamos a perceber como a entrada e o prazo influenciam a prestação e o custo total do crédito.',
     heading: 'Como preparar o pedido',
     details: [
@@ -118,6 +132,8 @@ export const guides: Record<ServiceSlug, Guide> = {
     related: ['retoma', 'consultoria-automovel'],
   },
   'assistencia-pos-venda': {
+    description:
+      'Comprou uma viatura na Auto Nunes Martins? Peça apoio à equipa de Castelo Branco sobre a utilização do carro, documentos ou pedidos em curso.',
     lead: 'Depois da entrega, pode contar connosco para dúvidas sobre o carro ou a documentação.',
     heading: 'Apoio depois da entrega',
     details: [

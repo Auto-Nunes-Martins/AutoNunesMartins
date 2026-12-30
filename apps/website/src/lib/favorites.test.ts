@@ -13,6 +13,26 @@ const storage = () => {
   };
 };
 describe('Persistent favorites', () => {
+  it.each([createFavorites, createComparison])('undo restores the order but never replaces a later choice', (create) => {
+    const selection = create();
+    selection.initialize(storage);
+    selection.toggle(ids[0]!, 'Audi');
+    selection.toggle(ids[1]!, 'BMW');
+    selection.remove(ids[0]!);
+    selection.undoRemoval();
+    expect(get(selection.ids)).toEqual(ids.slice(0, 2));
+    selection.clear();
+    selection.undoRemoval();
+    expect(get(selection.ids)).toEqual(ids.slice(0, 2));
+    selection.clear();
+    selection.toggle(ids[2]!, 'Dacia');
+    selection.undoRemoval();
+    expect(get(selection.ids)).toEqual([ids[2]]);
+    selection.clear();
+    selection.sync(JSON.stringify([ids[1]]));
+    selection.undoRemoval();
+    expect(get(selection.ids)).toEqual([ids[1]]);
+  });
   it('supports more than three favorites, persists IDs only, toggles and clears', () => {
     const local = storage();
     const first = createFavorites();

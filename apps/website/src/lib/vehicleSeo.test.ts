@@ -33,6 +33,16 @@ it('builds the search description from vehicle facts without copying the adverti
 
 it('puts the public asking price in the title and keeps the compact facts in the description', () => {
   const result = vehicleSeo({ ...vehicle, price: '19950.00', availability: 'AVAILABLE' });
-  expect(result.title.replace(/\s/g, ' ')).toBe('Audi A3 — 19 950 € — Auto Nunes Martins');
-  expect(result.description).not.toContain('Reservada');
+  expect(result.title.replace(/\s/g, ' ')).toBe('Audi A3 (2020) — 19 950 € — Auto Nunes Martins');
+  expect(result.description).toContain('Audi A3 em Castelo Branco.');
+  expect(result.description).not.toMatch(/Reservada|fotografias/);
+});
+
+it('uses the year, public photo and known facts without doubling the make', () => {
+  const result = vehicleSeo({
+    ...vehicle, availability: 'AVAILABLE', model: 'Audi A3 ', mileage: null, photos: ['photo'],
+  });
+  expect(result.title).toBe('Audi A3 (2020) — Auto Nunes Martins');
+  expect(result.description).toContain('Quilometragem sob consulta');
+  expect(result.description).toContain('Veja as fotografias');
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { jsonLdScript } from '$lib/jsonLdScript';
+  import JsonLd from './JsonLd.svelte';
 
   let {
     canonical,
@@ -7,11 +7,11 @@
   }: { canonical: string; image?: string } = $props();
 </script>
 
-<svelte:head>
-  {@html jsonLdScript({
+<JsonLd
+  data={{
     '@context': 'https://schema.org',
     '@type': 'WebPage',
     url: canonical,
     primaryImageOfPage: new URL(image, canonical).href,
-  })}
-</svelte:head>
+  }}
+/>

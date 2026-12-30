@@ -58,7 +58,7 @@
     padding: clamp(16px, 3vw, 24px);
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: var(--surface);
+    background: color-mix(in srgb, var(--text) 3%, var(--bg));
   }
   .summary {
     display: flex;
@@ -88,16 +88,19 @@
   }
   button {
     min-height: 44px;
-    padding: 6px 12px;
+    padding: 8px 13px;
+    border-radius: 6px;
     border: 1px solid currentColor;
-    border-radius: 4px;
     background: transparent;
     color: inherit;
-    font: inherit;
+    font: 520 14px/1.35 var(--site-font);
+    text-wrap: balance;
     cursor: pointer;
   }
+  button:first-child { background: var(--text); color: var(--bg); border-color: transparent; }
+  button:hover:enabled { text-decoration: underline; text-underline-offset: 4px; }
   button:focus-visible {
-    outline: 2px solid currentColor;
+    outline: 2px solid var(--red);
     outline-offset: 3px;
   }
   button:disabled {

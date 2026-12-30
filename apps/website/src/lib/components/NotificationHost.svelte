@@ -18,7 +18,11 @@
   let visibleLimit = $state(4);
   let stack: HTMLDivElement;
   const front = $derived($notices[0]);
-  const visible = $derived($notices.slice(0, visibleLimit));
+  // Guardados already offers an inline undo. Keep live announcements, without stacking removals over it.
+  const stacked = $derived($page.url.pathname.replace(/\/$/, '') === '/favoritos'
+    ? $notices.filter((notice) => notice.channel !== 'favorites')
+    : $notices);
+  const visible = $derived(stacked.slice(0, visibleLimit));
   $effect(() => {
     const message = front?.message ?? '';
     // Announce only the settled front card, not every event in a burst.
@@ -162,12 +166,12 @@
       in:enter={{ duration: reduced ? 0 : 240 }}
       out:leave={{ duration: reduced ? 0 : 280 }}
     >
-      {#if index === visible.length - 1 && $notices.length > visibleLimit + 1}<div
+      {#if index === visible.length - 1 && stacked.length > visibleLimit + 1}<div
           class="notice-layer layer-back"
           aria-hidden="true"
           transition:fade={{ duration: reduced ? 0 : 240 }}
         ></div>{/if}
-      {#if index === visible.length - 1 && $notices.length > visibleLimit}<div
+      {#if index === visible.length - 1 && stacked.length > visibleLimit}<div
           class="notice-layer layer-middle"
           aria-hidden="true"
           transition:fade={{ duration: reduced ? 0 : 240 }}

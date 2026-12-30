@@ -8,7 +8,7 @@
   <div class="team-heading">
     <div>
       <p class="eyebrow"><span aria-hidden="true"></span> A nossa equipa</p>
-      <h2 id="team-title">É connosco<br /><span>que vai falar.</span></h2>
+      <h2 id="team-title">Com quem vai falar<span>.</span></h2>
     </div>
     <p class="introduction">{introduction}</p>
   </div>
@@ -19,11 +19,7 @@
     {#each people as person (person.name)}
       <article class="person" aria-label={person.name}>
         <div class="identity">
-          <h3>
-            <span class="first-name">{person.name.split(' ')[0]}</span>{' '}<span
-              class="remaining-name">{person.name.split(' ').slice(1).join(' ')}</span
-            >
-          </h3>
+          <h3>{person.name}</h3>
         </div>
         <div class="conversation">
           {#if person.text}<p class="description">{person.text}</p>{/if}
@@ -59,73 +55,68 @@
   </div>
 
   <div class="invitation">
-    <p>Uma equipa por perto.<br /><span>Uma conversa de cada vez.</span></p>
-    <a href="#contactos">Venha conhecer-nos <ArrowUpRight size={18} aria-hidden="true" /></a>
+    <a href="/contactos#moradas">Como chegar aos stands <ArrowUpRight size={18} aria-hidden="true" /></a>
   </div>
 </section>
 
 <style>
-  .first-name {
-    color: var(--red);
-  }
-  .remaining-name {
-    color: var(--text);
-  }
   .team {
     width: var(--site-frame);
     max-width: var(--site-frame-max);
     margin-inline: auto;
-    padding-top: var(--site-space-section);
+    padding-top: clamp(38px, 5vw, 80px);
     scroll-margin-top: 100px;
     color: var(--text);
   }
   .team-heading {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 48px;
+    grid-template-columns: minmax(0, .94fr) minmax(0, 1.08fr);
+    gap: 6vw;
     align-items: end;
-    padding-bottom: 48px;
+    padding-bottom: 28px;
   }
   .eyebrow {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 11px;
-    letter-spacing: 0.09em;
-    margin: 0 0 24px;
+    gap: 11px;
+    font: var(--site-eyebrow);
+    text-transform: uppercase;
+    color: var(--muted);
+    letter-spacing: .105em;
+    margin: 0 0 16px;
   }
   .eyebrow > span {
-    width: 7px;
-    height: 7px;
+    width: 23px;
+    height: 2px;
     background: var(--red);
-    border-radius: 50%;
   }
   h2 {
-    font-size: clamp(36px, 4.5vw, 64px);
-    font-weight: 500;
-    letter-spacing: -0.05em;
-    line-height: 1.06;
+    font-size: clamp(28px, 4vw, 49px);
+    font-weight: var(--site-heading-weight);
+    letter-spacing: var(--site-heading-track);
+    line-height: 1.09;
+    text-wrap: balance;
     margin: 0;
   }
-  h2 span {
-    color: var(--muted);
-  }
+  h2 span { color: var(--red); }
   .introduction {
-    max-width: 37ch;
+    text-wrap: pretty;
+    letter-spacing: var(--site-copy-track);
+    max-width: 48ch;
     margin: 0 0 4px;
     color: var(--muted);
-    font-size: 17px;
-    line-height: 1.75;
+    font-size: clamp(15px, 1.19vw, 18px);
+    line-height: 1.62;
   }
   .people {
     border-top: 1px solid var(--line);
   }
   .person {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 48px;
+    grid-template-columns: minmax(0, .94fr) minmax(0, 1.08fr);
+    gap: 6vw;
     align-items: center;
-    padding: 38px 0;
+    padding: clamp(14px, 1.5vw, 23px) 0;
     border-bottom: 1px solid var(--line);
   }
   .identity,
@@ -134,10 +125,10 @@
   }
   h3 {
     margin: 0;
-    font-size: clamp(28px, 3.4vw, 46px);
+    font-size: clamp(22px, 2.25vw, 34px);
     line-height: 1.15;
     letter-spacing: -0.04em;
-    font-weight: 500;
+    font-weight: 540;
   }
   .description {
     margin: 0;
@@ -147,10 +138,13 @@
     color: var(--muted);
   }
   .contacts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 24px;
-    margin-top: 16px;
+    display: grid;
+    gap: 0 18px;
+    justify-items: start;
+  }
+  .contacts :global(svg) { color: var(--muted); }
+  @media (min-width: 1010px), (min-width: 490px) and (max-width: 700px) {
+    .contacts { grid-template-columns: minmax(132px, .7fr) minmax(0, 1.35fr); }
   }
   a {
     display: inline-flex;
@@ -179,34 +173,17 @@
   a :global(svg) {
     flex-shrink: 0;
   }
-  a:hover {
-    color: var(--red);
-  }
+  .contacts a:is(:hover, :focus-visible) :global(svg), .invitation :global(svg) { color: var(--red); }
   a:focus-visible {
     outline: 2px solid var(--red);
     outline-offset: 5px;
     border-radius: 2px;
   }
-  .invitation {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding-top: 32px;
-  }
-  .invitation p {
-    margin: 0;
-    font-size: 18px;
-    line-height: 1.55;
-    letter-spacing: -0.02em;
-  }
-  .invitation p span {
-    color: var(--muted);
-  }
+  .invitation { padding-top: 16px; }
   .invitation a {
     position: relative;
     color: var(--text);
-    border-bottom: 1px solid #ffffff50;
+    border-bottom: 1px solid var(--line);
   }
   .invitation a::after {
     content: '';
@@ -252,8 +229,8 @@
   @media (max-width: 700px) {
     .team-heading {
       grid-template-columns: 1fr;
-      gap: 24px;
-      padding-bottom: 32px;
+      gap: 13px;
+      padding-bottom: 22px;
     }
     .introduction {
       font-size: 16px;
@@ -261,17 +238,11 @@
     }
     .person {
       grid-template-columns: 1fr;
-      gap: 16px;
-      padding-block: 28px;
+      gap: 6px;
+      padding-block: 18px 10px;
     }
     .description {
       font-size: 15px;
-    }
-    .invitation {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 16px;
-      padding-top: 28px;
     }
   }
 </style>

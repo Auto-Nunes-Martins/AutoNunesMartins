@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { ArrowUpRight } from 'lucide-svelte';
   import { servicePath, services, type ServiceSlug } from './services';
   import { serviceImages } from './serviceImages';
 
-  const sizes = '(max-width: 580px) 45vw, (max-width: 895px) 30vw, (min-width: 1700px) 298px, 18vw';
+  const sizes = '(max-width: 580px) 25vw, (max-width: 895px) 32vw, (min-width: 1700px) 290px, 19vw';
   const purpose: Record<ServiceSlug, string> = {
     'consultoria-automovel': 'Comparar modelos',
     retoma: 'Calcular a diferença',
@@ -27,33 +28,12 @@
 </script>
 
 <nav id="outros-servicos" class="guide-frame" tabindex="-1" aria-labelledby="related-heading">
-  <div class="directory-title">
-    <h2 id="related-heading"><span>Explore</span> outros serviços<span>.</span></h2>
-    <svg
-      class="roof"
-      viewBox="0 0 550 138"
-      fill="currentColor"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <path
-        d="M-21 101C57 72 102 83 165 51C230 19 265 15 350 45Q387 58 423 62C310 53 302 15 185 50Q237 23 299 25C173 1 152 77 -21 101Z"
-      />
-      <path
-        opacity=".6"
-        d="M-4 114C79 74 144 62 221 76C338 97 400 74 563 109C439 58 422 83 302 63C204 47 127 48 -4 114Z"
-      />
-    </svg>
-  </div>
+  <h2 id="related-heading">Outros serviços<span>.</span></h2>
   <div class="gallery">
     {#each items as item, index (item.slug)}
       {@const { image, focus } = serviceImages[item.slug]}
       {@const photoSize =
-        index === 0
-          ? '(max-width: 580px) 90vw, (max-width: 895px) 45vw, ' + sizes
-          : index === 1
-            ? '(max-width: 895px) 45vw, ' + sizes
-            : sizes}
+        index < 2 ? '(max-width: 580px) 25vw, (max-width: 895px) 45vw, ' + sizes : sizes}
       <a
         class="portal"
         href={servicePath(item.slug)}
@@ -79,6 +59,7 @@
           <span class="name">{item.slug === 'revisao-e-preparacao' ? 'Revisão' : item.short}</span>
           <span class="purpose" id={'purpose-' + item.slug}>{purpose[item.slug]}</span>
         </span>
+        <ArrowUpRight size={17} strokeWidth={1.7} aria-hidden="true" />
       </a>
     {/each}
   </div>
@@ -86,39 +67,18 @@
 
 <style>
   nav {
-    --guide-frame: min(92%, 1560px);
     display: block;
     padding-block: clamp(24px, 2.4vw, 39px) clamp(52px, 5vw, 82px);
     color: var(--text);
   }
-  .directory-title {
-    display: flex;
-    align-items: center;
-    gap: clamp(20px, 2.6vw, 45px);
-    margin-bottom: clamp(20px, 1.8vw, 30px);
-  }
-  .directory-title::after {
-    content: '';
-    order: 1;
-    flex: 1;
-    height: 1px;
-    background: var(--line);
-  }
-  .roof {
-    order: 2;
-    width: clamp(92px, 10.5vw, 158px);
-    color: var(--red);
-  }
+  .portal :global(svg) { display: none; }
   h2 {
-    margin: 0;
-    font-size: clamp(29px, 2.85vw, 44px);
-    font-weight: 500;
-    line-height: 1.08;
-    letter-spacing: -0.052em;
+    margin: 0 0 clamp(16px, 1.8vw, 28px);
+    font-size: var(--site-section-size);
+    font-weight: var(--site-heading-weight);
+    line-height: var(--site-heading-leading);
+    letter-spacing: var(--site-heading-track);
     text-wrap: balance;
-  }
-  h2 span:first-child {
-    color: var(--muted);
   }
   h2 span:last-child {
     color: var(--red);
@@ -173,7 +133,7 @@
       180deg,
       transparent 12%,
       #04050721 33%,
-      #06080ba3 63%,
+      #06080bb8 62%,
       #060709f2 100%
     );
   }
@@ -189,7 +149,7 @@
     line-height: 1.15;
   }
   .purpose {
-    color: #ffffffc7;
+    color: #ffffffe8;
     font-size: clamp(13px, 1vw, 15px);
     line-height: 1.3;
     letter-spacing: -0.01em;
@@ -251,47 +211,28 @@
     nav {
       padding-block: 18px 42px;
     }
-    .directory-title {
-      gap: 10px;
-      justify-content: space-between;
+    h2 { font-size: 28px; }
+    .gallery { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .gallery .portal {
+      display: grid;
+      grid-template-columns: clamp(72px, 23vw, 105px) minmax(0, 1fr) 20px;
+      gap: clamp(12px, 3.6vw, 20px);
+      align-items: center;
+      min-height: 0;
+      border-top: 1px solid var(--line);
+      padding: 11px 0;
+      border-radius: 0;
+      background: none;
+      color: var(--text);
     }
-    .directory-title::after {
-      display: none;
-    }
-    .roof {
-      width: 23%;
-      max-width: 102px;
-      flex: none;
-    }
-    h2 {
-      font-size: 28px;
-      text-wrap: wrap;
-    }
-    h2 span:first-child {
-      display: block;
-    }
-    .gallery {
-      gap: 10px;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .portal {
-      min-height: clamp(124px, 34vw, 166px);
-      padding: 46px 12px 12px;
-    }
-    .portal:first-child {
-      grid-column: 1 / -1;
-      min-height: clamp(139px, 38vw, 176px);
-      padding: 20px 16px;
-    }
-    .portal:first-child picture::after {
-      background: linear-gradient(60deg, #030405f5 0%, #04060891 42%, #0001 74%);
-    }
-    .portal:first-child .name {
-      font-size: 21px;
-    }
-    .caption {
-      gap: 3px;
-    }
+    picture { position: relative; aspect-ratio: 1.45; border-radius: 4px; }
+    img { opacity: 1; }
+    picture::after, .portal::after { display: none; }
+    .caption { gap: 3px; }
+    .caption .name { font-size: 17px; }
+    .portal .purpose, .portal:hover .purpose { font-size: 13px; color: var(--muted); }
+    .portal :global(svg) { display: block; color: var(--muted); }
+    .portal:is(:focus-visible, :hover) :global(svg) { color: var(--red); }
   }
   @media (max-width: 370px), (min-width: 896px) and (max-width: 940px) {
     .portal {

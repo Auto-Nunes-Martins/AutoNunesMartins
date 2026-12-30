@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   publicVehicleCanonical,
-  vehicleJsonLdScript,
   vehicleStructuredData,
   vehicleBreadcrumbItems,
-  vehicleBreadcrumbJsonLdScript,
+  vehicleBreadcrumbData,
 } from './vehicleStructuredData';
+import { jsonLdText } from './jsonLdScript';
+
+const scriptFor = (data: unknown) => data ? jsonLdText(data) : '';
+const vehicleJsonLdScript = (vehicle: unknown, origin: string) =>
+  scriptFor(vehicleStructuredData(vehicle, origin));
+const vehicleBreadcrumbJsonLdScript = (vehicle: unknown, origin: string) =>
+  scriptFor(vehicleBreadcrumbData(vehicle, origin));
 
 const origin = 'https://stand.example';
 const minimal = { slug: 'dacia-jogger-2023-012345abcdef', brand: 'Dacia', model: 'Jogger' };
@@ -35,10 +41,7 @@ describe('Public vehicle JSON-LD', () => {
   it('uses the same navigable hierarchy in visible breadcrumbs and absolute JSON-LD', () => {
     const vehicle = { ...minimal, brand: 'Mercedes-Benz', model: 'Classe C' };
     const items = vehicleBreadcrumbItems(vehicle);
-    const html = vehicleBreadcrumbJsonLdScript(vehicle, origin);
-    const data = JSON.parse(
-      html.replace(/^<script type="application\/ld\+json">|<\/script>$/g, ''),
-    );
+    const data = JSON.parse(vehicleBreadcrumbJsonLdScript(vehicle, origin));
     expect(items.map((item) => item.name)).toEqual([
       'Início',
       'Viaturas',
@@ -62,9 +65,9 @@ describe('Public vehicle JSON-LD', () => {
       { ...minimal, model: '</script><script>alert(1)</script>' },
       origin,
     );
-    expect(html.match(/<script/g)).toHaveLength(1);
-    expect(html.match(/<\/script>/g)).toHaveLength(1);
     expect(vehicleBreadcrumbJsonLdScript(minimal, 'javascript:alert(1)')).toBe('');
+    expect(html).not.toContain('<');
+    expect(JSON.parse(html).itemListElement.at(-1).name).toBe('</script><script>alert(1)</script>');
     expect(vehicleBreadcrumbItems({ ...minimal, slug: '../private' })).toEqual([]);
     expect(vehicleBreadcrumbJsonLdScript(null, origin)).toBe('');
   });
@@ -194,13 +197,10 @@ describe('Public vehicle JSON-LD', () => {
   );
   it('serializes hostile text as inert valid JSON without leaking unrelated fields', () => {
     const attack = '</script><script>alert("x")</script><!-- & \u2028\u2029';
-    const html = vehicleJsonLdScript(
+    const json = vehicleJsonLdScript(
       { ...complete, description: attack, vin: 'PRIVATE', seller: { name: 'DEMO' } },
       origin,
     );
-    expect(html.match(/<script/g)).toHaveLength(1);
-    expect(html.match(/<\/script>/g)).toHaveLength(1);
-    const json = html.replace(/^<script type="application\/ld\+json">|<\/script>$/g, '');
     expect(JSON.parse(json).description).toBe(attack.trim());
     expect(json).not.toMatch(/[<>&\u2028\u2029]/);
     expect(json).not.toMatch(/PRIVATE|DEMO|seller|review|warranty/);

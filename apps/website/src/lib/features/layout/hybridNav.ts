@@ -2,15 +2,14 @@ import { scrollFrame, setScrollStyle } from '../motion/scrollFrame';
 
 type Options = { enabled: boolean; open: boolean; close: () => void };
 
-/** Use the statistics section on desktop and the original hero timing elsewhere. */
+/** Finish the desktop navigation entrance at the lower edge of the hero. */
 export function compactNavProgress(
   scrollY: number,
   heroBottom: number,
   viewportHeight: number,
-  statsTop?: number,
 ) {
   const distance = Math.max(100, Math.min(180, viewportHeight * 0.18));
-  const start = statsTop ?? Math.max(100, heroBottom - distance);
+  const start = Math.max(100, heroBottom - distance);
   return {
     pinned: scrollY >= start,
     progress: Math.max(0, Math.min(1, (scrollY - start) / distance)),
@@ -22,8 +21,7 @@ export function hybridNav(header: HTMLElement, initial: Options) {
   let options = initial;
   const root = header.parentElement!;
   const phone = matchMedia('(max-width: 700px)');
-  const mobile = matchMedia('(max-width: 700px), (pointer: coarse)');
-  let geometry: { heroBottom: number; statsTop?: number } | undefined;
+  let heroBottom: number | undefined;
   let lastPinned: boolean | undefined;
   let lastProgress: number | undefined;
   const reset = () => {
@@ -42,19 +40,15 @@ export function hybridNav(header: HTMLElement, initial: Options) {
     }
     const y = Math.max(0, window.scrollY);
     // The desktop header only needs the measured position after the first 100px.
-    if (!phone.matches && y >= 100 && !geometry) {
+    if (!phone.matches && y >= 100 && heroBottom === undefined) {
       const hero = root.querySelector<HTMLElement>('.home-hero, .site-intro');
       if (!hero) return reset;
-      const stats = mobile.matches ? null : root.querySelector<HTMLElement>('.site-stats');
-      geometry = {
-        heroBottom: hero.getBoundingClientRect().bottom + y,
-        statsTop: stats ? stats.getBoundingClientRect().top + y : undefined,
-      };
+      heroBottom = hero.getBoundingClientRect().bottom + y;
     }
     // On phones, keep the same opaque navigation available throughout the journey.
     const state = phone.matches
       ? { pinned: true, progress: 1 }
-      : compactNavProgress(y, geometry?.heroBottom ?? 0, innerHeight, geometry?.statsTop);
+      : compactNavProgress(y, heroBottom ?? 0, innerHeight);
     // Never fade a menu or a keyboard target out from under its current user.
     const wasPinned = y > 100 && root.classList.contains('nav-pinned');
     const engaged =
@@ -81,7 +75,7 @@ export function hybridNav(header: HTMLElement, initial: Options) {
     task.schedule();
   };
   const measure = () => {
-    geometry = undefined;
+    heroBottom = undefined;
     schedule();
   };
   const keydown = (event: KeyboardEvent) => {
@@ -93,7 +87,6 @@ export function hybridNav(header: HTMLElement, initial: Options) {
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', measure);
   window.addEventListener('pageshow', measure);
-  mobile.addEventListener('change', measure);
   header.addEventListener('focusin', schedule);
   header.addEventListener('focusout', schedule);
   header.addEventListener('keydown', keydown);
@@ -117,7 +110,6 @@ export function hybridNav(header: HTMLElement, initial: Options) {
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', measure);
       window.removeEventListener('pageshow', measure);
-      mobile.removeEventListener('change', measure);
       header.removeEventListener('focusin', schedule);
       header.removeEventListener('focusout', schedule);
       header.removeEventListener('keydown', keydown);

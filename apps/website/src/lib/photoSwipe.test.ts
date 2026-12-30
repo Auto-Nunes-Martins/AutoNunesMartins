@@ -225,7 +225,7 @@ it('commits a short deliberate detail drag while keeping tiny movements as taps'
 });
 
 it('does not cancel a swipe when capture loss bubbles from its child', () => {
-  const { node, action, pointer, next, previous } = setup();
+  const { action, pointer, next, previous } = setup();
   action.update({ enabled: true, mouse: true, next, previous });
   pointer('pointerdown', 240, 100, { pointerType: 'mouse' });
   pointer('pointermove', 100, 100, { pointerType: 'mouse' });

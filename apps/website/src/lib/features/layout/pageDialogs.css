@@ -46,35 +46,58 @@ dialog::backdrop {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
+  container-type: size;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   pointer-events: none;
 }
 .contact-panel-shell {
+  --dialog-paper: #191a1c;
+  --field-fill: #101113;
+  --field-edge: #6a6b6f;
+  --field-hint: #a4a5aa;
+  --field-pad: clamp(18px, 5vw, 30px);
+  --fine-print: #c4c5c8;
   position: relative;
-  width: min(520px, 100%);
+  width: min(558px, 100%);
   max-height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   pointer-events: auto;
+  /* Use available space below the panel before reducing its scrollable area. */
+  translate: 0 clamp(0px, 50cqh - 50%, var(--notice-offset, 0px));
+  background: var(--dialog-paper);
+  color: #fafaf9;
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  overflow: clip;
+  box-shadow: 0 22px 72px #0003, 0 2px 6px #0001;
+}
+:global(html[data-theme='light']) .contact-panel-shell {
+  --dialog-paper: #fafaf8;
+  --field-fill: #fff;
+  --field-edge: #888b8c;
+  --field-hint: #676a6c;
+  --fine-print: #4b4d50;
+  border-color: #12131616;
+  color: #18191c;
 }
 .contact-panel {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 36px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: 0 12px 60px rgb(0 0 0 / 32%), 0 2px 8px rgb(0 0 0 / 10%);
+  padding: 5px var(--field-pad) clamp(18px, 3vh, 30px);
+  scroll-padding: 10px 0 26px;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
 }
 :global(html.contact-scroll-locked) {
   overflow: hidden;
   overscroll-behavior: none;
 }
 :global(html.contact-scroll-locked body) {
-  /* Do not turn the body into a second scroll container when the root locks. */
   overflow-x: clip;
 }
 .dialog-close {
@@ -82,136 +105,139 @@ dialog::backdrop {
   top: 15px;
   right: 15px;
 }
-.contact-panel > .kicker {
-  margin-bottom: 22px;
-  padding-right: 36px;
+.contact-dialog #contact-heading {
+  margin: 0;
+  font: 550 clamp(24px, 6.7vw, 34px)/1.12 var(--site-font);
+  letter-spacing: -.05em;
+  padding: clamp(20px, 3.2vh, 30px) 57px clamp(13px, 1.65vh, 19px) var(--field-pad);
+  text-wrap: balance;
+  outline: none;
 }
-.contact-dialog h2 {
-  font-size: 48px;
-  margin-bottom: 22px;
-}
-.contact-panel > p:not(.kicker) {
-  font-size: 11px;
-  color: var(--muted);
-  margin-bottom: 22px;
-}
+.contact-dialog #contact-heading span { color: var(--red); }
 .contact-dialog form {
-  margin-top: 25px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 23px;
 }
-.contact-dialog label {
+.contact-dialog form > label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 16px 0;
-  font-size: 10px;
-}
-.contact-dialog input,
-.contact-dialog select,
-.contact-dialog textarea {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  padding: 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  width: 100%;
-}
-.contact-dialog textarea {
-  resize: vertical;
-}
-.contact-panel h2:focus {
-  outline: none;
-}
-.contact-dialog input:focus-visible,
-.contact-dialog select:focus-visible,
-.contact-dialog textarea:focus-visible {
-  outline: none;
+  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  font: 550 13px/1.26 var(--site-font);
+  letter-spacing: -.016em;
 }
 .contact-dialog :is(input, select, textarea) {
-  border-width: 1px;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  font: 420 16px/1.4 var(--site-font);
+  letter-spacing: -.02em;
+  color: inherit;
+  background: var(--field-fill);
+  border: 1px solid var(--field-edge);
+  border-radius: 8px;
+  box-shadow: none;
+  padding: 10px 13px;
 }
+.contact-dialog :is(input, textarea)::placeholder {
+  color: var(--field-hint);
+  opacity: 1;
+}
+.contact-dialog select { padding-right: 36px; }
+.contact-dialog textarea { resize: vertical; }
+.contact-dialog .message-label,
+.contact-dialog .reply-time {
+  display: flex;
+  align-items: center;
+}
+.contact-dialog .message-label {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.contact-dialog .reply-time {
+  gap: 5px;
+  color: var(--fine-print);
+  font: 450 12px/1.35 var(--site-font);
+  letter-spacing: -.015em;
+  white-space: nowrap;
+}
+.contact-dialog .reply-time :global(svg) { flex: none; }
 .contact-dialog .dialog-close {
+  top: clamp(8px, 2vh, 20px);
+  right: clamp(8px, 2.5vw, 19px);
   z-index: 1;
   width: 44px;
   height: 44px;
-  border-radius: 4px;
-  border: 1px solid transparent;
+  border-radius: 50%;
+  border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--fine-print);
 }
-.contact-dialog .dialog-close:focus-visible {
-  outline: 2px solid var(--red);
+.contact-dialog form .pill.primary {
+  min-height: 48px;
+  justify-content: center;
+  font: 550 15px/1.2 var(--site-font);
+  letter-spacing: -.023em;
+  padding: 12px 16px;
+  gap: 12px;
+  transform: none;
+  background: #d40917;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: white;
+}
+.contact-dialog button:focus-visible {
+  outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+.contact-dialog form .pill.primary:focus-visible { outline-color: var(--fine-print); }
 @media (hover: hover) {
-  .contact-dialog :is(input, select, textarea):hover {
-    background: color-mix(in srgb, var(--bg) 94%, var(--text));
-    border-color: color-mix(in srgb, var(--line) 55%, var(--text));
-    box-shadow: 0 0 12px color-mix(in srgb, var(--text) 3%, transparent);
-  }
+  .contact-dialog :is(input, select, textarea):hover { border-color: var(--fine-print); }
   .contact-dialog .dialog-close:hover {
-    color: var(--red);
-    border-color: var(--red);
-    background: color-mix(in srgb, var(--text) 7%, transparent);
+    color: inherit;
+    background: color-mix(in srgb, currentColor 7%, transparent);
   }
+  .contact-dialog form .pill.primary:not(:disabled):hover { background: #b90711; }
 }
 .contact-dialog :is(input, select, textarea):focus {
-  box-shadow: inset 0 0 0 0.35px var(--text);
-  background: color-mix(in srgb, var(--bg) 92%, var(--text));
-  border-color: var(--text);
-  outline: none;
+  outline: 2px solid color-mix(in srgb, currentColor 18%, transparent);
+  outline-offset: 1px;
+  border-color: currentColor;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .contact-dialog .dialog-close {
-    transition:
-      color 160ms ease,
-      background-color 160ms ease,
-      border-color 160ms ease;
-  }
-  .contact-dialog :is(input, select, textarea) {
-    transition:
-      background-color 180ms ease,
-      border-color 180ms ease,
-      box-shadow 180ms ease;
+  .contact-dialog :is(.dialog-close, input, select, textarea, .pill.primary) {
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
   }
   .contact-dialog[open] .contact-panel-shell {
     animation: contact-arrive 220ms ease-out;
   }
   @keyframes contact-arrive {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
   }
 }
-@media (max-width: 700px) {
-  .contact-dialog .contact-panel {
-    padding: 26px 21px 20px;
+@media (min-width: 600px) {
+  .contact-dialog form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
   }
-  .contact-dialog .contact-panel > .kicker {
-    margin-bottom: 16px;
-  }
-  .contact-dialog .contact-panel > h2 {
-    font-size: clamp(22px, 6.9vw, 32px);
-    margin-bottom: 14px;
-  }
-  .contact-dialog h2 br {
-    display: none;
-  }
-  .contact-dialog .contact-panel > form {
-    margin-top: 16px;
-  }
-  .contact-dialog .dialog-close {
-    top: 10px;
-    right: 10px;
-  }
+  .contact-dialog form > :global(:nth-child(n+3)) { grid-column: 1 / -1; }
 }
-.contact-dialog .pill {
-  width: 100%;
-  margin-top: 10px;
+@media (max-width: 360px) {
+  .contact-panel-shell { --field-pad: 14px; }
+  .contact-dialog #contact-heading { font-size: 22px; }
+  .contact-dialog .reply-time { font-size: 11px; }
+}
+@media (max-height: 580px) {
+  .contact-dialog #contact-heading {
+    font-size: 22px;
+    padding-block: 15px 11px;
+  }
+  .contact-dialog .dialog-close { top: 4px; }
 }
 .gallery-dialog {
   background: #111;

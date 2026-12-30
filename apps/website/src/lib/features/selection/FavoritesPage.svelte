@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { photoGroup } from '$lib/features/catalog/photoGroup';
   import { page } from '$app/stores';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { tick, untrack, onDestroy, type Snippet } from 'svelte';
+  import CompareSelection from './CompareSelection.svelte';
   import BackLink from '../ui/BackLink.svelte';
-  import { Heart, ArrowUpRight, ArrowLeft, ArrowRight } from 'lucide-svelte';
+  import SelectionStart from './SelectionStart.svelte';
+  import { ArrowUpRight, ArrowLeft, ArrowRight } from 'lucide-svelte';
   import { useFavorites } from '$lib/favorites';
   import { publicCard, type PublicCard } from '$lib/publicVehicles';
   import {
@@ -17,7 +20,7 @@
   import PendingFavorite from './PendingFavorite.svelte';
   let { card }: { card: Snippet<[PublicCard | null, number]> } = $props();
   const favorites = useFavorites();
-  const { ids, ready } = favorites;
+  const { ids, ready, removed } = favorites;
   const pageSize = 12;
   let requestedPage = $state(1);
   const memory = new Map<string, SelectionIdentity>();
@@ -101,20 +104,6 @@
   canonical={new URL('/favoritos', $page.url.origin).href}
 />
 
-{#snippet emptyState()}
-  <section class="empty">
-    <Heart size={38} strokeWidth={1.2} aria-hidden="true" />
-    <h2>A sua seleção começa aqui.</h2>
-    <p>
-      Use o coração nas viaturas que lhe despertam interesse. Ficam guardadas neste navegador, sem
-      precisar de criar uma conta.
-    </p>
-    <a class="primary" href="/viaturas"
-      >Descobrir viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
-    >
-  </section>
-{/snippet}
-
 <svelte:head>
   <link rel="canonical" href={new URL('/favoritos', $page.url.origin).href} /><title
     >Favoritos — Auto Nunes Martins</title
@@ -123,30 +112,37 @@
     content="Retome as viaturas que guardou e compare as suas opções ao seu ritmo."
   /></svelte:head
 >
-<main class="favorites-page">
+<main class="favorites-page" class:selection-start={!$ids.length}>
   <BackLink />
   <div class="intro">
     <div>
-      <h1 bind:this={heading} tabindex="-1">Chamaram-lhe<br /><span>a atenção.</span></h1>
-      <p class="lead">Guarde o que faz sentido. Volte aos detalhes quando quiser.</p>
+      <h1 bind:this={heading} tabindex="-1">Viaturas guardadas<span>.</span></h1>
     </div>
-    <Heart class="intro-heart" size={66} strokeWidth={1} aria-hidden="true" />
   </div>
-  {#if !$ready}
-    <div class="selection-preparing">
-      <p role="status">A preparar os seus favoritos…</p>
-      <div class="selection-placeholder" aria-hidden="true" inert>{@render emptyState()}</div>
-    </div>
-  {:else if !$ids.length}
-    {@render emptyState()}
+  {#if $removed.length}
+    <button class="restore" type="button" onclick={async () => {
+      favorites.undoRemoval();
+      await tick();
+      heading.focus({ preventScroll: true });
+    }}>Repor seleção anterior</button>
+  {/if}
+  {#if !$ready || !$ids.length}
+    <SelectionStart ready={$ready}>
+      <a class="primary" href="/viaturas"
+        >Descobrir viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
+      >
+    </SelectionStart>
   {:else}
     <div class="toolbar">
       <p>{$ids.length} {$ids.length === 1 ? 'viatura guardada' : 'viaturas guardadas'}</p>
-      <button type="button" onclick={() => remove()}>Limpar favoritos</button>
+      <div class="choices">
+        {#if !loading}<CompareSelection candidates={normal.flatMap(entry => entry.vehicle ? [entry.id] : [])} />{/if}
+        <button type="button" onclick={() => remove()}>Limpar favoritos</button>
+      </div>
     </div>
-    <p role="status" class="loading">{loading ? 'A consultar os dados atuais…' : '\u00a0'}</p>
+    <p role="status" class="sr-only">{loading ? 'A consultar os dados atuais…' : '\u00a0'}</p>
     <h2 class="sr-only">Viaturas guardadas</h2>
-    <div class="favorites-grid" aria-busy={loading}>
+    <div use:photoGroup class="favorites-grid" aria-busy={loading}>
       {#each normal as entry, index (entry.id)}
         <div data-selection-id={entry.id} class="saved-slot">
           {#if entry.vehicle}{@render card(publicCard(entry.vehicle), index)}
@@ -194,32 +190,29 @@
           >Seguinte <ArrowRight size={16} aria-hidden="true" /></button
         >
       </nav>{/if}
-    <p class="note">
-      Guardados apenas neste navegador. Limpar os dados do navegador remove a seleção. Os detalhes
-      são consultados no catálogo atual.
-    </p>
+    <div class="next-choice">
+      <a href="/viaturas">Continuar no catálogo <ArrowUpRight size={16} aria-hidden="true" /></a>
+    </div>
   {/if}
   <p class="storage-note">
-    As suas escolhas ficam guardadas neste navegador, sem criar conta. Pode removê-las a qualquer
-    momento. <a href="/politica-de-privacidade#escolhas">Política de privacidade</a>
+    As escolhas ficam neste navegador e podem ser removidas a qualquer momento.
+    <a href="/politica-de-privacidade#escolhas">Política de privacidade</a>
   </p>
 </main>
 
 <style>
-  /* Reserve the exact empty-state geometry while local selection storage hydrates. */
-  .selection-preparing {
-    position: relative;
+  .restore {
+    display: block;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 520 14px var(--site-font);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
   }
-  .selection-preparing > p {
-    position: absolute;
-    top: 0;
-    left: 0;
-    margin: 0;
-  }
-  .selection-placeholder {
-    visibility: hidden;
-  }
-
   .sr-only {
     position: absolute;
     width: 1px;
@@ -235,7 +228,7 @@
     width: var(--site-frame);
     max-width: var(--site-frame-max);
     margin: auto;
-    padding: 46px 0 104px;
+    padding: 25px 0 64px;
     color: var(--text);
   }
   a {
@@ -260,28 +253,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 30px;
-    padding: 38px 0 48px;
-  }
-  .intro :global(.intro-heart) {
-    color: var(--red);
-    flex-shrink: 0;
-    margin-right: 3%;
+    padding: 12px 0 22px;
   }
   h1 {
-    font-size: var(--site-title-section);
-    font-weight: 500;
-    letter-spacing: -0.055em;
-    line-height: 1.06;
+    font-size: var(--site-page-size);
+    font-weight: var(--site-heading-weight);
+    letter-spacing: var(--site-heading-track);
+    line-height: var(--site-heading-leading);
     margin: 0;
   }
   h1 span {
-    color: var(--muted);
-  }
-  .lead {
-    color: var(--muted);
-    line-height: 1.8;
-    font-size: 15px;
-    margin: 24px 0 0;
+    color: var(--red);
   }
   .toolbar {
     display: flex;
@@ -289,9 +271,10 @@
     align-items: center;
     gap: 20px;
     border-top: 1px solid var(--line);
-    padding: 22px 0;
+    padding: 10px 0;
     font-size: 13px;
   }
+  .choices { display: flex; align-items: center; gap: 2px 18px; flex-wrap: wrap; }
   .toolbar button {
     border: none;
     background: none;
@@ -300,9 +283,7 @@
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-  .toolbar p,
-  .loading,
-  .note {
+  .toolbar p {
     color: var(--muted);
   }
   .favorites-grid {
@@ -313,25 +294,12 @@
   .saved-slot {
     min-width: 0;
   }
-  .empty {
-    border-block: 1px solid var(--line);
-    padding: 60px 8%;
-    background: color-mix(in srgb, var(--text) 2%, var(--bg));
-  }
-  .empty > :global(svg) {
-    color: var(--red);
-  }
   h2 {
+    margin: 0;
     font-size: clamp(26px, 3vw, 40px);
-    font-weight: 500;
-    letter-spacing: -0.04em;
+    font-weight: var(--site-heading-weight);
+    letter-spacing: var(--site-heading-track);
     line-height: 1.15;
-  }
-  .empty p {
-    max-width: 52ch;
-    color: var(--muted);
-    font-size: 15px;
-    line-height: 1.8;
   }
   .primary {
     display: inline-flex;
@@ -339,11 +307,10 @@
     gap: 24px;
     background: var(--text);
     color: var(--bg);
-    border-radius: 30px;
+    border-radius: 7px;
     padding: 15px 24px;
     min-height: 48px;
-    margin-top: 18px;
-    font-size: 13px;
+    font: 530 14px/1.3 var(--site-font);
   }
   .unavailable-group {
     margin-top: 32px;
@@ -397,11 +364,18 @@
     opacity: 0.35;
     cursor: default;
   }
-  .note {
-    margin: 28px 0 0;
-    line-height: 1.8;
-    font-size: 12px;
+  .next-choice {
+    margin-top: 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    column-gap: 22px;
   }
+  .next-choice a { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; font-size: 14px; }
+  .next-choice :global(svg) { color: var(--red); }
   .storage-note {
     margin: 28px 0 0;
     max-width: 90ch;
@@ -410,6 +384,7 @@
     color: var(--muted);
   }
   .storage-note a {
+    display: inline-block;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -449,24 +424,19 @@
   }
   @media (max-width: 700px) {
     .favorites-page {
-      padding: 20px 0 72px;
+      padding: 12px 0 48px;
     }
     .intro {
-      padding: 26px 0 32px;
+      padding: 6px 0 14px;
       gap: 12px;
     }
-    .intro :global(.intro-heart) {
-      width: 40px;
-    }
-    .lead {
-      font-size: 13px;
-    }
+    h1 { font-size: clamp(29px, 7.7vw, 42px); }
+    .toolbar { padding: 6px 0; gap: 0 12px; flex-wrap: wrap; }
+    .toolbar p { margin: 8px 0; }
+    .choices { flex-grow: 1; justify-content: space-between; column-gap: 8px; }
     .favorites-grid {
       grid-template-columns: 1fr;
       gap: 24px;
-    }
-    .empty {
-      padding: 36px 22px;
     }
   }
 </style>

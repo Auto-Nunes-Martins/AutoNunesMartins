@@ -11,7 +11,7 @@ export type TeamMember = {
 /** Editorial prototype. Verify the history, people and claims before publication. */
 export const aboutContent = {
   introduction:
-    'Somos um stand independente, em Castelo Branco. Ajudamos a escolher o próximo carro com informação clara, tempo para decidir e uma equipa por perto.',
+    'Somos um stand independente e familiar. Ajudamos a comparar viaturas e a escolher com tempo, da primeira conversa à entrega.',
   heroImage: {
     id: facade1.src,
     srcset: facade1.srcset,
@@ -20,34 +20,33 @@ export const aboutContent = {
     alt: 'Fachada da Auto Nunes Martins com toldos vermelhos e viaturas em exposição no exterior',
   },
   origins: {
-    title: 'Começámos com carros. Crescemos com pessoas.',
+    title: 'Um projeto de família. Dois stands.',
     paragraphs: [
-      'A Auto Nunes Martins nasceu de um projeto familiar e de uma vontade simples: fazer da compra de um automóvel uma experiência próxima, sem complicações. No início, havia um pequeno espaço e uma seleção curta, escolhida com tempo.',
-      'A seleção cresceu. Chegaram novas marcas e novas pessoas. O que procuramos manter é a forma de receber: conhecer quem nos visita, perceber o que precisa e ajudar a encontrar um carro que faça sentido na sua vida.',
+      'Ao longo dos anos, mudaram os carros e cresceu a equipa. Mantivemos o hábito de ouvir quem nos visita antes de sugerir uma viatura.',
     ],
   },
   history: [
     {
       year: '2011',
-      title: 'O primeiro espaço.',
-      text: 'Um projeto familiar abre portas em Castelo Branco.',
+      title: 'Abrimos as portas.',
+      text: 'Começámos em Castelo Branco, com uma pequena seleção de automóveis.',
     },
     {
       year: '2017',
-      title: 'Mais escolha. A mesma atenção.',
-      text: 'Novas marcas e mais cuidado na preparação de cada viatura.',
+      title: 'Novas marcas.',
+      text: 'Alargámos a oferta e reforçámos a preparação de cada viatura.',
     },
     {
       year: 'Hoje',
-      title: 'Perto, aqui e no stand.',
-      text: 'A conversa pode começar online. A relação continua ao vivo.',
+      title: 'Do catálogo à visita.',
+      text: 'Pode comparar os carros online e conhecê-los nos nossos dois espaços.',
     },
   ],
   approach: {
-    title: 'Escolher bem começa por conhecer melhor.',
+    title: 'Antes da sua visita.',
     paragraphs: [
-      'O nosso trabalho começa antes da visita: conhecer cada automóvel, cuidar da apresentação e reunir a informação que ajuda a comparar.',
-      'Depois, ouvimos. Falamos sobre o que procura, esclarecemos dúvidas e acompanhamos os próximos passos. Queremos que decida com confiança — e ao seu ritmo.',
+      'Conhecemos cada automóvel, cuidamos da sua apresentação e reunimos a informação que ajuda a comparar os carros.',
+      'No stand, mostramos os pormenores de cada modelo e esclarecemos as suas dúvidas.',
     ],
     image: facade2.src,
     srcset: facade2.srcset,
@@ -56,7 +55,7 @@ export const aboutContent = {
     alt: 'Segundo stand da Auto Nunes Martins numa esquina, com fachada envidraçada e viaturas no interior',
   },
   teamIntroduction:
-    'Por trás de cada resposta há uma pessoa. Conheça quem o acompanha, da primeira conversa à entrega.',
+    'Fale diretamente com a nossa equipa para saber mais sobre uma viatura ou combinar uma visita.',
   essence: {
     eyebrow: 'A NOSSA ESSÊNCIA',
     lead: 'A confiança começa',

@@ -19,6 +19,17 @@ const storage = () => {
   };
 };
 describe('Comparison selection', () => {
+  it('adds only a compatible group in one action, keeping the previous order', () => {
+    const selection = createComparison();
+    selection.initialize(storage);
+    selection.toggle(ids[1]!, 'BMW');
+    expect(selection.addSelection([ids[0]!,ids[2]!])).toBe(false);
+    expect(selection.addSelection(ids)).toBe(false);
+    expect(selection.addSelection([ids[1]!, 'bad'])).toBe(false);
+    expect(get(selection.ids)).toEqual([ids[1]]);
+    expect(selection.addSelection(ids.slice(0,2))).toBe(true);
+    expect(get(selection.ids)).toEqual([ids[1],ids[0]]);
+  });
   it('adds up to three, refuses a fourth without replacement, and toggles removal', () => {
     const selection = createComparison();
     selection.initialize(storage);

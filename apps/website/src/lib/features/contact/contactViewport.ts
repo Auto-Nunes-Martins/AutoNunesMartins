@@ -31,10 +31,18 @@ export function lockContactViewport(dialog: HTMLDialogElement, panel: HTMLElemen
       !focused.matches('input, select, textarea')
     )
       return;
-    const field = focused.getBoundingClientRect();
+    // Include the label and reserved validation line when the keyboard leaves enough room.
+    const label = focused.closest('label')?.getBoundingClientRect();
+    const box = focused.getBoundingClientRect();
+    const field = label && label.height + 38 <= panel.clientHeight
+      ? { top: label.top, bottom: label.bottom + 18 }
+      : box;
     const bounds = panel.getBoundingClientRect();
     if (field.bottom > bounds.bottom - 12) panel.scrollTop += field.bottom - bounds.bottom + 12;
     else if (field.top < bounds.top + 12) panel.scrollTop -= bounds.top + 12 - field.top;
+    if (focused.hasAttribute('aria-invalid') && field.bottom - bounds.top + panel.scrollTop < panel.clientHeight - 12) {
+      panel.scrollTop = 0;
+    }
   }
 
   function schedule() {

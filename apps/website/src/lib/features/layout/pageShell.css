@@ -2,43 +2,17 @@
   align-self: flex-end;
   margin-bottom: 16px;
 }
-.design.site-home main :global(.home-services-comparison + .site-perspective) {
-  margin-top: 0;
-}
-.home-choice-group {
-  padding-top: var(--site-space-section, 86px);
-}
-.home-choice-group :global(.next-steps) {
-  padding-top: 0;
-  margin-top: calc(var(--site-space-half, 40px) * 1.5);
-  margin-bottom: calc(var(--site-space-half, 40px) * 2.5);
-}
-.home-choice-group + :global(.editorial-pause) {
-  margin-top: var(--site-space-section, 86px);
-}
-.home-choice-after-visit {
-  padding-top: var(--site-space-half, 40px);
-  padding-bottom: var(--site-space-section, 86px);
-}
-@media (min-width: 701px) {
-  .home-choice-after-visit {
-    /* Account for the invitation's trailing pad without making the pause too long. */
-    padding-top: calc(clamp(16px, 2vw, 32px) + var(--site-space-section, 86px));
-  }
-}
-.home-choice-group :global(.reviews) {
-  padding-top: calc(var(--site-space-half, 40px) * 1.5);
-  padding-bottom: 0;
-}
 .pending-line {
   display: block;
   min-width: 100px;
   color: transparent;
-  background: var(--surface);
-  border-radius: 3px;
+  visibility: hidden;
 }
 .pending-card .card-image {
-  background: var(--surface);
+  background: transparent;
+}
+.pending-card .card-body {
+  box-shadow: none;
 }
 .vehicle-description {
   grid-column: 1;
@@ -118,11 +92,6 @@
   .photo-next {
     right: 12px;
   }
-}
-.home-brands {
-  width: var(--site-frame);
-  max-width: var(--site-frame-max);
-  margin: var(--site-space-section) auto 0;
 }
 .nav-favorites {
   position: relative;
@@ -227,8 +196,9 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding-right: 29px;
+  padding-right: 0;
 }
+.has-comparison .comparison-nav-content { padding-right: 27px; }
 .comparison-count {
   position: absolute;
   right: 0;
@@ -258,8 +228,9 @@
   line-height: 1.1;
 }
 .nav-phone-number {
-  font-size: 10px;
-  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  letter-spacing: 0;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -371,35 +342,6 @@
 }
 .design.site {
   font-family: var(--site-font);
-}
-.home-basic-filters {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-}
-.home-clear {
-  justify-self: start;
-  color: var(--muted);
-  min-height: 44px;
-  font-size: 12px;
-  padding: 0;
-  text-decoration: underline;
-}
-.home-clear:disabled {
-  opacity: 0.4;
-}
-@media (max-width: 700px) {
-  .home-basic-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-  .home-clear {
-    align-self: stretch;
-    justify-self: stretch;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
 }
 .design.site-catalog,
 .design.site-privacy {

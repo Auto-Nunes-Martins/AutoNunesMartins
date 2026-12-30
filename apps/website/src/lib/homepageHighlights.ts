@@ -19,6 +19,30 @@ export const publicHighlightsSchema = z.object({
 });
 export type PublicHighlights = z.infer<typeof publicHighlightsSchema>;
 
+/** Keep the stand's order and photographic choices. The two public feeds
+ * may include the same vehicle, with the time-limited price on the selection. */
+export function featuredItems(
+  highlights: PublicHighlights['items'],
+  selection: readonly PublicVehicle[],
+): PublicHighlights['items'] {
+  if (!selection.length) return highlights;
+  const items = new Map(highlights.map(item => [item.vehicle.slug, item]));
+  for (const vehicle of selection) {
+    const current = items.get(vehicle.slug);
+    if (current) {
+      if (current.vehicle.availability === 'AVAILABLE' && !current.vehicle.promotion && vehicle.priceValidUntil) {
+        items.set(vehicle.slug, {
+          ...current,
+          vehicle: { ...current.vehicle, price: vehicle.price, priceValidUntil: vehicle.priceValidUntil },
+        });
+      }
+    } else if (vehicle.photos.length) {
+      items.set(vehicle.slug, { vehicle, photoIndex: 0, framing: vehicle.galleryFraming?.[0]?.card ?? undefined });
+    }
+  }
+  return [...items.values()];
+}
+
 /** Reuse the stock response already on this page; never fetch metadata for the hero. */
 export function highlightPhotoDimensions(
   item: PublicHighlights['items'][number] | undefined,

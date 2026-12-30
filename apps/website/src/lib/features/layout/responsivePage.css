@@ -149,19 +149,6 @@
     grid-template-columns: 1fr;
     gap: 30px;
   }
-  .about-head h2 {
-    font-size: 49px;
-  }
-  .about-content {
-    padding: 0;
-  }
-  .about-content > p {
-    font-size: 17px;
-  }
-  .about-signature {
-    margin-top: 35px;
-    font-size: 7px;
-  }
   .services {
     padding: 0 5% 55px;
   }
@@ -283,12 +270,6 @@
     margin-top: 30px;
   }
 
-  .contact-panel {
-    padding: 40px 25px 25px;
-  }
-  .contact-dialog h2 {
-    font-size: 42px;
-  }
   .gallery-dialog {
     padding: 50px 10px 20px;
   }
@@ -357,12 +338,6 @@
   margin: auto;
   padding: 75px 0;
   gap: 8%;
-}
-.about-head h2 {
-  font-size: clamp(40px, 4.1vw, 62px);
-}
-.about-content > p {
-  font-size: 17px;
 }
 .services,
 .related,
@@ -446,9 +421,6 @@
     width: 90%;
     padding: 50px 0;
   }
-  .about-head h2 {
-    font-size: 40px;
-  }
   .services,
   .related,
   .detail-facts,
@@ -516,13 +488,14 @@
   letter-spacing: -0.035em;
 }
 .design .kicker {
-  font-size: var(--type-label);
+  font: var(--site-eyebrow);
   letter-spacing: 0.1em;
-  line-height: 1.55;
 }
 .design .pill {
+  letter-spacing: -.015em;
+  font-weight: 550;
   min-height: 46px;
-  font-size: 13px;
+  font-size: 14px;
   padding: 13px 22px;
   gap: 20px;
 }
@@ -546,7 +519,6 @@
 }
 
 .showroom-heading h2,
-.about-head h2,
 .detail-facts h2,
 .related h2 {
   font-size: var(--type-section);
@@ -648,24 +620,6 @@
 
 .about {
   padding-block: 68px;
-}
-.about-content {
-  padding-top: 38px;
-}
-.about-content > p {
-  font-size: 18px;
-  line-height: 1.7;
-  max-width: 46ch;
-}
-.about-content > p.muted {
-  font-size: 14px;
-  line-height: 1.8;
-  max-width: 54ch;
-}
-.about-signature {
-  font-size: 10px;
-  gap: 18px;
-  flex-wrap: wrap;
 }
 .services article {
   min-width: 0;
@@ -801,21 +755,6 @@ dl > div {
 .related-grid h3 {
   font-size: 22px;
 }
-.contact-dialog h2 {
-  font-size: clamp(35px, 4vw, 44px);
-}
-.contact-panel > p:not(.kicker) {
-  font-size: 13px;
-}
-.contact-dialog label {
-  font-size: 12px;
-}
-.contact-dialog input,
-.contact-dialog select,
-.contact-dialog textarea {
-  font-size: 16px;
-  min-height: 46px;
-}
 .gallery-dialog p {
   font-size: 11px;
 }
@@ -889,7 +828,7 @@ dl > div {
     font-size: 14px;
   }
   .design .pill {
-    font-size: 12px;
+    font-size: var(--site-label-size);
     min-height: 46px;
     padding: 12px 18px;
   }
@@ -917,18 +856,6 @@ dl > div {
   .about {
     gap: 26px;
     padding-block: 48px;
-  }
-  .about-content {
-    padding-top: 0;
-  }
-  .about-content > p {
-    font-size: 17px;
-  }
-  .about-content > p.muted {
-    font-size: 14px;
-  }
-  .about-signature {
-    font-size: 10px;
   }
   .services h3 {
     font-size: 24px;
@@ -1001,9 +928,6 @@ dl > div {
   }
   .related-grid h3 {
     font-size: 23px;
-  }
-  .contact-dialog h2 {
-    font-size: 36px;
   }
 }
 @media (max-width: 380px) {

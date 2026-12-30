@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { scrollAccent } from '../motion/scrollAccent';
   import { scrollFrame as createScrollFrame } from '../motion/scrollFrame';
   import forestSmall from '$lib/assets/images/hero-directions/catalog-forest-640.webp?url&no-inline';
@@ -141,37 +142,39 @@
   onfocus={enter}
   onblur={leave}
 >
-  <span class="discover-landscape" aria-hidden="true"
-    ><picture
-      use:coverImageSizes={{
-        desktop: background?.portraitAspectRatio ?? 0.75,
-        portrait: background?.portraitAspectRatio ?? 0.75,
-      }}
-    >
-      {#if background?.avifPortrait}<source
-          type="image/avif"
-          srcset={background.avifPortrait}
-          sizes="(max-width: 700px) calc(116.25vw - 46.5px), max(25.5vw, 450px)"
-        />{/if}
-      <img
-        src={background?.src ?? forest}
-        srcset={background?.portrait ?? `${forestSmall} 640w, ${forest} 1280w`}
-        style:object-position={background ? background.mobileFocus : undefined}
-        style:filter={background?.saturation !== undefined ? `saturate(${background.saturation}) brightness(${background.exposure ?? 1})` : background
-          ? `saturate(.45) blur(${photoBlur}px)${background.exposure === undefined ? '' : ` brightness(${background.exposure})`}`
-          : undefined}
-        style:transform={background && background.saturation === undefined ? `scale(${photoZoom})` : undefined}
-        sizes={background
-          ? '(max-width: 700px) calc(116.25vw - 46.5px), max(25.5vw, 450px)'
-          : '(max-width: 700px) calc(100vw - 40px), 34vw'}
-        width={background?.saturation !== undefined ? background.width : background ? crop.width : 1280}
-        height={background?.saturation !== undefined ? background.height : background ? crop.height : 1707}
-        alt=""
-        loading="lazy"
-        decoding="async"
-      />
-    </picture></span
-  >
+  <span class="discover-landscape" aria-hidden="true">
+    {#key background?.src}
+      <picture transition:fade={{ duration: reduced ? 0 : 280 }}
+        use:coverImageSizes={{
+          desktop: background?.portraitAspectRatio ?? 0.75,
+          portrait: background?.portraitAspectRatio ?? 0.75,
+        }}
+      >
+        {#if background?.avifPortrait}<source
+            type="image/avif"
+            srcset={background.avifPortrait}
+            sizes="(max-width: 700px) calc(116.25vw - 46.5px), max(25.5vw, 450px)"
+          />{/if}
+        <img
+          src={background?.src ?? forest}
+          srcset={background?.portrait ?? `${forestSmall} 640w, ${forest} 1280w`}
+          style:object-position={background ? background.mobileFocus : undefined}
+          style:filter={background?.saturation !== undefined ? `saturate(${background.saturation}) brightness(${background.exposure ?? 1})` : background
+            ? `saturate(.45) blur(${photoBlur}px)${background.exposure === undefined ? '' : ` brightness(${background.exposure})`}`
+            : undefined}
+          style:transform={background && background.saturation === undefined ? `scale(${photoZoom})` : undefined}
+          sizes={background
+            ? '(max-width: 700px) calc(116.25vw - 46.5px), max(25.5vw, 450px)'
+            : '(max-width: 700px) calc(100vw - 40px), 34vw'}
+          width={background?.saturation !== undefined ? background.width : background ? crop.width : 1280}
+          height={background?.saturation !== undefined ? background.height : background ? crop.height : 1707}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      </picture>
+    {/key}
+  </span>
   <span class="eyebrow">Continue a descobrir</span>
   <strong
     ><span>Ver todas</span><span

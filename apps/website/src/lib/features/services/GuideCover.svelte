@@ -77,7 +77,14 @@
         >
       {/if}
     </div>
-    {#if message}<p class="reply">{message}</p>{/if}
+    {#if !service}
+      <div class="directions">
+        {#if message}<p class="reply">{message}</p>{/if}
+        <a href="#moradas">Ver moradas <ArrowDown size={16} aria-hidden="true" /></a>
+      </div>
+    {:else if message}
+      <p class="reply">{message}</p>
+    {/if}
   </div>
 </section>
 
@@ -152,10 +159,11 @@
     border-radius: 100%;
   }
   h1 {
-    font-size: clamp(55px, 6.1vw, 105px);
-    font-weight: 500;
-    line-height: 1.02;
-    letter-spacing: -0.063em;
+    overflow-wrap: anywhere;
+    font-size: clamp(50px, 5.3vw, 88px);
+    font-weight: var(--site-heading-weight);
+    line-height: 1.08;
+    letter-spacing: var(--site-heading-track);
     max-width: 7.5em;
     text-wrap: balance;
     margin: clamp(18px, 1.5vw, 25px) 0;
@@ -233,6 +241,20 @@
     outline: 2px solid white;
     outline-offset: 5px;
   }
+  .directions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 24px;
+    margin-top: 5px;
+  }
+  .directions .reply { margin: 0; color: #eeeeef; }
+  .directions a {
+    min-height: 44px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .directions a:hover { text-decoration: underline; text-underline-offset: 4px; }
   .reply {
     font-size: 13px;
     color: #ccc;
@@ -449,9 +471,9 @@
     padding-block: clamp(14px, 1.55vw, 28px) clamp(40px, 4.1vw, 68px);
   }
   .service h1 {
-    font-size: clamp(44px, 4.85vw, 78px);
+    font-size: clamp(40px, 4.35vw, 68px);
     max-width: min(53%, 11.2em);
-    line-height: 1.04;
+    line-height: 1.08;
     margin: clamp(18px, 1.8vw, 32px) 0 16px;
   }
   .service .lead {
@@ -549,10 +571,10 @@
       font-size: 13px;
     }
     .service h1 {
-      font-size: clamp(32px, 9.65vw, 49px);
+      font-size: clamp(28px, 9vw, 46px);
       margin: calc(var(--photo-height) * 0.68 - 48px) 0 12px;
       max-width: none;
-      letter-spacing: -0.052em;
+      letter-spacing: var(--site-heading-track);
     }
     .service .lead {
       max-width: 32em;

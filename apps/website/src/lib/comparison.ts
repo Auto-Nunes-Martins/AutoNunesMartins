@@ -28,6 +28,7 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 export function createComparison(notify?: (input: NotificationInput) => unknown) {
   const ids = writable<string[]>([]);
   const ready = writable(false);
+  const removed = writable<string[]>([]);
   const additions = writable(0);
   const notice = writable<{ serial: number; text: string } | null>(null);
   let serial = 0;
@@ -52,6 +53,7 @@ export function createComparison(notify?: (input: NotificationInput) => unknown)
   return {
     ids: { subscribe: ids.subscribe },
     ready: { subscribe: ready.subscribe },
+    removed: { subscribe: removed.subscribe },
     notice: { subscribe: notice.subscribe },
     additions: { subscribe: additions.subscribe },
     initialize(getStorage: () => Storage, legacyStorage?: () => Storage) {
@@ -76,7 +78,20 @@ export function createComparison(notify?: (input: NotificationInput) => unknown)
       ready.set(true);
     },
     sync(raw: string | null) {
+      removed.set([]);
       ids.set(parseSelection(raw));
+    },
+    addSelection(selection: string[]) {
+      const current = get(ids);
+      const next = [...new Set([...current, ...selection])];
+      if (!get(ready) || next.length > COMPARISON_LIMIT || next.length < 2 ||
+        !next.every(validId) || current.some((id) => !selection.includes(id))) return false;
+      if (next.length !== current.length) {
+        removed.set([]);
+        save(next);
+        additions.update((value) => value + next.length - current.length);
+      }
+      return true;
     },
     toggle(id: string, name: string) {
       if (!validId(id)) return;
@@ -89,6 +104,7 @@ export function createComparison(notify?: (input: NotificationInput) => unknown)
         announce('Pode comparar até 3 viaturas. Remova uma da seleção para adicionar outra.');
         return;
       }
+      removed.set([]);
       save([...current, id]);
       additions.update((value) => value + 1);
       announce(
@@ -98,10 +114,19 @@ export function createComparison(notify?: (input: NotificationInput) => unknown)
     remove(id: string, name = 'Viatura') {
       const current = get(ids);
       if (!current.includes(id)) return;
+      removed.set(current);
       save(current.filter((value) => value !== id));
       announce(`${name} removido da comparação. ${get(ids).length} de 3 viaturas selecionadas.`);
     },
+    undoRemoval() {
+      const previous = get(removed);
+      if (!previous.length) return;
+      removed.set([]);
+      save(previous);
+      announce('Seleção reposta.');
+    },
     clear() {
+      removed.set(get(ids));
       save([]);
       announce('Comparação limpa. Pode começar uma nova seleção.');
     },
@@ -112,7 +137,7 @@ export function createComparison(notify?: (input: NotificationInput) => unknown)
 }
 export type Comparison = ReturnType<typeof createComparison>;
 export const useComparison = () => getContext<Comparison>(comparisonContext);
-const missing = 'Não indicado';
+export const missing = 'Não indicado';
 const numeric = (value: number | null | undefined, unit = '') =>
   value == null ? missing : `${new Intl.NumberFormat('pt-PT').format(value)}${unit}`;
 const text = (value?: string | null) => value?.trim() || missing;
@@ -137,3 +162,12 @@ export const comparisonRows: { label: string; value: (v: PublicVehicle) => strin
     value: (v) => text([...new Set(v.specifications?.equipment ?? [])].join(' · ')),
   },
 ];
+
+/** Unknown values stay visible alongside a real value, but never count as a difference. */
+export function comparableRows(vehicles: (PublicVehicle | null)[]) {
+  return comparisonRows.slice(1).flatMap((row) => {
+    const values = vehicles.flatMap((vehicle) => vehicle ? [row.value(vehicle)] : []);
+    const known = new Set(values.filter((value) => value !== missing));
+    return known.size ? [{ ...row, differs: known.size > 1 }] : [];
+  });
+}

@@ -46,6 +46,10 @@
 >
   <span></span><span></span>
 </div>
+<div class="example-info">
+  <small>Valores ilustrativos</small>
+  <button type="button" class="reset" disabled={trade === initial} onclick={() => (trade = initial)}>Repor exemplo</button>
+</div>
 
 <style>
   dl,
@@ -114,6 +118,12 @@
     background: var(--text);
     color: var(--bg);
   }
+  .example-info { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .example-info small, .reset { font: 500 13px/1.35 var(--site-font); letter-spacing: -.012em; }
+  .example-info small { color: var(--muted); }
+  .reset { border: 0; padding-inline: 5px; }
+  .reset:disabled { visibility: hidden; }
+  @media (scripting: none) { button { display: none; } }
   .breakdown {
     display: grid;
     grid-template-columns: minmax(0, var(--exchange)) minmax(0, var(--balance));

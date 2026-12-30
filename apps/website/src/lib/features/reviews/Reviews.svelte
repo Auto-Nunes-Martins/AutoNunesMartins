@@ -1,662 +1,462 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { dev } from '$app/environment';
+  import { ArrowLeft, ArrowRight, ArrowUpRight, Star } from 'lucide-svelte';
+  import { standContact } from '../contact/standContact';
+  import { tick } from 'svelte';
+  import hills from '$lib/assets/optimized/curvas-v2/cume.webp';
+  import valley from '$lib/assets/optimized/curvas-v2/alto.webp';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { PUBLIC_BACKEND_URL } from '$env/static/public';
+  import { reviewInitials, reviewAvatarUrl, type PublicReview } from '@anm/types';
   import { reviewExcerpt } from './reviewExcerpt';
   import { reviewExpansion } from './reviewExpansion';
-  import { reviewRevealOffset } from './reviewPosition';
-  import { brandMarquee } from '$lib/brandMarquee';
-  import { reviewInitials, reviewAvatarUrl, type PublicReview } from '@anm/types';
-  import { PUBLIC_BACKEND_URL } from '$env/static/public';
 
-  export let reviews: PublicReview[] = [];
-  let failedAvatars: string[] = [];
+  let { reviews }: { reviews: PublicReview[] | null } = $props();
+  const preview = $derived(dev && reviews?.length === 0);
+  const examples: PublicReview[] = dev ? ([
+    ['Inês Martins', 5, 'Precisava de espaço para duas cadeiras e um carrinho de bebé. Fomos ao stand com tudo e experimentámos a bagageira com calma. Foi o que nos ajudou a decidir.'],
+    ['Manuel Costa', 4.5, 'Antes de sair de Viseu pedi um vídeo do interior. Nessa tarde já tinha visto o carro ao pormenor.'],
+    ['Sofia Pinto', 5, 'Entreguei o meu carro à retoma e trouxe o novo no mesmo dia. Trataram de toda a papelada.'],
+    ['Miguel Neves', 4, 'Tinha duas opções em mente e muitas dúvidas. Fizemos as contas aos quilómetros que faço por semana e percebi qual me convinha mais.'],
+    ['Teresa Antunes', 5, 'Foi o meu primeiro carro. Explicaram tudo com paciência.'],
+    ['Rui Almeida', 4.5, 'Uns dias depois da entrega, não conseguia ligar o telemóvel ao carro. Passei no stand e ajudaram-me a configurar tudo.'],
+  ] as const).map(([authorName, rating, text], index) => ({
+    id: 'preview-' + index, avatarVersion: null, authorName, rating, text,
+  })) : [];
+  const items = $derived(preview ? examples : reviews ?? []);
+  let failedAvatars = $state<string[]>([]);
+  let expanded = $state<string | null>(null);
+  let row = $state<HTMLDivElement>();
+  let current = $state(0);
+  let announced = $state(0);
+  const last = $derived(items.length - 1);
 
-  let section: HTMLElement;
-  let visible = false;
-  let pageVisible = true;
-  let expandedReviews: number[] = [];
-  let compactReviews = false;
-  let activeCopies: number[] = [];
-  let track: HTMLDivElement;
-  let viewport: HTMLDivElement;
-  let marquee: ReturnType<typeof brandMarquee>;
-  $: marquee?.update({ paused: expandedReviews.length > 0 });
-  let interaction = 0;
-  let readingCard: HTMLElement | null = null;
-
-  function revealCard(card: HTMLElement) {
-    const bounds = viewport.getBoundingClientRect();
-    const selected = card.getBoundingClientRect();
-    const inset = innerWidth > 1100 ? 16 : Math.max(20, Math.min(52, innerWidth * 0.05));
-    const shift = reviewRevealOffset(
-      selected.left,
-      selected.right,
-      bounds.left,
-      bounds.right,
-      inset,
-    );
-    if (matchMedia('(max-width: 700px), (min-width: 1101px)').matches) {
-      viewport.scrollBy({
-        left: -shift,
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-      return;
-    }
-    const current = parseFloat(getComputedStyle(track).translate) || 0;
-    track.style.translate = `${current + shift}px`;
-  }
-
-  async function toggleReview(index: number, duplicate: boolean, event: MouseEvent) {
-    const card = (event.currentTarget as HTMLElement).closest('article')!;
-    const opening = !expandedReviews.includes(index);
-    activeCopies = duplicate
-      ? [...activeCopies.filter((value) => value !== index), index]
-      : activeCopies.filter((value) => value !== index);
-    expandedReviews = expandedReviews.includes(index)
-      ? expandedReviews.filter((value) => value !== index)
-      : [...expandedReviews, index];
-    const version = ++interaction;
+  async function toggle(id: string, button: HTMLButtonElement) {
+    const closing = expanded === id;
+    expanded = closing ? null : id;
     await tick();
-    if (version !== interaction || (innerWidth > 1100 && reviews.length <= 3)) return;
-    if (!expandedReviews.length) {
-      readingCard = null;
-      track.style.translate = '0px';
-      return;
+    const card = button.closest('article');
+    if (closing && card && card.getBoundingClientRect().top < 90) {
+      card.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
     }
-    if (!opening) return;
-    readingCard = card;
-    revealCard(card);
   }
 
-  onMount(() => {
-    const reviewSection = section;
-    if (!reviewSection) return;
-    // The cards and their buttons are already in the HTML. Measure them shortly
-    // before they enter view, or immediately when someone interacts with them.
-    let expansion: ReturnType<typeof reviewExpansion> | undefined;
-    function prepare() {
-      if (expansion || !reviewSection.isConnected) return;
-      approaching.disconnect();
-      marquee = brandMarquee(
-        viewport,
-        { paused: expandedReviews.length > 0 },
-        '(min-width: 1101px)',
-        '(min-width: 1101px)',
-      );
-      expansion = reviewExpansion(track);
-    }
-    const approaching = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) prepare();
+  // Keep the intended destination while a smooth scroll is in flight. Two quick
+  // presses, or a reversal before the midpoint, should both reach the right story.
+  let requested = $state<number | null>(null);
+  const position = $derived(requested ?? current);
+  function goTo(index: number) {
+    if (!row) return;
+    const target = row.children[index] as HTMLElement | undefined;
+    if (!target) return;
+    requested = index;
+    row.scrollTo({ left: target.offsetLeft, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
+  }
+
+  function navigation(track: HTMLDivElement) {
+    const section = track.closest('section')!;
+    const events = new AbortController();
+    const { signal } = events;
+    let timer: ReturnType<typeof setTimeout>;
+    const measure = () => {
+      const step = (track.children[1] as HTMLElement | undefined)?.offsetLeft || track.clientWidth;
+      if (step) current = Math.max(0, Math.min(last, Math.round(track.scrollLeft / step)));
+    };
+    // A long review may extend well past the screen. Bring the incoming
+    // excerpt alongside the lines being read, then keep it there on close.
+    const readingOffset = () => {
+      const bounds = track.getBoundingClientRect();
+      const top = Math.max(88, parseFloat(getComputedStyle(section).scrollMarginTop));
+      return bounds.top < top && bounds.bottom > top ? top - section.getBoundingClientRect().top : 0;
+    };
+    let sliding = false;
+    const settle = () => {
+      clearTimeout(timer);
+      measure();
+      requested = null;
+      announced = current;
+      if (expanded && expanded !== items[current]?.id) {
+        const offset = readingOffset();
+        if (offset > 0) window.scrollBy({ top: -offset, behavior: 'instant' });
+        expanded = null;
+      }
+      sliding = false;
+      track.style.removeProperty('--review-offset');
+    };
+    const scroll = () => {
+      if (expanded && !sliding) {
+        sliding = true;
+        track.style.setProperty('--review-offset', readingOffset() + 'px');
+      }
+      measure();
+      clearTimeout(timer);
+      // A paused finger is not the end of a gesture. Use the debounced
+      // fallback only in browsers without a native scrollend.
+      if (!('onscrollend' in track)) timer = setTimeout(settle, 160);
+    };
+    const keys = (event: KeyboardEvent) => {
+      if (last < 1 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const destinations: Record<string, number> = {
+        ArrowLeft: position - 1, ArrowRight: position + 1, Home: 0, End: last,
+      };
+      const index = destinations[event.key];
+      if (index === undefined) return;
+      event.preventDefault();
+      if (track.contains(document.activeElement)) track.focus({ preventScroll: true });
+      goTo(index);
+    };
+    const resize = new ResizeObserver(measure);
+    resize.observe(track);
+    track.addEventListener('scroll', scroll, { passive: true, signal });
+    track.addEventListener('scrollend', settle, { signal });
+    section.addEventListener('keydown', keys, { signal });
+    measure();
+    return {
+      destroy() {
+        clearTimeout(timer);
+        resize.disconnect();
+        events.abort();
       },
-      { rootMargin: '600px 0px' },
-    );
-    approaching.observe(reviewSection);
-    reviewSection.addEventListener('focusin', prepare, true);
-    reviewSection.addEventListener('pointerdown', prepare, true);
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry?.isIntersecting ?? false;
-    });
-    observer.observe(reviewSection);
-    const updateVisibility = () => {
-      pageVisible = !document.hidden;
     };
-    updateVisibility();
-    document.addEventListener('visibilitychange', updateVisibility);
-    const compactWidth = matchMedia('(max-width: 700px)');
-    compactReviews = compactWidth.matches;
-    const resize = () => {
-      compactReviews = compactWidth.matches;
-      ++interaction;
-      if (innerWidth > 1100 || innerWidth <= 700) {
-        track.style.translate = '0px';
-        activeCopies = [];
-        readingCard = null;
-      } else if (readingCard && expandedReviews.length) revealCard(readingCard);
-      else track.style.translate = '0px';
-    };
-    window.addEventListener('resize', resize);
-    return () => {
-      approaching.disconnect();
-      reviewSection.removeEventListener('focusin', prepare, true);
-      reviewSection.removeEventListener('pointerdown', prepare, true);
-      expansion?.destroy();
-      marquee?.destroy();
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', updateVisibility);
-      window.removeEventListener('resize', resize);
-    };
-  });
+  }
 </script>
 
-{#if reviews.length}
-  <section class="reviews" class:carousel={reviews.length > 3} bind:this={section} aria-labelledby="reviews-heading">
-    <div class="heading">
-      <h2 id="reviews-heading">
-        <span class="wide-heading">Quem veio, conta.</span>
-        <span class="phone-heading">Avaliações<span>.</span></span>
-      </h2>
-    </div>
-    <div class="review-viewport" bind:this={viewport}>
-      <div
-        id="reviews-track"
-        class="review-track"
-        class:awaiting-size={!marquee}
-        bind:this={track}
-        class:paused={!visible || !pageVisible || expandedReviews.length > 0}
-      >
-        {#each [false, true] as duplicate}
-          <div
-            class="review-grid"
-            class:duplicate
-            data-brand-primary={!duplicate ? true : undefined}
-          >
-            {#each reviews as review, index}
-              {@const preview = reviewExcerpt(review.text, compactReviews ? 64 : undefined)}
-              {@const expanded = expandedReviews.includes(index)}
-              {@const text = expanded ? review.text : preview.text}
-              {@const lastSpace = text.lastIndexOf(' ')}
-              {@const previewSpace = preview.text.lastIndexOf(' ')}
-              <article
-                data-review-card
-                aria-hidden={duplicate !== activeCopies.includes(index) ? 'true' : undefined}
-              >
+{#if items.length}
+  <section class="reviews" id="avaliacoes" aria-labelledby="reviews-heading">
+    <picture class="hills" aria-hidden="true">
+      <source media="(max-width: 700px)" srcset={valley} />
+      <img src={hills} width="2172" height="724" alt="" loading="lazy" decoding="async" />
+    </picture>
+    <div class="frame">
+      <div class="heading">
+        <h2 id="reviews-heading"><span class="wide">O que dizem os nossos clientes</span><span class="narrow">Avaliações</span><span class="stop">.</span></h2>
+        {#if last > 0}
+          <div class="controls">
+            <button type="button" aria-controls="reviews-track" aria-label="Avaliação anterior"
+              aria-disabled={position === 0} onclick={() => goTo(position - 1)}>
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+            <span class="counter" aria-hidden="true">{String(current + 1).padStart(2, '0')}<span>/</span>{String(items.length).padStart(2, '0')}</span>
+            <button type="button" aria-controls="reviews-track" aria-label="Avaliação seguinte"
+              aria-disabled={position === last} onclick={() => goTo(position + 1)}>
+              <ArrowRight size={20} aria-hidden="true" />
+            </button>
+            <span class="status" role="status" aria-atomic="true">
+              {announced + 1} de {items.length} · {items[announced]?.authorName}
+            </span>
+          </div>
+        {/if}
+      </div>
+      {#key items}
+        <div class="review-window">
+          <div class="review-grid" id="reviews-track" role="group" aria-labelledby="reviews-heading"
+            tabindex="-1" bind:this={row} use:navigation use:reviewExpansion={expanded}>
+            {#each items as review, index (review.id)}
+              {@const excerpt = reviewExcerpt(review.text, 184)}
+              {@const compact = reviewExcerpt(review.text, 128)}
+              {@const open = expanded === review.id}
+              <article data-review-card class:waiting={expanded !== null && !open} aria-label={'Avaliação ' + (index + 1) + ' de ' + items.length}>
                 <div class="review-content">
-                  <div class="review-header">
-                    <div class="review-top">
-                      <span class="stars" role="img" aria-label={`${review.rating} de 5 estrelas`}
-                        >{'★'.repeat(Math.floor(review.rating))}{#if review.rating % 1}<span
-                            class="half-star"
-                            aria-hidden="true">☆</span
-                          >{/if}<span class="empty">{'☆'.repeat(5 - Math.ceil(review.rating))}</span
-                        ></span
-                      >
-                      <span class="quote" aria-hidden="true">“</span>
-                    </div>
-                    <div class="review-person">
-                      <span class="avatar" aria-hidden="true">
-                        {#if review.avatarVersion && !failedAvatars.includes(review.id)}
-                          <img
-                            src={reviewAvatarUrl(PUBLIC_BACKEND_URL, review)}
-                            alt=""
-                            width="44"
-                            height="44"
-                            loading="lazy"
-                            on:error={() => (failedAvatars = [...failedAvatars, review.id])}
-                          />
-                        {:else}{reviewInitials(review.authorName)}{/if}
-                      </span>
-                      <div class="person-meta">
-                        <h3>{review.authorName}</h3>
-                        <span
-                          class="verification"
-                          title="Review de origem Google inserida manualmente pelo stand; sem sincronização ou verificação automática."
-                        >
-                          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"
-                            ><text x="1" y="10" fill="currentColor" font-size="11" font-weight="700"
-                              >G</text
-                            ></svg
-                          >
-                          Google
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    class="review-copy"
-                    id={`review-text-${duplicate ? 'copy' : 'original'}-${index}`}
-                  >
-                    <p>
-                      {#if preview.truncated}{text.slice(0, lastSpace + 1)}<span
-                          class="review-ending"
-                          >{text.slice(lastSpace + 1)}{' '}
-                          <button
-                            type="button"
-                            class="review-more"
-                            aria-expanded={expanded}
-                            aria-controls={`review-text-${duplicate ? 'copy' : 'original'}-${index}`}
-                            aria-label={`${expanded ? 'Ver menos' : 'Ver mais'} da avaliação de ${review.authorName}`}
-                            tabindex={duplicate !== activeCopies.includes(index) ? -1 : 0}
-                            on:click={(event) => toggleReview(index, duplicate, event)}
-                            >{expanded ? 'Ver menos' : 'Ver mais'}</button
-                          >
-                        </span>{:else}{text}{/if}
-                    </p>
+                  {#snippet summary()}
+                    <span class="wide">{excerpt.text}</span><span class="narrow">{compact.text}</span>
+                  {/snippet}
+                  <div class="review-copy">
+                    <blockquote id={'review-text-' + index}>
+                      {#if open || !compact.truncated}
+                        {review.text}
+                      {:else}
+                        <span class="excerpt">{@render summary()}</span><span class="full">{review.text}</span>
+                      {/if}
+                    </blockquote>
+                    {#if compact.truncated}
+                      <button class="review-more" class:phoneOnly={!open && !excerpt.truncated} type="button"
+                        tabindex={index === current ? 0 : -1}
+                        aria-expanded={open} aria-controls={'review-text-' + index}
+                        aria-label={(open ? 'Ver menos' : 'Ver mais') + ' da avaliação de ' + review.authorName}
+                        onclick={(event) => toggle(review.id, event.currentTarget)}
+                      >{open ? 'Ver menos' : 'Ver mais'}</button>
+                    {/if}
                   </div>
                   <div class="review-copy review-baseline" aria-hidden="true">
-                    <p>
-                      {#if preview.truncated}{preview.text.slice(0, previewSpace + 1)}<span
-                          class="review-ending"
-                          >{preview.text.slice(previewSpace + 1)}{' '}<span class="review-more"
-                            >Ver mais</span
-                          ></span
-                        >{:else}{preview.text}{/if}
-                    </p>
+                    <blockquote>{@render summary()}</blockquote>
+                    {#if compact.truncated}<span class="baseline-link" class:phoneOnly={!excerpt.truncated}>Ver mais</span>{/if}
                   </div>
+                </div>
+                <div class="review-footer">
+                  <span class="avatar" aria-hidden="true">
+                    {#if review.avatarVersion && !failedAvatars.includes(review.id)}
+                      <img src={reviewAvatarUrl(PUBLIC_BACKEND_URL, review)} alt="" width="44" height="44"
+                        loading="lazy" onerror={() => (failedAvatars = [...failedAvatars, review.id])} />
+                    {:else}
+                      {reviewInitials(review.authorName)}
+                    {/if}
+                  </span>
+                  <div class="signature">
+                    <strong>{review.authorName}</strong>
+                    {#if preview}
+                      <span class="source">Exemplo fictício</span>
+                    {:else}
+                      <span class="source" title="Avaliação do Google inserida pelo stand, sem verificação automática.">Google</span>
+                    {/if}
+                  </div>
+                  <span class="stars" role="img" aria-label={String(review.rating).replace('.', ',') + ' de 5 estrelas'}>
+                    {#each [0, 1, 2, 3, 4] as n}
+                      <span class="star" style:--filled={Math.min(1, Math.max(0, review.rating - n)) * 100 + '%'}>
+                        <Star aria-hidden="true" fill="currentColor" strokeWidth={1} />
+                        <Star aria-hidden="true" fill="currentColor" strokeWidth={1} />
+                      </span>
+                    {/each}
+                  </span>
                 </div>
               </article>
             {/each}
           </div>
-        {/each}
-      </div>
+        </div>
+      {/key}
     </div>
   </section>
+{:else if reviews === null}
+  <div class="review-link">
+    <p>Não foi possível carregar as avaliações.</p>
+    {#if standContact.directionsUrl}
+      <a href={standContact.directionsUrl} target="_blank" rel="noopener noreferrer">
+        Ver no Google Maps <ArrowUpRight size={17} aria-hidden="true" />
+      </a>
+    {/if}
+  </div>
 {/if}
 
 <style>
   .reviews {
-    width: var(--site-frame);
-    max-width: var(--site-frame-max);
-    margin: auto;
-    padding-block: var(--site-space-section);
+    --star-fill: #f0bf61;
+    --star-empty: #69696c;
+    position: relative;
+    isolation: isolate;
+    color: var(--text);
+    scroll-margin-top: var(--nav-visible-height, 80px);
   }
-  .phone-heading { display: none; }
-  .heading {
-    margin-bottom: var(--site-space-heading, 36px);
+  .hills {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    max-height: 640px;
+    mask-image: linear-gradient(transparent, #0005 35%, #000b 64%, black 76%, transparent);
   }
-  p,
-  h2,
-  h3 {
-    margin: 0;
+  .hills img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 45%;
+    filter: saturate(.72);
   }
-  h2 {
-    max-width: 21ch;
-    font-size: max(32px, calc(var(--site-title-section, 48px) * 0.9));
-    line-height: 1.12;
-    letter-spacing: -0.05em;
-    font-weight: 500;
-    text-wrap: balance;
+  .hills::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, var(--bg) 2%, transparent 33%, var(--bg) 65%);
+    opacity: .73;
   }
-  .review-grid {
+  :global(html[data-theme='light']) .reviews { --star-fill: #744400; --star-empty: #bdbdb7; }
+  :global(html[data-theme='light']) .hills { opacity: .74; }
+  :global(html[data-theme='light']) .hills::after { opacity: .88; }
+  .frame, .review-link {
+    width: min(var(--site-frame), var(--site-frame-max));
+    margin-inline: auto;
+  }
+  .frame {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    gap: clamp(36px, 5vw, 88px);
+    padding-block: clamp(68px, 6.6vw, 118px) clamp(108px, 10.1vw, 162px);
     align-items: start;
   }
-  .awaiting-size .review-grid {
-    grid-auto-rows: 1fr;
-    align-items: stretch;
+  .heading { display: grid; gap: clamp(26px, 2.4vw, 40px); justify-items: start; }
+  h2 {
+    margin: 0;
+    max-width: 13.5ch;
+    font: var(--site-heading-weight) clamp(32px, 3.35vw, 54px)/1.08 var(--site-font);
+    letter-spacing: var(--site-heading-track);
+    text-wrap: balance;
   }
-  .duplicate {
-    display: none;
+  #reviews-heading { scroll-margin-top: calc(var(--nav-visible-height, 80px) + 32px); }
+  .stop { color: var(--red); }
+  .controls, .review-footer, .stars, .review-link, .review-link a { display: flex; align-items: center; }
+  .controls { gap: 16px; }
+  .controls button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: inherit;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    background: transparent;
+    cursor: pointer;
+  }
+  .controls [aria-disabled='true'] { opacity: .44; cursor: default; }
+  .counter {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    font: 500 14px/1.2 var(--site-font);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.025em;
+  }
+  .counter span { opacity: .55; }
+  .status { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; }
+  .review-window { min-width: 0; }
+  .review-grid {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(32px, 6vw, 100px);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+  :global(.design[data-interactive]) .review-grid { scrollbar-width: none; }
+  .review-link { gap: 8px 20px; flex-wrap: wrap; padding-top: 40px; }
+  .review-link p { font: 400 15px/1.45 var(--site-font); margin: 0; }
+  .review-link a { min-height: 44px; gap: 6px; color: inherit; text-decoration: none; }
+  .review-more, .baseline-link {
+    display: inline-block;
+    min-height: 36px;
+    padding: 5px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 500 15px/1.35 var(--site-font);
+    letter-spacing: -.02em;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-color: color-mix(in srgb, currentColor 44%, transparent);
+    cursor: pointer;
+    margin-left: .5em;
+    white-space: nowrap;
   }
   article {
+    flex: none;
+    width: 100%;
     min-width: 0;
-    box-sizing: border-box;
-    padding: clamp(26px, 2.3vw, 34px) clamp(20px, 1.7vw, 26px);
-    background: var(--site-panel-bg);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-  }
-  article {
     display: flex;
     flex-direction: column;
-    justify-content: flex-start;
+    justify-content: center;
+    scroll-snap-align: start;
+    scroll-margin-top: 114px;
   }
-  .review-content {
-    position: relative;
-    display: flow-root;
-    flex-shrink: 0;
-    width: 100%;
+  article.waiting > * { translate: 0 calc(var(--review-offset, 0px) - var(--review-inset, 0px)); }
+  .review-content { position: relative; flex-shrink: 0; }
+  .review-copy { font-size: 0; }
+  blockquote {
+    display: inline;
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    font: 400 clamp(22px, 1.93vw, 32px)/1.41 var(--site-font);
+    letter-spacing: -.031em;
+    text-wrap: pretty;
   }
-  .review-baseline {
-    position: absolute;
-    inset: 0 0 auto;
-    visibility: hidden;
-    pointer-events: none;
-  }
-  .stars {
-    display: block;
-    color: #b8860b;
-    font-size: 15px;
-    letter-spacing: 0.15em;
-    margin-bottom: 20px;
-  }
-  :global(:where(html)[data-theme='dark']) .stars {
-    color: #e8b94f;
-  }
-  .empty {
-    color: inherit;
-  }
-  .half-star {
-    position: relative;
-    display: inline-block;
-  }
-  .half-star::after {
-    content: '★';
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 50%;
-    overflow: hidden;
-  }
-  .review-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 20px;
-  }
-  .review-header {
-    display: contents;
-  }
-  .review-top .stars {
-    margin-bottom: 0;
-  }
-  .quote {
-    color: var(--muted);
-    opacity: 0.35;
-    font-family: Georgia, serif;
-    font-size: 42px;
-    line-height: 0.7;
-  }
-  .review-person {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    margin-bottom: 16px;
+  blockquote::before { content: '“'; }
+  blockquote::after { content: '”'; }
+  .review-baseline { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
+  .review-footer { padding-top: clamp(22px, 2vw, 36px); gap: 14px; flex-shrink: 0; }
+  .signature { display: grid; gap: 3px; min-width: 0; }
+  strong {
+    overflow-wrap: anywhere;
+    font: var(--site-heading-weight) clamp(16px, 1.18vw, 19px)/1.25 var(--site-font);
+    letter-spacing: -.025em;
   }
   .avatar {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
     border-radius: 50%;
-    background: color-mix(in srgb, var(--text) 6%, transparent);
-    color: var(--muted);
-    font-size: 11px;
-    letter-spacing: 0.02em;
+    font: 500 14px/1 var(--site-font);
+    letter-spacing: -.04em;
   }
-  .review-person h3 {
-    margin-bottom: 0;
+  .avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+  .source {
+    font: 430 13px/1.3 var(--site-font);
+    letter-spacing: -.01em;
+    color: color-mix(in srgb, var(--text) 92%, var(--bg));
   }
-  .verification {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 5px;
-    color: #637b6d;
-    font-size: 10px;
+  .stars { gap: 2px; color: var(--star-fill); margin-left: 12px; }
+  .star { position: relative; display: block; width: 16px; height: 16px; }
+  .star :global(svg) { display: block; width: 100%; height: 100%; color: var(--star-empty); }
+  .star :global(svg:last-child) {
+    position: absolute;
+    inset: 0;
+    color: inherit;
+    clip-path: inset(0 calc(100% - var(--filled)) 0 0);
   }
-  .verification svg {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
+  .narrow, .full { display: none; }
+  @media (min-width: 761px) { .phoneOnly { display: none; } }
+  @media (scripting: none) {
+    .controls, .review-more, .excerpt { display: none; }
+    .review-grid { display: grid; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+    .full { display: inline; }
   }
-  :global(:where(html)[data-theme='dark']) .verification {
-    color: #899e91;
+  :is(a, button, .review-grid):focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+  .review-more:focus-visible { outline-offset: -1px; }
+  @media (hover: hover) {
+    .controls [aria-disabled='false']:hover { background: var(--text); color: var(--bg); }
+    .review-more:hover, .review-link a:hover { text-decoration-color: var(--red); }
   }
-  h3 {
-    font-size: 16px;
-    letter-spacing: -0.02em;
-    font-weight: 500;
-    margin-bottom: 10px;
-  }
-  .review-copy {
-    font-size: var(--site-type-body);
-    line-height: 1.8;
-    color: var(--muted);
-  }
-  .review-ending {
-    white-space: nowrap;
-  }
-  .review-more {
-    display: inline;
-    margin: 0;
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--text);
-    font: inherit;
-    font-size: 0.9em;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .review-more:hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .review-more:focus-visible {
-    outline: 2px solid var(--text);
-    outline-offset: 4px;
-    border-radius: 2px;
-  }
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    article {
-      transition: transform 230ms ease, box-shadow 230ms ease, border-color 230ms ease;
-    }
-    article:hover {
-      transform: translateY(-4px);
-      box-shadow: 0 10px 20px -10px #0003;
-      border-color: color-mix(in srgb, var(--text) 22%, var(--line));
+  @media (prefers-reduced-motion: no-preference) {
+    .controls button { transition: color 240ms, background 300ms, opacity 240ms; }
+    .review-more { transition: text-decoration-color 220ms; }
+    @supports (animation-timeline: view()) {
+      .reviews { view-timeline-name: --reviews; }
+      .hills img {
+        position: relative;
+        top: -15%;
+        height: 130%;
+        animation: panorama linear both;
+        animation-timeline: --reviews;
+      }
     }
   }
-  .review-header {
-    position: relative;
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    grid-template-areas: 'avatar person stars';
-    gap: 10px;
-    align-items: center;
-    margin-bottom: 16px;
+  @keyframes panorama {
+    from { transform: translateY(-11%); }
+    to { transform: translateY(11%); }
   }
-  .review-top,
-  .review-person {
-    display: contents;
+  @media (max-width: 920px) {
+    .frame { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 28px; }
+    .stars { margin-left: auto; }
   }
-  .person-meta {
-    grid-area: person;
-    min-width: 0;
-  }
-  .avatar {
-    grid-area: avatar;
-  }
-  .avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: inherit;
-  }
-  .quote {
-    display: none;
-  }
-  .stars {
-    grid-area: stars;
-    justify-self: end;
-    font-size: 14px;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
+  @media (max-width: 760px) {
+    .frame { grid-template-columns: minmax(0, 1fr); gap: 22px; padding-block: 50px 94px; }
+    .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .hills { mask-image: linear-gradient(transparent, #0005 23%, #0007 65%, #0009 78% 82%, #0007 87%, #0003 94%, transparent); }
+    .hills::after {
+      background: linear-gradient(112deg, var(--bg) 8%, transparent 76%),
+        radial-gradient(ellipse 52% 28% at 68% 68%, color-mix(in srgb, var(--bg) 47%, transparent), transparent);
+    }
+    .hills img { object-position: center 42%; }
+    .narrow { display: inline; }
+    .wide { display: none; }
+    .controls { gap: 10px; }
+    .counter { gap: 6px; font-size: 13px; }
+    .review-footer { padding-top: 20px; gap: 12px; }
+    .signature { gap: 2px; }
+    .avatar { width: 38px; height: 38px; font-size: 13px; }
+    blockquote { font-size: clamp(19px, 5.55vw, 24px); }
+    .review-more, .baseline-link { font-size: 14px; }
   }
   @media (max-width: 700px) {
-    .review-header {
-      grid-template-columns: 36px minmax(0, 1fr) auto;
-      gap: 8px;
-    }
-    .avatar {
-      width: 36px;
-      height: 36px;
-    }
-    .review-person h3 {
-      font-size: 15px;
-    }
-    .stars {
-      font-size: 12px;
-      letter-spacing: 0;
-    }
+    .star { width: 14px; height: 14px; }
   }
-  @keyframes reviews-pass {
-    to {
-      transform: translateX(-50%);
-    }
-  }
-  @media (max-width: 1100px) {
-    .reviews {
-      width: 100%;
-      max-width: none;
-    }
-    .heading {
-      width: var(--site-frame);
-      max-width: var(--site-frame-max);
-      margin-inline: auto;
-    }
-    .review-viewport {
-      --edge-fade: clamp(20px, 5vw, 52px);
-      overflow: hidden;
-      padding-block: 20px 30px;
-      margin-block: -13px -18px;
-      mask-image: linear-gradient(
-        to right,
-        transparent,
-        #000 var(--edge-fade),
-        #000 calc(100% - var(--edge-fade)),
-        transparent
-      );
-      -webkit-mask-image: linear-gradient(
-        to right,
-        transparent,
-        #000 var(--edge-fade),
-        #000 calc(100% - var(--edge-fade)),
-        transparent
-      );
-    }
-    .review-track {
-      display: flex;
-      width: max-content;
-      animation: reviews-pass 42s linear infinite;
-    }
-    .review-track.paused,
-    .review-viewport:active .review-track,
-    .review-viewport:has(:focus-visible) .review-track {
-      animation-play-state: paused;
-    }
-    .review-grid,
-    .duplicate {
-      display: flex;
-      flex: none;
-      gap: 16px;
-      padding-right: 16px;
-    }
-    article {
-      flex: 0 0 auto;
-      width: clamp(270px, 42vw, 360px);
-      box-sizing: border-box;
-    }
-  }
-  @media (max-width: 1100px) and (prefers-reduced-motion: no-preference) {
-    .review-track {
-      transition: translate 320ms cubic-bezier(0.215, 0.61, 0.355, 1);
-    }
-  }
-  @media (max-width: 1100px) and (hover: hover) {
-    .review-viewport:hover .review-track {
-      animation-play-state: paused;
-    }
-  }
-  @media (max-width: 700px) {
-    .wide-heading { display: none; }
-    .phone-heading { display: inline; }
-    .phone-heading span { color: var(--red); }
-    /* Leave reading and horizontal movement under the visitor's control. */
-    .review-viewport {
-      overflow-x: auto;
-      padding-inline: var(--phone-gutter, 20px);
-      scroll-padding-inline: var(--phone-gutter, 20px);
-      scroll-snap-type: x mandatory;
-      overscroll-behavior-x: contain;
-      mask-image: none;
-      -webkit-mask-image: none;
-      scrollbar-width: none;
-    }
-    .review-grid { padding-right: 0; }
-    article { scroll-snap-align: start; }
-    .review-grid > article:only-child { width: calc(100vw - 2 * var(--phone-gutter, 20px)); }
-    .review-viewport::-webkit-scrollbar {
-      display: none;
-    }
-    .review-track {
-      animation: none;
-      transition: none;
-    }
-    .duplicate {
-      display: none;
-    }
-    article {
-      width: min(78vw, 316px);
-      padding: 16px 18px;
-    }
-    .review-header {
-      margin-bottom: 10px;
-    }
-    .review-copy {
-      font-size: 14px;
-      line-height: 1.6;
-    }
-    .review-ending {
-      white-space: normal;
-    }
-    .review-more {
-      display: block;
-      width: max-content;
-      min-height: 44px;
-      margin-top: 4px;
-      text-align: left;
-    }
-  }
-  @media (max-width: 1100px) and (prefers-reduced-motion: reduce) {
-    .review-track {
-      animation: none;
-    }
-    .duplicate {
-      display: none;
-    }
-    .review-viewport {
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      mask-image: none;
-      -webkit-mask-image: none;
-    }
-    .review-grid {
-      padding-right: 0;
-    }
-    article {
-      scroll-snap-align: start;
-    }
-  }
-
-  @media (min-width: 1101px) {
-    .carousel .review-viewport {
-      container-type: inline-size;
-      overflow-x: auto;
-      scrollbar-width: none;
-      padding: 24px 16px 32px;
-      margin: -24px -16px -32px;
-      scroll-padding-inline: 16px;
-      mask-image: linear-gradient(to right, transparent, #000 15px, #000 calc(100% - 15px), transparent);
-    }
-    .carousel .review-track {
-      display: flex;
-      width: max-content;
-    }
-    .carousel .review-grid {
-      display: flex;
-      flex: none;
-      padding-right: 20px;
-    }
-    .carousel article {
-      width: calc((100cqi - 40px) / 3);
-      flex: none;
-    }
-    .carousel .review-grid.duplicate {
-      display: none;
-    }
-    .carousel .review-viewport:global([data-brand-loop='true']) .duplicate {
-      display: flex;
-    }
-    @media (prefers-reduced-motion: reduce), (scripting: none) {
-      .carousel .review-grid { padding-right: 0; }
-      .carousel .review-viewport { scrollbar-width: auto; }
-      .carousel article { scroll-snap-align: start; }
-      .carousel .review-viewport { scroll-snap-type: x proximity; }
-    }
+  @media (max-width: 359px) {
+    .controls { gap: 4px; }
+    .counter { gap: 3px; font-size: 12px; }
+    .review-footer { gap: 8px; }
+    strong { font-size: 15px; }
   }
 </style>

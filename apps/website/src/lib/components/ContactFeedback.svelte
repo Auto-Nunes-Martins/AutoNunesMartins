@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import { X } from 'lucide-svelte';
   import { NOTIFICATION_DURATION } from '$lib/notifications';
   import type { createContactForm } from '$lib/contactForm.svelte';
@@ -40,8 +39,18 @@
     let departure: Animation | undefined;
     const pauses = new Set<string>();
     const dialog = node.closest('dialog');
-    const originalParent = node.parentElement;
-    submitButton = node.closest('form')?.querySelector<HTMLButtonElement>('[type="submit"]') ?? null;
+    submitButton = dialog?.querySelector<HTMLButtonElement>('[type="submit"]') ?? null;
+    const shell = node.parentElement;
+    const panel = dialog?.querySelector<HTMLElement>('.contact-panel');
+    const keepPosition = () => {
+      shell?.style.setProperty('--notice-offset', node.getBoundingClientRect().height / 2 + 'px');
+      if (panel && submitButton && panel.scrollHeight - panel.clientHeight - panel.scrollTop <= node.offsetHeight + 24) {
+        panel.scrollTop = panel.scrollHeight;
+      }
+    };
+    keepPosition();
+    const observer = new ResizeObserver(keepPosition);
+    observer.observe(node);
     const start = () => {
       if (pauses.size || timer || departure) return;
       deadline = Date.now() + remaining;
@@ -53,7 +62,7 @@
         }
         node.inert = true;
         departure = node.animate(
-          [{ opacity: 1 }, { opacity: 0, translate: '0 -6px' }],
+          [{ opacity: 1 }, { opacity: 0 }],
           { duration: 280, easing: 'ease-in-out', fill: 'forwards' },
         );
         void departure.finished.then(() => {
@@ -79,28 +88,6 @@
     const closed = () => {
       dismissed = true;
     };
-    const position = () => {
-      const header = document.querySelector('.stand-header')?.getBoundingClientRect();
-      node.style.setProperty(
-        '--contact-toast-top',
-        dialog?.open
-          ? '12px'
-          : `${Math.max(12, Math.min(window.innerHeight - 180, (header?.bottom ?? 0) + 12))}px`,
-      );
-      if (dialog?.open) {
-        const notice = node.getBoundingClientRect();
-        const close = dialog.querySelector('.dialog-close')?.getBoundingClientRect();
-        if (
-          close &&
-          notice.left < close.right &&
-          notice.right > close.left &&
-          notice.top < close.bottom &&
-          notice.bottom > close.top
-        ) {
-          node.style.setProperty('--contact-toast-top', `${close.bottom + 12}px`);
-        }
-      }
-    };
     const entered = (event: PointerEvent) => { if (event.pointerType !== 'touch') pause('pointer'); };
     const left = (event: PointerEvent) => { if (event.pointerType !== 'touch') resume('pointer'); };
     const focused = () => pause('focus'),
@@ -109,45 +96,25 @@
       };
     window.dispatchEvent(new CustomEvent('anm-contact-toast', { detail: node }));
     window.addEventListener('anm-contact-toast', otherToast);
-    window.addEventListener('scroll', position, { passive: true });
-    window.addEventListener('resize', position);
     dialog?.addEventListener('close', closed);
     node.addEventListener('pointerenter', entered);
     node.addEventListener('pointerleave', left);
     node.addEventListener('focusin', focused);
     node.addEventListener('focusout', blurred);
-    position();
-    void tick().then(() => {
-      if (!alive) return;
-      try {
-        node.showPopover();
-      } catch {
-        // Older browsers still get an out-of-flow notice above the page or native dialog.
-        node.removeAttribute('popover');
-        (dialog?.open ? dialog : document.body).append(node);
-      }
-      position();
-      start();
-    });
+    start();
     return {
       destroy() {
         alive = false;
+        observer.disconnect();
+        shell?.style.removeProperty('--notice-offset');
         clearTimeout(timer);
         departure?.cancel();
         window.removeEventListener('anm-contact-toast', otherToast);
-        window.removeEventListener('scroll', position);
-        window.removeEventListener('resize', position);
         dialog?.removeEventListener('close', closed);
         node.removeEventListener('pointerenter', entered);
         node.removeEventListener('pointerleave', left);
         node.removeEventListener('focusin', focused);
         node.removeEventListener('focusout', blurred);
-        try {
-          node.hidePopover();
-        } catch {
-          /* Fallback or already closed. */
-        }
-        if (node.parentElement !== originalParent) node.remove();
       },
     };
   }
@@ -155,7 +122,7 @@
 
 {#if !dismissed && (success || submission.state.phase === 'error' && submission.state.kind !== 'validation-local')}
   {#key submission.state.phase + submission.state.kind + submission.state.error}
-    <aside class="contact-toast notice-palette public-notice-card" class:error={!success} popover="manual" use:toast data-contact-feedback role={success ? 'status' : 'alert'} aria-atomic="true">
+    <aside class="contact-toast notice-palette public-notice-card" class:error={!success} use:toast data-contact-feedback role={success ? 'status' : 'alert'} aria-atomic="true">
       <p class="public-notice-message"><strong>{title}</strong>{' '}<span>{message}</span></p>
       <button type="button" class="public-notice-close" aria-label="Fechar aviso de envio" onclick={close}><X size={18} aria-hidden="true" /></button>
     </aside>
@@ -164,52 +131,49 @@
 
 <style>
   .contact-toast {
+    --notice-bg: #f9faf8;
+    --notice-glass: #f9faf8f8;
     --contact-accent: #28735a;
     --notice-border: color-mix(in srgb, var(--contact-accent) 33%, var(--notice-line));
-    --notice-surface: color-mix(in srgb, var(--contact-accent) 10%, var(--notice-bg));
-    --notice-glass-surface: color-mix(in srgb, var(--contact-accent) 10%, var(--notice-glass));
-    position: fixed;
-    inset: auto;
-    top: max(var(--contact-toast-top, 100px), env(safe-area-inset-top));
-    left: 50vw;
-    transform: translateX(-50%);
-    z-index: 100;
-    width: min(848px, calc(100vw - 24px));
-    max-height: min(200px, calc(100dvh - 32px));
+    --notice-surface: color-mix(in srgb, var(--contact-accent) 12%, var(--notice-bg));
+    --notice-glass-surface: color-mix(in srgb, var(--contact-accent) 12%, var(--notice-glass));
+    width: 100%;
+    max-height: min(30dvh, 130px);
     overflow: auto;
-    box-sizing: border-box;
     margin: 0;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    box-shadow: none;
+    padding: 8px 10px 8px var(--field-pad);
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 8px;
   }
-  .contact-toast:popover-open {
-    display: grid;
-  }
-  .contact-toast[popover]:not(:popover-open) {
-    display: none;
-  }
+  .contact-toast .public-notice-message { font-size: 14px; line-height: 1.4; }
+  .contact-toast .public-notice-close { width: 44px; margin: 0; align-self: center; }
   .contact-toast.error { --contact-accent: #ad4351; }
-  :global(html[data-theme='dark']) .contact-toast { --contact-accent: #92cdab; }
+  :global(html[data-theme='dark']) .contact-toast { --notice-glass: #191a1cf8; --contact-accent: #92cdab; }
   :global(html[data-theme='dark']) .contact-toast.error { --contact-accent: #efa1ac; }
   :global(.public-contact-form .contact-field-shell) {
     position: relative;
   }
   :global(.public-contact-form .contact-field-error) {
     position: absolute;
-    top: calc(100% + 1px);
+    top: calc(100% + 3px);
     left: 0;
     right: 0;
-    height: 14px;
+    height: 15px;
     display: block;
     margin: 0;
     padding: 0;
-    color: #ff626b;
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 400;
-    letter-spacing: 0;
+    color: #ff949d;
+    font-size: 12px;
+    line-height: 15px;
+    font-weight: 500;
+    letter-spacing: var(--site-copy-track);
     overflow-wrap: normal;
   }
   :global(html[data-theme='light'] .contact-dialog .contact-field-error) {
-    color: #c70511;
+    color: #a90014;
   }
   :global(.public-contact-form .contact-field-error:empty) {
     visibility: hidden;

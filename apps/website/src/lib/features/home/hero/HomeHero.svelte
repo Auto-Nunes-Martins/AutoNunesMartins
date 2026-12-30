@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
-  import { backgroundCycle, type Selection } from '../sceneCombinations';
   import MobileCatalog from './MobileCatalog.svelte';
   import { MapPin, ArrowUpRight, ArrowDown, CalendarDays, Gauge, Fuel } from 'lucide-svelte';
   import { photoSwipe } from '$lib/photoSwipe';
-  import { highlightPhotoDimensions, type PublicHighlights } from '$lib/homepageHighlights';
+  import StandSelection from '../StandSelection.svelte';
+  import { featuredItems, highlightPhotoDimensions, type PublicHighlights } from '$lib/homepageHighlights';
   import {
     type PublicCatalog,
     publicPhoto,
@@ -19,7 +18,7 @@
   import FeaturedPhoto from './FeaturedPhoto.svelte';
   import { cardPhoto, cardPhotoSet } from '$lib/vehiclePhotoSources';
   import { usePublicTheme } from '$lib/publicTheme';
-  import { roadScenes } from '../roadScenes';
+  import { heroBackdrop as background, desktopHeroSizes } from './heroBackdrops';
   import './homeHero.css';
   import './homeHeroLayout.css';
   import './featuredCard.css';
@@ -33,16 +32,14 @@
   import { portraitHeroSizes } from './mobileHero';
 
   let {
-    scene = backgroundCycle[0]!.hero,
-    onrotate,
     homeHighlights,
+    standSelection = [],
     stockVehicles = [],
     brands = [],
     models = [],
   }: {
-    scene?: number;
-    onrotate?: (next: Selection) => void;
     homeHighlights?: PublicHighlights | Promise<PublicHighlights>;
+    standSelection?: readonly PublicVehicle[];
     brands?: PublicBrandDirectory['brands'];
     models?: PublicCatalog['facets']['models'];
     stockVehicles?: readonly PublicVehicle[];
@@ -59,7 +56,7 @@
         : undefined
       : homeHighlights,
   );
-  const items = $derived(highlights?.items ?? []);
+  const items = $derived(highlightsPending ? [] : featuredItems(highlights?.items ?? [], standSelection));
   const prices = $derived(
     items
       .filter((item) => item.vehicle.price !== null)
@@ -97,79 +94,6 @@
   const firstImage = $derived(items[0] ? publicPhoto(items[0].vehicle, items[0].photoIndex) : '');
   const firstDimensions = $derived(highlightPhotoDimensions(items[0], stockVehicles));
   const requestedDimensions = $derived(highlightPhotoDimensions(requested, stockVehicles));
-  const background = $derived(roadScenes.hero[scene] ?? roadScenes.hero[0]!);
-  let landscape: HTMLDivElement;
-  let visible = $state(false);
-  let incoming = $state<number>();
-  let started = $state(false);
-
-  onMount(() => {
-    let inView = false;
-    const sync = () => { visible = inView && !document.hidden; };
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = !!entry?.isIntersecting;
-      sync();
-    });
-    observer.observe(landscape);
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', sync);
-    };
-  });
-
-  // Preserve the server-rendered picture until its successor has decoded.
-  // Vehicle selection, filters and autoplay have separate lifetimes.
-  $effect(() => {
-    const rotate = onrotate;
-    if (!rotate || !visible || reducedMotion) return;
-    let position = backgroundCycle.findIndex(item => item.hero === scene);
-    const current = scene;
-    let cancelled = false;
-    let fade: Animation | undefined;
-    const interval = 12_000;
-    let timer = setTimeout(advance, interval);
-    async function advance() {
-      position = (position + 1) % backgroundCycle.length;
-      const next = backgroundCycle[position]!;
-      if (next.hero === current) {
-        timer = setTimeout(advance, interval);
-        return;
-      }
-      started = true;
-      incoming = next.hero;
-      await tick();
-      if (cancelled) return;
-      const picture = landscape.querySelector<HTMLPictureElement>('picture.incoming');
-      const img = picture?.querySelector('img');
-      if (!picture || !img) return;
-      try {
-        await img.decode();
-        if (cancelled) return;
-        fade = picture.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: 1200, easing: 'ease-in-out', fill: 'forwards',
-        });
-        await fade.finished;
-      } catch {
-        if (cancelled) return;
-        // A missing file must not erase the current scene or stop the loop.
-        incoming = undefined;
-        timer = setTimeout(advance, interval);
-        return;
-      }
-      if (!cancelled) {
-        incoming = undefined;
-        rotate!(next);
-      }
-    }
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      fade?.cancel();
-      incoming = undefined;
-    };
-  });
-
   function anchorStart(node: HTMLElement, _pending: boolean) {
     // Client navigation can mount the loading frame before its first image exists.
     document.documentElement.setAttribute('data-featured-photo-loading', '');
@@ -267,14 +191,13 @@
 </script>
 
 <svelte:head>
-  {#if background.avifDesktop}
-  <!-- Match each picture source exactly so preload discovery cannot download two variants. -->
+  <!-- Match the picture's responsive sources so the browser only fetches one size. -->
   <link
     rel="preload"
     as="image"
     type="image/avif"
     media="(max-width: 700px)"
-    imagesrcset={background.avifPortrait}
+    imagesrcset={background.avifSrcset}
     imagesizes={portraitHeroSizes}
     fetchpriority="high"
   />
@@ -283,11 +206,10 @@
     as="image"
     type="image/avif"
     media="(min-width: 701px)"
-    imagesrcset={background.avifDesktop}
-    imagesizes="(max-width: 1050px) max(105.5vw, 158.25vh), max(105.5vw, 131.875vh)"
+    imagesrcset={background.avifSrcset}
+    imagesizes={desktopHeroSizes}
     fetchpriority="high"
   />
-  {/if}
   {#if firstImage}
     <link
       rel="preload"
@@ -359,6 +281,9 @@
     <a class="hd-details" href={publicHref(vehicle.slug)} data-photo-count={vehicle.photos.length}>
       <span class="hd-detail-label">Ver ficha</span> <ArrowUpRight size={17} aria-hidden="true" />
     </a>
+    {#if vehicle.priceValidUntil && vehicle.price && !vehicle.promotion}
+      <StandSelection until={vehicle.priceValidUntil} />
+    {/if}
   </div>
 {/snippet}
 
@@ -514,42 +439,27 @@
   aria-labelledby="hd-title"
   use:anchorStart={highlightsPending}
 >
-  <div class="hd-landscape curves" bind:this={landscape} class:cycling={started} aria-hidden="true">
-    <!-- Resolve the responsive source in the initial HTML. Include the entry's
-         maximum 1.055 scale, without measuring its changing transformed bounds.
-         The portrait also covers the stacked content on short phone screens. -->
-    {#each incoming === undefined ? [scene] : [scene, incoming] as frame (frame)}
-      {@const option = roadScenes.hero[frame] ?? roadScenes.hero[0]!}
-      <picture
-        style:--view={option.focus}
-        style:--portrait={option.mobileFocus}
-        class:incoming={frame !== scene}
-        data-landscape={option.name}
-      >
-        <source
-          type="image/avif"
-          media="(max-width: 700px)"
-          srcset={option.avifPortrait}
-          sizes={portraitHeroSizes}
-        />
-        <source media="(max-width: 700px)" srcset={option.portrait} sizes={portraitHeroSizes} />
-        <source
-          type="image/avif"
-          srcset={option.avifDesktop}
-          sizes="(max-width: 1050px) max(105.5vw, 158.25vh), max(105.5vw, 131.875vh)"
-        />
-        <img
-          src={option.src}
-          srcset={option.desktop}
-          sizes="(max-width: 1050px) max(105.5vw, 158.25vh), max(105.5vw, 131.875vh)"
-          width={option.width ?? 1860}
-          height={option.height ?? 846}
-          alt=""
-          fetchpriority={frame === scene ? "high" : "low"}
-          decoding="async"
-        />
-      </picture>
-    {/each}
+  <div class="hd-landscape curves" data-backdrop={background.slug} aria-hidden="true">
+    <picture
+      style:--view={background.focus}
+      style:--portrait={background.mobileFocus}
+      data-landscape={background.name}
+      data-photo={background.slug}
+    >
+      <source type="image/avif" media="(max-width: 700px)" srcset={background.avifSrcset} sizes={portraitHeroSizes} />
+      <source media="(max-width: 700px)" srcset={background.srcset} sizes={portraitHeroSizes} />
+      <source type="image/avif" srcset={background.avifSrcset} sizes={desktopHeroSizes} />
+      <img
+        src={background.src}
+        srcset={background.srcset}
+        sizes={desktopHeroSizes}
+        width={background.width}
+        height={background.height}
+        alt=""
+        fetchpriority="high"
+        decoding="async"
+      />
+    </picture>
   </div>
   <div class="hd-composition">
     {@render introduction()}
@@ -570,22 +480,22 @@
     position: absolute;
     inset: 0;
     height: 100%;
+    /* Match the fixed photograph's overscan before hydration. In short windows
+       its upper edge stops at the viewport rather than below the navigation. */
+    @media (scripting: enabled) and (min-width: 701px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+      @supports (clip-path: inset(0)) {
+        --photo-bleed: max(var(--v1-scroll-travel) + 2px, var(--v1-anchor-start));
+        inset: calc(-1 * var(--photo-bleed)) 0 auto;
+        height: calc(100% + var(--photo-bleed) + 2px);
+      }
+    }
   }
   .hd-root.hd-featured .hd-landscape.curves picture {
     position: absolute;
     inset: 0;
   }
-  .hd-root.hd-featured .hd-landscape.curves.cycling picture { animation: none; }
-  .hd-landscape.curves picture.incoming { opacity: 0; }
   .hd-root[data-home-hero] .hd-landscape.curves img {
     object-position: var(--view);
-    filter: saturate(.63) contrast(1.035) brightness(1.02);
-  }
-  .hd-root[data-home-hero] .hd-landscape.curves picture[data-landscape="Ponte"] img {
-    filter: saturate(.7) contrast(1.065) brightness(1.045);
-  }
-  .hd-root.hd-featured[data-home-hero] .hd-landscape.curves::after {
-    background: linear-gradient(90deg, #090a0dce, #0c0d1060 70%), linear-gradient(0deg,#07080ae8,transparent 58%);
   }
   @media (max-width: 700px), (pointer: coarse) {
     .hd-root.hd-featured[data-home-hero] .hd-landscape.curves {
@@ -596,18 +506,40 @@
   }
   @media (max-width: 700px) {
     .hd-root[data-home-hero] .hd-landscape.curves img { object-position: var(--portrait); }
-    /* Paint a full frame behind translucent crops so the old photo fades out everywhere. */
-    .hd-root.hd-featured .hd-landscape.curves picture { background-color: var(--bg); }
-    /* Expose the arches above the vehicle, then fade into the price area. */
-    .hd-root.hd-featured .hd-landscape.curves picture[data-landscape="Ponte"] img {
-      position: absolute;
-      top: -44%;
-      mask-image: linear-gradient(#000 74%, transparent);
+  }
+  /* Keep the contrast treatment on the photograph, behind the foreground content. */
+  .hd-root.hd-featured[data-home-hero] .curves::after {
+    content: none;
+  }
+  .curves picture::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .hd-root[data-home-hero] .curves picture[data-photo="esquina"] img {
+    filter: saturate(.54) contrast(1.08) brightness(.85);
+  }
+  .hd-root.hd-featured[data-home-hero] .curves picture[data-photo="esquina"]::after {
+    background: linear-gradient(90deg, #080a0ee8, #0b1016cd 29%, #14182150 52%, #10131880),
+      radial-gradient(ellipse 40% 24% at 29% 42%, #06070b88, transparent),
+      linear-gradient(0deg,#090a0df7, #0c0d10ab 35%, transparent 76%);
+  }
+  @media (max-width: 700px) {
+    .hd-root.hd-featured[data-home-hero] .curves picture::after {
+      background: linear-gradient(180deg, #090a0db8, #090a0eca 16%, #090a0e61 27%, #090a0e91 57%, #0c0c0ef8 86%, #0c0c0e);
     }
-    .hd-root.hd-featured[data-home-hero] .hd-landscape.curves::after {
-      background: linear-gradient(180deg, #0c0c0edb, #0c0c0e80 36%, #0c0c0ea6 58%, #0c0c0ef5 85%, #0c0c0e 98%);
+    .hd-root.hd-featured .curves picture {
+      background: #0c0c0e;
+    }
+    .hd-root.hd-featured .curves img {
+      position: absolute;
+      top: -22%;
+      mask-image: linear-gradient(black 63%, transparent 96%);
     }
   }
+  /* The tablet scroll cue sits above the copy when no list is open. */
+  .hd-root.hd-featured[data-home-hero] .hd-copy:has(:global(.select-list)) { z-index: 4; }
   .hero-final-dot {
     color: #e30613;
   }

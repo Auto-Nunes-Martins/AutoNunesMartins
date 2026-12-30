@@ -44,6 +44,18 @@
     cursor: pointer;
     flex-shrink: 0;
   }
+  @media (max-width: 700px) {
+    .theme-command {
+      width: 100%;
+      justify-content: flex-start;
+      background: transparent;
+      padding-inline: 8px;
+      border-radius: 6px;
+      font: 520 15px/1.3 var(--site-font);
+      letter-spacing: -.015em;
+    }
+    .theme-command::after { content: attr(aria-label); }
+  }
   .theme-command:hover {
     background: color-mix(in srgb, var(--text) 9%, transparent);
   }

@@ -4,7 +4,7 @@
   import { brandLogo } from '$lib/brandLogos';
   import { ArrowUpRight, ChevronDown, Tag } from 'lucide-svelte';
   import { goto } from '$app/navigation';
-  import type { PublicCatalog } from '$lib/publicVehicles';
+  import { vehicleName, type PublicCatalog } from '$lib/publicVehicles';
   import type { PublicBrandDirectory } from '$lib/catalogBrandLinks';
   import { heroSearchUrl } from './heroSearch';
 
@@ -31,8 +31,9 @@
       { value: group.name, label: group.name, model: '' },
       ...group.models.map((item) => ({
         value: group.name + ' ' + item.value,
-        label: group.name + ' ' + item.value,
+        label: vehicleName(group.name, item.value),
         model: item.value,
+        selection: item,
       })),
     ]),
   ]);
@@ -45,8 +46,11 @@
   function search(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
+    const query = String(fields.get('q') ?? '');
+    const option = vehicles.find((entry) => entry.value === query);
+    const selection = option && 'selection' in option ? option.selection : query;
     onclose?.();
-    void goto(heroSearchUrl(String(fields.get('q') ?? ''), String(fields.get('preco_max') ?? ''), brands));
+    void goto(heroSearchUrl(selection, String(fields.get('preco_max') ?? ''), brands));
   }
 </script>
 
@@ -55,19 +59,19 @@
     {#if ready}
       <div class="query">
         <Select id={sheet ? "filter-vehicle" : "showcase-vehicle"} label="Marca ou modelo" hideLabel name="q" value={vehicle}
-          options={vehicles} onChange={(v) => vehicle = v} boundary={sheet ? "dialog" : "[data-home-hero]"} placement="below">
+          heroSearch={sheet ? 'sheet' : 'inline'} options={vehicles} onChange={(v) => vehicle = v} boundary={sheet ? "dialog" : "[data-home-hero]"} placement="below">
           {#snippet optionContent(i)}
             {@const item = vehicles[i]!}
             {#if !item.value}
               <span class="reset">Todas as marcas</span>
-            {:else if item.model}
-              <span class="model"><span class="sr">{item.label.slice(0, -item.model.length)}</span>{item.model}</span>
+            {:else if 'selection' in item && item.selection}
+              {@const make = item.selection.brand}
+              <span class="model"><span>{make}</span> <b>{item.label.slice(make.length).trimStart()}</b></span>
             {:else}
               {@const logo = brandLogo(item.value)}
               <span class="brand">
-                <span class="logo">{#if logo}<img src={logo} alt="" width="28" height="22" />{/if}</span>
-                {item.label}
-                <small>Todos</small>
+                <span class="logo">{#if logo}<img src={logo} alt="" width="29" height="22" />{/if}</span>
+                <span>{item.label}<span class="sr"> Todos os modelos</span></span>
               </span>
             {/if}
           {/snippet}
@@ -75,7 +79,7 @@
       </div>
       <div class="budget">
         <Select id={sheet ? "filter-price" : "showcase-price"} label="Preço máximo" hideLabel name="preco_max" value={limit}
-          options={budgets} onChange={(v) => limit = v} boundary={sheet ? "dialog" : "[data-home-hero]"} placement="below">
+          heroSearch={sheet ? 'sheet' : 'inline'} options={budgets} onChange={(v) => limit = v} boundary={sheet ? "dialog" : "[data-home-hero]"} placement="below">
           {#snippet optionContent(i)}
             {#if i === 0}<span class="reset">Sem limite</span>
             {:else}<span class="amount"><small>Até</small> {budgets[i]!.label}</span>{/if}
@@ -173,64 +177,101 @@
     color: white;
     gap: 6px;
   }
-  .filters :global(.select-trigger svg) { color: #f0f0f2; }
-  .filters :global(.select-trigger:hover), .filters :global(.open .select-trigger) {
-    border-color: #ffffffa6; background: #191a1c;
+  .filters :global(.select-trigger svg) { color: #d3d4d7; }
+  .filters :global(.open .select-trigger), .filters :global(.select-trigger:focus-visible) {
+    background: #1b1c20;
+    border-color: #ffffffa6;
   }
-  .filters :global(.select-list) {
-    width: max(100%, min(290px, 98cqi));
-    background: #151619;
-    color: white;
-    border: 1px solid #ffffff38;
-    border-radius: 8px;
+  .filters :global(.open .select-trigger svg) { color: #fff; }
+  .filters :global(.select-trigger:focus-visible) { outline: 2px solid #fff; outline-offset: 3px; }
+  .filters :global(.site-select) { gap: 0; }
+  .filters :global(.site-select:has(.select-list)) { z-index: 29; }
+  .filters :global(.site-select.open) { z-index: 30; }
+  .filters :global(.site-select:not(.open) .select-list button) { pointer-events: none; }
+  .filters :global(.site-select .select-list) {
+    top: calc(100% + 7px);
+    width: 100%;
+    --menu-paper: #17181b;
+    /* The lower edge fades only while there are more options below. */
+    background:
+      linear-gradient(var(--menu-paper), var(--menu-paper)) bottom / 100% 12px no-repeat local,
+      linear-gradient(transparent, #0007) bottom / 100% 8px no-repeat scroll,
+      var(--menu-paper);
+    color: #fafafa;
+    border: 1px solid #ffffff36;
+    border-radius: 9px;
     padding: 5px;
     scrollbar-width: thin;
-    scrollbar-color: #525458 transparent;
-    box-shadow: 0 16px 38px #0006;
-    scroll-padding-block: 4px;
+    scrollbar-color: #55575d transparent;
+    box-shadow: 0 16px 38px #0005, 0 3px 8px #0003;
+    scroll-padding-block: 5px;
+    transform-origin: center top;
   }
-  .budget :global(.select-list) { left: auto; right: 0; width: max(100%, 185px); }
+  .filters .budget :global(.select-list) { left: auto; right: 0; width: max(100%, 185px); }
   .filters :global(.select-list button) {
-    color: #f8f8f9;
-    font: inherit;
+    position: relative;
+    color: #f5f5f6;
+    font: 475 15px/1.26 var(--site-font);
     letter-spacing: -.02em;
-    padding: 9px 12px;
-    gap: 8px;
-    border-radius: 4px;
+    padding: 8px 30px 8px 11px;
+    border-radius: 5px;
     min-height: 44px;
+    box-shadow: none;
   }
-  .filters :global(.select-list button.highlighted),
-  .filters :global(.select-list button:hover) { background: #ffffff10; box-shadow: none; }
-  .filters :global(.select-list button[aria-selected=true]) { background: #ffffff0b; }
-  .filters :global(.select-list button svg) { color: #ff5158; }
-  .filters :global(.select-trigger:focus-visible + .select-list button.highlighted) {
-    box-shadow: inset 2px 0 var(--red); background: #ffffff19;
+  .filters :global(.select-list button svg) {
+    position: absolute;
+    right: 9px;
+    color: #ff626b;
+    stroke-width: 2.4;
   }
-  .brand, .amount { display: flex; align-items: center; gap: 12px; flex: 1; }
-  .brand { font-weight: 600; }
-  .logo { width: 28px; display: inline-flex; }
-  .logo img { object-fit: contain; filter: brightness(0) invert(1); }
-  .model { padding-left: 40px; color: #d3d4d7; position: relative; }
-  .model::before {
-    content: ''; position: absolute; left: 13px; top: .1em; width: 10px; height: .6em;
-    border: solid #78797e; border-width: 0 0 1px 1px;
+  .filters :global(.select-list button[aria-selected=true]) { background: #ffffff0c; }
+  .filters :global(.select-list button.highlighted:not([aria-selected=true])) {
+    background: #ffffff18;
+    box-shadow: inset 2px 0 #f32635;
   }
-  .amount { font-variant-numeric: tabular-nums; justify-content: space-between; padding-right: 22px; }
-  .amount:has(+ :global(svg)) { padding-right: 0; }
-  .brand small, .amount small { color: #adafb5; font-size: 12px; font-weight: 450; }
-  .brand small { margin-left: auto; }
-  .reset { font-size: 14px; color: #d9dade; }
+  .query :global(.select-list button.highlighted:not([aria-selected=true])) { box-shadow: none; }
+  .query :global(.select-list button):has(.brand) { border-radius: 6px; }
+  .query :global(.select-list button):has(.brand)::before {
+    content: '';
+    position: absolute;
+    inset: 0 10px auto;
+    border-top: 1px solid #ffffff13;
+  }
+  .brand, .amount { display: flex; align-items: center; flex: 1; min-width: 0; }
+  .brand { gap: 11px; font-weight: 630; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .brand > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .logo { width: 29px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+  .logo img { object-fit: contain; filter: brightness(0) invert(1); }
+  .amount small { color: #b7bac2; font-size: 12px; font-weight: 430; letter-spacing: -.012em; }
+  .model b { display: inline-block; font-weight: 540; max-width: 100%; }
+  .model { padding-left: 40px; line-height: 1.35; }
+  .model span { font-size: .94em; color: #b9bbc1; font-weight: 430; margin-right: 1px; }
+  .amount { justify-content: space-between; font-variant-numeric: tabular-nums; gap: 8px; }
+  .reset { font-size: 14px; color: #e2e3e7; }
+  @media (hover: hover) {
+    .filters :global(.select-trigger:hover) { background: #1b1c20; border-color: #ffffffa6; }
+    .filters :global(.select-list button:hover) { background: #ffffff17; }
+    .query :global(.select-list button:hover) { background: #ffffff1b; box-shadow: none; }
+    .query :global(.select-list:hover button.highlighted:not(:hover):not([aria-selected=true])) { background: transparent; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Keep fractional text and icon positions on the same composited layer
+       through the final transform frame. The list unmounts after its outro. */
+    form:not(.sheet) .filters :global(.select-list) { will-change: transform, opacity; }
+    .filters :global(.select-trigger) { transition: background-color 180ms ease, border-color 180ms ease; }
+    .filters :global(.select-trigger svg) { transition: transform 210ms cubic-bezier(.2,.7,.25,1), color 180ms; }
+    .filters :global(.select-list button) { transition: background-color 130ms ease; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .filters :global(.select-trigger), .filters :global(.select-trigger svg) { transition: none; }
+  }
   @media (max-width: 380px), (min-width: 701px) and (max-width: 850px) {
     .filters :global(.select-trigger) { padding-inline: 8px; font-size: 13px; gap: 3px; }
   }
   @media (max-width: 354px) {
     .filters { grid-template-columns: 1.14fr 1fr; }
     .filters :global(.select-trigger) { font-size: 12px; padding-inline: 5px; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .filters :global(.select-list) { animation: open-list 150ms ease-out; }
-    @keyframes open-list { from { opacity: 0; transform: translateY(3px); } }
   }
   .actions { display: flex; gap: clamp(16px,2.4vw,40px); margin-top: clamp(14px, 2.8cqi, 24px); align-items: center; }
   form .actions button, form .deals {
@@ -253,6 +294,13 @@
     gap: clamp(24px,3vw,54px);
     font-size: 1.04em;
     transition: background 160ms ease;
+  }
+  @media (701px <= width <= 1000px) and (aspect-ratio > 4/5) {
+    .filters .budget :global(.site-select .select-list) { width: 100%; }
+    .filters :global(.select-list button) { padding-inline: 7px 21px; font-size: 13px; }
+    .filters :global(.select-list button svg) { right: 4px; }
+    .brand { gap: 7px; }
+    .model { padding-left: 0; }
   }
   form .actions button:hover { background: #c80612; }
   form .deals { gap: 9px; text-shadow: 0 1px 5px #000; }
@@ -308,14 +356,21 @@
       padding-inline: 16px;
       border-color: #ffffff3b;
     }
-    .sheet .filters :global(.select-list) {
+    .sheet .filters :global(.site-select .select-list) {
       position: relative;
       top: auto;
       width: 100%;
-      max-height: min(34dvh, 244px) !important;
-      margin-top: 6px;
+      max-height: 232px !important;
+      margin-top: 8px;
+      --menu-paper: #111215;
       box-shadow: none;
       border-color: #ffffff30;
+    }
+    @media (max-height: 631px) {
+      .sheet .filters :global(.site-select .select-list) { max-height: 188px !important; }
+    }
+    @media (max-height: 584px) {
+      .sheet .filters :global(.site-select .select-list) { max-height: 144px !important; }
     }
     .sheet .actions { margin-top: 24px; gap: 6px; }
     .sheet .actions button { height: 52px; justify-content: space-between; padding-inline: 18px; }

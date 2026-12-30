@@ -2,6 +2,7 @@
 export const catalogUiLabels = {
   q: 'Pesquisa',
   marca: 'Marca',
+  modelo: 'Modelo',
   preco_max: 'Preço máximo',
   ano_min: 'Ano mínimo',
   combustivel: 'Combustível',
@@ -25,13 +26,18 @@ export function normalizeCatalogUi(params: URLSearchParams) {
   const next = new URLSearchParams(params);
   let changed = false;
   // Native GET forms also submit the empty fields without JavaScript.
-  for (const key of ['q', 'preco_max']) {
+  for (const key of ['q', 'preco_max', 'marca', 'ano_min', 'combustivel', 'ordem']) {
     if (next.getAll(key).length === 1 && !next.get(key)?.trim()) {
       next.delete(key);
       changed = true;
     }
   }
-  for (const key of ['modelo', 'preco_min', 'km_min', 'km_max', 'transmissao']) {
+  // A shared model URL is meaningful only in the context of its make.
+  if (next.has('modelo') && (!next.get('marca')?.trim() || !next.get('modelo')?.trim())) {
+    next.delete('modelo');
+    changed = true;
+  }
+  for (const key of ['preco_min', 'km_min', 'km_max', 'transmissao']) {
     if (next.has(key)) {
       next.delete(key);
       changed = true;
@@ -51,6 +57,7 @@ export function catalogUiParams(params: URLSearchParams, key: string, value: str
   const clean = value.trim();
   if (clean && !(key === 'ordem' && clean === 'relevancia')) next.set(key, clean);
   else next.delete(key);
+  if (key === 'marca') next.delete('modelo');
   if (key !== 'pagina') next.delete('pagina');
   return next;
 }

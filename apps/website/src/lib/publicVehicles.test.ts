@@ -149,7 +149,9 @@ describe('Public website projection', () => {
   it('uses API facets and totals for SEO without prototype brands', () => {
     const stock = emptyStock('ready');
     stock.catalog.items = [publicVehicleSchema.parse(vehicle)];
-    stock.catalog.total = 1;
+    stock.catalog.total = 2;
+    stock.catalog.page = 2;
+    stock.catalog.totalPages = 2;
     stock.catalog.facets.brands = [{ value: 'BMW', count: 1 }];
     stock.catalog.facets.models = [{ brand: 'BMW', value: 'Série 1', count: 1 }];
     const seo = publicCatalogSeo(
@@ -157,9 +159,10 @@ describe('Public website projection', () => {
       'https://stand.example',
       stock,
     );
-    expect(seo.heading).toBe('BMW Série 1 usados');
-    expect(seo.description).toContain('Explore BMW Série 1 usados');
-    expect(seo.description).toContain('fotografias, preços e características');
+    expect(seo.heading).toBe('A nossa seleção BMW Série 1');
+    expect(seo.title).toBe('BMW Série 1 usados em Castelo Branco · Página 2 — Auto Nunes Martins');
+    expect(seo.description).toContain('Página 2. Procura um BMW Série 1 usado em Castelo Branco?');
+    expect(seo.description).toContain('o ano, a quilometragem, o preço e as fotografias');
     expect(seo.description).not.toMatch(/\d+ resultado/);
     expect(seo.noindex).toBe(false);
     expect(seo.canonical).toContain('pagina=2');

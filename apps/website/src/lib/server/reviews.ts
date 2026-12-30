@@ -3,7 +3,7 @@ import { PUBLIC_BACKEND_URL } from '$env/static/public';
 import { publicReviewSchema, type PublicReview } from '@anm/types';
 import { z } from 'zod';
 
-export async function loadReviews(): Promise<PublicReview[]> {
+export async function loadReviews(): Promise<PublicReview[] | null> {
   try {
     const response = await fetch(
       new URL('/api/public/reviews', env.INTERNAL_BACKEND_URL || PUBLIC_BACKEND_URL),
@@ -15,9 +15,9 @@ export async function loadReviews(): Promise<PublicReview[]> {
         headers: { accept: 'application/json' },
       },
     );
-    if (!response.ok) return [];
+    if (!response.ok) return null;
     return z.object({ items: z.array(publicReviewSchema) }).parse(await response.json()).items;
   } catch {
-    return [];
+    return null;
   }
 }

@@ -133,6 +133,8 @@
 <style>
   .practical {
     position: relative;
+    border-left: 1px solid var(--line);
+    padding-left: clamp(24px, 4vw, 64px);
     min-width: 0;
     font-size: var(--copy-size);
     line-height: 1.55;
@@ -141,9 +143,9 @@
   }
   h2 {
     margin: 0 0 15px;
-    font-weight: 500;
+    font-weight: var(--site-heading-weight);
     font-size: clamp(25px, 2.05vw, 32px);
-    letter-spacing: -0.042em;
+    letter-spacing: -0.04em;
     line-height: 1.15;
     color: var(--text);
   }
@@ -234,6 +236,7 @@
     }
   }
   @media (max-width: 820px) {
+    .practical { border: none; border-top: 1px solid var(--line); padding: 18px 0 0; }
     h2 {
       margin-bottom: 10px;
     }
@@ -255,7 +258,7 @@
       gap: 2px;
     }
     .terms > div {
-      grid-template-columns: 83px 1fr;
+      grid-template-columns: 76px 1fr;
       gap: 12px;
     }
     .terms dt {

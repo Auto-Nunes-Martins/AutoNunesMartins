@@ -76,58 +76,40 @@
 </section>
 
 <style>
-  .site-stats {
-    width: 100%;
-    border-block: 1px solid var(--line);
-    border-top-color: transparent;
-    background: radial-gradient(
-      ellipse at 50% 0,
-      color-mix(in srgb, var(--red) 4%, transparent),
-      transparent 70%
-    );
-  }
   .stats-grid {
-    width: min(var(--site-frame, 90%), 1120px);
-    max-width: calc(100% - 48px);
-    margin: auto;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding-block: 38px;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(25px, 2vw, 36px) 8%;
   }
-  .stat {
-    min-width: 0;
-    text-align: center;
-    padding-inline: 12px;
-  }
-  .stat + .stat {
-    border-left: 1px solid var(--line);
-  }
+  .stat { min-width: 0; text-align: left; }
   .stat-value {
     font-family: var(--site-font);
-    font-size: clamp(32px, 3.2vw, 46px);
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.065em;
     font-variant-numeric: tabular-nums;
+    line-height: 1;
     white-space: nowrap;
+    margin-inline-start: -.055em;
+    font-size: clamp(33px, 3.1vw, 52px);
+    font-weight: var(--site-heading-weight);
+    letter-spacing: -.045em;
   }
+  /* Correct the side bearings without changing the fixed slots used by the counter. */
+  .stat:first-child .stat-value { margin-inline-start: -.115em; }
   .stat-digit {
     display: inline-block;
     width: 1ch;
     text-align: center;
   }
   .stat-suffix {
-    font-size: 0.74em;
+    font-size: .73em;
     font-weight: 500;
     margin-left: 0.055em;
   }
-  p {
-    margin: 12px 0 0;
-    font-size: 10px;
-    line-height: 1.6;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--muted);
+  .stat p {
+    margin: 6px 0 0;
+    color: color-mix(in srgb,var(--text) 78%,var(--bg));
+    letter-spacing: -.013em;
+    font: 450 clamp(13px, 1vw, 16px)/1.3 var(--site-font);
   }
   .sr-only {
     position: absolute;
@@ -162,54 +144,12 @@
       }
     }
   }
-  @media (max-width: 700px) {
-    .site-stats {
-      position: relative;
-      border-bottom: 0;
-      background: radial-gradient(
-        ellipse at 50% 0,
-        color-mix(in srgb, var(--red) 12%, transparent),
-        transparent 78%
-      );
-    }
-    .site-stats::after {
-      content: '';
-      position: absolute;
-      left: 5%;
-      right: 5%;
-      bottom: 0;
-      height: 1px;
-      background: var(--line);
-      pointer-events: none;
-    }
-    .stats-grid {
-      width: calc(100% - 32px);
-      max-width: none;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      padding-block: 26px;
-    }
-    .stat {
-      padding: 0;
-    }
-    .stat + .stat {
-      border-left: 0;
-    }
-    .stat:nth-child(n + 3) {
-      border-top: 0;
-    }
-    .stat-value {
-      font-size: clamp(22px, 6.4vw, 28px);
-    }
-    p {
-      font-size: clamp(9px, 2.5vw, 10px);
-      line-height: 1.45;
-      letter-spacing: 0.015em;
-      margin-top: 10px;
-    }
+  @media (max-width: 800px) {
+    .stat p { text-wrap: balance; }
   }
-  @media (max-width: 359px) {
-    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
-    .stat:nth-child(even) { border-left: 1px solid var(--line); }
-    p { margin-top: 6px; font-size: 10px; }
+  @media (max-width: 770px) {
+    .stats-grid { max-width: 485px; margin: 0; gap: 20px 12px; }
+    .stat-value { font-size: clamp(26px, 7vw, 34px); }
+    .stat p { margin-top: 5px; font-size: clamp(12px, 3.36vw, 14px); }
   }
 </style>

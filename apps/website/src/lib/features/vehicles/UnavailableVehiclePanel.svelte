@@ -1,14 +1,12 @@
 <script lang="ts">
-  import { ArrowUpRight, ArrowLeft, ChevronRight } from 'lucide-svelte';
+  import { ArrowUpRight, ChevronRight } from 'lucide-svelte';
   import type { UnavailableVehicle } from '$lib/unavailableVehicle';
-  import BackLink from '../ui/BackLink.svelte';
   let { vehicle }: { vehicle: UnavailableVehicle } = $props();
   let failedPhoto = $state<string | null>(null);
   const hasPhoto = $derived(!!vehicle.photo && failedPhoto !== vehicle.photo);
 </script>
 
 <section class="unavailable-vehicle" class:without-photo={!hasPhoto}>
-  <div class="top-home"><BackLink href="/" label="Página inicial" /></div>
   <nav class="unavailable-breadcrumbs" aria-label="Percurso de navegação">
     <ol>
       <li><a href="/">Início</a></li>
@@ -38,24 +36,20 @@
     {#if vehicle.summary}<p class="summary">{vehicle.summary}</p>{/if}
   </div>
   <div class="inactive-next">
-    <h2>Esta viatura já não está disponível.</h2>
-    <p class="explanation">
-      Explore a seleção atual e descubra outras opções para a sua próxima escolha.
-    </p>
+    <h2>Continue a procurar.</h2>
+    <p class="explanation">Veja o catálogo completo ou retome a pesquisa por marca.</p>
     <div class="next-actions">
-      <a class="home" href="/"><ArrowLeft size={14} aria-hidden="true" />Página inicial</a>
-      <a class="explore" href="/viaturas"
-        >Explorar viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
-      >
+      <a class="explore" href="/viaturas">
+        Explorar viaturas <ArrowUpRight size={18} aria-hidden="true" />
+      </a>
+      <a class="home" href={'/viaturas?' + new URLSearchParams({ marca: vehicle.brand })}>
+        Procurar {vehicle.brand} <ArrowUpRight size={17} aria-hidden="true" />
+      </a>
     </div>
   </div>
 </section>
 
 <style>
-  .top-home {
-    grid-column: 1 / -1;
-    margin-bottom: -22px;
-  }
   .unavailable-breadcrumbs {
     grid-column: 1 / -1;
     min-width: 0;
@@ -147,9 +141,9 @@
     font-size: 12px;
   }
   .eyebrow {
+    font: var(--site-eyebrow);
     color: var(--muted);
-    font-size: 10px;
-    letter-spacing: 0.14em;
+    letter-spacing: .1em;
     margin: 0 0 20px;
   }
   h1 {
@@ -182,7 +176,7 @@
     gap: 20px;
     min-height: 46px;
     padding: 12px 20px;
-    border-radius: 999px;
+    border-radius: 6px;
     background: var(--red);
     color: #fff;
     font-size: 13px;
@@ -197,23 +191,18 @@
     transform: translateY(-2px);
   }
   .home {
-    display: flex;
-    width: fit-content;
+    display: inline-flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     min-height: 46px;
-    padding: 12px 20px;
-    background: #fff;
-    border-radius: 999px;
-    margin-top: 0;
-    color: #171717;
-    font-size: 13px;
+    color: var(--text);
+    font-weight: 500;
+    font-size: 14px;
+    overflow-wrap: anywhere;
     text-decoration: none;
   }
-  .home:hover {
-    color: #171717;
-    background: #e9e9e5;
-  }
+  .home :global(svg) { color: var(--red); flex: none; }
+  .home:hover { text-decoration: underline; text-underline-offset: 4px; }
   a:focus-visible {
     outline: 2px solid var(--red);
     outline-offset: 4px;
@@ -240,14 +229,14 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
-    gap: 12px 28px;
+    gap: 6px 24px;
   }
   .inactive-next h2 {
     margin: 0 0 12px;
     font-size: clamp(24px, 2.6vw, 34px);
-    font-weight: 500;
+    font-weight: var(--site-heading-weight);
     line-height: 1.2;
-    letter-spacing: -0.035em;
+    letter-spacing: var(--site-subheading-track);
     color: var(--text);
   }
   @media (max-width: 700px) {

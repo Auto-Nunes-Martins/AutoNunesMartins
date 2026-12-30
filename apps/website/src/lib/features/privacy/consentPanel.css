@@ -78,8 +78,8 @@ dd {
 h2 {
   font-size: clamp(1.45rem, 2.25vw, 2.1rem);
   line-height: 1.15;
-  letter-spacing: -0.035em;
-  font-weight: 650;
+  letter-spacing: var(--site-subheading-track);
+  font-weight: var(--site-heading-weight);
 }
 p,
 dd,

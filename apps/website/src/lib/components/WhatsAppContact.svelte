@@ -12,23 +12,94 @@
   let pastStats = $state(false);
   let refresh = () => {};
   let nearContacts = $state(false);
+  let floating: HTMLElement;
+  let overAction = $state(false);
+  let interactive = $state(false);
+  let stopWatching = () => {};
+
+  // Observe the footprint of the floating link, not the whole scrolling page.
+  // Avoid layout reads during scroll and keep the shortcut usable in open space.
+  function watchActions() {
+    stopWatching();
+    overAction = false;
+    const home = document.querySelector('.site-home > main');
+    const main = home ?? document.querySelector('.catalog, .favorites-page, .comparison-page, .vehicle-page, .contact-page, .anm-guide, .company, .legal-page');
+    if (!main || !floating) return;
+    let observer: IntersectionObserver | undefined;
+    const covered = new Set<Element>();
+    const tracked = new Set<Element>();
+    function observe() {
+      const current = new Set(main!.querySelectorAll(home
+        ? '#newsletter, #why-us .introduction, .site-stats, .home-services, .reviews .frame, #proximo-passo'
+        : '.card-body, .card-compare, .card-favorite, .card-arrow, .purchase, .comparison-board, .pagination, .next-choice, ' +
+        '.catalog-editorial, .catalog-brands, .empty, .storage-note, .actions, .guide-actions, .addresses, .info, .guide-form, .detail-band button, ' +
+        '.faq-item, .company a, .company button, .cover-actions, .legal-layout, .legal-navigation, .legal-page header, .directory a',
+      ));
+      for (const target of tracked) {
+        if (current.has(target)) continue;
+        covered.delete(target);
+        observer?.unobserve(target);
+        tracked.delete(target);
+      }
+      for (const target of current) {
+        if (tracked.has(target)) continue;
+        tracked.add(target);
+        observer?.observe(target);
+      }
+      overAction = covered.size > 0;
+    }
+    function position() {
+      observer?.disconnect();
+      covered.clear();
+      tracked.clear();
+      const bounds = floating.getBoundingClientRect();
+      const inset = [bounds.top, innerWidth - bounds.right, innerHeight - bounds.bottom, bounds.left];
+      observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) covered.add(entry.target);
+          else covered.delete(entry.target);
+        }
+        overAction = covered.size > 0;
+      }, { rootMargin: inset.map(value => Math.round(5 - value) + 'px').join(' ') });
+      observe();
+    }
+    position();
+    const changes = new MutationObserver((records) => {
+      if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(n => n.nodeType === 1))) observe();
+    });
+    // Home regions are static. Only the text and cards inside them change.
+    if (!home) changes.observe(main, { childList: true, subtree: true });
+    window.addEventListener('resize', position);
+    stopWatching = () => {
+      window.removeEventListener('resize', position);
+      observer?.disconnect();
+      changes.disconnect();
+    };
+  }
   let contactsObserver: IntersectionObserver | undefined;
   onDestroy(() => contactsObserver?.disconnect());
   afterNavigate(() => {
     pastStats = false;
     refresh();
+    watchActions();
     // The footer already offers WhatsApp. Keep the hours and contact actions unobstructed.
     contactsObserver?.disconnect();
     nearContacts = false;
     const contacts = document.getElementById('visit-title')?.closest('section');
-    if (contacts) {
-      contactsObserver = new IntersectionObserver((entries) => {
-        nearContacts = entries.at(-1)?.isIntersecting ?? false;
-      });
-      contactsObserver.observe(contacts);
-    }
+    const notice = document.querySelector('.catalog .stock-notice');
+    const visible = new Set<Element>();
+    contactsObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      nearContacts = visible.size > 0;
+    });
+    if (contacts) contactsObserver.observe(contacts);
+    if (notice) contactsObserver.observe(notice);
   });
   onMount(() => {
+    interactive = true;
     const visibility = watchHomeStats(
       () => isHome,
       (passed) => {
@@ -37,6 +108,7 @@
     );
     refresh = visibility.refresh;
     return () => {
+      stopWatching();
       visibility.destroy();
       refresh = () => {};
     };
@@ -54,7 +126,10 @@
 
 <aside
   aria-label="Contacto por WhatsApp"
+  bind:this={floating}
   class="whatsapp-float"
+  class:interactive
+  class:over-action={overAction}
   class:near-contacts={nearContacts}
   class:before-home-stats={isHome && !pastStats}
 >
@@ -129,6 +204,9 @@
         box-shadow 180ms ease;
     }
   }
+  :global(body:has(.catalog .filter-toggle[aria-expanded='true'], .catalog :is(input:focus, .open .select-trigger))) .whatsapp-float:not(:focus-within),
+  .whatsapp-float:not(.interactive),
+  .over-action:not(:focus-within),
   .near-contacts:not(:focus-within),
   :global(body:has(dialog[open])) .whatsapp-float,
   :global(body:has([aria-modal='true'])) .whatsapp-float {

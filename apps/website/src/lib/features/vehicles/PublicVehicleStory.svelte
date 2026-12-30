@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { PublicVehicle } from '$lib/publicVehicles';
   import Accordion from '../ui/Accordion.svelte';
-  import { ArrowUpRight } from 'lucide-svelte';
+  import { Check } from 'lucide-svelte';
 
   let { vehicle }: { vehicle: PublicVehicle } = $props();
   const equipment = $derived([
     ...new Set(
-      (vehicle.specifications?.equipment ?? []).map((item) => item.trim()).filter(Boolean),
+      (vehicle.specifications?.equipment ?? []).map((item) =>
+        item.trim().replace(/^(?:✅|✓|✔)\uFE0F?\s*/u, '').trim(),
+      ).filter(Boolean),
     ),
   ]);
   const questions = $derived([
@@ -46,100 +48,49 @@
 <div class="public-story">
   {#if equipment.length}
     <section class="story-section" aria-labelledby="vehicle-equipment-title">
-      <p class="eyebrow">A BORDO DESTA VIATURA</p>
-      <h2 id="vehicle-equipment-title">Equipamento.</h2>
+      <h2 id="vehicle-equipment-title">Equipamento<span>.</span></h2>
       <ul>
         {#each equipment as item}<li>
-            <span aria-hidden="true"><ArrowUpRight size={14} strokeWidth={1.5} /></span>{item}
+            <Check size={16} strokeWidth={1.7} aria-hidden="true" />{item}
           </li>{/each}
       </ul>
     </section>
   {/if}
 
   <section class="story-section visit" aria-labelledby="vehicle-visit-title">
-    <p class="eyebrow">DA FICHA À VISITA</p>
-    <h2 id="vehicle-visit-title">Conhecer melhor.<br /><span>Decidir com confiança.</span></h2>
-    <p class="intro">
-      Há detalhes que se esclarecem de perto. Leve estas perguntas para a conversa sobre o {vehicle.brand}
-      {vehicle.model}.
-    </p>
+    <h2 id="vehicle-visit-title">Antes da visita<span>.</span></h2>
     {#key vehicle.slug}<Accordion items={questions} idPrefix={'visit-' + vehicle.slug} />{/key}
   </section>
 </div>
 
 <style>
-  .public-story {
-    grid-column: 1;
-    min-width: 0;
-    --site-leading-reading: 1.8;
-  }
-  .story-section {
-    padding-block: clamp(64px, 5vw, 88px);
-    border-top: 1px solid var(--line);
-  }
-  .eyebrow {
-    margin: 0 0 20px;
-    color: var(--muted);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-  }
+  .public-story { grid-column: 1; min-width: 0; }
+  .story-section { padding-block: clamp(32px, 3.2vw, 52px); }
+  .visit { border-top: 1px solid var(--line); }
   h2 {
-    margin: 0 0 32px;
-    font-size: clamp(34px, 3.4vw, 56px);
-    font-weight: 500;
-    line-height: 1.14;
-    letter-spacing: -0.045em;
+    margin: 0 0 22px;
+    font: var(--site-heading-weight) clamp(25px, 2.2vw, 36px)/1.15 var(--site-font);
+    letter-spacing: var(--site-heading-track);
   }
-  h2 span {
-    color: var(--muted);
-  }
+  h2 span, li :global(svg) { color: var(--red); }
   ul {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 40px;
+    gap: 16px 36px;
     list-style: none;
     padding: 0;
     margin: 0;
   }
   li {
     display: flex;
-    gap: 16px;
-    padding-block: 24px;
-    border-bottom: 1px solid var(--line);
-    line-height: 1.7;
+    gap: 10px;
+    font-size: clamp(15px, 1.15vw, 17px);
+    line-height: 1.5;
+    letter-spacing: var(--site-copy-track);
     overflow-wrap: anywhere;
-    min-width: 0;
   }
-  li span {
-    color: var(--red);
-  }
-  .intro {
-    max-width: 56ch;
-    margin: 0 0 40px;
-    font-size: 16px;
-    line-height: 1.8;
-    color: var(--muted);
-  }
-  .visit :global(.answer > p) {
-    max-width: 58ch;
-  }
+  li :global(svg) { flex-shrink: 0; margin-top: .24em; }
+  .visit :global(.answer > p) { max-width: 58ch; }
   @media (min-width: 701px) {
-    li {
-      font-size: 16px;
-    }
-  }
-  @media (max-width: 700px) {
-    .story-section {
-      padding-block: 48px;
-    }
-    li {
-      padding-block: 22px;
-    }
-    h2 {
-      font-size: clamp(28px, 7.7vw, 34px);
-    }
-    ul {
-      grid-template-columns: 1fr;
-    }
+    ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>

@@ -3,7 +3,6 @@
    Photography, the map, brand colors, local dark contact/footer palettes and dark mode stay independent. */
 :where(html)[data-theme='light'] .design.site {
   --site-gray-surface: #e0e0dd;
-  --site-review-paper: #fafaf7;
   --site-page-background: #f5f5f1;
   --bg: var(--site-page-background);
   --surface: var(--site-gray-surface);
@@ -21,12 +20,7 @@
     .related-grid > a,
     .trust-services article,
     .services article,
-    .reviews article,
     .site-perspective,
-    .site-faq,
-    .contact-dialog .contact-panel,
-    .favorites-page .empty,
-    .comparison-page .empty,
     .catalog .empty-state
   ) {
   --bg: var(--site-gray-surface);
@@ -89,11 +83,7 @@
   :is(
     .select-trigger,
     .select-list,
-    .catalog-filters input,
-    .pair-picker select,
-    .contact-dialog input,
-    .contact-dialog select,
-    .contact-dialog textarea
+    .catalog-filters input
   ) {
   background: var(--site-gray-surface);
   border-color: #999a97;
@@ -101,63 +91,18 @@
 :where(html)[data-theme='light']
   .design.site
   :is(
-    .comparison-page .summary-row th,
     .legal aside,
-    .comparison-page .fact-value,
-    .empty-slots span,
-    .second-option,
     .privacy .publication-note,
-    .company .timeline,
-    .detail-facts,
     .visit-ticket
   ) {
   background: var(--site-gray-surface);
 }
-:where(html)[data-theme='light'] .design.site .comparison-page .empty {
-  padding-inline: clamp(20px, 3vw, 40px);
-  border-radius: 4px;
-}
-
-/* Give the vehicle facts their own breathing room within the photo column. */
 :where(html)[data-theme='light'] .design.site .comparison-page .summary-row th {
   background: var(--site-page-background);
 }
-:where(html)[data-theme='light'] .design.site .comparison-page .fact-value {
-  background: transparent;
-}
-:where(html)[data-theme='light'] .design.site .comparison-page .second-option {
-  background: color-mix(in srgb, var(--site-page-background) 70%, var(--site-gray-surface));
-}
-:where(html)[data-theme='light']
-  .design.site.site-detail.public-detail
-  .vehicle-layout
-  > .detail-facts {
-  padding-inline: clamp(20px, 3vw, 48px);
-  background: var(--site-gray-surface);
-  border-bottom: 1px solid var(--line);
-}
-
-/* Owner-requested paper-card exception: static light and relief work without hover. */
-:where(html)[data-theme='light'] .design.site .reviews article[data-review-card] {
-  --bg: var(--site-review-paper);
-  background-color: var(--site-review-paper);
-  background-image: linear-gradient(135deg, #fff 0%, var(--site-review-paper) 48%, #f1f1ed 100%);
-  border-color: #cececa;
-  border-bottom-color: #bdbdb7;
-  box-shadow:
-    inset 0 1px 2px #ffffff55,
-    0 2px 0 #bcbcb733,
-    0 10px 22px #17171914;
-}
-/* Original light quote: historical --muted from SitePage, opacity from Reviews. */
-:where(html)[data-theme='light'] .design.site .reviews .quote {
-  color: #6b6b70;
-  opacity: 0.35;
-}
-:where(html)[data-theme='light'] .design.site .reviews .avatar {
-  background: var(--site-gray-surface);
-  color: #48494b;
-  box-shadow: inset 0 0 0 1px #bcbcb64d;
+:where(html)[data-theme='light'] .design.site .site-faq {
+  --site-panel-bg: color-mix(in srgb, var(--text) 4%, var(--site-page-background));
+  background: var(--site-panel-bg);
 }
 :where(html)[data-theme='light'] .design.site .visit-ticket {
   border-color: #c2c2be;
@@ -167,12 +112,4 @@
   background: var(--site-gray-surface);
   border-color: var(--site-gray-surface);
   color: #17231e;
-}
-
-:where(html)[data-theme='light'] .design.site.site-home .site-stats {
-  background: radial-gradient(
-    ellipse at 50% 0,
-    color-mix(in srgb, var(--red) 10%, transparent),
-    transparent 85%
-  );
 }

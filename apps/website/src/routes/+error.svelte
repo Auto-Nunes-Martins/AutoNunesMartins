@@ -14,6 +14,12 @@
       ? `${unavailableVehicle.brand} ${unavailableVehicle.model} ${unavailableVehicle.year} — Já não disponível`
       : content.title} — Auto Nunes Martins</title
   >
+  <meta
+    name="description"
+    content={unavailableVehicle
+      ? 'Esta viatura já não está disponível. Consulte a seleção atual da Auto Nunes Martins em Castelo Branco.'
+      : content.message}
+  />
   <meta name="robots" content="noindex, follow" />
 </svelte:head>
 <SitePage id="unavailable" errorStatus={$page.status} {unavailableVehicle} />

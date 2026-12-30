@@ -1,5 +1,6 @@
 import {
   fuelLabels,
+  vehicleName,
   publicMileage,
   formatVehiclePrice,
   type PublicVehicle,
@@ -7,13 +8,15 @@ import {
 
 /** Distinguish real stock using only facts already visible on its public detail page. */
 export function vehicleSeo(vehicle: PublicVehicle) {
-  const name = `${vehicle.brand} ${vehicle.model}`;
-  const mileage =
-    vehicle.mileage === null ? 'quilometragem: Sob consulta' : publicMileage(vehicle.mileage);
+  const name = vehicleName(vehicle.brand, vehicle.model);
   const price = formatVehiclePrice(vehicle.price);
-  const summary = `${price} · ${vehicle.year} · ${mileage} · ${fuelLabels[vehicle.fuel]}.${vehicle.availability === 'RESERVED' ? ' Reservada.' : ''}`;
-  return {
-    title: `${name}${vehicle.price ? ` — ${price}` : ` (${vehicle.year})`} — Auto Nunes Martins`,
-    description: `${summary} Veja as fotografias e fale connosco para marcar uma visita.`,
-  };
+  const title = `${name} (${vehicle.year})${vehicle.price ? ` — ${price}` : ''} — Auto Nunes Martins`;
+  const mileage = vehicle.mileage === null ? 'Quilometragem sob consulta' : publicMileage(vehicle.mileage);
+  const facts = `${name} em Castelo Branco. ${price} · ${vehicle.year} · ${mileage} · ${fuelLabels[vehicle.fuel]}.`;
+  const action = vehicle.availability === 'RESERVED'
+    ? 'Reservada. Contacte-nos para conhecer outras opções.'
+    : vehicle.photos.length
+      ? 'Veja as fotografias e contacte-nos para marcar uma visita.'
+      : 'Contacte-nos para marcar uma visita.';
+  return { title, description: `${facts} ${action}` };
 }

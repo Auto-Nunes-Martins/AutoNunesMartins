@@ -14,6 +14,7 @@
   <span>{confirmed.length} de {delivery.length}</span>
   {confirmed.length === delivery.length ? '· Tudo confirmado' : '· Marque o que já confirmou'}
 </p>
+<div class="progress" aria-hidden="true"><span style:width={confirmed.length / delivery.length * 100 + '%'}></span></div>
 <ul>
   {#each delivery as item, i}
     <li>
@@ -36,6 +37,12 @@
     font-variant-numeric: tabular-nums;
     color: var(--text);
   }
+  .progress { background: var(--line); height: 2px; margin-block: 14px 6px; }
+  .progress span { display: block; height: 100%; background: var(--red); }
+  @media (prefers-reduced-motion: no-preference) {
+    .progress span { transition: width 240ms ease; }
+  }
+  @media (scripting: none) { p, .progress { display: none; } }
   ul {
     padding: 0;
     margin: 0;

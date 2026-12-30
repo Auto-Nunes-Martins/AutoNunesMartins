@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { dev } from '$app/environment';
+  import { page } from '$app/stores';
+  import { replaceState } from '$app/navigation';
+  import type { CampaignLook } from './campaignLooks';
+  import CampaignOfferPreview from './CampaignOfferPreview.svelte';
   import PromotionRibbonFabric from './PromotionRibbonFabric.svelte';
   import { onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -19,12 +24,22 @@
   import { campaignMotion } from './campaignMotion';
   import { visibleClock } from './visibleClock';
 
-  let { vehicles }: { vehicles: PublicVehicle[] } = $props();
+  let { vehicles, preview = false, cardLook = 'compacto' }: {
+    vehicles: PublicVehicle[];
+    preview?: boolean;
+    cardLook?: CampaignLook;
+  } = $props();
+
+  // These two finishes share the complete original layout, including its responsive rail.
+  const finish = $derived(preview && (cardLook === 'suave' || cardLook === 'grafite') ? cardLook : undefined);
+  const compact = $derived(preview && !finish);
+
   // On phones the shared stock switch replaces the animated campaign heading and artwork.
   const showArtwork = new MediaQuery('(min-width: 701px)');
   let now = $state<number | null>(null);
   let rail = $state<HTMLDivElement>();
   let campaignElement = $state<HTMLElement>();
+  let campaignHeading = $state<HTMLHeadingElement>();
   let atStart = $state(true);
   let atEnd = $state(false);
   const offers = $derived(
@@ -60,6 +75,20 @@
       { value: seconds % 60, label: 'seg' },
     ];
   }
+  // Keep the keyed card links and the scroller mounted when comparing price treatments.
+  function rememberOffer(event: MouseEvent, slug: string) {
+    if (!dev || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    replaceState(location.href, { ...$page.state, offerSlug: slug });
+  }
+  function restoreRail(node: HTMLElement) {
+    if (!dev) return;
+    const slug = ($page.state as { offerSlug?: string })?.offerSlug;
+    const index = slug ? offers.findIndex(item => item.slug === slug) : -1;
+    if (index <= 0) return;
+    const first = node.children[0] as HTMLElement;
+    const card = node.children[index] as HTMLElement;
+    node.scrollTo({ left: card.offsetLeft - first.offsetLeft, behavior: 'instant' });
+  }
   function updateNavigation() {
     if (!rail || offers.length < 2) return;
     atStart = rail.scrollLeft <= 2;
@@ -80,12 +109,16 @@
   }
   $effect(() => {
     if (offers.length < 2 || !rail) return;
+    updateNavigation();
     const observer = new ResizeObserver(updateNavigation);
     observer.observe(rail);
     return () => observer.disconnect();
   });
   $effect(() => {
-    if (campaignElement && showArtwork.current) return perspectiveMotion(campaignElement, true);
+    const element = campaignElement;
+    if (element && campaignHeading && showArtwork.current) {
+      return perspectiveMotion(element, true);
+    }
   });
   $effect(() => {
     if (campaignElement && showArtwork.current) return campaignMotion(campaignElement);
@@ -102,6 +135,7 @@
   <section
     bind:this={campaignElement}
     class="campaign-strip spacious-heading"
+    class:offer-cards={compact}
     id="campanhas"
     aria-labelledby="campaign-heading"
   >
@@ -208,7 +242,7 @@
     <div class="campaign-entry-shade" aria-hidden="true"></div>
     <div class="campaign-inner" class:three-offers={offers.length === 3}>
       <div class="campaign-intro">
-        <h2 id="campaign-heading">
+        <h2 id="campaign-heading" bind:this={campaignHeading}>
           <span class="sr-only">Campanhas. </span><span class="campaign-heading-lead"
             >{offers.length === 1 ? 'Oferta' : 'Ofertas'}</span
           >
@@ -242,6 +276,7 @@
         class:three={offers.length === 3}
         class:four={offers.length === 4}
         bind:this={rail}
+        use:restoreRail
         onscroll={updateNavigation}
       >
         {#each offers as vehicle (vehicle.slug)}
@@ -249,8 +284,9 @@
           {@const photo = vehicle.photos.length ? publicPhoto(vehicle, 0) : catalogPlaceholder}
           {@const reduction = promotionSaving(promotion.referencePrice, vehicle.price)}
           {@const framing = campaignFraming(vehicle.galleryFraming?.[0])}
-          <article>
-            <a class="campaign-link" href={publicHref(vehicle.slug)}>
+          <article class:preview data-finish={finish}>
+            <a class="campaign-link" href={publicHref(vehicle.slug)}
+              onclick={dev ? (event) => rememberOffer(event, vehicle.slug) : undefined}>
               <div class="campaign-photo">
                 <img
                   src={sizedPhoto(photo, 800)}
@@ -292,59 +328,69 @@
                   </p>
                 </div>
               </div>
-              <div class="campaign-copy">
-                {#if offers.length <= 2}
-                  <div class="offer-details">
-                    <p class="offer-brand">{vehicle.brand}</p>
-                    <h3>{vehicle.model}</h3>
-                    <p class="specs">
-                      <span>{vehicle.year}</span>{#if vehicle.mileage !== null}<span
-                          >{publicMileage(vehicle.mileage)}</span
-                        >{/if}<span>{fuelLabels[vehicle.fuel]}</span>
-                    </p>
+              {#if compact}
+                <CampaignOfferPreview
+                  look={cardLook}
+                  price={formatVehiclePrice(vehicle.price)}
+                  previous={reduction > 0 ? formatVehiclePrice(promotion.referencePrice) : ''}
+                  saving={reduction > 0 ? formatVehiclePrice(reduction) : ''}
+                  deadline={promotion.endsAt}
+                  date={endDate.format(new Date(promotion.endsAt))}
+                  parts={now === null ? [] : countdownParts(promotion.endsAt)}
+                />
+              {:else}
+                <div class="campaign-copy">
+                  {#if offers.length <= 2}
+                    <div class="offer-details">
+                      <p class="offer-brand">{vehicle.brand}</p>
+                      <h3>{vehicle.model}</h3>
+                      <p class="specs">
+                        <span>{vehicle.year}</span>{#if vehicle.mileage !== null}<span
+                            >{publicMileage(vehicle.mileage)}</span
+                          >{/if}<span>{fuelLabels[vehicle.fuel]}</span>
+                      </p>
+                    </div>
+                  {/if}
+                  <div class="price-row">
+                    <div class="prices">
+                      <span class="before"
+                        >Preço anterior <s>{formatVehiclePrice(promotion.referencePrice)}</s></span
+                      >
+                      <span class="now"
+                        ><span class="current-price-label"
+                          >Agora {#if reduction > 0}<span
+                              class="reduction"
+                              aria-label={`Desconto de ${formatVehiclePrice(reduction)}`}
+                              >−{formatVehiclePrice(reduction)}</span
+                            >{/if}</span
+                        ><strong>{formatVehiclePrice(vehicle.price)}</strong></span
+                      >
+                    </div>
                   </div>
-                {/if}
-                <div class="price-row">
-                  <div class="prices">
-                    <span class="before"
-                      >Preço anterior <s>{formatVehiclePrice(promotion.referencePrice)}</s></span
+                  <div class="countdown">
+                    <span class="countdown-label">{now === null ? 'Até' : 'Termina em'}</span><time
+                      datetime={promotion.endsAt}
+                      title={`Fim da campanha: ${endDate.format(new Date(promotion.endsAt))} (Lisboa)`}
+                      aria-label={now === null
+                        ? remaining(promotion.endsAt)
+                        : countdownParts(promotion.endsAt)
+                            .map((part) => `${part.value} ${part.label}`)
+                            .join(', ')}
                     >
-                    <span class="now"
-                      ><span class="current-price-label"
-                        >Agora {#if reduction > 0}<span
-                            class="reduction"
-                            aria-label={`Desconto de ${formatVehiclePrice(reduction)}`}
-                            >−{formatVehiclePrice(reduction)}</span
-                          >{/if}</span
-                      ><strong>{formatVehiclePrice(vehicle.price)}</strong></span
-                    >
+                      {#if now === null}{remaining(promotion.endsAt)}{:else}
+                        {#each countdownParts(promotion.endsAt) as part}
+                          <span class="countdown-unit"
+                            ><strong>{String(part.value).padStart(2, '0')}</strong><small
+                              >{{ dias: 'd', horas: 'h', min: 'min', seg: 's' }[part.label]}</small
+                            ></span
+                          >
+                        {/each}
+                      {/if}
+                    </time>
                   </div>
+                  <span class="offer-action">Ver oferta <ArrowUpRight size={15} aria-hidden="true" /></span>
                 </div>
-                <div class="countdown">
-                  <span class="countdown-label">{now === null ? 'Até' : 'Termina em'}</span><time
-                    datetime={promotion.endsAt}
-                    title={`Fim da campanha: ${endDate.format(new Date(promotion.endsAt))} (Lisboa)`}
-                    aria-label={now === null
-                      ? remaining(promotion.endsAt)
-                      : countdownParts(promotion.endsAt)
-                          .map((part) => `${part.value} ${part.label}`)
-                          .join(', ')}
-                  >
-                    {#if now === null}{remaining(promotion.endsAt)}{:else}
-                      {#each countdownParts(promotion.endsAt) as part}
-                        <span class="countdown-unit"
-                          ><strong>{String(part.value).padStart(2, '0')}</strong><small
-                            >{{ dias: 'd', horas: 'h', min: 'min', seg: 's' }[part.label]}</small
-                          ></span
-                        >
-                      {/each}
-                    {/if}
-                  </time>
-                </div>
-                <span class="offer-action"
-                  >Ver oferta <ArrowUpRight size={15} aria-hidden="true" /></span
-                >
-              </div>
+              {/if}
             </a>
           </article>
         {/each}
@@ -3736,16 +3782,16 @@
   }
   .campaign-rail:is(.three, .four):not(.single):not(.pair) .campaign-photo {
     /* Follow the showroom photo proportions, with a slightly tighter caption area. */
-    height: clamp(220px, calc(100cqw / 1.4 + 48px), 330px);
+    height: calc(clamp(220px, 100cqw / 1.4 + 48px, 330px) + var(--offer-photo-extra, 0px));
   }
   @media (min-width: 701px) {
     .campaign-rail.three:not(.single):not(.pair) .campaign-photo {
-      height: clamp(226px, calc(100cqw / 1.8 + 30px), 296px);
+      height: calc(clamp(226px, 100cqw / 1.8 + 30px, 296px) + var(--offer-photo-extra, 0px));
     }
   }
   @media (max-width: 700px) {
     .campaign-rail.three:not(.single):not(.pair) .campaign-photo {
-      height: clamp(226px, calc(100cqw / 1.4 + 54px), 336px);
+      height: calc(clamp(226px, 100cqw / 1.4 + 54px, 336px) + var(--offer-photo-extra, 0px));
     }
   }
   @media (min-width: 1101px) {
@@ -3778,6 +3824,244 @@
     h2:not(:global(.light-active)) .line-window {
       opacity: 0;
       filter: none;
+    }
+  }
+  /* Two finishes for the original card. The last pixels of the photo and
+     the first pixels of the copy share the same opaque colour. */
+  #campanhas article[data-finish] {
+    --offer-tone: 46 46 49;
+    --offer-base: #242427;
+    background: rgb(var(--offer-tone));
+  }
+  :global(html[data-theme='light']) #campanhas article[data-finish='suave'] {
+    --offer-tone: 239 239 238;
+    --offer-base: #e7e7e6;
+  }
+  #campanhas article[data-finish] .campaign-copy {
+    background: linear-gradient(rgb(var(--offer-tone)), var(--offer-base)) border-box;
+    border-top-color: transparent;
+  }
+  /* The fade follows the top of the name even if it wraps. */
+  #campanhas article[data-finish='suave'] .campaign-photo::after {
+    inset: 78% 0 0;
+    background: linear-gradient(transparent, rgb(var(--offer-tone)));
+  }
+  #campanhas article[data-finish='suave'] .photo-caption::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    inset: -76px -32px -26px;
+    background: linear-gradient(
+      rgb(var(--offer-tone) / 0),
+      rgb(var(--offer-tone) / .12) 27px,
+      rgb(var(--offer-tone) / .73) 74px,
+      rgb(var(--offer-tone) / .92) 108px,
+      rgb(var(--offer-tone)) calc(100% - 12px)
+    );
+  }
+  :global(html[data-theme='light']) #campanhas article[data-finish='suave'] .photo-caption :is(h3, h3 span) {
+    color: #171719;
+    text-shadow: none;
+  }
+  :global(html[data-theme='light']) #campanhas article[data-finish='suave'] .photo-caption .specs,
+  :global(html[data-theme='light']) #campanhas article[data-finish='suave'] .photo-caption .specs span + span::before {
+    color: #454549;
+  }
+  /* Keep the caption on the fade and give the photograph the space recovered
+     by placing the action beside the timer. Single and paired offers have
+     their own layouts. */
+  #campanhas :is(.three, .four) article[data-finish='suave'] {
+    --offer-photo-extra: 12px;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] .photo-caption {
+    bottom: 10px;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] .campaign-copy {
+    padding-block: 6px 11px;
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: 10px;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] .price-row {
+    flex: 0 0 100%;
+    border-bottom-color: color-mix(in srgb, currentColor 10%, transparent);
+    padding-bottom: 7px;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] .prices {
+    min-height: 0;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] .countdown {
+    display: contents;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] .countdown-label {
+    flex-basis: 100%;
+    margin-top: 3px;
+  }
+  #campanhas :is(.three, .four) article[data-finish='suave'] time {
+    column-gap: clamp(6px, calc(20cqi - 46px), 12px);
+  }
+  /* On narrow cards the action sits beside the label, leaving all four
+     countdown units together at their original type size. */
+  @container (max-width: 260px) {
+    #campanhas :is(.three, .four) article[data-finish='suave'] .countdown-label {
+      flex-basis: auto;
+    }
+    #campanhas :is(.three, .four) article[data-finish='suave'] .offer-action {
+      margin-top: 3px;
+    }
+    #campanhas :is(.three, .four) article[data-finish='suave'] time {
+      order: 1;
+      width: 100%;
+      justify-content: space-between;
+    }
+  }
+  #campanhas article[data-finish='grafite'] {
+    --offer-tone: 16 17 19;
+    --offer-base: #101113;
+    --text: #fafaf7;
+    --muted: #d3d3d5;
+    color: var(--text);
+    border-radius: 9px;
+    box-shadow: 0 5px 14px -9px #0005;
+  }
+  #campanhas article[data-finish='grafite'] .campaign-photo {
+    border-radius: 8px 8px 0 0;
+  }
+  #campanhas article[data-finish='grafite'] .campaign-photo::after {
+    inset: auto 0 0;
+    height: min(100%, max(55%, 166px));
+    background: linear-gradient(transparent, #10111375 28%, #101113ea 80%, #101113 99%);
+  }
+  #campanhas article[data-finish='grafite'] .campaign-copy {
+    border-radius: 0 0 8px 8px;
+  }
+  #campanhas article[data-finish='grafite'] :is(.now > strong, .offer-action, .offer-details h3) {
+    color: var(--text);
+    text-shadow: none;
+  }
+  #campanhas article[data-finish='grafite'] :is(.before, .current-price-label, .offer-details .specs, .offer-brand) {
+    color: var(--muted);
+  }
+  #campanhas article[data-finish='grafite'] .countdown {
+    background: transparent;
+    border-color: #ffffff24;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #campanhas article[data-finish='grafite'] .offer-action :global(svg) {
+      transition: rotate 300ms ease;
+    }
+    #campanhas article[data-finish='grafite'] a:focus-visible .offer-action :global(svg) { rotate: 45deg; }
+    @media (hover: hover) {
+      #campanhas article[data-finish='grafite'] a:hover .offer-action :global(svg) { rotate: 45deg; }
+    }
+  }
+
+  /* With a single wide offer the copy sits beside the photo. */
+  @media (min-width: 900px) {
+    #campanhas .single article[data-finish] .campaign-photo::after {
+      inset: 0 0 0 auto;
+      height: auto;
+      width: 24%;
+      background: linear-gradient(to right, transparent, rgb(var(--offer-tone) / .32) 50%, rgb(var(--offer-tone)) 99%);
+    }
+    #campanhas .single article[data-finish] .campaign-copy {
+      background: linear-gradient(to right, rgb(var(--offer-tone)), var(--offer-base)) border-box;
+    }
+    #campanhas .single article[data-finish='grafite'] .campaign-photo { border-radius: 8px 0 0 8px; }
+    #campanhas .single article[data-finish='grafite'] .campaign-copy { border-radius: 0 8px 8px 0; }
+  }
+
+  /* The comparison keeps one rail so a swipe, focus and scroll position survive the switch. */
+  #campanhas.offer-cards {
+    --deal-paper: #161719;
+    --deal-hairline: #ffffff21;
+    --deal-ink: #f7f7f8;
+    --deal-soft: #babcc2;
+  }
+  :global(html[data-theme='light']) #campanhas.offer-cards {
+    --deal-paper: #fff;
+    --deal-hairline: #17191f26;
+    --deal-ink: #141518;
+    --deal-soft: #57595e;
+  }
+  #campanhas.offer-cards .campaign-rail article {
+    container-type: inline-size;
+    position: relative;
+    height: auto;
+    background: var(--deal-paper);
+    border: 1px solid var(--deal-hairline);
+    box-shadow: none;
+    overflow: hidden;
+    border-radius: 10px;
+    translate: none;
+  }
+  #campanhas.offer-cards .campaign-rail .campaign-link {
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto 1fr;
+    color: var(--deal-ink);
+    text-decoration: none;
+    position: relative;
+    background: none;
+    transform: none;
+  }
+  #campanhas.offer-cards .campaign-photo {
+    width: 100%;
+    height: clamp(223px, calc(76cqi + 48px), 346px);
+    border-radius: 0;
+    min-height: 0;
+  }
+  #campanhas.offer-cards .campaign-photo::after {
+    display: block;
+    content: '';
+    position: absolute;
+    inset: 20% 0 0;
+    background: linear-gradient(transparent, #090a0d25 23%, #090a0d95 55%, #090a0dfa 100%);
+    pointer-events: none;
+  }
+  #campanhas.offer-cards .campaign-photo .photo-caption {
+    display: block;
+    inset-inline: clamp(13px,5.6cqi,23px);
+    bottom: clamp(14px,5.55cqi,20px);
+    color: white;
+  }
+  #campanhas.offer-cards .campaign-rail:is(.single,.pair) .photo-caption h3 {
+    font: 650 clamp(23px,7.8cqi,34px)/1.07 var(--site-font);
+    letter-spacing: -.05em;
+    margin: 0;
+  }
+  #campanhas.offer-cards .campaign-rail:is(.single,.pair) .photo-caption h3 span { font-weight: 400; }
+  #campanhas.offer-cards .campaign-link:focus-visible { outline: 2px solid var(--red); outline-offset: -3px; }
+  #campanhas.offer-cards article:focus-within { border-color: var(--red); }
+  @media (min-width: 701px) {
+    #campanhas.offer-cards .campaign-rail:is(.single,.pair) {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+    }
+    #campanhas.offer-cards .campaign-rail:is(.single,.pair) article {
+      width: min(100%, 470px);
+      flex: 0 1 470px;
+    }
+  }
+  @media (min-width: 701px) and (max-width: 999px) {
+    #campanhas.offer-cards .campaign-rail { scroll-padding-inline: 6px; }
+  }
+  @media (min-width: 1000px) and (max-width: 1100px) {
+    #campanhas.offer-cards .campaign-rail.four article { flex: 0 0 calc(25% - 12px); }
+    #campanhas.offer-cards .campaign-rail.three article { flex: 0 0 calc((100% - 32px) / 3); }
+    #campanhas.offer-cards .campaign-rail { gap: 16px; }
+  }
+  @media (hover: hover) {
+    #campanhas.offer-cards article:has(.campaign-link:hover) { border-color: color-mix(in srgb, var(--deal-ink) 36%, transparent); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #campanhas.offer-cards article { transition: border-color 300ms; }
+    #campanhas.offer-cards .campaign-photo img { transition: scale 600ms cubic-bezier(.22,.72,.24,1); }
+    @media (hover: hover) {
+      #campanhas.offer-cards .campaign-link:hover .campaign-photo img { scale: 1.035; }
     }
   }
 </style>

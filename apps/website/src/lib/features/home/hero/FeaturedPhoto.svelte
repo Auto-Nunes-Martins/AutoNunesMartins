@@ -25,6 +25,7 @@
     source: string;
     alt: string;
     fallback: boolean;
+    node?: HTMLImageElement;
     framing?: PhotoFraming;
     dimensions?: PhotoDimensions;
   };
@@ -65,8 +66,18 @@
   $effect(() => {
     const next = { source, alt, framing, dimensions, fallback: false };
     untrack(() => {
+      // A quick return reuses the keyed outgoing image. It is already
+      // decoded and will not emit another load event. Reverse the blend
+      // from its current opacity and commit the matching caption with it.
+      const returning = outgoing?.source === source ? outgoing : undefined;
+      const image = returning?.node;
+      const opacity = image ? 1 - Number(getComputedStyle(image).opacity) : 1;
       crossfade?.cancel();
       transitioning = undefined;
+      if (returning && image) {
+        void show(returning, image, opacity);
+        return;
+      }
       outgoing = undefined;
       pending = source === displayed.source ? undefined : next;
       if (source === displayed.source) {
@@ -86,6 +97,9 @@
     if (displayed === frame)
       image.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
     if (pending !== frame || source !== frame.source || transitioning === frame) return;
+    await show(frame, image);
+  }
+  async function show(frame: Frame, image: HTMLImageElement, opacity = 1) {
     transitioning = frame;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     outgoing = reduced ? undefined : displayed;
@@ -103,8 +117,8 @@
       '.featured-photo-outgoing',
     );
     if (!previous) return;
-    const fade = previous.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 320,
+    const fade = previous.animate([{ opacity }, { opacity: 0 }], {
+      duration: 320 * opacity,
       easing: 'ease-in-out',
       fill: 'forwards',
     });
@@ -133,6 +147,7 @@
 {#each [...(outgoing ? [outgoing] : []), displayed, ...(pending ? [pending] : [])] as frame (frame.source)}
   {@const framing = frame.fallback ? undefined : frame.framing}
   <img
+    bind:this={frame.node}
     data-featured-photo
     data-featured-letterbox={framing &&
     [framing.desktop.fit, framing.mobile.fit].some((fit) => fit === 'auto' || fit === 'contain')

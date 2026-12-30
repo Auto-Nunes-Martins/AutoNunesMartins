@@ -5,7 +5,6 @@ import {
   transmissionLabels,
   type PublicVehicle,
 } from './publicVehicles';
-import { jsonLdScript } from './jsonLdScript';
 
 /** The same absolute URL is used by both the canonical link and JSON-LD. */
 export const publicVehicleCanonical = (vehicle: Pick<PublicVehicle, 'slug'>, origin: string) =>
@@ -141,15 +140,10 @@ export function vehicleBreadcrumbItems(input: unknown) {
   ];
 }
 
-export function vehicleJsonLdScript(vehicle: unknown, origin: string) {
+export function vehicleBreadcrumbData(vehicle: unknown, origin: string) {
   const data = vehicleStructuredData(vehicle, origin);
-  return data ? jsonLdScript(data) : '';
-}
-
-export function vehicleBreadcrumbJsonLdScript(vehicle: unknown, origin: string) {
-  const data = vehicleStructuredData(vehicle, origin);
-  if (!data) return '';
-  return jsonLdScript({
+  if (!data) return null;
+  return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: vehicleBreadcrumbItems(vehicle).map((item, index) => ({
@@ -158,5 +152,5 @@ export function vehicleBreadcrumbJsonLdScript(vehicle: unknown, origin: string) 
       name: item.name,
       item: new URL(item.href, data.url).href,
     })),
-  });
+  };
 }

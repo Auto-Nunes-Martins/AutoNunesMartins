@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { photoGroup } from '$lib/features/catalog/photoGroup';
   import BackLink from '../ui/BackLink.svelte';
+  import SelectionStart from './SelectionStart.svelte';
   import { sizedPhoto, vehiclePhotoSet } from '$lib/vehiclePhotoSources';
   import { createThumbnailSession, publicThumbnail, thumbnailAttrs } from '$lib/publicThumbnail';
   import { catalogPlaceholder } from '$lib/localAssets';
@@ -9,8 +11,8 @@
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import { photoFraming } from '@anm/types';
-  import { ArrowUpRight, Plus, X, RotateCcw, Columns3 } from 'lucide-svelte';
-  import { useComparison, comparisonRows } from '$lib/comparison';
+  import { ArrowUpRight, Plus, X, RotateCcw, ChevronDown } from 'lucide-svelte';
+  import { useComparison, comparisonRows, comparableRows, missing } from '$lib/comparison';
   import { publicHref, publicPhoto, formatVehiclePrice } from '$lib/publicVehicles';
   import {
     loadSelectedVehicles,
@@ -21,7 +23,7 @@
     type SelectedVehicle as Entry,
   } from '$lib/selectedVehicles';
   const comparison = useComparison();
-  const { ids, ready } = comparison;
+  const { ids, ready, removed } = comparison;
   const memory = new Map<string, SelectionIdentity>();
   let entries = $state<Entry[]>([]);
   let loading = $state(false);
@@ -52,7 +54,13 @@
           .filter(Boolean)
       : displayEntries,
   );
-  const facts = comparisonRows.filter((row) => row.label !== 'Preço');
+  const facts = $derived(loading
+    ? comparisonRows.slice(1).map((row) => ({ ...row, differs: false }))
+    : comparableRows(visible.map((entry) => entry.vehicle)));
+  const hasMissing = $derived(facts.some(row => visible.some(({ vehicle }) => vehicle && row.value(vehicle) === missing)));
+  const differentCount = $derived(facts.filter((row) => row.differs).length);
+  let onlyDifferent = $state(false);
+  const filtered = $derived(onlyDifferent && differentCount > 0);
   const sessions = new WeakMap<Entry, ReturnType<typeof createThumbnailSession>>();
   const imageSessions = $derived(
     new Map(
@@ -81,6 +89,15 @@
     selectionIdentity(entry)
       ? `${selectionIdentity(entry)!.brand} ${selectionIdentity(entry)!.model}`
       : `Viatura selecionada ${$ids.indexOf(entry.id) + 1}`;
+  function pairName(entry: Entry) {
+    const title = name(entry);
+    const matches = displayEntries.filter((candidate) => name(candidate) === title);
+    if (matches.length < 2) return title;
+    const year = selectionIdentity(entry)?.year;
+    const sameYear = matches.filter((candidate) => selectionIdentity(candidate)?.year === year);
+    const suffix = sameYear.length > 1 ? ' · ' + ($ids.indexOf(entry.id) + 1) : '';
+    return title + (year ? ' ' + year : '') + suffix;
+  }
   $effect(() => {
     const selected = [...$ids];
     const requestedReload = reload;
@@ -143,19 +160,6 @@
   canonical={new URL('/comparar', $page.url.origin).href}
 />
 
-{#snippet emptyState()}
-  <section class="empty" aria-labelledby="empty-title">
-    <div class="empty-slots" aria-hidden="true">
-      <span>01</span><span>02</span><span>03</span>
-    </div>
-    <h2 id="empty-title">Quais são as suas opções?</h2>
-    <p>Escolha até três viaturas e veja os detalhes lado a lado.</p>
-    <a class="primary" href="/viaturas"
-      >Escolher viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
-    >
-  </section>
-{/snippet}
-
 <svelte:head>
   <link rel="canonical" href={new URL('/comparar', $page.url.origin).href} />
   <title>Comparar viaturas — Auto Nunes Martins</title>
@@ -166,16 +170,22 @@
   <meta name="robots" content="noindex, follow" />
 </svelte:head>
 
-<main class="comparison-page">
+<main class="comparison-page" class:selection-start={!$ids.length}>
   <nav class="back-nav" aria-label="Voltar"><BackLink /></nav>
   <header class="page-heading">
-    <div class="heading-intro">
-      <h1 bind:this={heading} tabindex="-1">Comparar viaturas<span>.</span></h1>
-      <Columns3 class="intro-comparison" size={66} strokeWidth={1} aria-hidden="true" />
-    </div>
+    <h1 bind:this={heading} tabindex="-1">Comparar viaturas<span>.</span></h1>
     {#if $ready && $ids.length}
       <div class="selection-toolbar">
-        <p class="selection-count">{$ids.length} de 3 viaturas</p>
+        <div class="selection-status">
+          <p class="selection-count">{$ids.length} de 3 viaturas</p>
+          {#if !loading && differentCount}
+            <label class="difference-toggle">
+              <input type="checkbox" bind:checked={onlyDifferent} />
+              Só diferenças
+              <span class="sr-only">nas características comparáveis. Os preços mantêm-se visíveis.</span>
+            </label>
+          {/if}
+        </div>
         <div class="actions">
           <a class="add" href="/viaturas"
             >{#if $ids.length < 3}<Plus size={17} aria-hidden="true" /> Adicionar viatura{:else}Ver
@@ -189,26 +199,37 @@
     {/if}
   </header>
 
-  {#if !$ready}
-    <div class="selection-preparing">
-      <p role="status">A carregar as viaturas…</p>
-      <div class="selection-placeholder" aria-hidden="true" inert>{@render emptyState()}</div>
-    </div>
-  {:else if !$ids.length}
-    {@render emptyState()}
+  {#if $removed.length}
+    <button class="restore" type="button" onclick={async () => {
+      comparison.undoRemoval();
+      announcement = 'Seleção reposta.';
+      await tick();
+      heading.focus({ preventScroll: true });
+    }}>Repor seleção anterior</button>
+  {/if}
+  {#if !$ready || !$ids.length}
+    <SelectionStart compare ready={$ready}>
+      <a class="primary" href="/viaturas"
+        >Escolher viaturas <ArrowUpRight size={18} aria-hidden="true" /></a
+      >
+    </SelectionStart>
   {:else}
     {#if compact && displayEntries.length === 3}
       <div class="pair-picker">
         <label for="comparison-pair">Comparar lado a lado</label>
-        <select id="comparison-pair" bind:value={pair}>
+        <div class="pair-field">
+          <span aria-hidden="true">{loading ? 'A consultar…' : visible.map(pairName).join(' + ')}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+          <select id="comparison-pair" bind:value={pair}>
           {#each pairs as indexes}
             <option value={indexes.join('-')}
               >{loading
                 ? `Viaturas ${indexes[0] + 1} e ${indexes[1] + 1}`
-                : `${name(displayEntries[indexes[0]]!)} + ${name(displayEntries[indexes[1]]!)}`}</option
+                : `${pairName(displayEntries[indexes[0]]!)} + ${pairName(displayEntries[indexes[1]]!)}`}</option
             >
           {/each}
-        </select>
+          </select>
+        </div>
       </div>
     {/if}
     <div
@@ -225,7 +246,7 @@
           ><col class="attribute-column" />{#each visible as entry}<col />{/each}</colgroup
         >
         <thead>
-          <tr class="photo-row">
+          <tr use:photoGroup class="photo-row">
             <td class="attribute-space" aria-hidden="true"></td>
             {#each visible as entry (entry.id)}
               <td>
@@ -376,15 +397,15 @@
           </tr>
         </thead>
         {#if loading || visible.some((entry) => entry.vehicle)}
-          {#each facts as row, index}
-            <tbody class="fact-group">
+          {#each facts.filter((fact) => !filtered || fact.differs) as row, index (row.label)}
+            <tbody class="fact-group" class:different={row.differs}>
               <tr class="aligned-fact">
                 <th class="fact-label" scope="row" id={`fact-${index}`}><span>{row.label}</span></th
                 >
                 {#each visible as entry (entry.id)}
                   <td
                     class="fact-value"
-                    class:missing={!entry.vehicle || row.value(entry.vehicle) === 'Não indicado'}
+                    class:missing={!entry.vehicle || row.value(entry.vehicle) === missing}
                     headers={`vehicle-${entry.id} fact-${index}`}
                     >{#if entry.status === 0}<span class="pending-line" aria-hidden="true"
                         >&nbsp;</span
@@ -396,44 +417,38 @@
           {/each}
         {/if}
       </table>
-      {#if visible.length === 1}
-        <a class="second-option" href="/viaturas"
-          ><Plus size={26} strokeWidth={1.3} aria-hidden="true" /><span
-            >Adicionar outra viatura</span
-          ></a
-        >
-      {/if}
+
     </div>
     <p class="data-note">
       {entries.some((entry) => entry.vehicle)
-        ? '“Não indicado”: informação não publicada na ficha. “—”: viatura sem dados atuais para comparar.'
+        ? [hasMissing ? '“Não indicado” significa que a ficha não inclui esse dado.' : '',
+          visible.some(entry => !entry.vehicle) ? 'O travessão indica uma viatura sem dados atuais.' : '',
+          differentCount ? 'As diferenças assinaladas referem-se às características publicadas. Os preços aparecem sempre.' : ''].filter(Boolean).join(' ')
         : entries.some((entry) => entry.status === 503)
           ? 'Não foi possível confirmar a disponibilidade. As escolhas continuam guardadas.'
           : 'As escolhas continuam guardadas. Pode remover ou substituir as viaturas que já não estão disponíveis.'}
     </p>
   {/if}
   <p class="storage-note">
-    As suas escolhas ficam guardadas neste navegador, sem criar conta. Pode removê-las a qualquer
-    momento. <a href="/politica-de-privacidade#escolhas">Política de privacidade</a>
+    As escolhas ficam neste navegador e podem ser removidas a qualquer momento.
+    <a href="/politica-de-privacidade#escolhas">Política de privacidade</a>
   </p>
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
 </main>
 
 <style>
-  /* Reserve the exact empty-state geometry while local selection storage hydrates. */
-  .selection-preparing {
-    position: relative;
+  .restore {
+    display: block;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 520 14px var(--site-font);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
   }
-  .selection-preparing > p {
-    position: absolute;
-    top: 0;
-    left: 0;
-    margin: 0;
-  }
-  .selection-placeholder {
-    visibility: hidden;
-  }
-
   .retry-item {
     border: 1px solid var(--line);
     border-radius: 4px;
@@ -478,7 +493,7 @@
     width: var(--site-frame);
     max-width: var(--site-frame-max);
     margin: auto;
-    padding: var(--site-space-page-start) 0 88px;
+    padding: 25px 0 64px;
     color: var(--text);
   }
   a {
@@ -507,8 +522,24 @@
   }
   .page-heading {
     display: block;
-    margin: 16px 0 36px;
+    margin: 12px 0 22px;
     max-width: 1200px;
+  }
+  .difference-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    margin: 0;
+    font: 500 14px/1.35 var(--site-font);
+    cursor: pointer;
+  }
+  .difference-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--red); }
+  .different .aligned-fact .fact-label { color: var(--text); font-weight: 550; }
+  .different .fact-label span { border-inline-start: 2px solid var(--red); padding-left: 9px; }
+  .different .aligned-fact .fact-value:not(.missing) {
+    background-color: color-mix(in srgb, var(--text) 4%, var(--bg));
+    font-weight: 520;
   }
   .selection-toolbar {
     display: flex;
@@ -516,29 +547,19 @@
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-    margin-top: 22px;
+    margin-top: 12px;
   }
-  .heading-intro {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 30px;
-  }
-  .heading-intro :global(.intro-comparison) {
-    color: var(--red);
-    flex-shrink: 0;
-    margin-right: 3%;
-  }
+  .selection-status { display: flex; gap: 24px; align-items: center; }
   .selection-count {
     margin: 0;
     color: var(--muted);
     font-size: 13px;
   }
   h1 {
-    font-size: var(--site-title-section);
-    font-weight: 500;
-    letter-spacing: -0.055em;
-    line-height: 1.06;
+    font-size: var(--site-page-size);
+    font-weight: var(--site-heading-weight);
+    letter-spacing: var(--site-heading-track);
+    line-height: var(--site-heading-leading);
     margin: 0;
   }
   h1 > span {
@@ -558,7 +579,7 @@
     gap: 12px;
     min-height: 46px;
     padding: 11px 20px;
-    border-radius: 30px;
+    border-radius: 7px;
     font-size: 14px;
   }
   .add {
@@ -698,6 +719,7 @@
     min-height: 2.3em;
   }
   .price {
+    font-variant-numeric: tabular-nums;
     display: block;
     margin-top: 10px;
     font-size: clamp(20px, 1.7vw, 24px);
@@ -713,9 +735,10 @@
     margin-top: 4px;
   }
   .fact-label {
+    font-weight: 500;
     padding: 12px 16px 8px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--site-label-size);
     line-height: 1.5;
     text-align: left;
   }
@@ -743,32 +766,20 @@
   }
   :global(html[data-theme='light']) .fact-group .fact-value,
   :global(html[data-theme='light']) .aligned-fact .fact-label {
-    background: var(--site-gray-surface);
+    background: color-mix(in srgb, var(--text) 2.5%, var(--bg));
   }
-  .single {
+  .single table {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 32px;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+    gap: 0 clamp(16px, 3vw, 48px);
+    align-content: start;
   }
-  .second-option {
-    align-self: start;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 16px;
-    padding: 20px;
-    box-sizing: border-box;
-    height: clamp(150px, 12vw, 210px);
-    min-height: 150px;
-    border: 1px dashed var(--line);
-    border-radius: 5px;
-    color: var(--muted);
-    font-size: 14px;
-  }
-  .second-option :global(svg) {
-    color: var(--red);
-  }
+  .single colgroup, .single .attribute-space { display: none; }
+  .single thead { grid-column: 1; grid-row: 1 / span 20; }
+  .single tbody { grid-column: 2; }
+  .single :where(thead, .photo-row, .summary-row, .photo-row td, .summary-row th) { display: block; }
+  .single .aligned-fact { display: grid; grid-template-columns: 1fr 1fr; }
+  .single .aligned-fact :is(th,td) { display: flex; align-items: center; }
   .pair-picker {
     display: grid;
     gap: 8px;
@@ -778,49 +789,35 @@
     color: var(--muted);
     font-size: 14px;
   }
-  .pair-picker select {
-    width: 100%;
+  .pair-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text);
+    line-height: 1.4;
+    font-weight: 500;
+    letter-spacing: -.015em;
+    overflow-wrap: anywhere;
     min-width: 0;
     min-height: 46px;
-    padding: 10px 32px 10px 12px;
+    padding: 10px 12px;
     border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--bg);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--text) 3%, var(--bg));
     font-size: 14px;
-    text-overflow: ellipsis;
   }
-  .empty {
-    padding: 44px 0 54px;
-    border-top: 1px solid var(--line);
-  }
-  .empty-slots {
-    display: flex;
-    gap: 14px;
-    margin-bottom: 32px;
-  }
-  .empty-slots span {
-    display: grid;
-    place-items: center;
-    width: 76px;
-    height: 58px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    color: var(--muted);
-    font-size: 20px;
-    font-variant-numeric: tabular-nums;
-  }
-  .empty-slots span:first-child {
-    border-color: var(--red);
-    color: var(--red);
-  }
-  .empty h2 {
-    font-size: clamp(28px, 3vw, 42px);
-  }
-  .empty p {
-    color: var(--muted);
-    line-height: 1.7;
+  .pair-field :global(svg) { flex-shrink: 0; }
+  .pair-field:focus-within { outline: 2px solid var(--red); outline-offset: 3px; }
+  .pair-field select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
     font-size: 16px;
-    margin: 18px 0 28px;
+    cursor: pointer;
   }
   .loading {
     padding: 60px 0;
@@ -845,6 +842,7 @@
     margin-top: 36px;
   }
   .storage-note a {
+    display: inline-block;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -917,21 +915,16 @@
       object-position: var(--photo-mobile, 50% 50%);
     }
     .comparison-page {
-      padding: 32px 0 64px;
+      padding: 12px 0 48px;
     }
     .page-heading {
-      margin: 12px 0 30px;
+      margin: 6px 0 14px;
     }
     .selection-toolbar {
-      margin-top: 18px;
-      gap: 12px;
+      margin-top: 6px;
+      gap: 0;
     }
-    .heading-intro {
-      gap: 12px;
-    }
-    .heading-intro :global(.intro-comparison) {
-      width: 40px;
-    }
+    .selection-status { width: 100%; justify-content: space-between; min-height: 44px; }
     .actions {
       width: 100%;
       justify-content: flex-start;
@@ -992,12 +985,35 @@
     .single .fact-label {
       padding-inline: 8px;
     }
-    .attribute-column {
-      width: 100px;
+    /* Keep two full columns for photos and values. Each row heading spans the pair. */
+    .pair :is(colgroup, .attribute-space) { display: none; }
+    .pair :is(table, thead, tbody) { display: block; }
+    .pair tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pair .aligned-fact .fact-label {
+      grid-column: 1 / -1;
+      padding: 12px 8px 4px;
+      border-bottom: 0;
+      font-size: 13px;
+      background: transparent;
     }
+    .pair .aligned-fact .fact-value {
+      padding: 2px 8px 12px;
+      border-left: none;
+      background: transparent;
+    }
+    .pair .different .aligned-fact { background: color-mix(in srgb, var(--text) 4%, var(--bg)); }
+    .pair .different .aligned-fact .fact-value { background: transparent; }
+    .pair .detail-link { min-height: 36px; }
+    .pair .summary-row th { padding-bottom: 10px; }
+    .single .attribute-column { width: 105px; }
+    .single .aligned-fact .fact-label { font-size: 12px; }
+    .actions { justify-content: space-between; gap: 8px; }
+    .actions .add { padding-inline: 12px; font-size: 13px; gap: 5px; }
+    h1 { font-size: clamp(29px, 7.7vw, 42px); }
     .aligned-fact .fact-label {
-      padding-inline: 8px;
-      font-size: 11px;
+      letter-spacing: -.02em;
+      padding-inline: 8px 3px;
+      font-size: 11.5px;
       overflow-wrap: anywhere;
     }
     .summary-row .attribute-space {
@@ -1013,35 +1029,14 @@
     .fact-value.missing {
       font-size: 14px;
     }
-    .single {
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-    }
-    .single table {
-      max-width: none;
-    }
-    .single .vehicle-photo {
-      max-width: 440px;
-    }
-    .single .second-option {
-      order: -1;
-      flex-direction: row;
-      align-items: center;
-      justify-content: flex-start;
-      padding: 12px 16px;
-      height: auto;
-      min-height: 52px;
-      width: 100%;
-      font-size: 14px;
-      gap: 12px;
-    }
-    .empty {
-      padding-block: 24px 36px;
-    }
-    .empty h2 {
-      font-size: 28px;
-    }
+    .single table { display: block; }
+    .single thead { display: grid; grid-template-columns: 45% minmax(0, 1fr); align-items: center; margin-bottom: 14px; }
+    .single tbody { display: block; }
+    .single .aligned-fact .fact-label { font-size: 13px; }
+    .single .summary-row th { padding-block: 0; }
+    .single .vehicle-photo { aspect-ratio: 1.15; }
+    .single .summary-row h2 { min-height: 0; }
+    .single .summary-row th { position: static; border: 0; }
     .data-note,
     .storage-note {
       font-size: 13px;

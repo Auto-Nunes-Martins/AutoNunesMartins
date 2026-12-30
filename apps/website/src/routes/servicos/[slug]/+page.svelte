@@ -7,6 +7,8 @@
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import GuideCover from '$lib/features/services/GuideCover.svelte';
   import { serviceImages } from '$lib/features/services/serviceImages';
+  import Faq from '$lib/features/ui/Faq.svelte';
+  import { serviceQuestions } from '$lib/features/ui/pageQuestions';
   import ServiceJourney from '$lib/features/services/ServiceJourney.svelte';
   import ServiceGallery from '$lib/features/services/ServiceGallery.svelte';
   import { servicePath } from '$lib/features/services/services';
@@ -16,7 +18,7 @@
   let { data }: { data: PageData } = $props();
   const service = $derived(data.service);
   const guide = $derived(data.guide);
-  const title = $derived(service.title + ' em Castelo Branco — Auto Nunes Martins');
+  const title = $derived((guide.searchTitle ?? service.title) + ' em Castelo Branco — Auto Nunes Martins');
   const canonical = $derived(new URL(servicePath(service.slug), page.url.origin).href);
 
   const ascent = createAnchorScroller();
@@ -73,10 +75,10 @@
 
 <svelte:head>
   <title>{title}</title>
-  <meta name="description" content={guide.lead} />
+  <meta name="description" content={guide.description} />
   <link rel="canonical" href={canonical} />
 </svelte:head>
-<SocialMetadata {title} description={guide.lead} {canonical} />
+<SocialMetadata {title} description={guide.description} {canonical} />
 
 <SitePage guide guideMessage={guide.intro}>
   {#snippet routeContent({ contact })}
@@ -90,6 +92,7 @@
           onAction={(opener) => contact(guide.intro, opener)}
         />
         <ServiceJourney {guide} slug={service.slug} {contact} />
+        <Faq questions={serviceQuestions[service.slug]} />
         <ServiceGallery current={service.slug} related={guide.related} />
       </main>
     {/key}

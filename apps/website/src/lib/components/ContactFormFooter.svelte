@@ -17,7 +17,8 @@
     container-type: inline-size;
     width: 100%;
     min-width: 0;
-    margin-top: 20px;
+    margin-top: 0;
+    color: var(--fine-print, inherit);
   }
   .footer-row {
     display: grid;
@@ -33,8 +34,8 @@
   .footer-row :global(.contact-privacy) {
     min-width: 0;
     margin: 0;
-    font-size: 11px;
-    line-height: 1.65;
+    font-size: var(--site-caption-size);
+    line-height: 1.5;
   }
   .footer-row > :global(button[type='submit']) {
     box-sizing: border-box;

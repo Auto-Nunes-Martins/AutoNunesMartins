@@ -1,16 +1,19 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
+  import view from '../contact/visitMapView.json';
   import VisitSection from '../contact/VisitSection.svelte';
   import CompactFooter from './CompactFooter.svelte';
 
-  let { onContact, showVisit, visitId, visitScene }: {
+  let { onContact, showVisit, visitId }: {
     onContact: (event: MouseEvent) => void;
     showVisit: boolean;
     visitId?: string;
-    visitScene?: number;
   } = $props();
+  const desktop = new MediaQuery(view.media);
+  const showMaps = $derived(showVisit && desktop.current);
 </script>
 
 {#if showVisit}
-  <VisitSection id={visitId} scene={visitScene} {onContact} />
+  <VisitSection id={visitId} {onContact} {showMaps} />
 {/if}
-<CompactFooter compact {onContact} />
+<CompactFooter compact {onContact} showMaps={showVisit} />

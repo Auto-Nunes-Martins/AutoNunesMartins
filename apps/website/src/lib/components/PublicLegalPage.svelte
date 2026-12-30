@@ -43,16 +43,15 @@
     padding-bottom: 32px;
   }
   .eyebrow {
-    font-size: 10px;
-    letter-spacing: 0.14em;
+    font: var(--site-eyebrow);
+    letter-spacing: .1em;
     color: var(--muted);
     margin: 0;
   }
   h1 {
-    font:
-      600 clamp(38px, 5vw, 70px)/1.06 'Barlow',
-      sans-serif;
-    letter-spacing: -0.04em;
+    text-wrap: balance;
+    font: var(--site-heading-weight) var(--site-page-size)/var(--site-heading-leading) var(--site-font);
+    letter-spacing: var(--site-heading-track);
     margin: 20px 0;
   }
   h1 span {
@@ -66,7 +65,7 @@
   }
   .updated {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--site-caption-size);
     margin: 20px 0 0;
   }
   .legal-navigation {
@@ -77,7 +76,8 @@
     border-block: 1px solid var(--line);
   }
   .legal-navigation a {
-    font-size: 12px;
+    font-weight: 500;
+    font-size: var(--site-label-size);
     min-height: 44px;
     display: flex;
     align-items: center;
@@ -99,31 +99,38 @@
     align-self: start;
     position: sticky;
     top: 110px;
+    max-height: calc(100dvh - 128px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-inline: 6px;
+    margin-inline: -6px;
   }
   .contents a {
     display: flex;
     gap: 12px;
     align-items: baseline;
     min-height: 44px;
-    font-size: 12px;
+    font-size: var(--site-label-size);
     text-decoration: none;
     line-height: 1.6;
     padding: 8px 0;
   }
   .contents span {
-    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
     color: var(--muted);
   }
   .legal-content {
     min-width: 0;
-    font-size: 15px;
-    line-height: 1.8;
+    font-size: 16px;
+    line-height: 1.7;
   }
   .review-note {
+    --surface: color-mix(in srgb, var(--text) 4%, var(--bg));
     padding: 16px 18px;
     background: var(--surface);
     border-left: 2px solid var(--red);
-    font-size: 12px;
+    font-size: var(--site-label-size);
   }
   .review-note strong {
     font-weight: 600;
@@ -138,10 +145,9 @@
     scroll-margin-top: 110px;
   }
   .legal-content :global(h2) {
-    font:
-      500 clamp(22px, 2.4vw, 30px)/1.25 'Barlow',
-      sans-serif;
-    letter-spacing: -0.02em;
+    text-wrap: pretty;
+    font: var(--site-heading-weight) clamp(21px, 2vw, 28px)/1.22 var(--site-font);
+    letter-spacing: var(--site-subheading-track);
     margin: 0 0 16px;
   }
   .legal-content :global(h3) {
@@ -170,6 +176,8 @@
     font-size: 12px;
     overflow-wrap: anywhere;
   }
+  .legal-content :global(:is(h3, [id])) { scroll-margin-top: calc(var(--nav-visible-height, 84px) + 22px); }
+  .legal-content :global(.table-scroll:focus-visible) { outline: 2px solid var(--red); outline-offset: 3px; }
   .legal-content :global(.table-scroll) {
     overflow-x: auto;
   }
@@ -185,6 +193,7 @@
     padding: 14px 12px;
     border-bottom: 1px solid var(--line);
     min-width: 120px;
+    overflow-wrap: anywhere;
   }
   .legal-content :global(th) {
     font-weight: 600;
@@ -209,23 +218,30 @@
     .legal-page {
       padding-top: 32px;
     }
+    .intro { font-size: 15px; line-height: 1.6; }
+    header { padding-bottom: 22px; }
     .legal-layout {
       grid-template-columns: minmax(0, 1fr);
       gap: 20px;
     }
     .contents {
       position: static;
-      display: flex;
-      flex-flow: row wrap;
-      gap: 0 20px;
+      max-height: none;
+      overflow-y: visible;
+      display: grid;
+      gap: 0 18px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
       border-bottom: 1px solid var(--line);
       padding-bottom: 16px;
     }
+    .contents a { align-items: baseline; border-top: 1px solid var(--line); padding-block: 11px; }
+    .contents a:first-child { border-top: 0; }
+    .contents span { min-width: 2ch; }
     .legal-navigation {
       gap: 0 18px;
     }
     .legal-content {
-      font-size: 14px;
+      font-size: 15px;
     }
   }
 </style>

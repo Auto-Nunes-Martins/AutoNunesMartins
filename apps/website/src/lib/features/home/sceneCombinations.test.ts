@@ -1,42 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { facade2 } from '$lib/localPhotos';
+import { heroBackdrop } from './hero/heroBackdrops';
 import { roadScenes } from './roadScenes';
-import { backgroundCycle, concepts, sections, same } from './sceneCombinations';
+import { cornerFacade } from './sceneCombinations';
 
-describe('homepage background preview', () => {
-  const themes = ['Serra', 'Ponte', 'Luz e sombra'];
-  it('uses distinct photographs for all four sections in each synchronized theme, in the chosen order', () => {
-    expect(sections).toContain('visit');
-    expect(concepts.map(item => item.name)).toEqual(themes);
-    expect(backgroundCycle).toHaveLength(themes.length);
-    backgroundCycle.forEach((selection, i) => {
-      const photos = sections.map(key => roadScenes[key][selection[key]]!);
-      expect(photos.map(item => item.name)).toEqual(sections.map(() => themes[i]));
-      expect(new Set(photos.map(item => item.src)).size).toBe(sections.length);
-    });
+describe('shared facade backgrounds', () => {
+  it('uses the glazed corner on both sections with the original hero framing', () => {
+    expect(cornerFacade).toMatchObject({ ...facade2, slug: 'esquina', width: 1024, height: 768 });
+    expect(heroBackdrop).toEqual({ ...cornerFacade, focus: '50% 59%', mobileFocus: '53% 42%' });
   });
 
-  it('only offers the three complete themes', () => {
-    for (const section of sections) {
-      expect(roadScenes[section].map(item => item.name)).toEqual(themes);
+  it('retains the independent AVIF and WebP responsive sources', () => {
+    for (const width of [480, 640, 1024]) {
+      expect(cornerFacade.avifSrcset).toContain(`facade-2-${width}.avif`);
+      expect(cornerFacade.srcset).toContain(`facade-2-${width}.webp`);
     }
   });
 
-  it('supplies a lighter hero with a WebP fallback and crops for each section', () => {
+  it('retains the independent service and catalogue photos', () => {
     for (const option of roadScenes.hero) {
       expect(option.avifDesktop).toBeTruthy();
       expect(option.avifPortrait).toBe(option.avifDesktop);
       expect(option.avifDesktop).not.toBe(option.src);
     }
-    expect(roadScenes.catalog.every(photo => photo.width < photo.height)).toBe(true);
+    expect(roadScenes.catalog.width).toBeLessThan(roadScenes.catalog.height);
     for (const strip of roadScenes.pause) expect(strip.width).toBe(3 * strip.height);
-  });
-
-  it('identifies each full theme and distinguishes a partial change', () => {
-    for (const selection of backgroundCycle) {
-      expect(same(selection, { ...selection })).toBe(true);
-      for (const key of sections) {
-        expect(same(selection, { ...selection, [key]: (selection[key] + 1) % themes.length })).toBe(false);
-      }
-    }
   });
 });

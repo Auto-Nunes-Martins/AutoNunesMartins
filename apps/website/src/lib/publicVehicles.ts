@@ -197,6 +197,58 @@ export function publicCard(vehicle: PublicVehicle) {
 }
 export type PublicCard = ReturnType<typeof publicCard>;
 
+/** Catalogue facets and individual listings sometimes already include the make in the model. */
+export function vehicleName(brand: string, model: string) {
+  const make = brand.trim();
+  const name = model.trim();
+  const prefix = name.slice(0, make.length);
+  if (prefix.toLowerCase() === make.toLowerCase() && /^(?:$|[\s-])/.test(name.slice(make.length)))
+    return make + name.slice(make.length);
+  return [make, name].filter(Boolean).join(' ');
+}
+
+function catalogMetadata(stock: PublicStock, label: string, hasModel: boolean) {
+  const { items, page, total } = stock.catalog;
+  const stand = ' — Auto Nunes Martins';
+  if (stock.status === 'unavailable')
+    return {
+      title: 'Catálogo temporariamente indisponível' + stand,
+      description: 'Não foi possível consultar as viaturas. Tente novamente mais tarde ou contacte a Auto Nunes Martins em Castelo Branco.',
+    };
+  if (stock.status === 'invalid')
+    return {
+      title: 'Verifique os filtros da pesquisa' + stand,
+      description: 'Corrija os filtros ou limpe a pesquisa para consultar o catálogo de viaturas da Auto Nunes Martins em Castelo Branco.',
+    };
+  if (!total || !items.length)
+    return {
+      title: 'Pesquisa sem resultados' + stand,
+      description: 'Não encontrámos viaturas para esta pesquisa. Ajuste os filtros ou contacte a Auto Nunes Martins em Castelo Branco para nos dizer o que procura.',
+    };
+
+  const subject = label || 'Carros';
+  const title = `${subject} usados em Castelo Branco${page > 1 ? ` · Página ${page}` : ''}${stand}`;
+  const intro = hasModel
+    ? `Procura um ${label} usado em Castelo Branco?`
+    : label
+      ? `Conheça os ${label} usados em Castelo Branco.`
+      : 'Encontre carros usados em Castelo Branco.';
+  const facts = ['o ano'];
+  if (items.some((item) => item.mileage !== null)) facts.push('a quilometragem');
+  if (items.some((item) => item.price !== null)) facts.push('o preço');
+  if (items.some((item) => item.photos.length)) facts.push('as fotografias');
+  if (facts.length === 1) facts.push('o combustível');
+  const details = new Intl.ListFormat('pt-PT').format(facts);
+  const description = `${page > 1 ? `Página ${page}. ` : ''}${intro} Consulte ${details}. Contacte-nos para marcar uma visita.`;
+  return { title, description };
+}
+
+export function hasCatalogSelection(params: URLSearchParams) {
+  return ['q', 'preco_max', 'ano_min', 'combustivel', 'marca', 'modelo'].some((key) =>
+    params.get(key)?.trim(),
+  );
+}
+
 export function publicCatalogSeo(params: URLSearchParams, origin: string, stock: PublicStock) {
   const brand =
     stock.catalog.facets.brands.find(
@@ -209,8 +261,14 @@ export function publicCatalogSeo(params: URLSearchParams, origin: string, stock:
         v.brand === brand &&
         v.value.toLowerCase() === params.get('modelo')?.toLowerCase(),
     )?.value ?? '';
-  const label = [brand, model].filter(Boolean).join(' ');
-  const heading = label ? `${label} usados` : 'Viaturas disponíveis';
+  const label = vehicleName(brand, model);
+  const filtered = hasCatalogSelection(params);
+  const heading =
+    stock.status === 'invalid' ? 'Reveja a pesquisa'
+      : stock.status === 'unavailable' ? 'Catálogo de viaturas'
+      : !stock.catalog.items.length ? (filtered ? 'Sem resultados' : 'Catálogo de viaturas')
+      : label ? `A nossa seleção ${label}`
+      : filtered ? 'A sua pesquisa' : 'Viaturas disponíveis';
   const canonical = new URL('/viaturas', origin);
   for (const key of [
     'q',
@@ -241,12 +299,7 @@ export function publicCatalogSeo(params: URLSearchParams, origin: string, stock:
     label,
     heading,
     canonical: canonical.href,
-    description:
-      stock.status !== 'ready'
-        ? 'Consulte o catálogo de viaturas usadas da Auto Nunes Martins ou contacte-nos para esclarecer a sua pesquisa.'
-        : stock.catalog.total === 0
-          ? 'Não há viaturas para esta pesquisa. Ajuste os filtros ou explore o catálogo de usados da Auto Nunes Martins.'
-          : `${label ? `Explore ${label} usados` : 'Encontre o seu próximo carro'} na Auto Nunes Martins. Veja fotografias, preços e características das viaturas disponíveis.`,
+    ...catalogMetadata(stock, label, !!model),
     contextual: label
       ? `Explore ${label} nesta seleção de viaturas publicadas. Compare os dados de cada ficha e confirme connosco o histórico e as condições antes de decidir.`
       : '',

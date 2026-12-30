@@ -29,6 +29,15 @@ Pendente: medição de CLS em produção e testes de refresh com scroll restaura
 dimensões de ecrã. Não confundir regras antigas de cenas já removidas com problemas ativos.
 Manter noindex nas páginas demonstrativas até à revisão de conteúdo e publicação real.
 
+## Transições de cor nos controlos
+
+Quando a cor ajuda a identificar uma ação, preferir uma passagem gradual entre o estado normal
+e o realce, nos dois sentidos. No fundo das setas das viaturas, a referência é
+`420ms cubic-bezier(.22,.1,.25,1)`. Para ícones pequenos, como as setas dos serviços, preferir uma
+resposta de cor quase imediata, mantendo o movimento suave. O botão «Planear a visita» mantém os 220ms.
+Escolher os elementos em que o detalhe acrescenta clareza.
+Manter o foco de teclado visível e testar saídas e reentradas rápidas, bem como a redução de movimento.
+
 ## Brilho das linhas vermelhas
 
 O brilho das linhas é uma assinatura visual do site: núcleo vermelho definido,

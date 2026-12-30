@@ -64,8 +64,8 @@
 <style>
   .details {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.92fr);
-    gap: clamp(54px, 8.5vw, 142px);
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+    gap: clamp(44px, 6vw, 98px);
     align-items: center;
     padding-block: clamp(56px, 5.25vw, 92px);
     --copy-color: color-mix(in srgb, var(--text) 42%, var(--muted));
@@ -73,10 +73,10 @@
   }
   h2 {
     margin: 0 0 clamp(28px, 2.4vw, 40px);
-    font-size: clamp(32px, 2.86vw, 46px);
-    letter-spacing: -0.052em;
-    font-weight: 500;
-    line-height: 1.12;
+    font-size: var(--site-section-size);
+    letter-spacing: var(--site-heading-track);
+    font-weight: var(--site-heading-weight);
+    line-height: var(--site-heading-leading);
     text-wrap: balance;
   }
   h2 span {
@@ -123,10 +123,13 @@
     letter-spacing: -0.013em;
     text-wrap: pretty;
   }
+  @media (min-width: 821px) {
+    .details > section { padding-right: 1vw; }
+  }
   @media (max-width: 980px) {
     .details {
       gap: 5vw;
-      grid-template-columns: 1.1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
     li {
       column-gap: 13px;
@@ -148,8 +151,8 @@
   }
   @media (max-width: 600px) {
     .details {
-      gap: 34px;
-      padding-block: 33px 34px;
+      gap: 27px;
+      padding-block: 32px 36px;
     }
     .points {
       --space: 23px;

@@ -1,0 +1,35 @@
+{
+  "media": "(min-width: 801px) and (pointer: fine), (min-width: 1024px)",
+  "zoom": 16.96,
+  "baseZoom": 15.96,
+  "pinX": 0.68,
+  "widths": {
+    "lane": 0.9,
+    "rail": 1,
+    "road": 2.55,
+    "main": 3.85
+  },
+  "dark": {
+    "paper": "#232426",
+    "building": "#2e2f31",
+    "green": "#222425",
+    "water": "#2a2e30",
+    "lane": "#393a3b",
+    "rail": "#414245",
+    "road": "#606164",
+    "main": "#83817d"
+  },
+  "close": {
+    "green": "#29312f",
+    "water": "#293842",
+    "building": "#3b3d41"
+  },
+  "light": {
+    "paper": "#cacaca",
+    "building": "#929292",
+    "lane": "#e8e8e8",
+    "rail": "#a9a9a9",
+    "road": "#f2f2f2",
+    "main": "#fafafa"
+  }
+}

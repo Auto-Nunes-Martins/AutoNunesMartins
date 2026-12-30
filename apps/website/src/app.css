@@ -3,11 +3,29 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
-@import '@fontsource/barlow/600.css';
-@import '@fontsource/barlow/600-italic.css';
 
 :root {
   --site-font: 'ANM Inter', 'ANM Inter Fallback', Arial, sans-serif;
+  /* Opt-in scales for page titles, editorial sections and compact headings. */
+  --site-heading-weight: 530;
+  --site-heading-track: -.05em;
+  --site-heading-leading: 1.1;
+  --site-page-size: clamp(40px, 4vw, 64px);
+  --site-section-size: clamp(28px, 2.7vw, 46px);
+  --site-subheading-track: -.035em;
+  --site-copy-track: -.01em;
+  --site-label-size: 13px;
+  --site-caption-size: 12px;
+  --site-eyebrow: 600 11px/1.5 var(--site-font);
+}
+@media (max-width: 700px) {
+  :root {
+    --site-heading-weight: 550;
+    --site-heading-track: -.044em;
+    --site-heading-leading: 1.15;
+    --site-page-size: clamp(28px, 8.8vw, 42px);
+    --site-section-size: clamp(22px, 6.4vw, 30px);
+  }
 }
 
 /* Public baseline only. Auto Nunes Martins defines its own local, preloaded font faces. */

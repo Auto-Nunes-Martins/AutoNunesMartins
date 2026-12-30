@@ -136,6 +136,10 @@
     gap: 4%;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
   }
+  /* The tablet header is still translucent when this cue passes the logo. */
+  .hd-root.hd-featured[data-home-hero] .hd-scroll[data-under-header] {
+    visibility: hidden;
+  }
 }
 @media (max-width: 700px) {
   .hd-root.hd-featured[data-home-hero] .hd-composition {

@@ -14,7 +14,7 @@ export function catalogEditorial(params: URLSearchParams, stock: PublicStock) {
       ? 'Ainda não encontrou o que procura?'
       : label
         ? `${label}: o que comparar antes de escolher.`
-        : 'O próximo carro começa nas perguntas certas.';
+        : 'Antes de escolher o seu carro.';
   const year = facets.year;
   const years =
     year.min !== null && year.max !== null
@@ -54,14 +54,14 @@ export function catalogEditorial(params: URLSearchParams, stock: PublicStock) {
       title:
         allElectric || plugin
           ? 'Pense também no carregamento.'
-          : 'Traga os seus percursos para a escolha.',
+          : 'Cidade ou viagens longas?',
       text:
         allElectric || plugin
           ? 'Confirme o estado da bateria, os cabos e os carregadores compatíveis. Pense onde vai carregar no dia a dia, sem assumir uma autonomia igual para todos os exemplares.'
-          : 'Cidade ou viagens longas? Escolha o combustível e a caixa a pensar nos seus percursos. Na visita, experimente a posição de condução, o acesso aos lugares e a bagageira.',
+          : 'Escolha o combustível e a caixa a pensar nos seus percursos. Na visita, experimente a posição de condução, o acesso aos lugares e a bagageira.',
     },
     {
-      title: 'Antes de dar o próximo passo.',
+      title: 'O que confirmar antes da visita?',
       text: 'Confirme a disponibilidade, os documentos e as condições de venda. Para retoma ou financiamento, peça uma proposta para a viatura que escolheu.',
     },
   ];
@@ -82,7 +82,7 @@ export function catalogEditorial(params: URLSearchParams, stock: PublicStock) {
           href: publicHref(v.slug),
         }))
       : [],
-    pageLabel: `Algumas viaturas nesta página${page > 1 ? ` · ${page}` : ''}`,
+    pageLabel: `Resumo da seleção${page > 1 ? ` · ${page}` : ''}`,
     resetHref: base,
   };
 }

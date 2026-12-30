@@ -1,405 +1,269 @@
 <script lang="ts">
-  import {
-    ArrowUpRight,
-    Compass,
-    ArrowLeftRight,
-    Wrench,
-    ShieldCheck,
-    Wallet,
-    Headphones,
-  } from 'lucide-svelte';
-  import { logoDark, logoDarkSrcset } from '$lib/localAssets';
-  import { serviceBannerImage as interiorPhoto } from '$lib/serviceBannerImage';
-  import { coverImageSizes } from '$lib/coverImageSizes';
+  import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-svelte';
+  import { magneticRail } from '../motion/magneticRail';
   import { services, servicePath } from '../services/services';
+  import { serviceImages } from '../services/serviceImages';
 
-  let {
-    onContact,
-    id = 'propostas-servicos',
-    titleId = 'home-services-title',
-  }: {
-    onContact: (message: string, opener?: EventTarget | null) => void;
-    id?: string;
-    titleId?: string;
-  } = $props();
-
-  const icons = {
-    'consultoria-automovel': Compass,
-    retoma: ArrowLeftRight,
-    'revisao-e-preparacao': Wrench,
-    garantia: ShieldCheck,
-    financiamento: Wallet,
-    'assistencia-pos-venda': Headphones,
-  };
+  const sizes = '(max-width: 700px) 85vw, 520px';
+  let rail: ReturnType<typeof magneticRail>;
+  let position = $state({ progress: 0, steps: 0, previous: false, next: false });
+  function serviceRail(row: HTMLDivElement) {
+    rail = magneticRail(row, next => { position = next; }, 'firm');
+    // Only the photograph peeks from the next card on narrow screens.
+    const peek = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        entry.target.toggleAttribute('data-peek', entry.intersectionRatio < .65);
+      }
+    }, { root: row, threshold: .65 });
+    for (const card of row.children) peek.observe(card);
+    return {
+      destroy() {
+        peek.disconnect();
+        rail.destroy();
+      },
+    };
+  }
 </script>
 
-<div class="home-services" {id}>
-  <section
-    class="service-banner essential"
-    aria-labelledby={titleId}
-    data-service-version="13"
-    style:--service-mobile-focus={interiorPhoto.mobileFocus}
-  >
-    <picture
-      use:coverImageSizes={{
-        desktop: interiorPhoto.width / interiorPhoto.height,
-        portrait: interiorPhoto.width / interiorPhoto.height,
-      }}
-    >
-      <source type="image/avif" srcset={interiorPhoto.avif} sizes="100vw" />
-      <img
-        class="banner-background"
-        src={interiorPhoto.src}
-        srcset={interiorPhoto.srcset}
-        sizes="100vw"
-        alt=""
-        loading="lazy"
-        decoding="async"
-      />
-    </picture>
-    <div class="banner-content">
-      <div class="brand-column">
-        <span class="brand-eyebrow">AUTO NUNES MARTINS / SERVIÇOS</span>
-        <img
-          class="banner-logo"
-          src={logoDark}
-          srcset={logoDarkSrcset}
-          sizes="(max-width: 700px) 250px, 380px"
-          alt="Auto Nunes Martins"
-          width="720"
-          height="320"
-          loading="lazy"
-          decoding="async"
-        />
-        <p class="brand-caption">Mais confiança em cada etapa.</p>
-        <p class="brand-note">Conte com a nossa equipa antes e depois da compra.</p>
-        <button
-          class="brand-contact"
-          onclick={(event) =>
-            onContact('Gostava de saber mais sobre os vossos serviços.', event.currentTarget)}
-        >
-          Vamos conversar <ArrowUpRight size={18} aria-hidden="true" />
-        </button>
-      </div>
-      <div class="services-column">
-        <div class="services-heading">
-          <span class="heading-rule" aria-hidden="true"></span>
-          <h2 id={titleId}>Os nossos serviços</h2>
-        </div>
-        <div class="service-list">
-          {#each services as service}
-            {@const Icon = icons[service.slug]}
-            <a class="service-row" href={servicePath(service.slug)}>
-              <span class="service-icon"
-                ><Icon size={29} strokeWidth={1.35} aria-hidden="true" /></span
-              >
-              <span class="service-copy"
-                ><span class="service-short">{service.short}</span><span class="service-title">{service.title}</span><span class="service-description"
-                  >{service.copy}</span
-                ></span
-              >
-              <ArrowUpRight class="service-arrow" size={15} aria-hidden="true" />
-            </a>
-          {/each}
-        </div>
-      </div>
+<section class="home-services" id="propostas-servicos" aria-labelledby="home-services-title">
+  <div class="heading">
+    <h3 id="home-services-title">Os nossos serviços</h3>
+    <div class="controls" class:enabled={position.previous || position.next}>
+      <button type="button" aria-controls="service-photos" aria-label="Serviço anterior"
+        aria-disabled={!position.previous} onclick={() => rail.browse(-1)}>
+        <ArrowLeft size={20} aria-hidden="true" />
+      </button>
+      <button type="button" aria-controls="service-photos" aria-label="Serviço seguinte"
+        aria-disabled={!position.next} onclick={() => rail.browse(1)}>
+        <ArrowRight size={20} aria-hidden="true" />
+      </button>
     </div>
-  </section>
-</div>
+  </div>
+  <div class="photos" id="service-photos" use:serviceRail
+    role="group" aria-labelledby="home-services-title">
+    {#each services as service}
+      {@const scene = serviceImages[service.slug]}
+      <a href={servicePath(service.slug)} aria-label={service.title} draggable="false">
+        <span class="image">
+          <picture style:--focus={scene.focus} style:--phone-focus={scene.mobile}>
+            <source type="image/avif" srcset={scene.image.avifDesktop} {sizes} />
+            <img
+              class:banner-background={service.slug === 'revisao-e-preparacao'}
+              src={scene.image.src}
+              srcset={scene.image.desktop}
+              {sizes}
+              width={scene.image.width}
+              height={scene.image.height}
+              loading="lazy"
+              draggable="false"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+        </span>
+        <span class="caption">
+          <span>{service.title}</span>
+          <ArrowUpRight size={20} aria-hidden="true" />
+        </span>
+        <span class="line">{service.copy}</span>
+      </a>
+    {/each}
+  </div>
+  <div class="rule" aria-hidden="true"
+    style:--length={100 / (position.steps + 1) + '%'}
+    style:--offset={position.progress * position.steps * 100 + '%'}></div>
+</section>
 
 <style>
-  .service-short { display: none; }
   .home-services {
-    width: 100%;
-    margin: var(--site-space-section, 86px) auto 0;
-    scroll-margin-top: 120px;
+    --lift: 12px;
+    scroll-margin-top: 100px;
   }
-  .home-services * {
-    box-sizing: border-box;
+  .heading {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 1.8vw, 28px);
+    margin-bottom: clamp(15px, 1.4vw, 24px);
   }
-  h2,
-  p {
+  h3 {
     margin: 0;
+    font: var(--site-heading-weight) clamp(22px, 2vw, 32px)/1.16 var(--site-font);
+    letter-spacing: -.04em;
   }
-  button, .service-row {
-    text-decoration: none;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    text-align: left;
-    border: 0;
+  .heading::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+    transform-origin: left center;
+  }
+  .controls { display: flex; order: 1; visibility: hidden; }
+  .controls.enabled { visibility: visible; }
+  button {
+    display: grid;
+    place-items: center;
     background: transparent;
+    border: 0;
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    color: inherit;
+    border-radius: 50%;
+    cursor: pointer;
   }
-  button:focus-visible, .service-row:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 4px;
+  button[aria-disabled='true'] { color: var(--muted); opacity: .48; cursor: default; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  /* Leave room for the top edge of the focused photo. Neither the link bounds
+     nor the measured snap positions change while dragging between cards. */
+  .photos {
+    position: relative;
+    display: grid;
+    gap: var(--service-gap);
+    grid-auto-flow: column;
+    --count: 4;
+    grid-auto-columns: calc((100% + var(--service-gap)) / var(--count) - var(--service-gap));
+    margin-top: calc(-1 * var(--lift));
+    padding-top: var(--lift);
+    overflow-x: auto;
+    user-select: none;
+    overscroll-behavior-x: contain;
   }
-  .service-banner {
+  a {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    text-decoration: none;
+    color: #fff;
+    min-width: 0;
+    min-height: clamp(300px, 26vw, 460px);
     position: relative;
     isolation: isolate;
-    overflow: hidden;
-    color: #f5f5f1;
-    background: #121315;
+    border-radius: 6px;
+    padding: clamp(16px, 1.65vw, 30px);
+    scroll-snap-align: start;
   }
-  .banner-background {
+  a:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+  .image {
     position: absolute;
-    inset: 0;
-    z-index: -2;
+    inset: calc(-1 * var(--lift)) 0 0;
+    overflow: clip;
+    z-index: -1;
+    background: #141518;
+    clip-path: inset(var(--lift) 0 0 round 7px);
+  }
+  picture { position: absolute; inset: 0; overflow: hidden; }
+  img {
+    display: block;
+    object-fit: cover;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: 50% 54%;
-    filter: grayscale(1) brightness(0.72);
-    pointer-events: none;
+    object-position: var(--focus);
+    filter: saturate(.72);
   }
-  .service-banner::before {
+  .image::after {
     content: '';
     position: absolute;
     inset: 0;
-    z-index: -1;
-    background:
-      linear-gradient(90deg, #07090c78, #07090ca8 48%, #07090cd9),
-      linear-gradient(0deg, #07090c60, transparent 60%);
-    pointer-events: none;
+    background: linear-gradient(0deg,#050609f5,#08090bc9 25%,#10111430 70%,transparent);
   }
-  .banner-content {
-    width: var(--site-frame, 90%);
-    max-width: var(--site-frame-max, 1720px);
-    margin-inline: auto;
-    padding-block: clamp(48px, 4.5vw, 72px);
-    min-height: 620px;
-    display: grid;
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
-    gap: 9%;
-    align-items: center;
-  }
-  .brand-column {
+  .caption {
     display: flex;
-    align-items: flex-start;
-    flex-direction: column;
-    padding-block: 18px;
-    min-width: 0;
-  }
-  .brand-eyebrow {
-    font-size: 9px;
-    line-height: 1.6;
-    letter-spacing: 0.15em;
-    color: #d3d5d7;
-  }
-  .banner-logo {
-    display: block;
-    width: min(100%, 380px);
-    height: auto;
-    margin: 42px 0 28px;
-  }
-  .brand-caption {
-    font-size: clamp(18px, calc(2.1vw - 5px), 29px);
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.2;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    font: 520 clamp(19px, 1.65vw, 29px)/1.16 var(--site-font);
+    letter-spacing: -.04em;
     text-wrap: balance;
   }
-  .brand-note {
-    max-width: 340px;
-    color: #c1c5c9;
-    font-size: 12px;
-    line-height: 1.7;
-    margin-top: 12px;
+  .caption :global(svg) { flex-shrink: 0; }
+  .line {
+    display: block;
+    min-height: 3em;
+    max-width: 35ch;
+    margin-top: 10px;
+    color: #c3c4c7;
+    font: 400 clamp(14px, 1vw, 16px)/1.5 var(--site-font);
+    letter-spacing: -.01em;
+    text-wrap: pretty;
   }
-  .brand-contact {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 24px;
-    margin-top: 28px;
-    min-height: 44px;
-    padding: 12px 0;
-    border-bottom: 1px solid #ffffff50;
-    font-size: 12px;
-  }
-  .brand-contact::after {
+  .rule { margin-top: clamp(20px, 2vw, 32px); background: var(--line); }
+  .rule::before {
     content: '';
-    position: absolute;
-    inset: auto 0 -1px;
-    height: 1px;
-    background: var(--red, #e30613);
-    clip-path: inset(0 100% 0 0);
-    transition: clip-path 420ms ease;
-    pointer-events: none;
-  }
-  .brand-contact :global(svg) {
-    transition: transform 220ms;
-  }
-  .brand-contact:is(:hover, :focus-visible)::after {
-    clip-path: inset(0 0 0 0);
-  }
-  .brand-contact:is(:hover, :focus-visible) :global(svg) {
-    transform: translate(3px, -3px);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .brand-contact::after,
-    .brand-contact :global(svg) {
-      transition: none;
-    }
-  }
-  .services-column {
-    min-width: 0;
-  }
-  .services-heading {
-    display: flex;
-    align-items: center;
-    gap: 13px;
-    margin-bottom: 21px;
-  }
-  .heading-rule {
-    width: 27px;
+    display: block;
     height: 2px;
-    background: #ff2433;
-    flex-shrink: 0;
+    width: var(--length);
+    transform: translateX(var(--offset));
+    background: var(--red);
   }
-  h2 {
-    font-size: 18px;
-    font-weight: 500;
-    letter-spacing: 0.05em;
-    line-height: 1.35;
-    text-transform: uppercase;
+  .photos { scroll-snap-type: x mandatory; }
+  .rule { visibility: hidden; }
+  :global(.design[data-interactive]) .photos {
+    scroll-snap-type: none;
+    scrollbar-width: none;
+    touch-action: pan-y pinch-zoom;
   }
-  .service-list {
-    display: grid;
-    gap: 3px;
+  :global(.design[data-interactive]) .rule { visibility: visible; }
+  @media (scripting: none) {
+    .controls, .rule { display: none; }
   }
-  .service-row {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    width: 100%;
-    min-width: 0;
-    padding: 11px 0;
-  }
-  .service-icon {
-    width: 34px;
-    display: flex;
-    justify-content: center;
-    color: #eceff0;
-    flex-shrink: 0;
-  }
-  .service-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-    min-width: 0;
-  }
-  .service-title {
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: 0.035em;
-    text-transform: uppercase;
-  }
-  .service-description {
-    font-size: 11px;
-    color: #d0d2d5;
-    line-height: 1.55;
-  }
-  .service-row :global(.service-arrow) {
-    flex-shrink: 0;
-    color: #aaaeb3;
-  }
-  .essential h2 {
-    font-size: 20px;
-  }
-  .service-banner :is(button, .service-row):focus-visible {
-    outline-color: var(--red, #e30613);
-  }
-  .service-banner .service-row:focus-visible .service-icon {
-    color: var(--red, #e30613);
-  }
+  a:focus-visible .caption :global(svg) { color: #ff4350; }
   @media (hover: hover) {
-    .service-row:hover .service-title {
-      color: #fff;
-      text-decoration: underline;
-      text-underline-offset: 4px;
-    }
-    .service-row:hover .service-icon,
-    .service-row:hover :global(.service-arrow) {
-      color: var(--red, #e30613);
-    }
+    .photos { cursor: grab; }
+    .photos:global(.dragging), .photos:global(.dragging) a { cursor: grabbing; }
+    button[aria-disabled='false']:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+    .photos:not(:global(.dragging)) a:hover .caption :global(svg) { color: #ff4350; }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    button { transition: background 280ms, color 280ms, opacity 280ms; }
+    .photos:not(:global(.dragging)) a:is(:hover, :focus-visible) .image { clip-path: inset(0 round 7px); }
+    .photos:not(:global(.dragging)) a:is(:hover, :focus-visible) img { transform: scale(1.055); filter: saturate(1); }
+    .photos:not(:global(.dragging)) a:is(:hover, :focus-visible) :is(.caption, .line) { transform: translateY(-5px); }
+    .photos:not(:global(.dragging)) a:is(:hover, :focus-visible) .caption :global(svg) { transform: translate(3px,-3px); }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .service-icon {
-      transition:
-        color 180ms ease,
-        border-color 180ms ease;
+    .image { transition: clip-path 400ms cubic-bezier(.22,.1,.25,1); }
+    img { transition: transform 540ms cubic-bezier(.22,.1,.25,1), filter 320ms ease; }
+    .caption, .line { transition: transform 390ms cubic-bezier(.22,.1,.25,1), opacity 200ms ease; }
+    .caption :global(svg) { transition: transform 280ms ease, color 90ms ease-out; }
+    @supports (animation-timeline: view()) {
+      .home-services { view-timeline-name: --services; }
+      .heading::after {
+        animation: join-heading linear both;
+        animation-timeline: --services;
+        animation-range: entry 0% entry 55%;
+      }
+      picture {
+        animation: arrive linear both;
+        animation-timeline: --services;
+        animation-range: entry 0% entry 95%;
+      }
+      a:nth-child(even) picture { animation-range: entry 14% entry 100%; }
     }
   }
-  @media (max-width: 1050px) {
-    .banner-content {
-      gap: 6%;
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
-    }
-    .brand-caption {
-      font-size: 20px;
-    }
-    .service-row {
-      gap: 13px;
-    }
-    .service-description {
-      font-size: 11px;
-    }
+  @keyframes arrive {
+    from { transform: translateY(-4%) scale(1.1); }
+    to { transform: none; }
   }
+  @keyframes join-heading {
+    from { transform: scaleX(.24); }
+    to { transform: none; }
+  }
+  @media (max-width: 1209px) { .photos { --count: 3; } }
+  @media (max-width: 779px) { .photos { --count: 2; } }
   @media (max-width: 700px) {
-    .banner-content {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 37px;
-      padding-block: 42px;
-      min-height: 0;
-    }
-    .brand-column {
-      padding-block: 0;
-    }
-    .banner-logo {
-      width: min(80%, 250px);
-      margin-block: 26px 22px;
-    }
-    .brand-caption {
-      font-size: 21px;
-    }
-    .brand-note {
-      font-size: 11px;
-      max-width: 290px;
-    }
-    .brand-contact {
-      margin-top: 20px;
-    }
-    .services-heading {
-      margin-bottom: 16px;
-    }
-    h2 {
-      font-size: 17px;
-    }
-    .essential h2 {
-      font-size: 19px;
-    }
-    .service-row {
-      padding-block: 12px;
-      gap: 14px;
-    }
-    .service-title {
-      font-size: 12px;
-    }
-    .service-description {
-      font-size: 11px;
-    }
-    .service-row :global(.service-arrow) {
-      width: 12px;
-    }
-    .banner-background {
-      object-position: var(--service-mobile-focus, 35% 50%);
-    }
-    .service-banner::before {
-      background: linear-gradient(180deg, #07090c80, #07090ce0 43%, #07090cf0);
-    }
+    .home-services { --lift: 0px; scroll-margin-top: 88px; }
+    .heading { gap: 10px; margin-bottom: 12px; }
+    h3 { font-size: clamp(19px, 5.3vw, 23px); }
+    .photos { --service-gap: 10px; }
+    a { min-height: clamp(258px, 72vw, 330px); }
+    img { object-position: var(--phone-focus); }
+    .caption { font-size: clamp(18px, 5vw, 21px); }
+  }
+  @media (max-width: 599px) {
+    .photos { grid-auto-columns: min(calc(89% - 10px), 382px); }
+    a:global([data-peek]):not(:focus-visible) :is(.caption, .line) { opacity: 0; }
+  }
+  @media (max-width: 359px) {
+    .heading::after { background: transparent; }
   }
 </style>

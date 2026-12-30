@@ -9,6 +9,18 @@ function setup(reduced = false, isMobile = false) {
   const mobile = Object.assign(new EventTarget(), { matches: isMobile });
   vi.stubGlobal('matchMedia', (query: string) => (query.includes('max-width') ? mobile : media));
   const disconnect = vi.fn();
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+    frames.set(++nextFrame, fn);
+    return nextFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  function paint() {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    for (const fn of callbacks) fn(0);
+  }
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -21,7 +33,8 @@ function setup(reduced = false, isMobile = false) {
   );
   const cards = [120, 70, 90, 120].map((preview, index) => {
     const size = {
-      header: 100,
+      header: 68,
+      author: 32,
       copy: preview,
       baseline: preview,
       width: index === 3 ? 0 : 280,
@@ -43,6 +56,11 @@ function setup(reduced = false, isMobile = false) {
         return size.width;
       },
     };
+    const author = {
+      get offsetHeight() {
+        return size.author;
+      },
+    };
     const copy = {
       get offsetHeight() {
         return size.copy;
@@ -57,7 +75,7 @@ function setup(reduced = false, isMobile = false) {
       style,
       size,
       querySelector: (selector: string) =>
-        ({ '.review-content': content, '.review-copy': copy, '.review-baseline': baseline })[
+        ({ '.review-content': content, '.review-copy': copy, '.review-baseline': baseline, '.review-footer': author })[
           selector
         ],
       animate: vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => {
@@ -75,16 +93,54 @@ function setup(reduced = false, isMobile = false) {
     borderTopWidth: '1px',
     borderBottomWidth: '1px',
   }));
-  const node = { querySelectorAll: () => cards.map((item) => item.card) };
+  const variables = new Map<string, string>();
+  const node = {
+    querySelectorAll: () => cards.map((item) => item.card),
+    style: { setProperty: variables.set.bind(variables), removeProperty: variables.delete.bind(variables) },
+  };
   const action = reviewExpansion(node as unknown as HTMLElement);
-  return { cards, action, media, mobile, disconnect, resize: () => resized() };
+  return {
+    cards, action, media, mobile, variables, disconnect, frames, paint, notify: () => resized(),
+    resize() {
+      resized();
+      paint();
+    },
+  };
 }
+
+it('coalesces resize deliveries, without delaying a user toggle or writing after unmount', () => {
+  const t = setup(false, true);
+  t.cards[0]!.size.copy = 500;
+  t.notify();
+  t.notify();
+  expect(t.frames.size).toBe(1);
+  expect(t.cards[0]!.card.style.height).toBe('270px');
+  t.action.update('first');
+  expect(t.cards[0]!.card.style.height).toBe('650px');
+  expect(t.variables.get('--review-inset')).toBe('190px');
+  t.paint();
+  expect(t.frames.size).toBe(0);
+  t.notify();
+  t.action.destroy();
+  expect(t.frames.size).toBe(0);
+  expect(t.variables.size).toBe(0);
+  t.paint();
+  expect(t.cards[0]!.card.style.height).toBe('');
+});
 it('equalizes different collapsed text lengths without including hidden clones', () => {
   const t = setup();
   expect(t.cards.map((item) => item.card.style.height)).toEqual(['270px', '270px', '270px', '']);
   expect(t.cards.every((item) => !item.card.animate.mock.calls.length)).toBe(true);
   t.action.destroy();
 });
+it('accounts for a reviewer name that wraps onto a second line', () => {
+  const t = setup();
+  t.cards[0]!.size.author = 52;
+  t.resize();
+  expect(t.cards.slice(0, 3).every(({ card }) => card.style.height === '290px')).toBe(true);
+  t.action.destroy();
+});
+
 it('grows only the expanded card, then returns it to the shared collapsed baseline', () => {
   const t = setup();
   const first = t.cards[0]!;

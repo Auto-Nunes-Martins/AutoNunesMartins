@@ -1,5 +1,5 @@
 .design.site.site-inner > main.anm-guide {
-  --guide-frame: min(var(--site-frame, 92%), 1392px);
+  --guide-frame: min(var(--site-frame, 92%), var(--site-frame-max, 1320px));
   --guide-space: clamp(68px, 6.7vw, 114px);
   min-block-size: auto;
   width: 100%;
@@ -16,9 +16,6 @@
 }
 .design.site-service.dark {
   --directory-night: var(--bg);
-}
-.design.site.site-inner > main.service-guide {
-  --guide-frame: min(90%, 1392px);
 }
 .service-guide :is(#guia, #outros-servicos) {
   scroll-margin-top: calc(var(--nav-visible-height, 80px) + 20px);
@@ -55,10 +52,10 @@
 }
 .anm-guide .guide-title {
   margin: 0;
-  font-size: clamp(38px, 4.2vw, 68px);
-  letter-spacing: -0.055em;
-  font-weight: 500;
-  line-height: 1.08;
+  font-size: clamp(34px, 3.45vw, 56px);
+  letter-spacing: var(--site-heading-track);
+  font-weight: var(--site-heading-weight);
+  line-height: var(--site-heading-leading);
   text-wrap: balance;
 }
 .anm-guide .guide-title span {

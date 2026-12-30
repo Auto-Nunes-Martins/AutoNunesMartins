@@ -48,6 +48,17 @@ describe('public sitemap', () => {
     expect(xml).not.toMatch(/demo|favoritos|comparar|lastmod|pagina=1|pageSize/);
     expect(load).toHaveBeenCalledTimes(2);
   });
+  it('lists only verifiable brand and model pairs and escapes XML query separators', async () => {
+    const stock = page(1, 1);
+    stock.catalog.facets.models = [
+      { brand: 'Audi', value: 'A3', count: 1 },
+      { brand: 'Audi', value: 'A5', count: 1 },
+      { brand: 'Audi', value: 'A6', count: 0 },
+    ];
+    const xml = await publicSitemap('https://stand.example', async () => stock);
+    expect(xml).toContain('<loc>https://stand.example/viaturas?marca=Audi&amp;modelo=A3</loc>');
+    expect(xml).not.toMatch(/modelo=A5|modelo=A6|&modelo=/);
+  });
   it('rejects partial results when a later page fails', async () => {
     const load = vi
       .fn()

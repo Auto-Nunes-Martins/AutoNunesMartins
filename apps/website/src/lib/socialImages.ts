@@ -12,7 +12,7 @@ export const standSocialImage = {
 };
 
 export const homepageDescription =
-  'Conheça as viaturas disponíveis na Auto Nunes Martins, em Castelo Branco. Compare preços e características e marque uma visita ao stand.';
+  'Descubra os carros usados da Auto Nunes Martins em Castelo Branco. Compare viaturas e consulte as moradas e os horários dos nossos dois stands.';
 export function vehicleSocialImage(vehicle: PublicVehicle) {
   if (!vehicle.photos.length) return {};
   const version = vehicle.socialPhotoVersion;

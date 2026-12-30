@@ -1,5 +1,5 @@
 /** Mobile cards share the tallest natural height, including expanded reviews. */
-export function reviewExpansion(node: HTMLElement) {
+export function reviewExpansion(node: HTMLElement, expanded: string | null = null) {
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const mobile = matchMedia('(max-width: 700px)');
   const cards = Array.from(node.querySelectorAll<HTMLElement>('[data-review-card]')).map(
@@ -8,6 +8,7 @@ export function reviewExpansion(node: HTMLElement) {
       content: card.querySelector<HTMLElement>('.review-content')!,
       copy: card.querySelector<HTMLElement>('.review-copy')!,
       baseline: card.querySelector<HTMLElement>('.review-baseline')!,
+      footer: card.querySelector<HTMLElement>('.review-footer')!,
       height: 0,
       width: 0,
       animation: undefined as Animation | undefined,
@@ -29,7 +30,7 @@ export function reviewExpansion(node: HTMLElement) {
         style.borderTopWidth,
         style.borderBottomWidth,
       ].reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
-      const natural = item.content.offsetHeight + frame;
+      const natural = item.content.offsetHeight + item.footer.offsetHeight + frame;
       return [
         {
           item,
@@ -40,14 +41,14 @@ export function reviewExpansion(node: HTMLElement) {
         },
       ];
     });
-    const common = Math.ceil(
-      Math.max(
-        0,
-        ...measured.map((value) =>
-          mobile.matches ? Math.max(value.collapsed, value.natural) : value.collapsed,
-        ),
-      ),
-    );
+    const preview = Math.ceil(Math.max(0, ...measured.map(value => value.collapsed)));
+    const common = mobile.matches
+      ? Math.ceil(Math.max(preview, ...measured.map(value => value.natural)))
+      : preview;
+    // The other reviews share the row height on mobile. Center their text
+    // inside the original excerpt, not halfway down the open review.
+    if (common > preview) node.style.setProperty('--review-inset', (common - preview) / 2 + 'px');
+    else node.style.removeProperty('--review-inset');
     for (const { item, natural, width, from } of measured) {
       const height = Math.ceil(Math.max(common, natural));
       if (height === item.height && width === item.width) continue;
@@ -71,10 +72,19 @@ export function reviewExpansion(node: HTMLElement) {
       };
     }
   };
-  const observer = new ResizeObserver(measure);
+  // A change to a card's height resizes the track and the page. Never
+  // invalidate those ancestor observers during a ResizeObserver delivery.
+  let frame: number | undefined;
+  const observer = new ResizeObserver(() => {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined;
+      measure();
+    });
+  });
   for (const item of cards) {
     observer.observe(item.content);
     observer.observe(item.baseline);
+    observer.observe(item.footer);
   }
   measure();
   const preference = () => {
@@ -84,8 +94,17 @@ export function reviewExpansion(node: HTMLElement) {
   media.addEventListener('change', preference);
   mobile.addEventListener('change', measure);
   return {
+    // Svelte has already applied the text. Measure this deliberate change
+    // before painting, without waiting for the resize fallback.
+    update(next: string | null) {
+      if (expanded === next) return;
+      expanded = next;
+      measure();
+    },
     destroy() {
       observer.disconnect();
+      node.style.removeProperty('--review-inset');
+      if (frame !== undefined) cancelAnimationFrame(frame);
       media.removeEventListener('change', preference);
       mobile.removeEventListener('change', measure);
       for (const item of cards) {

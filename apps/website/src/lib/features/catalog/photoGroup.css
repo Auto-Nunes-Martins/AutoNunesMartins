@@ -1,0 +1,46 @@
+/* A cached photo never waits for a reveal. During real network activity
+   show just the roofline from the same artwork used in the header. */
+.result-frame { min-width: 0; align-self: start; overflow-clip-margin: 4px; }
+.public-card[data-photo-batch='waiting'] .card-image,
+.vehicle-photo[data-photo-batch='waiting'],
+.pending-card .card-image {
+  background: radial-gradient(ellipse at 50% 25%, #27272b, #151618 64%, #101113);
+}
+.public-card[data-photo-batch='waiting'] .card-image picture > img,
+.vehicle-photo[data-photo-batch='waiting'] img {
+  opacity: 0;
+}
+.public-card[data-photo-batch='waiting'] .card-image::before,
+.vehicle-photo[data-photo-batch='waiting']::before,
+.pending-card .card-image::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 37%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  width: min(57%, 225px);
+  /* The 720 × 320 lockup has its roof between rows 41 and 134. */
+  aspect-ratio: 720 / 94;
+  mask: url('../../assets/optimized/logo-dark-360.webp?no-inline') center 18% / 100% auto no-repeat;
+  background-color: #5c5d60;
+  opacity: .85;
+}
+.vehicle-photo[data-photo-batch='waiting']::before { top: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .public-card[data-photo-batch='waiting'] .card-image::before,
+  .vehicle-photo[data-photo-batch='waiting']::before,
+  .pending-card .card-image::before {
+    animation: studio-light 1500ms ease-in-out infinite both;
+  }
+  .public-card[data-photo-batch='shown'] .card-image picture > img[data-photo-ready],
+  .vehicle-photo[data-photo-batch='shown'] img {
+    animation: photo-arrival 280ms cubic-bezier(.2,.55,.3,1);
+  }
+  @keyframes studio-light {
+    from { opacity: 0; }
+    25%, 65% { opacity: .9; }
+    to { opacity: 0; }
+  }
+  @keyframes photo-arrival { from { opacity: .22; } }
+}

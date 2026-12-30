@@ -39,9 +39,8 @@
   border-bottom: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
-  font:
-    400 11px/1.3 var(--site-font);
-  letter-spacing: 0;
+  font: 400 var(--site-caption-size)/1.3 var(--site-font);
+  letter-spacing: var(--site-copy-track);
 }
 .design.site .nav-contact-inner {
   height: 100%;
@@ -84,6 +83,7 @@
   flex-shrink: 0;
 }
 .design.site .nav-hours {
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -167,6 +167,27 @@
   }
   .design.site.has-address.site-company {
     --nav-row-height: 76px;
+  }
+}
+/* The clock previews the next item without exposing a fragment of its text.
+   The region still scrolls freely by touch and keyboard at any text size. */
+@media (max-width: 620px) {
+  .design.site .nav-contact-inner {
+    container-type: inline-size;
+  }
+  .design.site .nav-contact-left {
+    --strip-gap: clamp(7px, 50cqi - 145px, 20px);
+    gap: var(--strip-gap);
+  }
+  .design.site .nav-contact-left:has(.nav-hours) .nav-address {
+    flex-shrink: 0;
+    min-inline-size: calc(100cqi - 2 * var(--strip-gap) - 16px);
+  }
+  .design.site .nav-contact-left > .nav-hours {
+    padding-inline-start: var(--strip-gap);
+  }
+  .design.site .nav-hours > svg {
+    margin-right: 0;
   }
 }
 @media (max-width: 380px) {

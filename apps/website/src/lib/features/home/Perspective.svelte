@@ -71,9 +71,8 @@
     gap: var(--site-space-grid, 32px);
   }
   .eyebrow {
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    line-height: 1.8;
+    font: var(--site-eyebrow);
+    letter-spacing: .1em;
     color: var(--muted);
     margin: 9px 0 0;
     max-width: 14ch;

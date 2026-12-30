@@ -11,9 +11,9 @@ export function publicErrorCopy(status: number, pathname: string) {
         }
       : {
           title: 'Página não encontrada',
-          heading: 'Este caminho não está por aqui.',
+          heading: 'Não encontrámos esta página.',
           message:
-            'A página que procura não existe ou mudou de endereço. Pode voltar ao início ou explorar as viaturas disponíveis.',
+            'O endereço pode ter mudado. Explore as viaturas disponíveis ou volte à página inicial.',
         };
   if (status === 503)
     return {

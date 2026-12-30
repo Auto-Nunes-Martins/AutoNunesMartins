@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$env/static/public', () => ({ PUBLIC_BACKEND_URL: 'http://backend.test' }));
 import { loadHomepageHighlights } from './homepageHighlights';
-import { highlightSlides } from '../homepageHighlights';
+import { featuredItems, highlightSlides, publicHighlightsSchema } from '../homepageHighlights';
 const slug = 'bmw-serie-3-123456abcdef';
 const vehicle = {
   slug,
@@ -46,5 +46,28 @@ describe('homepage highlights BFF', () => {
   it('does not restore demos on a backend outage', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     expect(await loadHomepageHighlights()).toEqual({ configured: true, items: [] });
+  });
+});
+
+describe('the stand selection in the homepage carousel', () => {
+  const highlights = publicHighlightsSchema.parse({
+    configured: true, items: [{ vehicle, photoIndex: 1 }],
+  }).items;
+  const selected = {
+    ...highlights[0]!.vehicle, price: '19900.00', priceValidUntil: '2027-01-21T18:00:00.000Z',
+  };
+  const second = { ...selected, slug: 'mini-one-0123456789ab', photos: ['/api/public/vehicles/mini-one-0123456789ab/photos/0'] };
+
+  it('keeps the existing order and photo, includes each selection once and retains its price term', () => {
+    const items = featuredItems(highlights, [second, selected, second]);
+    expect(items.map(i => [i.vehicle.slug, i.photoIndex])).toEqual([[slug, 1], [second.slug, 0]]);
+    expect(items[0]!.vehicle).toMatchObject({ price: selected.price, priceValidUntil: selected.priceValidUntil });
+    expect(highlights[0]!.vehicle.price).toBe(vehicle.price);
+  });
+
+  it('uses the selection on its own and leaves empty and unphotographed inventories alone', () => {
+    expect(featuredItems([], [selected])[0]).toMatchObject({ vehicle: selected, photoIndex: 0 });
+    expect(featuredItems(highlights, [])).toBe(highlights);
+    expect(featuredItems([], [{ ...selected, photos: [] }])).toEqual([]);
   });
 });

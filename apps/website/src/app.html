@@ -78,12 +78,12 @@
     <meta id="site-styles-end" name="anm-site-styles-end" content="" />
   </head>
   <body data-sveltekit-preload-code="hover" data-sveltekit-preload-data="off">
-    <main id="site-style-fallback" aria-label="Auto Nunes Martins" data-sveltekit-reload>
+    <div role="region" id="site-style-fallback" aria-label="Auto Nunes Martins" data-sveltekit-reload>
       <section>
         <div class="fallback-brand"><img src="%anm.fallback-logo%" alt="Auto Nunes Martins" width="156" loading="lazy" /></div>
         <div role="status">
           <p data-styles-loading>A carregar o site…</p>
-          <p data-styles-unavailable>O site não carregou por completo. Podes continuar ou tentar novamente.</p>
+          <p data-styles-unavailable>O site não carregou por completo. Pode continuar ou tentar novamente.</p>
         </div>
         <nav aria-label="Navegação principal">
           <a href="/">Início</a>
@@ -93,7 +93,7 @@
           <a href="" data-styles-unavailable>Tentar novamente</a>
         </nav>
       </section>
-    </main>
+    </div>
     <div id="site-document">%sveltekit.body%</div>
     <script>
       window.initializeSiteDocument();

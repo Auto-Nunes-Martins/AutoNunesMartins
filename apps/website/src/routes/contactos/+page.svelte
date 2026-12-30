@@ -1,8 +1,12 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { ArrowUpRight, Clock3, Phone, Mail } from 'lucide-svelte';
+  import { ArrowUpRight, Clock3, Phone, Mail, Copy, Check } from 'lucide-svelte';
+  import Faq from '$lib/features/ui/Faq.svelte';
+  import { contactQuestions } from '$lib/features/ui/pageQuestions';
   import ContactSymbol from '$lib/features/contact/ContactSymbol.svelte';
   import SitePage from '$lib/features/layout/SitePage.svelte';
+  import JsonLd from '$lib/components/JsonLd.svelte';
+  import { standStructuredData } from '$lib/features/contact/standStructuredData';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { standContact as stand } from '$lib/features/contact/standContact';
   import { facade1, facade2 } from '$lib/localPhotos';
@@ -16,8 +20,32 @@
     'Consulte os telefones, o email e os horários da Auto Nunes Martins. Veja como chegar aos dois stands em Castelo Branco.';
   const canonical = $derived(new URL('/contactos', page.url.origin).href);
   const whatsapp = whatsappUrl(stand.whatsapp);
+  let copyFeedback = $state<{ address: string; success: boolean } | null>(null);
+  async function copyAddress(address: string, button: HTMLButtonElement) {
+    try {
+      await navigator.clipboard.writeText(address.replaceAll('\n', ', '));
+      copyFeedback = { address, success: true };
+    } catch {
+      // Keep the address ready for the browser's own Copy command if clipboard access is denied.
+      const text = button.closest('article')?.querySelector('.address-text');
+      const selection = window.getSelection();
+      if (text && selection) {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      copyFeedback = { address, success: false };
+    }
+  }
+  $effect(() => {
+    if (!copyFeedback) return;
+    const timeout = setTimeout(() => (copyFeedback = null), 3800);
+    return () => clearTimeout(timeout);
+  });
   const stands = [
     {
+      id: 'montalvao',
       address: stand.additionalAddress,
       map: stand.additionalAddress
         ? 'https://www.google.com/maps/search/?api=1&query=' +
@@ -27,6 +55,7 @@
       alt: standSocialImage.imageAlt,
     },
     {
+      id: 'hermano',
       address: stand.address,
       map: stand.directionsUrl,
       photo: facade2,
@@ -40,6 +69,7 @@
   <meta name="description" content={description} />
   <link rel="canonical" href={canonical} />
 </svelte:head>
+<JsonLd data={standStructuredData(stand, stands, canonical)} />
 <SocialMetadata {title} {description} {canonical} {...standSocialImage} />
 
 <SitePage guide>
@@ -55,10 +85,10 @@
         onAction={(opener) => contact(undefined, opener)}
       />
       <div class="guide-frame">
-        <div class="pair info">
+        <div class="pair info" id="contactos-details">
           <section aria-labelledby="direct-heading">
             <h2 id="direct-heading">
-              <ContactSymbol icon={Phone} />Contactos diretos<span>.</span>
+              <ContactSymbol icon={Phone} /><span>Contactos diretos<span>.</span></span>
             </h2>
             <div class="numbers">
               {#each [stand.phone, stand.additionalPhone] as number}
@@ -77,7 +107,7 @@
           </section>
           <section aria-labelledby="schedule-heading">
             <h2 id="schedule-heading">
-              <ContactSymbol icon={Clock3} />Horário de atendimento<span>.</span>
+              <ContactSymbol icon={Clock3} /><span>Horário de atendimento<span>.</span></span>
             </h2>
             <dl>
               {#each stand.hours as slot}
@@ -89,14 +119,17 @@
             </dl>
           </section>
         </div>
-        <section class="places" aria-labelledby="addresses-heading">
+        <section class="places" id="moradas" aria-labelledby="addresses-heading">
           <p class="guide-label">Visitar o stand</p>
           <h2 id="addresses-heading" class="guide-title">Onde estamos<span>.</span></h2>
           <div class="pair addresses">
             {#each stands as place}
               {#if place.address && place.map}
                 {@const lines = place.address.split('\n')}
-                <a class="location" href={place.map} target="_blank" rel="noopener noreferrer">
+                {@const address = place.address}
+                {@const copied = copyFeedback?.address === address && copyFeedback.success}
+                <article id={place.id}>
+                  <a class="location" href={place.map} target="_blank" rel="noopener noreferrer">
                   <picture>
                     <source
                       type="image/avif"
@@ -115,7 +148,7 @@
                     />
                   </picture>
                   <div class="where">
-                    <div>
+                    <div class="address-text">
                       <h3>{lines[0]}</h3>
                       <p>{lines[1]}</p>
                     </div>
@@ -123,24 +156,80 @@
                       >Ver mapa <ArrowUpRight size={21} aria-hidden="true" /></span
                     >
                   </div>
-                </a>
+                  </a>
+                  <button type="button" class="copy" aria-label={'Copiar morada do stand da ' + lines[0]}
+                    title="Copiar morada" onclick={(event) => copyAddress(address, event.currentTarget)}>
+                    {#if copied}<Check size={18} aria-hidden="true" />{:else}<Copy size={17} aria-hidden="true" />{/if}
+                  </button>
+                  <span class="copy-status" role="status">{#if copyFeedback?.address === address}{copied ? 'Morada copiada' : 'Use a opção Copiar do seu navegador.'}{/if}</span>
+                  <div class="visit-options">
+                    <button type="button" aria-haspopup="dialog" aria-label={'Pedir visita ao stand da ' + lines[0]}
+                      onclick={(event) => contact('Gostava de combinar uma visita ao stand da ' + lines[0] + '.', event.currentTarget, 'Marcar uma visita')}>
+                      Pedir visita <ArrowUpRight size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
               {/if}
             {/each}
           </div>
         </section>
       </div>
+      <Faq questions={contactQuestions} />
     </main>
   {/snippet}
 </SitePage>
 
 <style>
+  #moradas, #contactos-details, .addresses article { scroll-margin-top: calc(var(--nav-visible-height, 76px) + 10px); }
+  .contact-page :global(.directory .frame) { padding-block: clamp(42px, 4vw, 72px); }
+  .copy, .visit-options button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font: 520 14px/1.35 var(--site-font);
+    letter-spacing: -.015em;
+    cursor: pointer;
+  }
+  .copy {
+    position: absolute;
+    bottom: 60px;
+    right: 0;
+    width: 44px;
+    color: var(--muted);
+    border-radius: 6px;
+  }
+  .copy, .copy-status { display: none; }
+  @media (scripting: enabled) {
+    .copy { display: inline-flex; }
+    .address-text { padding-right: 48px; }
+    .copy-status {
+      position: absolute;
+      bottom: 100%;
+      right: 0;
+      max-width: 90%;
+      font: 500 13px/1.45 var(--site-font);
+      border-radius: 5px;
+      background: var(--text);
+      color: var(--bg);
+      pointer-events: none;
+    }
+    .copy-status:not(:empty) { display: block; bottom: 130px; padding: 8px 12px; }
+  }
+  .visit-options :global(svg) { color: var(--red); }
+  .copy:focus-visible { outline: 2px solid var(--red); outline-offset: -3px; }
+  .visit-options button:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
   .pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(22px, 3vw, 48px);
   }
   .info {
-    padding-block: clamp(52px, 5vw, 86px);
+    padding-block: clamp(32px, 3.2vw, 52px);
     gap: clamp(52px, 9vw, 162px);
     border-bottom: 1px solid var(--line);
   }
@@ -149,14 +238,14 @@
     align-items: center;
     margin: 0 0 24px;
     font-size: clamp(25px, 2.2vw, 37px);
-    letter-spacing: -0.043em;
-    font-weight: 500;
+    letter-spacing: -0.04em;
+    font-weight: var(--site-heading-weight);
     line-height: 1.2;
   }
   .info h2 :global(.symbol) {
     margin-right: 14px;
   }
-  .info h2 > span,
+  .info h2 > span > span,
   .email :global(svg),
   .map-link :global(svg) {
     color: var(--red);
@@ -217,111 +306,65 @@
     font-weight: 500;
   }
   .places {
-    padding-block: var(--guide-space);
+    padding-block: clamp(32px, 3.2vw, 60px) clamp(36px, 4vw, 68px);
   }
   .addresses {
     margin-top: clamp(30px, 3.2vw, 52px);
   }
+  article { min-width: 0; position: relative; }
   .location {
+    display: block;
     container-type: inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    border-radius: 7px;
-    background: #101113;
-    color: #fff;
-    overflow: hidden;
-    isolation: isolate;
+    color: var(--text);
   }
-  .location:focus-visible {
-    outline: 2px solid var(--red);
-    outline-offset: 4px;
-  }
+  .location:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
   picture {
-    grid-area: 1 / 1;
+    display: block;
     width: 100%;
-    aspect-ratio: 1.5;
-    min-height: calc(50cqw + 110px);
+    aspect-ratio: 1.94;
     overflow: hidden;
+    border-radius: 6px;
     position: relative;
   }
   picture img {
-    position: absolute;
-    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 50% 70%;
+    object-position: 45% 64%;
   }
   .where {
     display: grid;
-    grid-area: 1 / 1;
-    align-self: end;
-    position: relative;
-    isolation: isolate;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: clamp(8px, 3cqw, 20px);
-    padding: clamp(15px, 3.6cqw, 24px) clamp(14px, 4.5cqw, 28px);
+    gap: 12px;
+    padding-block: 15px 0;
   }
-  .where::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -85% 0 0;
-    background: linear-gradient(
-      transparent,
-      rgb(8 9 12 / 25%) 25%,
-      rgb(8 9 12 / 76%) 55%,
-      rgb(8 9 12 / 96%)
-    );
-  }
+  .address-text { user-select: text; }
   .where h3 {
-    color: #fff;
-    font-size: clamp(17px, 5.2cqw, 28px);
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: -0.045em;
+    font: 540 clamp(21px, 5.2cqw, 30px)/1.17 var(--site-font);
+    letter-spacing: -.042em;
     text-wrap: balance;
   }
-  .where p {
-    color: #e1e2e4;
-    margin-top: 5px;
-    font-size: clamp(13px, 3.9cqw, 16px);
-    line-height: 1.4;
-    letter-spacing: -0.015em;
-  }
+  .where p { color: var(--muted); margin-top: 5px; font-size: 15px; line-height: 1.4; }
   .map-link {
     display: inline-flex;
+    width: fit-content;
     align-items: center;
-    letter-spacing: -0.016em;
-    color: #fff;
-    background: #0c0d0f55;
-    border: 1px solid #ffffff70;
-    border-radius: 5px;
-    padding-inline: clamp(9px, 3cqw, 16px);
+    color: var(--bg);
+    background: var(--text);
+    padding: 0 16px;
+    border-radius: 6px;
     min-height: 44px;
-    font-weight: 600;
-    font-size: clamp(14px, 3.8cqw, 16px);
-    gap: clamp(5px, 1.8cqw, 10px);
+    font: 520 14px/1.4 var(--site-font);
+    gap: 12px;
   }
-  @container (max-width: 325px) {
-    .where {
-      gap: 7px;
-      padding-inline: 12px;
-    }
-    .where h3 {
-      font-size: 16px;
-    }
-    .map-link {
-      padding-inline: 7px;
-      font-size: 13px;
-    }
-    .map-link :global(svg) {
-      width: 16px;
-    }
+  .map-link :global(svg) { color: inherit; width: 18px; }
+  .visit-options { position: absolute; bottom: 0; left: 152px; }
+  .location:is(:hover, :focus-visible) .map-link { background: var(--red); color: #fff; }
+  @media (max-width: 360px) {
+    .visit-options { left: 139px; }
   }
-  .location:is(:hover, :focus-visible) .map-link {
-    border-color: var(--red);
+  @media (hover: hover) {
+    .copy:hover { background: color-mix(in srgb, currentColor 8%, transparent); color: var(--text); }
+    .visit-options button:hover { text-decoration: underline; text-underline-offset: 5px; }
   }
   @media (hover: hover) {
     .numbers a:hover :global(svg) {
@@ -346,9 +389,10 @@
       transition: transform 0.65s cubic-bezier(0.2, 0.7, 0.25, 1);
     }
     .map-link,
+    .copy,
     a :global(svg) {
       transition:
-        border-color 0.22s,
+        background-color 0.22s,
         color 0.22s,
         transform 0.22s;
     }
@@ -366,18 +410,18 @@
     }
   }
   @media (max-width: 760px) {
+    .contact-page :global(.directory .frame) { padding-block: clamp(68px, 22vw, 118px) 24px; }
     .pair {
       grid-template-columns: 100%;
-      gap: 38px;
+      gap: 24px;
     }
     .info {
-      padding-block: 36px 0;
-      border: 0;
-      gap: 32px;
+      padding-block: 26px;
+      gap: 16px;
     }
     .info h2 {
       font-size: clamp(22px, 5.9vw, 29px);
-      margin-bottom: 16px;
+      margin-bottom: 9px;
     }
     .numbers {
       display: flex;
@@ -396,7 +440,7 @@
       gap: 9px;
     }
     .addresses {
-      margin-top: 23px;
+      margin-top: 18px;
     }
     dl div {
       font-size: clamp(14px, 3.8vw, 16px);
@@ -406,7 +450,7 @@
       max-width: 39%;
     }
     dd {
-      max-width: 60%;
+      max-width: 62%;
     }
   }
   @media (max-width: 375px) {

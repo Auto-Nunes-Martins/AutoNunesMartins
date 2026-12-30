@@ -32,10 +32,12 @@
     color: inherit;
   }
   .identity-pending {
-    font-size: 10px;
+    font-size: 11px;
     line-height: 1.6;
+    display: inline-block;
     margin-left: 10px;
-    opacity: 0.8;
+    white-space: nowrap;
+    opacity: .9;
   }
   a {
     color: inherit;
@@ -43,13 +45,17 @@
     text-underline-offset: 3px;
   }
   summary {
+    font-weight: 500;
     cursor: pointer;
     min-height: 44px;
     display: list-item;
     align-content: center;
     width: fit-content;
-    font-size: 11px;
+    font-size: var(--site-caption-size);
     color: inherit;
+  }
+  @media (max-width: 380px) {
+    .identity-pending { display: block; margin-left: 15px; }
   }
   a:focus-visible,
   summary:focus-visible {

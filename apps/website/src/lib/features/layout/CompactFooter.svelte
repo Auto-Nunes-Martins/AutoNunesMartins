@@ -7,16 +7,18 @@
 
   let {
     compact = false,
+    showMaps = false,
     onContact,
   }: {
     compact?: boolean;
+    showMaps?: boolean;
     onContact?: (event: MouseEvent) => void;
   } = $props();
 </script>
 
-<footer class="compact-footer" class:condensed={compact}>
+<footer id="atalhos" class="compact-footer" class:condensed={compact}>
   <div class="inner">
-    {#if onContact}
+    {#if onContact && !showMaps}
       <div class="invitation-wrap">
         <button class="invitation" onclick={onContact}>
           <span>Vamos<br /><span>conversar.</span></span>
@@ -46,6 +48,10 @@
       <p>
         © {new Date().getFullYear()}
         {standContact.name}
+        {#if showMaps}
+          <a class="source" href="https://www.openstreetmap.org/copyright"
+            target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+        {/if}
         {#if standContact.isDemo}<span id="compact-footer-demo" class:sr-only={compact}
             >Demonstração · Dados fictícios</span
           >{/if}
@@ -103,12 +109,12 @@
   .invitation > span {
     position: relative;
     isolation: isolate;
-    font-family: 'ANM Barlow', var(--site-font);
+    font-family: var(--site-font);
     font-style: normal;
     font-size: clamp(48px, 7vw, 106px);
     line-height: 1.02;
-    letter-spacing: -0.065em;
-    font-weight: 600;
+    letter-spacing: var(--site-heading-track);
+    font-weight: var(--site-heading-weight);
   }
   /* Keep the content on the page grid, with both rules just behind its left edge. */
   .invitation > span::before,
@@ -202,11 +208,13 @@
     gap: 8px 28px;
   }
   nav a {
+    letter-spacing: var(--site-copy-track);
+    font-weight: 500;
     display: inline-flex;
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    font-size: 13px;
+    font-size: var(--site-label-size);
   }
   .baseline {
     display: flex;
@@ -218,8 +226,8 @@
     padding-top: 16px;
     border-top: 1px solid #ffffff24;
     color: #a6a6ae;
-    font-size: 11px;
-    line-height: 1.7;
+    font-size: var(--site-caption-size);
+    line-height: 1.6;
   }
   p {
     margin: 0;
@@ -233,8 +241,12 @@
     align-items: center;
     min-height: 44px;
   }
+  .baseline .source { display: none; margin-left: 10px; white-space: nowrap; }
+  @media (min-width: 801px) and (pointer: fine), (min-width: 1024px) {
+    .baseline .source { display: inline; }
+  }
   .legal-links a {
-    font-size: 11px;
+    font-size: var(--site-caption-size);
   }
   .legal-links .complaints-link {
     font-weight: 600;
@@ -271,7 +283,7 @@
     margin-bottom: 20px;
   }
   .condensed .invitation > span {
-    font-size: clamp(42px, 5.2vw, 80px);
+    font-size: clamp(42px, 4.8vw, 76px);
   }
   .condensed .invitation :global(svg) {
     width: clamp(40px, 5vw, 72px);
