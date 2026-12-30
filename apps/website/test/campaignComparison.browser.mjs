@@ -194,6 +194,7 @@ try {
     await page.waitForTimeout(600);
     assert.equal(await page.locator('.stock-shelves.joined').count(), 0);
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+    assert.equal(await choose.inputValue(), 'bilhete');
     await firstClock.waitFor();
     await checkOriginalSection();
     const start = await page.evaluate(() => scrollY);

@@ -254,7 +254,7 @@
   const cardLook = $derived(campaignLook(dev
     ? ($page.state as { cardLook?: string })?.cardLook ?? $page.url.searchParams.get('cartao')
     : null));
-  const newOffers = $derived(dev && (
+  const newOffers = $derived(!dev || (
     ($page.state as { newOffers?: boolean })?.newOffers ?? $page.url.searchParams.get('ofertas') !== 'original'
   ));
   const joined = $derived.by(() => {

@@ -298,14 +298,16 @@ try {
         await page.locator('.stock-switch [aria-controls="campanhas"]').click();
       }
       await expect(page.locator('#campanhas')).toBeVisible();
-      await expect(page.locator('#campanhas .now strong')).toContainText(/21\s*900/);
-      await expect(page.locator('#campanhas time')).toHaveAttribute('aria-label', /seg/);
+      await expect(page.locator('#campanhas [data-card="bilhete"] .current strong')).toContainText(/21\s*900/);
+      await expect(page.locator('#campanhas time')).toHaveAttribute('aria-label', /Até .+, hora de Lisboa/);
+      await expect(page.locator('#campanhas time .countdown-unit')).toHaveCount(4);
       const countdown = await page.locator('#campanhas time').textContent();
       await expect(page.locator('#campanhas time')).not.toHaveText(countdown);
       await page
         .locator('#campanhas')
         .screenshot({ path: path.join(output, `production-campaigns-${width}.png`) });
-      await expect(page.locator('#campanhas [data-card]')).toHaveCount(0);
+      await expect(page.locator('#campanhas [data-card="bilhete"] .ticket')).toBeVisible();
+      await expect(page.locator('.stock-shelves.joined, .offer-compare')).toHaveCount(0);
       if (width <= 700) {
         await page.locator('.stock-switch [aria-controls="selecao"]').click();
         await expect(page.locator('#selecao')).toBeVisible();

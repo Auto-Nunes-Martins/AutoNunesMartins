@@ -24,10 +24,10 @@
   import { campaignMotion } from './campaignMotion';
   import { visibleClock } from './visibleClock';
 
-  let { vehicles, preview = false, cardLook = 'compacto' }: {
+  let { vehicles, preview, cardLook }: {
     vehicles: PublicVehicle[];
-    preview?: boolean;
-    cardLook?: CampaignLook;
+    preview: boolean;
+    cardLook: CampaignLook;
   } = $props();
 
   // These two finishes share the complete original layout, including its responsive rail.
