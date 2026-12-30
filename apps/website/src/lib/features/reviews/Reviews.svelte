@@ -432,7 +432,7 @@
     .stars { margin-left: auto; }
   }
   @media (max-width: 760px) {
-    .frame { grid-template-columns: minmax(0, 1fr); gap: 22px; padding-block: 50px 94px; }
+    .frame { grid-template-columns: minmax(0, 1fr); gap: 30px; padding-block: var(--phone-gap, 64px) 76px; }
     .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
     .hills { mask-image: linear-gradient(transparent, #0005 23%, #0007 65%, #0009 78% 82%, #0007 87%, #0003 94%, transparent); }
     .hills::after {

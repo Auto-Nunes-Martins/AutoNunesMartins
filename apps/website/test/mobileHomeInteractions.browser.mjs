@@ -110,6 +110,14 @@ try {
       }
     }
     const mobile = width === 390;
+    if (mobile) {
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await page.evaluate(() => {
+        const stock = document.querySelector('.stock-switch').getBoundingClientRect();
+        const actions = document.querySelector('.mobile-catalog').getBoundingClientRect();
+        return stock.top >= innerHeight - 1 && actions.bottom <= innerHeight;
+      }), 'Only the navbar and the complete featured vehicle should occupy the first screen');
+    }
     const hash = mobile ? '#propostas-servicos' : '#selecao';
     const target = page.locator(hash);
     const cue = page.locator(
@@ -225,6 +233,28 @@ try {
 
     assert.equal(await page.locator('.brand-preview,.stock-brands').count(), 0);
     if (await page.locator('#available-brands').count()) {
+      if (mobile) {
+        const toggle = page.locator('.news-filters');
+        await toggle.evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
+        for (const expanded of [true, false]) {
+          const heights = await page.evaluate(async () => {
+            const region = document.querySelector('#news-options');
+            const readings = [region.clientHeight];
+            document.querySelector('.news-filters').click();
+            const start = performance.now();
+            while (performance.now() - start < 500) {
+              await new Promise(resolve => requestAnimationFrame(resolve));
+              readings.push(region.clientHeight);
+            }
+            return readings;
+          });
+          assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded));
+          assert.ok(new Set(heights).size >= 3, 'Secondary filters should animate in both directions');
+          assert.equal(heights.at(-1) > heights[0], expanded);
+          assert.equal(await page.locator('#home-year').isVisible(), expanded);
+          assert.equal(await page.locator('#home-sort').isVisible(), expanded);
+        }
+      }
       const menu = page.locator('#news-options summary');
       assert.equal(await menu.isVisible(), true);
       assert.equal(await page.locator('.stock-shelves + #newsletter + #why-us').count(), 1);
@@ -394,7 +424,8 @@ try {
     assert.equal(await visit.isVisible(), true);
     assert.deepEqual(await visit.locator('h2').allTextContents(), ['Antes da visita.']);
     assert.equal(await page.locator('#stands-layout, [aria-controls="stands-layout"], #sobre picture').count(), 0);
-    assert.equal(await visit.getByRole('link', { name: 'Ver os dois stands' }).getAttribute('href'), '/contactos#moradas');
+    assert.equal(await visit.locator('a[href="/contactos#moradas"],a[href="#contactos-details"]').count(), 0);
+    assert.equal(await visit.locator('summary .chevron').count(), 3);
     const topics = visit.locator('details');
     assert.equal(await topics.count(), 3);
     for (const [index, path] of ['#contactos', '/viaturas', '/servicos/retoma'].entries()) {
@@ -463,17 +494,29 @@ try {
         assert.equal(await more.getAttribute('aria-expanded'), 'false');
       }
     }
-    const hoursLink = visit.getByRole('link', { name: 'Consultar horário' });
-    assert.equal(await hoursLink.getAttribute('href'), '#contactos-details');
-    if (mobile) await hoursLink.tap();
-    else await hoursLink.click();
-    await page.waitForFunction(() => document.activeElement?.id === 'contactos-details');
-    assert.ok(await page.evaluate(() => {
-      const header = document.querySelector('.stand-header').getBoundingClientRect();
-      const addresses = document.querySelector('#contactos-details .places').getBoundingClientRect();
-      const hours = document.querySelector('#contactos-details .schedule ul').getBoundingClientRect();
-      return addresses.top >= header.bottom && hours.bottom <= innerHeight;
-    }), 'Both addresses and opening hours should be visible under the header');
+    const firstTopic = topics.first();
+    if (mobile) await firstTopic.locator('summary').tap();
+    else await firstTopic.locator('summary').press('Enter');
+    if (!mobile) {
+      // Closing via keyboard must immediately skip the link even during the exit animation.
+      await firstTopic.locator('a').waitFor();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      assert.ok(await topics.nth(1).locator('summary').evaluate(el => document.activeElement === el));
+      await firstTopic.locator('summary').press('Enter');
+    }
+    const talk = firstTopic.locator('a[href="#contactos"]');
+    await talk.waitFor();
+    await firstTopic.evaluate(async el => {
+      await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished));
+    });
+    if (mobile) await talk.tap();
+    else {
+      await page.keyboard.press('Tab');
+      assert.ok(await talk.evaluate(el => document.activeElement === el));
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForFunction(() => document.activeElement?.id === 'contactos');
     const team = page.locator('#why-us a[href="/quem-somos#a-nossa-equipa"]');
     await team.scrollIntoViewIfNeeded();
     if (mobile) await team.tap();
@@ -517,16 +560,22 @@ try {
       const height = async el => (await el.boundingBox()).height;
       assert.ok(Math.abs(await height(initialDetails) - await height(finalDetails)) < 2,
         'Contact details must reserve their final height on the first paint');
-      assert.equal(await initialDetails.locator('.preview:visible').count(), mobile ? 0 : 2);
-      if (mobile) assert.deepEqual(previews, []);
-      else {
-        assert.deepEqual(previews.sort(), ['/maps/hermano.svg', '/maps/montalvao.svg']);
-        assert.deepEqual(await initialDetails.locator('.preview .name').allTextContents(),
-          ['R. Dr. Hermano', 'R. Dr. Jorge da Costa', 'EN 18']);
-        const before = await initialDetails.locator('.preview').first().boundingBox();
-        const after = await finalDetails.locator('.map').first().boundingBox();
-        assert.ok(Math.abs(before.width - after.width) < 1 && Math.abs(before.height - after.height) < 1);
-      }
+      assert.equal(await initialDetails.locator('.preview:visible').count(), 2);
+      assert.deepEqual(previews.sort(), ['/maps/hermano.svg', '/maps/montalvao.svg']);
+      assert.deepEqual(await initialDetails.locator('.preview .name').allTextContents(),
+        ['R. Dr. Hermano', 'R. Dr. Jorge da Costa', 'EN 18']);
+      const before = await initialDetails.locator('.preview').first().boundingBox();
+      const after = await finalDetails.locator(mobile ? '.preview' : '.map').first().boundingBox();
+      assert.ok(Math.abs(before.width - after.width) < 1 && Math.abs(before.height - after.height) < 1);
+      // The guide no longer repeats directions. Existing links to the hours must still work.
+      await firstPaint.goto(new URL('#contactos-details', firstPaint.url()).href);
+      await firstPaint.waitForFunction(() => document.activeElement?.id === 'contactos-details');
+      assert.ok(await firstPaint.evaluate(() => {
+        const header = document.querySelector('.stand-header').getBoundingClientRect();
+        const addresses = document.querySelector('#contactos-details .places').getBoundingClientRect();
+        const hours = document.querySelector('#contactos-details .schedule ul').getBoundingClientRect();
+        return addresses.top >= header.bottom && hours.bottom <= innerHeight;
+      }), 'Both addresses and opening hours should be visible under the header');
     } finally {
       await firstPaint.close();
     }
@@ -536,7 +585,16 @@ try {
     assert.equal(await contact.locator('.layouts, [data-map-tone]').count(), 0);
     if (mobile) {
       assert.equal(await contact.locator('.mapped, .map').count(), 0);
-      assert.equal(maps.length, 0, 'Mobile should not load cartography');
+      assert.deepEqual([...new Set(maps.map(r => r.pathname))].sort(),
+        ['/maps/hermano.svg', '/maps/montalvao.svg'], 'Mobile should only fetch the two static previews');
+      for (const pin of await contact.locator('.preview .pin').all()) {
+        await pin.scrollIntoViewIfNeeded();
+        assert.ok(await pin.evaluate(node => {
+          const box = node.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return hit?.closest('a') === node.closest('.place').querySelector('.address-link');
+        }), 'Each map should take a tap to its own directions');
+      }
     } else {
       await contact.locator('.map.ready canvas').nth(1).waitFor();
       assert.equal(await contact.locator('.map.ready').count(), 2);
@@ -642,6 +700,16 @@ try {
         type,
         touchPoints: fraction == null ? [] : [{ x: x + railWidth * fraction, y: y + height / 2 }],
       });
+      // A short deliberate drag should be sufficient in either direction.
+      for (const [start, direction, index] of [[.64, -1, 1], [.32, 1, 0]]) {
+        await touch('touchStart', start);
+        for (let i = 1; i <= 5; i++) await touch('touchMove', start + direction * i * .04);
+        await touch('touchEnd');
+        await page.waitForFunction(index => {
+          const row = document.getElementById('service-photos');
+          return Math.abs(row.children[index].getBoundingClientRect().left - row.getBoundingClientRect().left) < 1;
+        }, index, { timeout: 2500 });
+      }
       await touch('touchStart', .85);
       for (let i = 1; i <= 8; i++) await touch('touchMove', .85 - i * .075);
       await touch('touchEnd');

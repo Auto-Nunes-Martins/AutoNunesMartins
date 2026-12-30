@@ -140,6 +140,17 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           '1',
         );
       }
+      // A failed request must retain an unanimated, accessible placeholder.
+      await page.route('**/photos/**', route =>
+        new URL(route.request().url()).pathname.endsWith('/access') ? route.continue() : route.abort());
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const missing = page.locator('.hd-photo-failed').first();
+      await expect(missing).toHaveAccessibleName(/sem fotografia/);
+      await expect(page.locator('.hd-photo-note')).toHaveCount(0);
+      assert.ok(await missing.evaluate(el => {
+        const mark = getComputedStyle(el, '::after');
+        return mark.content === '""' && Number(mark.opacity) > .5 && mark.animationName === 'none';
+      }));
       assert.deepEqual(errors, []);
       console.log(
         `Featured photo framing and entry passed at ${width}px on first visit and reload.`,

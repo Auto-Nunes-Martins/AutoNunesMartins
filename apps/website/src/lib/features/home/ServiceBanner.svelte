@@ -252,10 +252,10 @@
   @media (max-width: 779px) { .photos { --count: 2; } }
   @media (max-width: 700px) {
     .home-services { --lift: 0px; scroll-margin-top: 88px; }
-    .heading { gap: 10px; margin-bottom: 12px; }
+    .heading { gap: 10px; margin-bottom: 18px; }
     h3 { font-size: clamp(19px, 5.3vw, 23px); }
     .photos { --service-gap: 10px; }
-    a { min-height: clamp(258px, 72vw, 330px); }
+    a { min-height: clamp(294px, 89vw, 402px); padding: clamp(18px, 5vw, 26px); }
     img { object-position: var(--phone-focus); }
     .caption { font-size: clamp(18px, 5vw, 21px); }
   }

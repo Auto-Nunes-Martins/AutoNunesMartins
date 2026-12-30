@@ -10,6 +10,7 @@
     --site-title-section: clamp(25px, 7.65vw, 35px);
     --site-space-heading: 22px;
   }
+  .design.site.site-home { --phone-gap: clamp(60px, 17vw, 80px); }
   .design.site.site-home .read-line,
   .design.site.site-home .site-perspective,
   .design.site.site-home .home-choice-group .next-steps,

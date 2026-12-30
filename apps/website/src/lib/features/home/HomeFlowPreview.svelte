@@ -12,19 +12,26 @@
   let trigger: HTMLButtonElement;
   let panel: HTMLDivElement;
 
-  // Keep the preview tab in the gutter while reading the lower part of the page.
+  // Keep development controls away from the mobile hero and the reading area.
   let docked = $state(false);
   onMount(() => {
+    const phone = matchMedia('(max-width: 700px)');
     const visible = new Set<Element>();
+    const updateDock = () => { docked = phone.matches || visible.size > 0; };
+    updateDock();
+    phone.addEventListener('change', updateDock);
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (entry.isIntersecting) visible.add(entry.target);
         else visible.delete(entry.target);
       }
-      docked = visible.size > 0;
+      updateDock();
     });
     document.querySelectorAll('#newsletter, #why-us, .home-choice-group, #contactos').forEach(el => observer.observe(el));
-    return () => observer.disconnect();
+    return () => {
+      phone.removeEventListener('change', updateDock);
+      observer.disconnect();
+    };
   });
 
   function selectNewsletter(value: number) {

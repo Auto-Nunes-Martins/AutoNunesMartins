@@ -13,7 +13,7 @@ export function magneticRail(
   report: (position: Position) => void,
   resistance: 'normal' | 'firm' = 'normal',
 ) {
-  let drag: { pointer: number; x: number; y: number; start: number; stops: number[] } | undefined;
+  let drag: { pointer: number; x: number; y: number; time: number; start: number; stops: number[] } | undefined;
   let settle: ReturnType<typeof setTimeout>;
   let requested: number | undefined;
   let steps = 0;
@@ -90,7 +90,7 @@ export function magneticRail(
     const start = track.scrollLeft;
     track.scrollTo({ left: start, behavior: 'instant' });
     const stops = stopsFor();
-    drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, start, stops };
+    drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, start, stops };
     measure();
   }
 
@@ -107,13 +107,36 @@ export function magneticRail(
       track.setPointerCapture(event.pointerId);
       track.classList.add('dragging');
     }
-    track.scrollLeft = magneticPosition(drag.start + distance, distance, drag.stops);
+    // A finger can follow the image directly. Keep the magnetic pull for a mouse.
+    track.scrollLeft = event.pointerType === 'touch'
+      ? drag.start + distance
+      : magneticPosition(drag.start + distance, distance, drag.stops);
   }
 
   function finish(event: PointerEvent) {
     if (drag?.pointer !== event.pointerId) return;
+    const { start, x, time, stops } = drag;
     drag = undefined;
+    const moved = track.classList.contains('dragging');
     track.classList.remove('dragging');
+    if (moved && event.type === 'pointerup' && event.pointerType === 'touch') {
+      // A short deliberate swipe or a quick flick advances one card. Long
+      // drags can still cover several cards and settle at the nearest edge.
+      const distance = x - event.clientX;
+      const speed = Math.abs(distance) / Math.max(1, event.timeStamp - time);
+      const threshold = speed > .42 ? 24 : Math.min(60, track.clientWidth * .17);
+      if (stops.length > 1 && Math.abs(distance) >= threshold) {
+        const direction = Math.sign(distance);
+        const first = stops.reduce((a, b) => Math.abs(b - start) < Math.abs(a - start) ? b : a);
+        const target = stops[stops.indexOf(first) + direction];
+        if (target !== undefined && direction * (target - track.scrollLeft) > 0) {
+          requested = target;
+          track.scrollTo({ left: target, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
+          measure();
+          return;
+        }
+      }
+    }
     snap();
   }
 

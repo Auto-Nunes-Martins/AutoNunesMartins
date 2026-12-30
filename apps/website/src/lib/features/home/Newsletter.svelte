@@ -122,7 +122,13 @@
       <div class="copy">
         <p class="eyebrow">Newsletter</p>
         <h2 id="newsletter-heading">{edition.title} <span>{edition.end.replace('?', '')}<b>{edition.end.endsWith('?') ? '?' : '.'}</b></span></h2>
-        <p class="summary">{edition.text}</p>
+        <p class="summary">
+          {#if layout === 4}
+            <span class="full">{edition.text}</span><span class="short">Novidades e campanhas por email.</span>
+          {:else}
+            {edition.text}
+          {/if}
+        </p>
       </div>
       <div class="entry">
         {#if step === 'done'}
@@ -491,6 +497,7 @@
   .streamlined #newsletter-view h2 { font-size: clamp(26px, 2.42vw, 40px); letter-spacing: -.05em; }
   .streamlined .eyebrow { color: #e6e6e6; margin-bottom: 12px; }
   .streamlined .eyebrow::before { width: 22px; }
+  .streamlined .short { display: none; }
   .streamlined .summary { font-size: clamp(14px,1.08vw,17px); line-height: 1.4; margin: 9px 0 0; max-width: 39ch; }
   .streamlined .bar {
     min-height: 54px;
@@ -519,18 +526,27 @@
     .streamlined .bar > :global(svg) { display: none; }
   }
   @media (max-width: 760px) {
-    #newsletter.streamlined { margin-bottom: 18px; }
-    .streamlined .frame { padding: 24px clamp(16px,5vw,30px) 20px; }
+    #newsletter { margin-top: clamp(36px, 10.5vw, 48px); }
+    #newsletter.streamlined { margin-bottom: 24px; }
+    .streamlined .frame { padding: 32px clamp(16px, 5vw, 30px) 18px; }
+    .streamlined .eyebrow, .streamlined .full { display: none; }
+    .streamlined .short { display: inline; }
+    .streamlined #newsletter-view h2 { font-size: clamp(30px, 8.6vw, 39px); line-height: 1.05; }
+    .streamlined #newsletter-view h2 span { display: block; }
+    .streamlined .note { justify-content: space-between; gap: 0 8px; margin: 6px 0 -6px; }
+    .streamlined .note :is(a, button) { min-height: 40px; }
+    .streamlined .note a::after { display: none; }
     .streamlined #newsletter-view :is(.copy,.entry) { max-width: none; width: 100%; }
-    .streamlined .entry { margin-top: 20px; }
-    .streamlined .summary { font-size: 14px; max-width: 32ch; }
+    .streamlined .entry { margin-top: 24px; }
+    .streamlined .summary { font-size: clamp(14px, 3.8vw, 16px); margin-top: 12px; color: #eee; }
     .streamlined .tail {
       width: 100%;
       left: 0;
-      height: 145px;
-      opacity: .9;
+      height: 188px;
       object-position: 70% 58%;
-      mask-image: linear-gradient(180deg, #000, transparent 98%);
+      mask-image: linear-gradient(180deg, #000 18%, transparent 98%),
+        linear-gradient(90deg, #0005, #000 94%);
+      mask-composite: intersect;
     }
     .streamlined .copy { text-shadow: 0 1px 5px #000; }
     .streamlined .bar { padding-left: 11px; gap: 5px; }
@@ -538,7 +554,6 @@
   }
   @media (max-width: 359px) {
     .streamlined .bar button[type=submit] :global(svg:not(.spinner)) { display: none; }
-    .streamlined .note { gap: 0 18px; }
-    .streamlined .note a::after { display: none; }
+    .streamlined .bar button[type=submit] { padding-inline: 8px; font-size: 14px; }
   }
 </style>

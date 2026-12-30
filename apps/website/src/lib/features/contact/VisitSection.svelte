@@ -130,7 +130,7 @@
         {@render ways()}
       </div>
     </div>
-    <div id={id + '-details'} class="frame details">
+    <div id={id + '-details'} class="frame details" tabindex="-1">
       {@render places()}
       {@render hours()}
     </div>
@@ -436,10 +436,49 @@
   }
   .schedule li { font-variant-numeric: tabular-nums; gap: 8px; border: 0; }
   .schedule li + li { border-top: 1px solid #ffffff19; }
+  /* The entire compact card links to its stand. No gesture layer over the map. */
+  @media (max-width: 800px), (max-width: 1023px) and (pointer: coarse), (max-width: 1023px) and (pointer: none) {
+    .places {
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+    .places .place {
+      display: grid;
+      position: relative;
+      grid-template-columns: minmax(0, min(58%, 238px)) minmax(0, 1fr);
+      min-height: 99px;
+      border-radius: var(--visit-radius);
+      background: linear-gradient(110deg, #242629, #1d1e21);
+      box-shadow: inset 0 0 0 1px #ffffff0b;
+    }
+    .place .address-link {
+      font: 600 clamp(15px, 3.95vw, 18px)/1.24 var(--site-font);
+      border: 0;
+      padding: 14px 0 14px clamp(12px, 4vw, 24px);
+      gap: 4px;
+    }
+    .address { text-wrap: pretty; }
+    @media (max-width: 359px) {
+      .places .place { grid-template-columns: minmax(0, 64%) minmax(0, 1fr); }
+      .place .address-link { padding-left: 11px; }
+    }
+    .address small { font-size: 13px; font-weight: 450; margin-top: 5px; }
+    .place .address-link > :global(svg) { width: 17px; height: 17px; color: #c6c7cb; }
+    .place .address-link::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      border-radius: var(--visit-radius);
+    }
+    .places .address-link:focus-visible { outline: none; }
+    .address-link:focus-visible::after { outline: 2px solid currentColor; outline-offset: 3px; }
+    .address-link:active::after { background: #ffffff10; }
+  }
   @media (min-width: 801px) and (pointer: fine), (min-width: 1024px) {
     /* Both addresses together match the height of the opening hours. */
     .details {
-      --map-display: block;
       --detail-gap: 12px;
       --address-width: clamp(246px, 19vw, 304px);
       grid-template-columns: minmax(405px, 1.25fr) minmax(0, 1fr);
@@ -580,9 +619,15 @@
     .vista {
       padding-block: 58px 32px;
     }
+    .vista::after {
+      background:
+        linear-gradient(0deg,#141517, #1415176b 36%, transparent 76%),
+        linear-gradient(90deg, #090a0dce, #090a0d85 56%, #090a0d15),
+        linear-gradient(180deg, #06070864, transparent 53%);
+    }
     .details { gap: 32px; padding-block: 32px 40px; }
     .places a { min-height: 74px; }
-    .places h3 { margin-bottom: 10px; }
+    .places h3 { margin-bottom: 8px; }
     .schedule h3 { margin-bottom: 18px; }
     .schedule li { padding-block: 15px; column-gap: 12px; }
     .schedule .time { text-wrap: pretty; }

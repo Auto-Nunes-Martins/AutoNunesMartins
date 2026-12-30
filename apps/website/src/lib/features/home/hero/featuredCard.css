@@ -55,19 +55,6 @@
   color: #fff;
   text-shadow: 0 1px 5px #0009;
 }
-.hd-root[data-featured-card] .hd-photo-note {
-  grid-area: image;
-  top: 61%;
-  bottom: auto;
-  left: 50%;
-  translate: -50% 0;
-  width: max-content;
-  padding: 0;
-  background: transparent;
-  font-size: clamp(11px, 3.5cqi, 13px);
-  text-align: center;
-  pointer-events: none;
-}
 .hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next) {
   grid-area: image;
   z-index: 2;

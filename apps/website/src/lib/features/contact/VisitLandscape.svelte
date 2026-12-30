@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cornerFacade as photo } from '../home/sceneCombinations';
 
-  const sizes = '(max-width: 800px) 100vw, 75vw';
+  const sizes = '(max-width: 800px) 160vw, 75vw';
 </script>
 
 <div class="landscape" data-backdrop={photo.slug} aria-hidden="true">
@@ -34,8 +34,16 @@
   @media (max-width: 800px) {
     img {
       width: 100%;
-      object-position: 26% 50%;
-      mask-image: linear-gradient(135deg,#0004 27%,#000 69%);
+      object-position: 24% 50%;
+      transform: scale(1.53);
+      transform-origin: 24% 51%;
+      filter: saturate(.72) brightness(.98);
+    }
+    @media (max-width: 359px) {
+      img { object-position: 29% 50%; transform-origin: 29% 55%; }
+    }
+    @media (min-width: 500px) {
+      img { transform: scale(1.36); transform-origin: 10% 47%; }
     }
   }
 </style>

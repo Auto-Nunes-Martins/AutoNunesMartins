@@ -62,19 +62,23 @@
     {/snippet}
   </Select>
   {/if}
-  <Select id="home-year" label="Ano mínimo" value={year} options={dates}
-    onChange={value => year = value} menuStyle="years" />
-  <div class="order">
-    <Select id="home-sort" label="Ordenar por" value={order} options={priorities}
-      onChange={value => order = value} menuStyle="sort" />
-  </div>
-  <div class="reset" class:expanded={active} inert={!active} aria-hidden={!active}>
-      <button type="button" class="home-clear" onclick={event => {
-        if (event.detail === 0) document.getElementById('home-brand')?.focus({ preventScroll: true });
-        reset();
-      }}>
-        <RotateCcw size={15} aria-hidden="true" /> Limpar filtros
-      </button>
+  <div class="more">
+    <div class="criteria">
+      <Select id="home-year" label="Ano mínimo" value={year} options={dates}
+        onChange={value => year = value} menuStyle="years" />
+      <div class="order">
+        <Select id="home-sort" label="Ordenar por" value={order} options={priorities}
+          onChange={value => order = value} menuStyle="sort" />
+      </div>
+      <div class="reset" class:expanded={active} inert={!active} aria-hidden={!active}>
+          <button type="button" class="home-clear" onclick={event => {
+            if (event.detail === 0) document.getElementById('home-brand')?.focus({ preventScroll: true });
+            reset();
+          }}>
+            <RotateCcw size={15} aria-hidden="true" /> Limpar filtros
+          </button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -86,6 +90,7 @@
     gap: var(--gap) 12px;
     min-width: 0;
   }
+  .more, .criteria { display: contents; }
   @media (scripting: none) {
     .directory > :global(:not(details)) { display: none; }
     .directory > :global(details) { grid-column: 1 / -1; }
@@ -93,13 +98,42 @@
   @media (min-width: 701px) and (max-width: 1100px) {
     .home-basic-filters.directory { align-items: end; grid-column: 1 / -1; }
   }
-  @media (max-width: 700px) {
+  @media (max-width: 700px) and (scripting: enabled) {
     .home-basic-filters.directory { --gap: 10px; padding-bottom: 18px; grid-column: 1 / -1; }
     .directory > :global(details) { grid-column: 1 / -1; }
     .directory .order { grid-column: auto; }
-    :global(#news-options:not(.expanded)) .directory > :global(.site-select),
-    :global(#news-options:not(.expanded)) .directory .order,
-    :global(#news-options:not(.expanded)) .directory .reset { display: none; }
+    /* Brand links stay in the flow. Only the optional fields unfold. */
+    .directory .more {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-rows: 0fr;
+      margin-top: calc(-1 * var(--gap));
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .directory .criteria {
+      min-height: 0;
+      overflow: clip;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+      align-items: end;
+    }
+    .criteria > :global(.site-select), .criteria .order { margin-top: 16px; }
+    :global(#news-options.expanded) .directory .more {
+      grid-template-rows: 1fr;
+      visibility: visible;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    :global(#news-options.expanded) .criteria:has(:global(.select-list)), .criteria:focus-within { overflow: visible; }
+    @media (prefers-reduced-motion: no-preference) {
+      .directory .more {
+        transition: grid-template-rows 360ms cubic-bezier(.25,.65,.25,1), opacity 180ms ease, visibility 360ms;
+      }
+      :global(#news-options.expanded) .directory .more { transition-delay: 0ms, 75ms, 0ms; }
+    }
   }
   /* Atalhos alone pairs a native link disclosure with the two local selects. */
   .directory {

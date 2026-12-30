@@ -27,8 +27,8 @@ async function home(page) {
   await expect(page.locator('#sobre #proximo-passo')).toHaveCount(1);
   await expect(page.locator('.stand-preview, [aria-controls="stands-layout"], #stands-layout, #sobre picture')).toHaveCount(0);
   await expect(page.locator('#why-us .about-links a').last()).toHaveAttribute('href', '/quem-somos#a-nossa-equipa');
-  await expect(page.locator('#sobre a[href="#contactos-details"]')).toHaveCount(1);
-  await expect(page.locator('#sobre a[href="/contactos#moradas"]')).toHaveCount(1);
+  await expect(page.locator('#sobre a[href="#contactos-details"], #sobre a[href="/contactos#moradas"]')).toHaveCount(0);
+  await expect(page.locator('#sobre details a[href="#contactos"]')).toHaveCount(1);
   const links = page.locator('#contactos-details .address-link');
   await expect(links).toHaveCount(2);
   await expect(links.first()).toHaveAttribute('href', /google\.com\/maps\/place\/Auto\+Nunes\+Martins/);

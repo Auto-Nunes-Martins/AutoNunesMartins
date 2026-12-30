@@ -348,14 +348,31 @@
   }
   @media (max-width: 700px) {
     form:not(.sheet) { display: none; }
-    .sheet { margin-top: 20px; font-size: 16px; }
+    .sheet { margin-top: 12px; font-size: 16px; color: var(--ink); }
+    .sheet .filters { --site-gray-surface: var(--control); }
+    .sheet .deals { color: inherit; text-shadow: none; }
     .sheet .filters, .sheet .actions { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .sheet .filters :global(.select-trigger) {
+    .sheet .filters :global(.site-select .select-trigger) {
       font-size: 16px;
       min-height: 52px;
       padding-inline: 16px;
-      border-color: #ffffff3b;
+      border-radius: 9px;
+      border-color: var(--edge);
+      background: var(--control);
+      color: var(--ink);
     }
+    .sheet .filters :global(.select-trigger svg) { color: inherit; }
+    .sheet .filters :global(.open .select-trigger) { border-color: currentColor; }
+    .sheet .filters :global(.select-trigger:focus-visible) { outline-color: currentColor; }
+    :global(html[data-theme='light']) .sheet .filters :global(.site-select .select-list) {
+      --menu-paper: #fff;
+      border-color: var(--edge);
+    }
+    :global(html[data-theme='light']) .sheet .filters :global(.select-list button) { color: var(--ink); }
+    :global(html[data-theme='light']) .sheet .filters :global(.select-list button:is([aria-selected=true],.highlighted,:hover)) { background: var(--soft); }
+    :global(html[data-theme='light']) .sheet .filters :global(.select-list button):has(.brand)::before { border-color: var(--soft); }
+    :global(html[data-theme='light']) .sheet .logo img { filter: brightness(0); }
+    :global(html[data-theme='light']) .sheet :is(.reset,.model span,.amount small) { color: #56565c; }
     .sheet .filters :global(.site-select .select-list) {
       position: relative;
       top: auto;
@@ -373,7 +390,7 @@
       .sheet .filters :global(.site-select .select-list) { max-height: 144px !important; }
     }
     .sheet .actions { margin-top: 24px; gap: 6px; }
-    .sheet .actions button { height: 52px; justify-content: space-between; padding-inline: 18px; }
+    .sheet .actions button { height: 52px; justify-content: space-between; padding-inline: 18px; border-radius: 9px; }
     .sheet .deals { font-size: 14px; }
   }
 </style>

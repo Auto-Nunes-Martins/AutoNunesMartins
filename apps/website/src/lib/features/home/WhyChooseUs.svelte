@@ -115,7 +115,7 @@
   }
   @media (max-width: 770px) {
     .streamlined { scroll-margin-top: 88px; }
-    .opening { grid-template-columns: minmax(0, 1fr); gap: 21px; padding-block: 36px 46px; }
+    .opening { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-block: 48px var(--phone-gap, 64px); }
     h2 { font-size: clamp(26px, 7.6vw, 37px); }
     .support { font-size: 15px; max-width: 37ch; }
     .about-links { margin-top: 6px; gap: 0 5vw; }

@@ -255,7 +255,8 @@ export async function mobileCampaignEffects(browser, origin) {
       const intro = page.locator('#sobre');
       await intro.scrollIntoViewIfNeeded();
       await expect(intro.getByRole('heading', { name: /Antes da visita/ })).toBeVisible();
-      await expect(intro.getByRole('link', { name: 'Ver os dois stands' })).toHaveAttribute('href', '/contactos#moradas');
+      await expect(intro.locator('details summary')).toHaveCount(3);
+      await expect(page.locator('#contactos .address-link')).toHaveCount(2);
       const team = page.locator('#why-us').getByRole('link', { name: 'Conhecer a equipa' });
       await expect(team).toHaveAttribute('href', '/quem-somos#a-nossa-equipa');
       await team.click();

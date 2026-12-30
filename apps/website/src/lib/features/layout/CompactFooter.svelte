@@ -241,10 +241,7 @@
     align-items: center;
     min-height: 44px;
   }
-  .baseline .source { display: none; margin-left: 10px; white-space: nowrap; }
-  @media (min-width: 801px) and (pointer: fine), (min-width: 1024px) {
-    .baseline .source { display: inline; }
-  }
+  .baseline .source { display: inline; margin-left: 10px; white-space: nowrap; }
   .legal-links a {
     font-size: var(--site-caption-size);
   }
@@ -325,111 +322,76 @@
     .invitation :global(svg) {
       width: 40px;
     }
-    .inner {
-      width: 90%;
-      padding-block: 28px 16px;
-    }
-    /* The three navigation links set the height of both brand rows. */
-    .inner {
+    .inner, .condensed .inner {
+      --footer-columns: minmax(126px, .96fr) minmax(0, 1.04fr);
+      --footer-gap: clamp(12px, 4vw, 22px);
       display: grid;
-      grid-template-columns: minmax(132px, auto) minmax(0, 1fr);
-      column-gap: clamp(12px, 5vw, 36px);
+      width: var(--site-frame, 90%);
+      grid-template-columns: var(--footer-columns);
+      column-gap: var(--footer-gap);
+      padding-block: 34px max(20px, env(safe-area-inset-bottom));
     }
-    .inner > .top,
-    .baseline {
-      display: contents;
-    }
-    .invitation-wrap, .baseline > p, .legal-links {
-      grid-column: 1 / -1;
-    }
-    .invitation-wrap { grid-row: 1; }
-    .brand {
-      grid-area: 2 / 1;
-      align-self: end;
-      justify-self: start;
-    }
+    .inner > .top, .baseline { display: contents; }
+    .invitation-wrap { grid-area: 1 / 1 / auto / -1; }
+    .brand { grid-area: 2 / 1; align-self: end; justify-self: start; }
+    .brand::before { content: none; }
+    .brand img { width: clamp(118px, 32vw, 138px); }
     .top > nav {
       grid-area: 2 / 2 / span 2;
-      flex-direction: column;
-      align-items: flex-start;
-      justify-self: end;
-      max-width: 100%;
+      display: grid;
+      gap: 0;
+      justify-self: stretch;
+      align-items: center;
+      min-width: 0;
     }
+    .top > nav a {
+      gap: 4px;
+      line-height: 1.35;
+      font-size: clamp(14px, 3.8vw, 16px);
+      text-wrap: balance;
+    }
+    .top > nav a :global(svg) { flex-shrink: 0; }
     .footer-socials {
       grid-area: 3 / 1;
       align-self: start;
       justify-self: start;
-      margin: 4px 0 0 -9px;
+      margin: 4px 0 0 -12px;
     }
     .footer-socials :global(.socials) { gap: 0; }
     .footer-socials :global(.socials > *) { width: 44px; }
-    .baseline > p {
-      border-top: 1px solid #ffffff24;
-      padding-top: 16px;
-      margin-top: 20px;
-    }
-    nav {
-      gap: 4px 22px;
-    }
-    p span {
-      display: block;
-      margin-left: 0;
-    }
-    .condensed .inner {
-      padding-block: 20px 12px;
-    }
-    .condensed .invitation-wrap {
-      padding-block: 8px 24px;
-      margin-bottom: 20px;
-    }
-    .condensed .invitation > span {
-      font-size: clamp(38px, 9vw, 54px);
-    }
-    .condensed .invitation :global(svg) {
-      width: 36px;
-    }
-    .condensed .brand {
-      padding-top: 8px;
-    }
-    .condensed .brand img {
-      width: clamp(108px, 26vw, 120px);
-    }
-    .condensed nav {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-      min-width: 0;
-    }
-    .condensed nav a {
-      white-space: nowrap;
-    }
-    .condensed .baseline > p {
-      margin-top: 12px;
-      padding-top: 12px;
-    }
     .baseline .legal-links {
+      grid-area: 4 / 1 / auto / -1;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: var(--footer-columns);
       grid-template-rows: repeat(3, auto);
       grid-auto-flow: column;
-      column-gap: 16px;
-      row-gap: 0;
-      padding-block: 4px;
+      gap: 0 var(--footer-gap);
+      padding-block: 16px 12px;
+      margin-top: 22px;
+      border-top: 1px solid #ffffff24;
       width: 100%;
     }
     .baseline .legal-links a {
       min-width: 0;
-      min-height: 36px;
-      white-space: normal;
+      font-size: clamp(12px, 3.35vw, 14px);
+      color: #c1c1c7;
+      text-wrap: balance;
+      line-height: 1.45;
       overflow-wrap: anywhere;
     }
-  }
-  @media (max-width: 380px) {
-    .condensed nav a {
-      white-space: normal;
+    .baseline .legal-links a.complaints-link { color: #f5f5f1; }
+    .baseline > p {
+      grid-area: 5 / 1 / auto / -1;
+      border-top: 1px solid #ffffff24;
+      padding-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 2px 8px;
+      font-size: 12px;
     }
-    .condensed nav a :global(svg) {
-      flex-shrink: 0;
-    }
+    .baseline .source { margin-left: 0; padding-block: 8px; }
+    p span { margin-left: 0; }
   }
 </style>

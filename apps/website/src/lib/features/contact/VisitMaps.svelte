@@ -15,6 +15,16 @@
   let ready = $state(false);
   let fallback = $state(false);
 
+  function proximity(node: HTMLDivElement) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      near = true;
+    }, { rootMargin: Math.ceil(window.innerHeight * 2) + 'px 0px' });
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
+
   function localMap(node: HTMLDivElement, place: Place) {
     let mounted = true;
     const request = new AbortController();
@@ -25,10 +35,7 @@
       controls?.destroy();
       controls = undefined;
     }
-    const observer = new IntersectionObserver(async ([entry]) => {
-      if (!entry?.isIntersecting || !mounted) return;
-      observer.disconnect();
-      near = true;
+    async function start() {
       try {
         const [{ mountMap }, data] = await Promise.all([
           import('./visitMap'),
@@ -42,14 +49,12 @@
       } catch {
         fail();
       }
-    }, { rootMargin: Math.ceil(window.innerHeight * 2) + 'px 0px' });
-    observer.observe(node);
+    }
+    void start();
     return {
       destroy() {
         mounted = false;
-        near = false;
         request.abort();
-        observer.disconnect();
         controls?.destroy();
         controls = undefined;
         ready = false;
@@ -59,7 +64,7 @@
   }
 </script>
 
-<div class="map-frame" class:near class:ready
+<div class="map-frame" use:proximity class:near class:ready
   style:--pin-x={`${view.pinX * 100}%`}
   style:--paper={view.light.paper}
   style:--preview={`url("/maps/${place}.svg")`}>
@@ -73,7 +78,7 @@
     {/if}
     <span class="pin"></span>
   </div>
-  {#if active}
+  {#if active && near}
     <div class="map" class:ready>
       <div class="canvas" role="region" aria-label={'Mapa de ' + street} use:localMap={place}></div>
       {#if fallback}
@@ -93,7 +98,6 @@
 
 <style>
   .map-frame {
-    display: var(--map-display, none);
     position: relative;
     isolation: isolate;
     overflow: hidden;

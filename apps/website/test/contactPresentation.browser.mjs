@@ -116,7 +116,7 @@ try {
       await expect(section.locator('.details h3 svg:visible')).toHaveCount(2);
       await expect(section.locator('.details')).toHaveAttribute('id',
         path === '/termos-de-utilizacao' ? 'stand-contactos-details' : 'contactos-details');
-      await expect(section.locator('.map-frame:visible')).toHaveCount(width >= 820 ? 2 : 0);
+      await expect(section.locator('.map-frame:visible')).toHaveCount(2);
       await expect(section.locator('h2')).toHaveText('Fale connosco.');
       await expect(section.locator('.landscape picture')).toHaveCount(1);
       const facade = section.locator('.landscape picture img');
@@ -124,7 +124,11 @@ try {
       await expect(facade).toHaveAttribute('loading', 'lazy');
       await section.scrollIntoViewIfNeeded();
       await facade.evaluate(image => image.decode());
-      await expect(facade).toHaveCSS('object-position', width <= 800 ? '26% 50%' : '50% 49%');
+      await expect(facade).toHaveCSS('object-position', width < 360 ? '29% 50%' : width <= 800 ? '24% 50%' : '50% 49%');
+      if (width <= 800) {
+        await expect(section.locator('.map-frame .preview:visible')).toHaveCount(2);
+        await expect(section.locator('.map-frame canvas, .map-frame .map')).toHaveCount(0);
+      }
       await expect(page.locator('.whatsapp-float')).toBeHidden();
       assert.deepEqual(
         await section.locator('.places a').evaluateAll((items) => items.map((item) => item.href)),

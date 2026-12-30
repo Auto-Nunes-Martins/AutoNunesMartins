@@ -18,6 +18,15 @@
   .photo-row .vehicle-photo[data-photo-batch='waiting'] img { opacity: 0; }
 }
 
+/* Keep loading subtle. Reserve the brighter silhouette for a missing photo. */
+:is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
+.hd-root[data-featured-card] .hd-photo-failed {
+  --roof-ink: #a6a7ab;
+  --roof-width: min(58%, 270px);
+  background:
+    radial-gradient(ellipse 42% 3% at 50% 62%, #0007, transparent),
+    radial-gradient(ellipse at 50% 70%, #34353a, #1d1e22 60%, #121315);
+}
 /* The generic SVG can be supplied in the HTML or after a failed request. */
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
 .hd-photo-failed, .pending-card .card-image {
@@ -45,11 +54,11 @@
   top: 37%;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  width: min(57%, 225px);
+  width: var(--roof-width, min(57%, 225px));
   /* The 720 × 320 lockup has its roof between rows 41 and 134. */
   aspect-ratio: 720 / 94;
   mask: url('../../assets/optimized/logo-dark-360.webp?no-inline') center 18% / 100% auto no-repeat;
-  background-color: #5c5d60;
+  background-color: var(--roof-ink, #5c5d60);
   opacity: .85;
 }
 .photo-row .vehicle-photo::before, .hd-photo::after { top: 50%; }

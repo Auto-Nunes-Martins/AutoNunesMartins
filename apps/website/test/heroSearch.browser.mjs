@@ -50,6 +50,61 @@ try {
       assert.match(await page.locator('h1').innerText(), query.includes('modelo=A3') ? /Audi A3/ : /Audi/);
     };
     await open();
+    if (mobile) {
+      const dialog = page.locator('dialog[aria-labelledby="mobile-vehicle-filters"]');
+      const trigger = page.locator('.mobile-catalog button');
+      const waitForOpen = async () => {
+        await page.waitForFunction(() => {
+          const panel = document.querySelector('dialog[open]');
+          return panel && Math.abs(panel.getBoundingClientRect().bottom - innerHeight) < 1;
+        });
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'mobile-vehicle-filters');
+      };
+      const closed = async () => {
+        await dialog.waitFor({ state: 'hidden' });
+        assert.ok(await trigger.evaluate(btn => document.activeElement === btn));
+        assert.equal(await page.evaluate(() => scrollY), 0);
+      };
+      await waitForOpen();
+      assert.ok(await budget.evaluate(el => {
+        const { backgroundColor, color } = getComputedStyle(el);
+        const luminance = value => value.match(/[0-9]+/g).slice(0, 3).map(Number)
+          .map(c => c <= 10 ? c / 3294.6 : ((c / 255 + .055) / 1.055) ** 2.4)
+          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+        const [low, high] = [color, backgroundColor].map(luminance).sort((a, b) => a - b);
+        return (high + .05) / (low + .05) >= 4.5;
+      }), 'The sheet fields must remain readable in both themes');
+      const session = await context.newCDPSession(page);
+      const pull = async (target, dy) => {
+        const box = await target.boundingBox();
+        const touch = (type, fraction) => session.send('Input.dispatchTouchEvent', {
+          type, touchPoints: fraction == null ? [] : [{ x: width / 2, y: box.y + 16 + dy * fraction }],
+        });
+        await touch('touchStart', 0);
+        for (let i = 1; i <= 8; i++) await touch('touchMove', i / 8);
+        await touch('touchEnd');
+      };
+      await pull(dialog, 18);
+      await waitForOpen();
+      await pull(make, 122);
+      await closed();
+      await trigger.tap();
+      await waitForOpen();
+      await make.tap();
+      await cars.waitFor();
+      await page.touchscreen.tap(22, 14);
+      await closed();
+      await trigger.tap();
+      await waitForOpen();
+      await page.keyboard.press('Escape');
+      await closed();
+      await trigger.tap();
+      await waitForOpen();
+      await dialog.getByRole('button', { name: 'Fechar filtros' }).tap();
+      await closed();
+      await trigger.tap();
+      await waitForOpen();
+    }
     // Capture the rendered list, including its outro before Svelte detaches it.
     await page.waitForTimeout(480);
     const transition = async key => {

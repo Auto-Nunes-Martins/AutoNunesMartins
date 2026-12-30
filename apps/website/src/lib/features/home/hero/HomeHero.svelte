@@ -310,9 +310,6 @@
     <noscript>{@render emptyHighlights()}</noscript>
   {:else if car}
     {#snippet featuredContent()}
-      {#snippet photoDetails()}
-        {#if failed}<span class="hd-photo-note">Fotografia temporariamente indisponível</span>{/if}
-      {/snippet}
       {#snippet photograph()}
         <a
           class="hd-photo"
@@ -320,7 +317,7 @@
           class:hd-photo-failed={failed}
           href={publicHref(car.slug)}
           data-photo-count={car.photos.length}
-          aria-label={`Conhecer ${car.brand} ${car.model}`}
+          aria-label={`Conhecer ${car.brand} ${car.model}${failed ? ', sem fotografia' : ''}`}
         >
           <FeaturedPhoto
             source={image}
@@ -346,7 +343,6 @@
       >
         {@render photograph()}
         <span class="hd-photo-badge">Em destaque</span>
-        {@render photoDetails()}
         {#if items.length > 1}
           <button
             class="hd-photo-prev"
@@ -526,15 +522,16 @@
       linear-gradient(0deg,#090a0df7, #0c0d10ab 35%, transparent 76%);
   }
   @media (max-width: 700px) {
-    .hd-root.hd-featured[data-home-hero] .curves picture::after {
-      background: linear-gradient(180deg, #090a0db8, #090a0eca 16%, #090a0e61 27%, #090a0e91 57%, #0c0c0ef8 86%, #0c0c0e);
+    .hd-root.hd-featured[data-home-hero] .curves picture[data-photo="esquina"]::after {
+      background: linear-gradient(110deg, #090a0dce, #090a0d8c 50%, #090a0d4d),
+        linear-gradient(0deg, #090a0dee, transparent 58%);
     }
     .hd-root.hd-featured .curves picture {
       background: #0c0c0e;
     }
     .hd-root.hd-featured .curves img {
       position: absolute;
-      top: -22%;
+      top: -12%;
       mask-image: linear-gradient(black 63%, transparent 96%);
     }
   }
