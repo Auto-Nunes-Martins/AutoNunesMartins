@@ -8,10 +8,12 @@
   import CrmBrandHead from '$lib/components/brand/CrmBrandHead.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
 
+  let retrying = $state(false);
   const status = $derived($page.status);
   const message = $derived($page.error?.message ?? 'Ocorreu um erro inesperado.');
 </script>
 
+<svelte:window onpageshow={() => (retrying = false)} />
 <CrmBrandHead />
 
 <svelte:head>
@@ -42,7 +44,21 @@
             : message}
       </p>
     </div>
-    <ErrorRecovery {status} />
-    <Button variant="primary" reload href={crmPath('/')}>Voltar ao início</Button>
+    {#if status === 503}
+      <div class="flex flex-wrap justify-center gap-3">
+        <Button variant="primary" reload href={$page.url.pathname + $page.url.search}
+          onclick={(event) => {
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) retrying = true;
+          }}>
+          {retrying ? 'A tentar novamente…' : 'Tentar novamente'}
+        </Button>
+        {#if $page.url.pathname.startsWith('/crm/')}
+          <Button variant="outline" reload href="/">Voltar ao site</Button>
+        {/if}
+      </div>
+    {:else}
+      <ErrorRecovery {status} />
+      <Button variant="primary" reload href={crmPath('/')}>Voltar ao início</Button>
+    {/if}
   </div>
 </main>

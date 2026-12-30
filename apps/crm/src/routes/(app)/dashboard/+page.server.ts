@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 import type { PageServerLoad } from './$types';
 import { rethrowAuthError } from '$lib/server/api';
 import {
@@ -10,6 +11,8 @@ type DashboardResult =
   | { kind: 'error'; message: string };
 export const load: PageServerLoad = async (event) => {
   event.depends?.('crm:overview');
+  // Avoid racing the layout for the first five authenticated reads on a cold service.
+  if (env.VERCEL === '1') await event.parent();
   const overview = dashboardApi
     .get(event)
     .then((payload): DashboardResult => ({ kind: 'ok', payload }))

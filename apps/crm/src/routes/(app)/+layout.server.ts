@@ -1,6 +1,7 @@
+import { env } from '$env/dynamic/private';
 import { crmPath } from '$lib/paths';
 import { redirect, error } from '@sveltejs/kit';
-import { apiJson, ApiError, apiErrorMessage, rethrowAuthError } from '$lib/server/api';
+import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
 import type { LayoutServerLoad } from './$types';
 
 interface MeResponse {
@@ -22,23 +23,62 @@ interface TaskStatsResponse {
   mineActive: number;
 }
 
+// The root error page must never include a response body, token, or provider error.
+async function readProfile(event: Parameters<LayoutServerLoad>[0]) {
+  const started = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const me = await apiJson<MeResponse>(event, '/api/me');
+      if (!me?.user?.id) throw new SyntaxError();
+      return me;
+    } catch (err) {
+      rethrowAuthError(err);
+      const http = err instanceof ApiError ? err : null;
+      const transient = http
+        ? http.source === 'api' && [502, 503, 504].includes(http.status)
+        : err instanceof TypeError;
+      // One short retry for the profile GET only, before any dashboard fan-out.
+      if (env.VERCEL === '1' && transient && attempt === 0 && Date.now() - started < 5000) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
+      const reason = http
+        ? http.source === 'api'
+          ? 'api-' + http.status
+          : http.source
+        : err instanceof SyntaxError
+          ? 'response'
+          : 'connection';
+      console.error('[crm/profile]', reason);
+      const message =
+        reason === 'session'
+          ? 'Não foi possível obter a sessão do Clerk.'
+          : 'Não foi possível carregar o seu perfil no CRM.';
+      error(
+        503,
+        message + ' Tente novamente dentro de instantes. (CRM-' + reason.toUpperCase() + ')',
+      );
+    }
+  }
+}
+
 export const load: LayoutServerLoad = async (event) => {
   const { userId } = event.locals.auth();
   if (!userId) {
     throw redirect(302, crmPath('/'));
   }
 
-  // These authenticated reads are independent; avoid an extra serial roundtrip.
+  // On Vercel each read starts a separate service request and checks the same
+  // local account. Complete first sign-in before requesting optional data.
+  const profile = readProfile(event);
+  if (env.VERCEL === '1') await profile;
   const optionalStats = <T>(path: string) =>
     apiJson<T>(event, path).catch((err) => {
       rethrowAuthError(err);
       return null;
     });
   const [me, vehicleStats, taskStats] = await Promise.all([
-    apiJson<MeResponse>(event, '/api/me').catch((err) => {
-      const status = err instanceof ApiError && [401, 403].includes(err.status) ? err.status : 503;
-      return error(status, apiErrorMessage(status));
-    }),
+    profile,
     optionalStats<VehicleStatsResponse>('/api/vehicles/stats'),
     optionalStats<TaskStatsResponse>('/api/tasks/stats'),
   ]);

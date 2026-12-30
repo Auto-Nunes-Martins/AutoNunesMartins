@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('$env/static/public', () => ({ PUBLIC_BACKEND_URL: 'https://api.example.test' }));
+vi.mock('$env/static/public', () => ({ PUBLIC_BACKEND_URL: 'https://api.example.test/' }));
 import { apiFetch, apiJson, ApiError, getApiToken } from './api';
 
 function event(seconds = 60) {
