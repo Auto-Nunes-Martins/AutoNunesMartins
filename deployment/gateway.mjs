@@ -75,7 +75,7 @@ export function createGateway(
     if (
       route.service === 'website' &&
       req.method === 'POST' &&
-      /^\/api\/contact\/?(?:\?|$)/.test(req.url) &&
+      /^\/api\/(?:contact|newsletter)\/?(?:\?|$)/.test(req.url) &&
       !address
     ) {
       res.writeHead(503, {

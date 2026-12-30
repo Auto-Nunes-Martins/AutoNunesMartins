@@ -72,7 +72,7 @@ export function selectRoute(settings, host, rawUrl) {
   }
   if (
     pathname === '/webhooks/clerk' ||
-    (pathname.startsWith('/api/') && pathname !== '/api/contact')
+    (pathname.startsWith('/api/') && pathname !== '/api/contact' && pathname !== '/api/newsletter')
   ) {
     return {
       service: 'backend',

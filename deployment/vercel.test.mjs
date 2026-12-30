@@ -12,7 +12,7 @@ test('Vercel routes public requests without exposing the private CRM API', () =>
     config.rewrites.find(({ source }) => new RegExp('^' + source + '$').test(path))?.destination
       .service;
   assert.deepEqual(Object.keys(config.services).sort(), ['backend', 'crm', 'website']);
-  for (const path of ['/', '/viaturas', '/api/contact', '/crm-outro', '/api/customers']) {
+  for (const path of ['/', '/viaturas', '/api/contact', '/api/newsletter', '/crm-outro', '/api/customers']) {
     assert.equal(match(path), 'website', path);
   }
   for (const path of ['/crm', '/crm/', '/crm/_app/file.js', '/crm/api/users'])

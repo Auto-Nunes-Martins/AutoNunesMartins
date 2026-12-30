@@ -5,6 +5,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.string().default('info'),
   FRONTEND_ORIGIN: z.string().url().default('http://localhost:5174'),
+  NEWSLETTER_ENABLED: z.enum(['true', 'false']).default('false'),
+  NEWSLETTER_DAILY_LIMIT: z.coerce.number().int().min(1).max(10000).default(50),
   CONTACT_ENABLED: z.enum(['true', 'false']).default('false'),
   CONTACT_DAILY_LIMIT: z
     .string()

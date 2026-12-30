@@ -494,6 +494,21 @@ enum ActivityType {
   EXPENSE_UPDATED
 }
 
+model NewsletterSubscription {
+  email          String   @id @db.VarChar(254)
+  confirmedAt    DateTime @default(now()) @db.Timestamptz(6)
+  consentVersion String   @db.VarChar(40)
+}
+
+model NewsletterChallenge {
+  key       String   @id @db.VarChar(64)
+  digest    String   @db.VarChar(64)
+  remaining Int
+  expiresAt DateTime @db.Timestamptz(6)
+
+  @@index([expiresAt])
+}
+
 // Private contact budgets and idempotency metadata; never store message content.
 model ContactBudgetCounter {
   key       String   @id @db.VarChar(80)

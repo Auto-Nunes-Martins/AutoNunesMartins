@@ -12,6 +12,7 @@ test('explicit host and prefix boundaries; encoded/dot paths are rejected', () =
     ['/crm/api/users', 'crm'],
     ['/api/public/vehicles', 'backend'],
     ['/api/contact', 'website'],
+    ['/api/newsletter', 'website'],
     ['/crmobile', 'website'],
     ['/healthz', 'health'],
   ]) {

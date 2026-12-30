@@ -3,6 +3,7 @@ import reviewsRouter, { publicReviewsRouter } from './routes/website/reviews.js'
 import { contactBudgetDatabase } from './lib/server/contactBudgetDatabase.js';
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
+import { createNewsletterRouter } from './routes/public/newsletter.js';
 import { createPublicContactRouter } from './routes/public/publicContact.js';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -73,6 +74,18 @@ app.use(
   ),
 );
 app.use('/api/public/contact', contactErrorHandler);
+app.use(
+  '/api/public/newsletter',
+  express.json({ limit: '2kb' }),
+  createNewsletterRouter({
+    enabled: env.NEWSLETTER_ENABLED === 'true',
+    secret: env.CONTACT_RELAY_SECRET,
+    apiKey: env.RESEND_API_KEY,
+    from: env.CONTACT_FROM_EMAIL,
+    daily: env.NEWSLETTER_DAILY_LIMIT,
+  }, contactBudgetDatabase(prisma)),
+  contactErrorHandler,
+);
 app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
 app.use(pinoHttp({ logger }));
 app.use(
