@@ -9,6 +9,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { ArrowLeft, ArrowRight, ArrowUpRight, TicketPercent, Sparkles } from 'lucide-svelte';
   import { campaignFraming, photoFraming } from '@anm/types';
+  import { vehiclePhoto } from '$lib/vehiclePhoto';
   import { catalogPlaceholder } from '$lib/localAssets';
   import {
     publicHref,
@@ -289,6 +290,7 @@
               onclick={dev ? (event) => rememberOffer(event, vehicle.slug) : undefined}>
               <div class="campaign-photo">
                 <img
+                  use:vehiclePhoto={{ src: sizedPhoto(photo, 800), srcset: vehiclePhotoSet(photo), hideUntilLoaded: true }}
                   src={sizedPhoto(photo, 800)}
                   srcset={vehiclePhotoSet(photo)}
                   sizes={offers.length === 1

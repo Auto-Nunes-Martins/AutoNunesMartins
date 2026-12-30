@@ -1,19 +1,45 @@
-/* A cached photo never waits for a reveal. During real network activity
-   show just the roofline from the same artwork used in the header. */
+/* The same roofline stays visible from the first paint to the decoded cover.
+   Keep the main viewer and the contact tile outside this treatment. */
 .result-frame { min-width: 0; align-self: start; overflow-clip-margin: 4px; }
-.public-card[data-photo-batch='waiting'] .card-image,
-.vehicle-photo[data-photo-batch='waiting'],
+.public-card:not([data-photo-batch='shown']) .card-image,
+.photo-row .vehicle-photo:not([data-photo-batch='shown']),
 .pending-card .card-image {
   background: radial-gradient(ellipse at 50% 25%, #27272b, #151618 64%, #101113);
 }
-.public-card[data-photo-batch='waiting'] .card-image picture > img,
-.vehicle-photo[data-photo-batch='waiting'] img {
-  opacity: 0;
+@media (scripting: enabled) {
+  .public-card:not([data-photo-batch='shown']) .card-image,
+  .photo-row .vehicle-photo:not([data-photo-batch='shown']),
+  .campaign-photo:has(> img:not([data-photo-ready])),
+  [data-featured-card] .hd-feature:not([data-featured-photo-ready]) .hd-photo {
+    --roofline: '';
+  }
+  .campaign-photo > img:not([data-photo-ready]),
+  .public-card[data-photo-batch='waiting'] .card-image picture > img,
+  .photo-row .vehicle-photo[data-photo-batch='waiting'] img { opacity: 0; }
 }
-.public-card[data-photo-batch='waiting'] .card-image::before,
-.vehicle-photo[data-photo-batch='waiting']::before,
+
+/* The generic SVG can be supplied in the HTML or after a failed request. */
+:is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
+.hd-photo-failed, .pending-card .card-image {
+  --roofline: '';
+}
+:is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo, .detail-thumbnails, .viewer-thumbnails) img[src*="catalog-placeholder"] {
+  visibility: hidden;
+}
+
+/* Place the mark behind thumbnail pixels so the gallery continues to own
+   loading, caching and swapping, including the fullscreen strip. */
+:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed] {
+  --roofline: '';
+  isolation: isolate;
+}
+.public-card .card-image::before,
+.campaign-photo::before,
+.hd-photo::after,
+.photo-row .vehicle-photo::before,
+:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before,
 .pending-card .card-image::before {
-  content: '';
+  content: var(--roofline, none);
   position: absolute;
   left: 50%;
   top: 37%;
@@ -26,21 +52,17 @@
   background-color: #5c5d60;
   opacity: .85;
 }
-.vehicle-photo[data-photo-batch='waiting']::before { top: 50%; }
+.photo-row .vehicle-photo::before, .hd-photo::after { top: 50%; }
+:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before {
+  top: 50%;
+  width: 75%;
+  z-index: -1;
+  background-color: #949499;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .public-card[data-photo-batch='waiting'] .card-image::before,
-  .vehicle-photo[data-photo-batch='waiting']::before,
-  .pending-card .card-image::before {
-    animation: studio-light 1500ms ease-in-out infinite both;
-  }
   .public-card[data-photo-batch='shown'] .card-image picture > img[data-photo-ready],
-  .vehicle-photo[data-photo-batch='shown'] img {
+  .photo-row .vehicle-photo[data-photo-batch='shown'] img {
     animation: photo-arrival 280ms cubic-bezier(.2,.55,.3,1);
-  }
-  @keyframes studio-light {
-    from { opacity: 0; }
-    25%, 65% { opacity: .9; }
-    to { opacity: 0; }
   }
   @keyframes photo-arrival { from { opacity: .22; } }
 }

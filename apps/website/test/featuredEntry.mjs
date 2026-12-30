@@ -58,13 +58,18 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
             node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
           assert.equal(await image.evaluate((node) => node.naturalWidth), 0);
           assert.equal(
-            await photoStage.evaluate(visible),
+            await image.evaluate(visible),
             false,
-            'The photo frame must wait for the first photo',
+            'The photo must stay hidden until decoded',
           );
+          const roof = () => card.locator('.hd-photo').evaluate(el => getComputedStyle(el, '::after').content);
+          assert.equal(await photoStage.evaluate(visible), true);
+          assert.equal(await roof(), '""');
           picture.release();
           await expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
           await expect.poll(() => photoStage.evaluate(visible)).toBe(true);
+          await expect.poll(() => image.evaluate(visible)).toBe(true);
+          await expect.poll(roof).toBe('none');
           const pose = () =>
             image.evaluate((node) => {
               const style = getComputedStyle(node);
@@ -124,7 +129,8 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           await page.locator('.stand-header a[href="/"]').first().click();
           const pending = page.locator('.hd-skeleton');
           await expect(pending).toBeVisible();
-          await expect(pending.locator('.hd-photo-stage')).toHaveCSS('opacity', '0');
+          await expect(pending.locator('.hd-photo-stage')).toHaveCSS('opacity', '1');
+          assert.equal(await pending.locator('.hd-photo').evaluate(el => getComputedStyle(el, '::after').content), '""');
         } finally {
           highlights.release();
           delayHighlights(undefined);

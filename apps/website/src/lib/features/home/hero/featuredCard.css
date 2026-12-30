@@ -57,10 +57,14 @@
 }
 .hd-root[data-featured-card] .hd-photo-note {
   grid-area: image;
+  top: 61%;
   bottom: auto;
   left: 50%;
   translate: -50% 0;
-  font-size: 13px;
+  width: max-content;
+  padding: 0;
+  background: transparent;
+  font-size: clamp(11px, 3.5cqi, 13px);
   text-align: center;
   pointer-events: none;
 }
@@ -279,11 +283,11 @@
   .hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next, .hd-controls) { display: none; }
 }
 
-/* Let the first decoded photo and its frame appear together without reserving them twice. */
+/* Show the roofline until the first decoded photo and frame are ready. */
 html[data-featured-photo-loading]
   [data-featured-card]
   .hd-feature:is([aria-roledescription='carrossel'], .hd-skeleton):not([data-featured-photo-ready])
-  .hd-photo-stage,
+  .hd-photo-stage img,
 html[data-featured-photo-loading]
   [data-featured-card]
   .hd-feature:is([aria-roledescription='carrossel'], .hd-skeleton):not(
