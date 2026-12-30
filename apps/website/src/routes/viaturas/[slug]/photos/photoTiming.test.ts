@@ -8,7 +8,74 @@ const read = (query = 'w=320') =>
     url: new URL('http://localhost/viaturas/dacia-jogger-abcdef123456/photos/0?' + query),
     request: new Request('http://localhost/photo'),
   } as Parameters<typeof GET>[0]);
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
+
+describe('temporary public photo failures', () => {
+  it.each([502, 503, 504, 'disconnect'])('revalidates the same photo on %s', async (failure) => {
+    vi.useFakeTimers();
+    const version = 'a'.repeat(64);
+    if (failure === 'disconnect') mock.request.mockRejectedValueOnce(new TypeError('fetch failed'));
+    else mock.request.mockResolvedValueOnce(new Response(null, { status: Number(failure) }));
+    mock.request.mockResolvedValueOnce(
+      new Response('photo', {
+        headers: { 'content-type': 'image/webp', 'x-photo-version': version },
+      }),
+    );
+    const result = read(`v=${version}&w=800`);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(mock.request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(await (await result).text()).toBe('photo');
+    expect(mock.request).toHaveBeenCalledTimes(2);
+    expect(mock.request.mock.calls[1]).toEqual(mock.request.mock.calls[0]);
+  });
+
+  it('does not forward the browser attempt number or multiply browser retries', async () => {
+    const version = 'a'.repeat(64);
+    mock.request.mockResolvedValue(new Response(null, { status: 503 }));
+    expect((await read(`retry=1&v=${version}&w=800`)).status).toBe(503);
+    expect(mock.request).toHaveBeenCalledTimes(1);
+    expect(mock.request).toHaveBeenCalledWith(
+      `/dacia-jogger-abcdef123456/photos/0?w=800&v=${version}`,
+      {},
+    );
+  });
+
+  it.each([400, 403, 404, 429, 503])('respects %i and any explicit backoff', async (status) => {
+    mock.request.mockResolvedValueOnce(
+      new Response(null, {
+        status,
+        headers: status === 503 ? { 'retry-after': '60' } : {},
+      }),
+    );
+    expect((await read()).status).toBe(status === 404 ? 404 : 503);
+    expect(mock.request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([503, 200])(
+    'stops after one retry and rejects a different version (%i)',
+    async (status) => {
+      vi.useFakeTimers();
+      const cancel = vi.fn();
+      mock.request
+        .mockResolvedValueOnce(new Response(new ReadableStream({ cancel }), { status: 503 }))
+        .mockResolvedValueOnce(
+          new Response('bad', {
+            status,
+            headers: { 'content-type': 'image/webp', 'x-photo-version': 'b'.repeat(64) },
+          }),
+        );
+      const result = read(`v=${'a'.repeat(64)}&w=800`);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await result).status).toBe(503);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(mock.request).toHaveBeenCalledTimes(2);
+    },
+  );
+});
 
 it.each([200, 304])(
   'forwards a confirmed version and preserves HTTP access policy on %i',

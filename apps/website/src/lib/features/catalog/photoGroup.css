@@ -8,21 +8,23 @@
 }
 @media (scripting: enabled) {
   .public-card:not([data-photo-batch='shown']) .card-image,
+  .public-card .card-image:has(picture > img:not([data-photo-ready])),
   .photo-row .vehicle-photo:not([data-photo-batch='shown']),
   .campaign-photo:has(> img:not([data-photo-ready])),
   [data-featured-card] .hd-feature:not([data-featured-photo-ready]) .hd-photo {
     --roofline: '';
+    --roof-animation: roof-reflection;
   }
   .campaign-photo > img:not([data-photo-ready]),
   .public-card[data-photo-batch='waiting'] .card-image picture > img,
   .photo-row .vehicle-photo[data-photo-batch='waiting'] img { opacity: 0; }
 }
 
-/* Keep loading subtle. Reserve the brighter silhouette for a missing photo. */
+/* Slow the glint once the photo is known to be unavailable. */
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
 .hd-root[data-featured-card] .hd-photo-failed {
   --roof-ink: #a6a7ab;
-  --roof-passes: 1;
+  --roof-cycle: 4.8s;
   --roof-width: min(58%, 270px);
   background:
     radial-gradient(ellipse 42% 3% at 50% 62%, #0007, transparent),
@@ -32,6 +34,7 @@
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
 .hd-photo-failed, .pending-card .card-image {
   --roofline: '';
+  --roof-animation: roof-reflection;
 }
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo, .detail-thumbnails, .viewer-thumbnails) img[src*="catalog-placeholder"] {
   visibility: hidden;
@@ -41,6 +44,7 @@
    loading, caching and swapping, including the fullscreen strip. */
 :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed] {
   --roofline: '';
+  --roof-animation: roof-reflection;
   isolation: isolate;
 }
 .public-card .card-image::before,
@@ -63,7 +67,7 @@
      Only the small masked mark repaints, never the whole photograph. */
   background-color: var(--roof-ink, #797c81);
   background-image:
-    linear-gradient(110deg, transparent 38%, #e1ecff35 44%, #fff 49%, #f5f8ff85 52%, transparent 60%),
+    linear-gradient(112deg, transparent 33%, #deebff59 43%, #fff 48%, #fff 50%, #eef5ff94 53%, transparent 64%),
     linear-gradient(165deg, #fff4 25%, transparent 49%, #12171f40 65%, #fff3 86%);
   background-repeat: no-repeat;
   background-size: 245% 100%, 100% 100%;
@@ -78,6 +82,10 @@
   --roof-ink: #949499;
   --roof-passes: 1;
 }
+:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]:has(img[src*="catalog-placeholder"])::before {
+  --roof-passes: infinite;
+  --roof-cycle: 4.8s;
+}
 @media (prefers-reduced-motion: no-preference) {
   .public-card .card-image::before,
   .campaign-photo::before,
@@ -85,11 +93,11 @@
   .photo-row .vehicle-photo::before,
   :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before,
   .pending-card .card-image::before {
-    animation: roof-reflection 3s 100ms ease-in-out var(--roof-passes, 3);
+    animation: var(--roof-animation, none) var(--roof-cycle, 2.2s) linear var(--roof-passes, infinite);
   }
   @keyframes roof-reflection {
-    0% { background-position: 110% 0, center; }
-    60%, 100% { background-position: -10% 0, center; }
+    0% { background-position: 114% 0, center; }
+    74%, 100% { background-position: -14% 0, center; }
   }
   .public-card[data-photo-batch='shown'] .card-image picture > img[data-photo-ready],
   .photo-row .vehicle-photo[data-photo-batch='shown'] img {

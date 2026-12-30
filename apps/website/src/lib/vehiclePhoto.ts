@@ -8,10 +8,30 @@ type Source = {
   onLoading?: (loading: boolean) => void;
 };
 
-/** Keep the original vehicle placeholder when a photo cannot be decoded. */
+// An img error can also occur after the server has started streaming.
+// Space out the two attempts so a failed row doesn't restart as one burst.
+const retryDelays = [900, 3500];
+
+function canRetryCover(node: HTMLImageElement, source: Source) {
+  if (!source.hideUntilLoaded || !source.src.startsWith('/viaturas/')) return false;
+  // Resource Timing may be unavailable, especially for a disconnected client.
+  const entry = performance.getEntriesByName?.(node.currentSrc || node.src, 'resource').at(-1) as
+    | PerformanceResourceTiming
+    | undefined;
+  const status = entry?.responseStatus;
+  return !status || status >= 500;
+}
+
 export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
   let source = initial;
   let failed = false;
+  let retries = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    retries = 0;
+  }
   let generation = 0;
   let decodeGeneration = 0;
   let transition: Animation | undefined;
@@ -72,6 +92,7 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
       }
     }
     if (version !== generation || decodeVersion !== decodeGeneration) return;
+    if (node.naturalWidth) cancelRetry();
     displayed = node.currentSrc || node.src;
     setPhotoReady(node.naturalWidth > 0);
     source.onLoading?.(false);
@@ -96,11 +117,29 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
     displayed = '';
     setPhotoReady(false);
     clearTransition();
+    if (retryTimer !== undefined) return;
+    if (failed || source.src === catalogPlaceholder) {
+      source.onLoading?.(false);
+      return;
+    }
+    const baseDelay = retryDelays[retries];
+    if (baseDelay !== undefined && source.srcset && canRetryCover(node, source)) {
+      const delay = baseDelay * (1 + Math.random());
+      // WebKit can replay a failed resource without making a new request.
+      // Only the browser sees this bounded attempt number. The photo gateway
+      // still verifies and forwards exactly the original version and width.
+      retries++;
+      const candidates = source.srcset.replaceAll('?', `?retry=${retries}&`);
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        node.setAttribute('srcset', candidates);
+      }, delay);
+      return;
+    }
     source.onLoading?.(false);
-    if (failed || source.src === catalogPlaceholder) return;
     failed = true;
-    node.removeAttribute('srcset');
     node.src = catalogPlaceholder;
+    node.removeAttribute('srcset');
   }
   node.addEventListener('error', fallback);
   node.addEventListener('load', loaded);
@@ -111,6 +150,7 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
   return {
     update(next: Source) {
       if (next.src === source.src && next.srcset === source.srcset) return;
+      cancelRetry();
       source = next;
       generation++;
       failed = false;
@@ -124,6 +164,7 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
       if (node.complete && node.naturalWidth > 0) void loaded();
     },
     destroy() {
+      cancelRetry();
       node.removeEventListener('error', fallback);
       node.removeEventListener('load', loaded);
       generation++;

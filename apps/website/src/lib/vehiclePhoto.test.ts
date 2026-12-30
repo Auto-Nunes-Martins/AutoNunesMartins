@@ -24,7 +24,78 @@ class ImageNode extends EventTarget {
 }
 
 describe('vehicle photo fallback', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function cover(status: number) {
+    vi.useFakeTimers();
+    vi.stubGlobal('performance', { getEntriesByName: () => [{ responseStatus: status }] });
+    const node = new ImageNode();
+    const src = node.src + '?v=' + 'a'.repeat(64) + '&w=800';
+    const srcset = src + ' 800w';
+    node.src = src;
+    node.setAttribute('srcset', srcset);
+    return {
+      node,
+      src,
+      srcset,
+      action: vehiclePhoto(node.asImage(), { src, srcset, hideUntilLoaded: true }),
+    };
+  }
+
+  it('keeps the responsive candidates and cancels pending recovery after a cover arrives', () => {
+    const { node, src, srcset, action } = cover(503);
+    node.dispatchEvent(new Event('error'));
+    expect(node.src).toBe(src);
+    expect(node.attributes.get('srcset')).toBe(srcset);
+    expect(node.attributes.has('data-photo-ready')).toBe(false);
+    expect(vi.getTimerCount()).toBe(1);
+    node.naturalWidth = 800;
+    node.dispatchEvent(new Event('load'));
+    expect(node.attributes.has('data-photo-ready')).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    action.destroy();
+  });
+
+  it('stops after two spaced cover retries on persistent network failure', () => {
+    const { node, src, action } = cover(0);
+    for (const [attempt, delay] of [900, 3500].entries()) {
+      node.dispatchEvent(new Event('error'));
+      vi.advanceTimersByTime(delay - 1);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(delay + 1);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(node.src).toBe(src);
+      expect(node.attributes.get('srcset')).toBe(
+        src.replace('?', `?retry=${attempt + 1}&`) + ' 800w',
+      );
+    }
+    node.dispatchEvent(new Event('error'));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(node.src).toBe(catalogPlaceholder);
+    action.destroy();
+  });
+
+  it.each([403, 404, 429])('does not retry a known %i', (status) => {
+    const { node, action } = cover(status);
+    node.dispatchEvent(new Event('error'));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(node.src).toBe(catalogPlaceholder);
+    action.destroy();
+  });
+
+  it('abandons pending retries on source change or removal', () => {
+    const { node, action, srcset } = cover(503);
+    node.dispatchEvent(new Event('error'));
+    action.update({ src: '/viaturas/other/photos/0', srcset, hideUntilLoaded: true });
+    expect(vi.getTimerCount()).toBe(0);
+    node.dispatchEvent(new Event('error'));
+    expect(vi.getTimerCount()).toBe(1);
+    action.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   function fadingImage() {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));

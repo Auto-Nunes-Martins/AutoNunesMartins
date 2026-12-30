@@ -6,6 +6,36 @@ import {
   isPublicPhotoVersion,
   REVALIDATE_PUBLIC_PHOTO,
 } from '../../../../../../../../shared/publicPhotoCache.mjs';
+
+// Replay an initial GET once on an early transport or service failure, before
+// validating or streaming any bytes. Browser retries must not multiply this.
+async function requestPhoto(
+  path: string,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  retry: boolean,
+) {
+  if (!retry) return publicRequest(path, headers);
+  const started = Date.now();
+  try {
+    const response = await publicRequest(path, headers);
+    if (
+      ![502, 503, 504].includes(response.status) ||
+      response.headers.has('retry-after') ||
+      Date.now() - started > 3000
+    )
+      return response;
+    await response.body?.cancel();
+  } catch (error) {
+    // Don't double the wait on a timeout or retry an explicit cancellation.
+    if (!(error instanceof TypeError) || Date.now() - started > 3000) throw error;
+  }
+  signal.throwIfAborted();
+  await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 600));
+  signal.throwIfAborted();
+  return publicRequest(path, headers);
+}
+
 export const GET: RequestHandler = async ({ params, url, request }) => {
   const width = url.searchParams.get('w');
   const requestedVersion = url.searchParams.get('v');
@@ -39,11 +69,13 @@ export const GET: RequestHandler = async ({ params, url, request }) => {
     const query = new URLSearchParams();
     if (width) query.set('w', width);
     if (requestedVersion) query.set('v', requestedVersion);
-    const response = await publicRequest(
+    const response = await requestPhoto(
       `/${params.slug}/photos/${params.index}${query.size ? '?' + query : ''}`,
       (width || requestedVersion) && request.headers.get('if-none-match')
         ? { 'if-none-match': request.headers.get('if-none-match')! }
         : {},
+      request.signal,
+      !url.searchParams.has('retry'),
     );
     if (response.headers.get('x-photo-cache-policy') === 'shared-v1')
       headers['x-photo-cache-policy'] = 'shared-v1';

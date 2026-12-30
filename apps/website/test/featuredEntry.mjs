@@ -68,10 +68,14 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           const surface = card.locator('.hd-photo');
           const reflection = await surface.evaluate(el => {
             const style = getComputedStyle(el, '::after');
-            return [style.animationName, Number(style.opacity), style.animationIterationCount];
+            return [style.animationName, Number(style.opacity), style.animationIterationCount, style.backgroundPosition];
           });
           assert.equal(reflection[0], 'roof-reflection');
-          assert.ok(reflection[1] > .5 && Number.isFinite(Number(reflection[2])));
+          assert.ok(reflection[1] > .5);
+          assert.equal(reflection[2], 'infinite');
+          await expect.poll(() => surface.evaluate(el =>
+            getComputedStyle(el, '::after').backgroundPosition,
+          )).not.toBe(reflection[3]);
           await page.emulateMedia({ reducedMotion: 'reduce' });
           assert.equal(await surface.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
           assert.equal(await roof(), '""');
@@ -151,7 +155,7 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           '1',
         );
       }
-      // A failed request settles after one reflection. Never suggest an endless download.
+      // Keep a slower glint on a missing photo, without suggesting another network request.
       await page.route('**/photos/**', route =>
         new URL(route.request().url()).pathname.endsWith('/access') ? route.continue() : route.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
@@ -161,11 +165,36 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
       assert.ok(await missing.evaluate(el => {
         const mark = getComputedStyle(el, '::after');
         return mark.content === '""' && Number(mark.opacity) > .5 &&
-          (mark.animationName === 'none' || (mark.animationName === 'roof-reflection' && mark.animationIterationCount === '1'));
+          (mark.animationName === 'none' || (mark.animationName === 'roof-reflection' && mark.animationIterationCount === 'infinite'));
       }));
-      await expect.poll(() => missing.evaluate(el =>
-        el.getAnimations().some(animation => animation.animationName === 'roof-reflection'),
-      )).toBe(false);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect.poll(() => missing.evaluate(el => {
+        const mark = getComputedStyle(el, '::after');
+        return mark.animationName === 'roof-reflection' && parseFloat(mark.animationDuration) > 4;
+      })).toBe(true);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal(await missing.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
+      // Exercise the real responsive cover. A late successful request must
+      // reveal the original photo without navigating or reloading the page.
+      await page.unrouteAll({ behavior: 'wait' });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.route('**/photos/**', route => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith('/access')) return route.continue();
+        if (!url.searchParams.has('retry'))
+          return route.fulfill({ status: 503, headers: { 'cache-control': 'no-store' } });
+        return route.fulfill({ contentType: 'image/png', body: photo });
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const cover = page.locator('#news-cards .card-image picture img').first();
+      await cover.scrollIntoViewIfNeeded();
+      await expect.poll(() => cover.evaluate(img =>
+        img.complete && img.naturalWidth > 0 && img.currentSrc.includes('retry=1&') &&
+        img.hasAttribute('data-photo-ready') && img.closest('article').dataset.photoBatch === 'shown',
+      )).toBe(true);
+      assert.equal(await cover.evaluate(img =>
+        getComputedStyle(img.closest('.card-image'), '::before').animationName,
+      ), 'none');
       assert.deepEqual(errors, []);
       console.log(
         `Featured photo framing and entry passed at ${width}px on first visit and reload.`,
