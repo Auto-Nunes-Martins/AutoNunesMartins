@@ -12,7 +12,16 @@ import {
   type SavedCampaign,
 } from '../data/campaignPricing.js';
 import { publicVehicleWhere } from '../data/publicVehicle.js';
-import { emitActivity } from '../data/activity.js';
+import { recordCampaignChange } from './campaignActivity.js';
+
+const campaignVehicle = {
+  id: true,
+  brand: true,
+  model: true,
+  year: true,
+  licensePlate: true,
+  salePrice: true,
+} as const;
 
 export class CampaignConflict extends Error {}
 
@@ -104,6 +113,9 @@ export async function readCampaignEditor(db: PrismaClient) {
   const now = Date.now();
   return {
     revision: campaigns.revision,
+    hasExpired: campaigns.items.some(
+      (item) => appliedCampaign(item) && Date.parse(item.endsAt) <= now,
+    ),
     items: campaigns.items.filter((item) => !appliedCampaign(item) || currentCampaign(item, now)),
     candidates: vehicles.map(({ salePrice, ...vehicle }) => ({
       ...vehicle,
@@ -130,7 +142,7 @@ export async function addCampaign(db: PrismaClient, input: CampaignAddition, act
         status: 'AVAILABLE',
         id: input.item.vehicleId,
       },
-      select: { brand: true, model: true, salePrice: true },
+      select: campaignVehicle,
       take: 1,
     });
     const name = checkSalePrice(candidate, input.item.price);
@@ -148,14 +160,7 @@ export async function addCampaign(db: PrismaClient, input: CampaignAddition, act
       create: { key: campaignKey, value },
       update: { value },
     });
-    await emitActivity(tx, {
-      actorId,
-      type: 'VEHICLE_UPDATED',
-      entityType: 'vehicle',
-      entityId: campaignKey,
-      message: 'Viatura adicionada às campanhas do site',
-      metadata: { vehicleId: input.item.vehicleId },
-    });
+    await recordCampaignChange(tx, actorId, candidate!, undefined, campaign);
     return { revision };
   });
 }
@@ -174,7 +179,7 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
             status: 'AVAILABLE',
             id: { in: input.items.map((item) => item.vehicleId) },
           },
-          select: { id: true, brand: true, model: true, salePrice: true },
+          select: campaignVehicle,
         })
       : [];
     const items: SavedCampaign[] = [];
@@ -189,6 +194,17 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
       ) {
         items.push(previous);
         continue;
+      }
+      // A stale editor must not restart an untouched offer when another row changes.
+      if (
+        item.recheck === false &&
+        previous &&
+        appliedCampaign(previous) &&
+        Date.parse(previous.endsAt) <= now
+      ) {
+        throw new CampaignConflict(
+          'Uma campanha terminou enquanto editava. Recarregue antes de guardar.',
+        );
       }
       const name = checkSalePrice(
         vehicles.find(({ id }) => id === item.vehicleId),
@@ -220,14 +236,34 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
       create: { key: campaignKey, value },
       update: { value },
     });
-    await emitActivity(tx, {
-      actorId,
-      type: 'VEHICLE_UPDATED',
-      entityType: 'vehicle',
-      entityId: campaignKey,
-      message: 'Campanhas do site atualizadas',
-      metadata: { count: items.length },
-    });
+    const active = existing.items.filter(
+      (item) => appliedCampaign(item) && currentCampaign(item, now),
+    );
+    const removed = active.filter(
+      (prev) => !items.some((item) => item.vehicleId === prev.vehicleId),
+    );
+    if (removed.length) {
+      // A sold vehicle can still be present in the saved list. Its sale already has an event.
+      const unsold = await tx.vehicle.findMany({
+        where: {
+          id: { in: removed.map((item) => item.vehicleId) },
+          status: { in: ['AVAILABLE', 'RESERVED'] },
+          soldDate: null,
+          sale: { is: null },
+        },
+        select: campaignVehicle,
+      });
+      for (const previous of removed) {
+        const vehicle = unsold.find(({ id }) => id === previous.vehicleId);
+        if (vehicle) await recordCampaignChange(tx, actorId, vehicle, previous, undefined);
+      }
+    }
+    for (const item of items) {
+      if (!appliedCampaign(item)) continue;
+      const previous = active.find(({ vehicleId }) => vehicleId === item.vehicleId);
+      const vehicle = vehicles.find(({ id }) => id === item.vehicleId);
+      if (vehicle) await recordCampaignChange(tx, actorId, vehicle, previous, item);
+    }
     return { revision };
   });
 }

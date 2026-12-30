@@ -17,10 +17,11 @@ vi.mock('lucide-svelte', () =>
       'Wallet',
       'Globe',
       'Star',
+      'Tag',
     ].map((name) => [name, name]),
   ),
 );
-import { Globe, Star, PencilLine } from 'lucide-svelte';
+import { Globe, Star, PencilLine, Tag } from 'lucide-svelte';
 import { activityStyle, activityContextText } from './activityPresentation';
 import { activityHref } from './activityNavigation';
 it('uses web, highlight and edit icons according to structured semantics', () => {
@@ -52,4 +53,20 @@ it('distinguishes present identity from the historical record and avoids unavail
       semanticAction: 'homepage-highlights',
     }),
   ).toBe('/site/destaques');
+});
+
+it('opens the right campaign destination for per-vehicle changes and older summaries', () => {
+  const change = {
+    type: 'VEHICLE_UPDATED',
+    entityType: 'vehicle',
+    entityId: 'car',
+    semanticAction: 'vehicle-campaign',
+  };
+  expect(activityStyle(change.type, change.semanticAction)).toMatchObject({
+    icon: Tag,
+    label: 'Campanhas do site',
+  });
+  expect(activityHref(change)).toBe('/viaturas/car');
+  expect(activityHref({ ...change, entityAvailable: false })).toBeNull();
+  expect(activityHref({ ...change, entityId: 'publicVehicleCampaigns' })).toBe('/site/campanhas');
 });

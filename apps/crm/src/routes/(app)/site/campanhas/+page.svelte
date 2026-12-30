@@ -325,7 +325,9 @@
             use:enhance={({ formData, cancel }) => {
               if (busy || !changed) return cancel();
               const newDrafts = drafts.filter((draft) => !draft.saved);
+              // A full save drops expired rows that still occupy slots in the append-only API.
               const adding =
+                !data.editor?.hasExpired &&
                 newDrafts.length === 1 &&
                 drafts.length === (data.editor?.items.length ?? 0) + 1 &&
                 data.editor?.items.every((item, index) => drafts[index]?.id === item.vehicleId) &&
@@ -744,12 +746,6 @@
   .promotion-field input {
     font-size: 19px;
     font-weight: 650;
-  }
-  .input-control > input[type='number'] {
-    appearance: textfield;
-  }
-  .input-control > input[type='number']::-webkit-inner-spin-button {
-    appearance: none;
   }
   .apply-price {
     justify-self: start;

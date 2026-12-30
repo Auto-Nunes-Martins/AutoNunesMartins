@@ -14,6 +14,7 @@ import {
   Wallet,
   Globe,
   Star,
+  Tag,
 } from 'lucide-svelte';
 import type { IconComponent } from '$lib/types/ui';
 
@@ -50,6 +51,8 @@ export function activityStyle(type: string, semanticAction?: string): EventStyle
     return { icon: Globe, color: 'var(--color-website)', label: 'Publicação no website' };
   if (semanticAction === 'website-disabled')
     return { icon: Globe, color: neutral, label: 'Publicação retirada do website' };
+  if (semanticAction === 'vehicle-campaign')
+    return { icon: Tag, color: 'var(--color-website)', label: 'Campanhas do site' };
   if (semanticAction === 'homepage-highlights')
     return { icon: Star, color: 'var(--color-warning)', label: 'Destaques da homepage' };
   if (

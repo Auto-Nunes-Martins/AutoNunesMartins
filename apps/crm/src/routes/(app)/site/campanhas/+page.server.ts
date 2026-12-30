@@ -4,6 +4,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 interface CampaignEditor {
   revision: string | null;
+  hasExpired: boolean;
   items: {
     vehicleId: string;
     price: string;
