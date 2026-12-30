@@ -422,13 +422,14 @@ test('real CRM profile retry works without a second sign-in', { timeout: 90000 }
     if (base) {
       // The public root is served by a separate app on Vercel.
       await page.route(origin + '/', (route) =>
-        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>Site público</h1>' }),
+        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><h1>Site p&uacute;blico</h1>' }),
       );
       const dashboard = await page.goto(origin + base + '/dashboard', {
         timeout: 60000,
         waitUntil: 'domcontentloaded',
       });
       assert.equal(dashboard.status(), 503);
+      await page.locator('#svelte-announcer').waitFor({ state: 'attached' });
       await expect(page.getByText(/CRM-API-503/)).toBeVisible();
       await page.getByRole('link', { name: 'Voltar ao site' }).click();
       await expect(page.getByRole('heading', { name: 'Site público' })).toBeVisible();
@@ -438,6 +439,7 @@ test('real CRM profile retry works without a second sign-in', { timeout: 90000 }
       waitUntil: 'domcontentloaded',
     });
     assert.equal(response.status(), 503);
+    await page.locator('#svelte-announcer').waitFor({ state: 'attached' });
     await expect(page.getByText(/CRM-API-503/)).toBeVisible();
     await expect(page.locator('body')).not.toContainText('PRIVATE');
     const retry = page.getByRole('link', { name: 'Tentar novamente' });

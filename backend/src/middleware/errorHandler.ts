@@ -13,12 +13,22 @@ function errorStatus(error: unknown): number {
     : 500;
 }
 
-export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) {
     next(error);
     return;
   }
   const status = errorStatus(error);
+  // Only identify the failing dependency to the authenticated CRM relay. Never
+  // forward database messages, identifiers or connection details to the browser.
+  if (
+    status >= 500 &&
+    req.path === '/api/me' &&
+    error instanceof Error &&
+    error.name.startsWith('PrismaClient')
+  ) {
+    res.set('X-CRM-Profile-Source', 'database');
+  }
   if (status >= 500) logger.error({ err: error }, 'Unhandled error');
   res.status(status).json({ error: status >= 500 ? 'Internal server error' : 'Invalid request' });
 };

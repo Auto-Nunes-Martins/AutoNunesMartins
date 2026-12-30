@@ -7,7 +7,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly body: unknown,
     message?: string,
-    public readonly source: 'api' | 'session' | 'binding' | 'redirect' = 'api',
+    public readonly source: 'api' | 'session' | 'binding' | 'redirect' | 'database' = 'api',
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -119,6 +119,13 @@ export async function apiJson<T>(
       /* Non-JSON errors still retain their HTTP status. */
     }
     const status = res.status >= 400 ? res.status : 502;
+    if (
+      path === '/api/me' &&
+      res.status >= 500 &&
+      res.headers.get('x-crm-profile-source') === 'database'
+    ) {
+      throw new ApiError(status, null, apiErrorMessage(status), 'database');
+    }
     throw new ApiError(
       status,
       body,

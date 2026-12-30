@@ -57,6 +57,18 @@ describe('Vercel CRM entry', () => {
   it.each([
     ['API-503', () => new Response('private', { status: 503 }), 2],
     ['API-500', () => new Response('private', { status: 500 }), 1],
+    [
+      'DATABASE',
+      () =>
+        new Response('private', { status: 500, headers: { 'x-crm-profile-source': 'database' } }),
+      1,
+    ],
+    [
+      'API-500',
+      () =>
+        new Response('private', { status: 500, headers: { 'x-crm-profile-source': 'untrusted' } }),
+      1,
+    ],
     ['REDIRECT', () => new Response(null, { status: 308 }), 1],
     ['RESPONSE', () => new Response('<html>private</html>'), 1],
     ['RESPONSE', () => Response.json({ message: 'private' }), 1],
