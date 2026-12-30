@@ -198,17 +198,14 @@ export async function mobileCampaignEffects(browser, origin) {
       await campaign.scrollIntoViewIfNeeded();
       assert.equal(await campaign.locator('.campaign-ticker').count(), 0);
       if (mobile) {
-        // The mobile shelf uses tabs instead of the large animated heading.
-        const offers = page.locator('.stock-switch button[aria-controls="campanhas"]');
-        const news = page.locator('.stock-switch button[aria-controls="selecao"]');
-        await offers.tap();
-        await expect(offers).toHaveAttribute('aria-pressed', 'true');
+        // Only the explicit development comparison uses tabs. Both public
+        // sections remain available by scrolling, also with reduced motion.
+        await expect(page.locator('.stock-switch')).toBeHidden();
         await expect(campaign).toBeVisible();
-        await expect(campaign.locator('h2')).toBeHidden();
-        await expect(page.locator('#selecao')).toBeHidden();
+        await expect(campaign.locator('h2')).toBeVisible();
+        await expect(page.locator('#selecao')).toBeVisible();
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await news.tap();
-        await expect(campaign).toBeHidden();
+        await expect(campaign).toBeVisible();
         await expect(page.locator('#selecao')).toBeVisible();
         await expect(page.locator('#selecao')).toHaveCSS('transition-duration', '0s');
       } else {

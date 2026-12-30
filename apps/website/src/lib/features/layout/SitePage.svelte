@@ -1173,14 +1173,17 @@
         stockVehicles={stock.catalog.items}
       />
 
+      {#snippet newsFilter()}
+        <button type="button" class="news-filters" aria-expanded={newsFilters}
+          class:filtered={hasHomeFilters}
+          aria-controls="news-options" aria-label="Filtros das novidades" onclick={() => newsFilters = !newsFilters}>
+          <SlidersHorizontal size={19} aria-hidden="true" />
+        </button>
+      {/snippet}
       <StockShelves {joined} closeFilters={() => newsFilters = false}>
         {#snippet filters()}
           {#if dev && campaigns.length}<CampaignComparison {cardLook} enabled={newOffers} />{/if}
-          <button type="button" class="news-filters" aria-expanded={newsFilters}
-            class:filtered={hasHomeFilters}
-            aria-controls="news-options" aria-label="Filtros das novidades" onclick={() => newsFilters = !newsFilters}>
-            <SlidersHorizontal size={19} aria-hidden="true" />
-          </button>
+          {#if joined}{@render newsFilter()}{/if}
         {/snippet}
         <CampaignStrip {cardLook} vehicles={campaigns} preview={newOffers} />
 
@@ -1191,6 +1194,7 @@
                 Novidades no stand<span class="heading-period">.</span>
               </h2>
             </div>
+            {#if !joined}{@render newsFilter()}{/if}
           </div>
           <div class="showroom-layout" id="news-stage" class:with-shortcuts={brandLinks.length > 0}>
             <div

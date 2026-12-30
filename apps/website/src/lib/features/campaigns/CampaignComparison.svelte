@@ -72,7 +72,7 @@
     scroll-margin-top: calc(var(--nav-visible-height) + 10px);
   }
   :global(.stock-shelves.deals:has(> .campaign-strip)) .offer-compare { display: flex; }
-  @media (min-width: 701px) and (scripting: enabled) {
+  @media (scripting: enabled) {
     :global(.stock-shelves:not(.joined):has(> .campaign-strip)) .offer-compare { display: flex; margin-bottom: 0; }
   }
   b {

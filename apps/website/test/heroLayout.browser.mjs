@@ -98,6 +98,7 @@ if (galleryRotationCheck) {
 let showCampaigns =
   campaignPreview || productionCampaignCheck || performanceCheck || effectsCheck || slowDeviceCheck;
 let campaignRequests = 0;
+let campaignFailure = false;
 const promoted = [
   {
     ...vehicles[0],
@@ -141,7 +142,13 @@ async function checkStandSelection(page, count) {
 }
 const backend = createServer((request, response) => {
   const url = new URL(request.url, 'http://fixture');
-  if (url.pathname.endsWith('/campaigns')) campaignRequests++;
+  if (url.pathname.endsWith('/campaigns')) {
+    campaignRequests++;
+    if (campaignFailure) {
+      response.writeHead(503).end();
+      return;
+    }
+  }
   if (url.pathname.endsWith('/photos/access')) {
     const second = url.pathname.includes('hero-check-aaaaaaaaaaa1');
     response.setHeader('content-type', 'application/json');
@@ -293,11 +300,13 @@ try {
       await expect(page.locator('.stock-shelves + #newsletter + #why-us + .home-choice-group')).toHaveCount(1);
       await expect(page.locator('#selecao .card-promotion').first()).toBeVisible();
       await expect(page.locator('#selecao .card-promotion-overlay').first()).toBeVisible();
-      if (width <= 700) {
-        await expect(page.locator('#campanhas')).toBeHidden();
-        await page.locator('.stock-switch [aria-controls="campanhas"]').click();
-      }
+      await expect(page.locator('.stock-switch')).toBeHidden();
       await expect(page.locator('#campanhas')).toBeVisible();
+      await expect(page.locator('#campaign-heading')).toBeVisible();
+      assert.ok(await page.evaluate(() =>
+        document.querySelector('#campanhas').getBoundingClientRect().bottom <=
+        document.querySelector('#selecao').getBoundingClientRect().top,
+      ), 'Public offers precede the news without requiring a tab click');
       await expect(page.locator('#campanhas [data-card="bilhete"] .current strong')).toContainText(/21\s*900/);
       await expect(page.locator('#campanhas time')).toHaveAttribute('aria-label', /Até .+, hora de Lisboa/);
       await expect(page.locator('#campanhas time .countdown-unit')).toHaveCount(4);
@@ -309,8 +318,12 @@ try {
       await expect(page.locator('#campanhas [data-card="bilhete"] .ticket')).toBeVisible();
       await expect(page.locator('.stock-shelves.joined, .offer-compare')).toHaveCount(0);
       if (width <= 700) {
-        await page.locator('.stock-switch [aria-controls="selecao"]').click();
+        const filters = page.locator('#selecao .news-filters');
+        await filters.click();
+        await expect(filters).toHaveAttribute('aria-expanded', 'true');
         await expect(page.locator('#selecao')).toBeVisible();
+        await expect(page.locator('#campanhas')).toBeVisible();
+        await filters.click();
       }
       await expect(page.locator('#selecao .vehicle-card').first()).toHaveAttribute('data-card', 'Capa 3');
       await expect(page.locator('#selecao .card-price').first()).toContainText(/21\s*900/);
@@ -322,6 +335,22 @@ try {
       await page.close();
     }
     assert.ok(campaignRequests > 0, 'Production must load the campaign section');
+    campaignFailure = true;
+    const fallback = await fetch(origin);
+    assert.ok((await fallback.text()).includes('id="campanhas"'), 'Use live stock when campaigns fail');
+    campaignFailure = false;
+    campaignCount = 4;
+    for (const width of [320, 390, 700, 701, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width <= 700 });
+      await page.goto(origin + '/#campanhas');
+      await expect(page.locator('#campanhas [data-card="bilhete"] time')).toHaveCount(4);
+      await expect(page.locator('#selecao')).toBeVisible();
+      await expect(page.locator('#campanhas')).toBeVisible();
+      await expect(page.locator('#campaign-heading')).toBeVisible();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.close();
+    }
+    campaignCount = 1;
     showCampaigns = false;
     const emptyPage = await browser.newPage();
     await emptyPage.goto(origin);

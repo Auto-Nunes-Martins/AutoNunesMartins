@@ -113,7 +113,7 @@ try {
     if (mobile) {
       await page.evaluate(() => document.fonts.ready);
       assert.ok(await page.evaluate(() => {
-        const stock = document.querySelector('.stock-switch').getBoundingClientRect();
+        const stock = document.querySelector('.stock-shelves').getBoundingClientRect();
         const actions = document.querySelector('.mobile-catalog').getBoundingClientRect();
         return stock.top >= innerHeight - 1 && actions.bottom <= innerHeight;
       }), 'Only the navbar and the complete featured vehicle should occupy the first screen');
@@ -220,14 +220,25 @@ try {
       }
       await page.keyboard.press('Escape');
       assert.equal(await flowTrigger.getAttribute('aria-expanded'), 'false');
-      if (!mobile && await page.locator('#campanhas').count()) {
+      if (await page.locator('#campanhas').count()) {
         const tabs = page.locator('.stock-switch button');
-        await tabs.last().focus();
-        await page.keyboard.press('Enter');
+        if (mobile) await tabs.last().tap();
+        else {
+          await tabs.last().focus();
+          await page.keyboard.press('Enter');
+        }
+        assert.equal(await tabs.last().getAttribute('aria-pressed'), 'true');
+        if (mobile) assert.equal(await page.locator('#campanhas h2').isVisible(), false);
         assert.equal(await page.locator('#campanhas').isVisible(), true);
         assert.equal(await page.locator('#selecao').isVisible(), false);
-        await tabs.first().click();
+        if (mobile) {
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await tabs.first().tap();
+          assert.equal(await page.locator('#selecao').evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+        } else await tabs.first().click();
         assert.equal(await page.locator('#selecao').isVisible(), true);
+        assert.equal(await page.locator('#campanhas').isVisible(), false);
       }
     }
 

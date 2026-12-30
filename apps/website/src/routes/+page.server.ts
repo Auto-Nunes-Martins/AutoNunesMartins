@@ -9,11 +9,12 @@ export const load: PageServerLoad = async ({ setHeaders }) => {
   setHeaders({ 'cache-control': 'no-store' });
   let readyHighlights: PublicHighlights | undefined;
   const highlights = loadHomepageHighlights().then((result) => (readyHighlights = result));
+  const stockRequest = loadPublicStock(new URLSearchParams({ pageSize: '30' }));
   const [brandDirectory, stock, reviews, campaigns] = await Promise.all([
     loadPublicBrands(),
-    loadPublicStock(new URLSearchParams({ pageSize: '30' })),
+    stockRequest,
     loadReviews(),
-    loadPublicCampaigns(),
+    loadPublicCampaigns(stockRequest),
   ]);
   // Keep the server-rendered card and photo preload when the data is already available.
   return { brandDirectory, highlights: readyHighlights ?? highlights, stock, reviews, campaigns };

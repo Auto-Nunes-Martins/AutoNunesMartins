@@ -93,7 +93,35 @@
   .design.site.site-home.has-address .stock-shelves > :is(#selecao, #campanhas) {
     scroll-margin-top: calc(var(--nav-row-height) + 99px);
   }
-  .design.site.site-home .stock-heading .news-filters {
+  .design.site.site-home .stock-shelves:not(.joined) .campaign-intro {
+    margin: 0 0 22px;
+  }
+  .design.site.site-home .stock-shelves:not(.joined) #campaign-heading,
+  .design.site.site-home .stock-shelves:not(.joined) .showroom-heading h2 {
+    font: 550 var(--site-title-section)/1.15 var(--site-font);
+    letter-spacing: -.05em;
+    text-wrap: balance;
+  }
+  .design.site.site-home #campaign-heading :is(.campaign-heading-lead, .campaign-offer-phrase, .heading-preposition, em) {
+    display: inline;
+    padding: 0;
+    background: none;
+    color: var(--text);
+    -webkit-text-fill-color: currentColor;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+  .design.site.site-home .stock-shelves:not(.joined) .campaign-strip + .showroom {
+    margin-top: var(--phone-gap);
+  }
+  .design.site.site-home .stock-shelves:not(.joined) .showroom-heading {
+    min-height: 48px;
+    margin: 0 auto 22px;
+  }
+  .design.site.site-home.has-address .stock-shelves:not(.joined) > :is(#selecao, #campanhas) {
+    scroll-margin-top: calc(var(--nav-row-height) + 22px);
+  }
+  .design.site.site-home .stock-shelves .news-filters {
     padding: 0 2px 0 0;
     align-self: center;
     margin: -7px 0 0;
@@ -134,13 +162,14 @@
         transition: opacity 160ms ease, visibility 240ms;
       }
     }
-    .design.site.site-home .stock-shelves .campaign-intro,
-    .design.site.site-home .stock-shelves .showroom-heading { display: none; }
+    .design.site.site-home .stock-shelves.joined .campaign-intro,
+    .design.site.site-home .stock-shelves.joined .showroom-heading { display: none; }
   }
   @media (scripting: none) {
     .design.site.site-home .stock-shelves .campaign-intro { margin-bottom: 24px; }
     .design.site.site-home .stock-shelves .campaign-strip + .showroom { margin-top: 40px; }
-    .design.site.site-home .filter-toggle { display: none; }
+    .design.site.site-home .filter-toggle,
+    .design.site.site-home .stock-shelves .news-filters { display: none; }
     .design.site.site-home .mobile-catalog { grid-template-columns: 1fr; }
   }
   .design.site.site-home .reviews h2 {

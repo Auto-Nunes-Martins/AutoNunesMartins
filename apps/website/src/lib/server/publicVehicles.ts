@@ -7,6 +7,7 @@ import {
   publicVehicleSchema,
   slugPattern,
   type PublicStock,
+  type PublicVehicle,
 } from '../publicVehicles';
 
 // Native server fetch intentionally avoids SvelteKit credential forwarding and CRM auth helpers.
@@ -72,21 +73,47 @@ export async function loadRelatedVehicles(slug: string) {
   }
 }
 
-export async function loadPublicCampaigns() {
+function liveOffers(vehicles: PublicVehicle[]) {
+  const now = Date.now();
+  return vehicles
+    .filter(
+      ({ availability, promotion }) =>
+        availability === 'AVAILABLE' &&
+        promotion &&
+        Date.parse(promotion.startsAt) <= now &&
+        now < Date.parse(promotion.endsAt),
+    )
+    .slice(0, 4);
+}
+
+export async function loadPublicCampaigns(stock: Promise<PublicStock>) {
   try {
     const response = await publicRequest('/campaigns');
     if (response.ok) {
       const body = await response.json();
       const vehicles = publicVehicleSchema.array().max(4);
+      // A confirmed empty list is authoritative. The optional stand selection
+      // must never invalidate a valid set of offers.
+      const items = liveOffers(vehicles.parse(body.items));
+      const selection = vehicles.safeParse(body.selection);
       return {
-        items: vehicles.parse(body.items)
-          .filter((vehicle) => vehicle.availability === 'AVAILABLE' && vehicle.promotion),
-        selection: vehicles.parse(body.selection ?? [])
-          .filter((vehicle) => vehicle.availability === 'AVAILABLE' && !vehicle.promotion),
+        items,
+        selection: selection.success
+          ? selection.data.filter(
+              (vehicle) => vehicle.availability === 'AVAILABLE' && !vehicle.promotion,
+            )
+          : [],
       };
     }
+    if (response.status < 500) return { items: [], selection: [] };
   } catch {
-    // Campaigns are optional on the homepage.
+    // Network failures and malformed responses can use the same public snapshot below.
   }
-  return { items: [], selection: [] };
+  // The homepage already fetched these validated prices in parallel. Never
+  // reuse a previous visit, expired prices or a non-promotional vehicle.
+  const snapshot = await stock;
+  return {
+    items: snapshot.status === 'ready' ? liveOffers(snapshot.catalog.items) : [],
+    selection: [],
+  };
 }

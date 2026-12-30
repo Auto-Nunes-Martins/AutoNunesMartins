@@ -121,6 +121,7 @@
   }
   .stock-heading, .stock-switch { display: none; }
   @media (min-width: 701px) {
+    .stock-shelves:not(:has(> :global(.campaign-strip))) :global(#selecao .showroom-heading h2),
     .stock-shelves:not(.joined) :global(#selecao .showroom-heading h2),
     .stock-shelves:not(.joined) :global(#campanhas.campaign-strip #campaign-heading) {
       font: var(--site-heading-weight) clamp(30px, 3.1vw, 52px)/var(--site-heading-leading) var(--site-font);
@@ -142,7 +143,18 @@
     }
   }
   @media (max-width: 700px) and (scripting: enabled) {
-    .stock-shelves {
+    .stock-shelves:not(.joined) {
+      display: block;
+    }
+    .stock-shelves:not(.joined) .stock-heading {
+      display: none;
+    }
+    .stock-shelves:not(.joined):has(> :global(.campaign-strip)) .stock-heading:has(:global(.offer-compare)) {
+      display: flex;
+      margin-bottom: 12px;
+    }
+    .stock-shelves:not(.joined) .stock-heading h2 { display: none; }
+    .joined {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: 'heading' 'cars';
@@ -158,16 +170,16 @@
       margin: 0 auto 22px;
       min-height: 48px;
     }
-    .deals:has(> :global(.campaign-strip)) .stock-heading:has(:global(.offer-compare)) {
+    .joined.deals:has(> :global(.campaign-strip)) .stock-heading:has(:global(.offer-compare)) {
       flex-wrap: wrap;
       margin-bottom: 12px;
       border-bottom: 0;
     }
-    .deals:has(> :global(.campaign-strip)) .stock-heading:has(:global(.offer-compare)) .stock-switch {
+    .joined.deals:has(> :global(.campaign-strip)) .stock-heading:has(:global(.offer-compare)) .stock-switch {
       width: 100%;
       border-bottom: 1px solid var(--line);
     }
-    :global(.design.site.site-home) .deals:has(:global(.offer-compare)) > :global(#campanhas.campaign-strip) {
+    :global(.design.site.site-home) .joined.deals:has(:global(.offer-compare)) > :global(#campanhas.campaign-strip) {
       scroll-margin-top: calc(var(--nav-row-height) + 136px);
     }
     .stock-heading h2 {
@@ -176,12 +188,12 @@
       letter-spacing: -.05em;
     }
     .stock-heading h2 span { color: var(--red); }
-    .stock-shelves:has(> :global(.campaign-strip)) .stock-heading {
+    .joined:has(> :global(.campaign-strip)) .stock-heading {
       border-bottom: 1px solid var(--line);
     }
-    .stock-shelves:has(> :global(.campaign-strip)) h2,
-    .stock-shelves.deals:has(> :global(.campaign-strip)) :global(.news-filters) { display: none; }
-    .stock-shelves:has(> :global(.campaign-strip)) .stock-switch {
+    .joined:has(> :global(.campaign-strip)) h2,
+    .joined.deals:has(> :global(.campaign-strip)) :global(.news-filters) { display: none; }
+    .joined:has(> :global(.campaign-strip)) .stock-switch {
       display: flex;
       align-self: stretch;
       gap: clamp(18px, 6vw, 36px);
@@ -199,12 +211,12 @@
     }
     .stock-switch button[aria-pressed='true'] { color: var(--text); }
     .stock-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-    .stock-shelves > :global(:is(.campaign-strip, .showroom)) {
+    .joined > :global(:is(.campaign-strip, .showroom)) {
       grid-area: cars;
       min-width: 0;
     }
-    .stock-shelves:not(.deals) > :global(.campaign-strip),
-    .stock-shelves.deals > :global(.campaign-strip) ~ :global(.showroom) {
+    .joined:not(.deals) > :global(.campaign-strip),
+    .joined.deals > :global(.campaign-strip) ~ :global(.showroom) {
       visibility: hidden;
       pointer-events: none;
       opacity: 0;
