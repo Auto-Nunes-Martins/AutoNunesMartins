@@ -26,7 +26,7 @@ beforeEach(() => {
     dataset: {},
     matches: () => false,
     querySelector: (selector: string) =>
-      selector === '.hd-photo img' ? { complete: true, naturalWidth: 1600 } : null,
+      selector === '.hd-photo img:not([aria-hidden])' ? { complete: true, naturalWidth: 1600 } : null,
     getBoundingClientRect: () => ({ top: 100, bottom: 500 }),
     getAnimations: () => [],
     closest: () => null,
@@ -104,4 +104,23 @@ it('keeps only one timer through load and visibility events and cancels it on te
   await vi.advanceTimersByTimeAsync(12000);
   expect(next).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('prepares only after entry and keeps the viewing interval independent of the buffered photo', async () => {
+  const next = vi.fn();
+  const prepareNext = vi.fn();
+  action = featuredAutoplay(node, { count: 3, revision: 0, ready: true, next, prepareNext });
+  expect(prepareNext).not.toHaveBeenCalled();
+  await enter();
+  expect(prepareNext).toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2700);
+  const completed = new Event('load');
+  Object.defineProperty(completed, 'target', {
+    value: { classList: { contains: (name: string) => name === 'featured-photo-buffer' } },
+  });
+  node.dispatchEvent(completed);
+  await vi.advanceTimersByTimeAsync(1299);
+  expect(next).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(next).toHaveBeenCalledOnce();
 });

@@ -87,6 +87,7 @@
   let selection = $state(0);
   let automaticChange = $state(false);
   let failed = $state(false);
+  let swiping = $state(false);
   const active = $derived(items[displayedIndex] ?? items[0]);
   const requested = $derived(items[index] ?? items[0]);
   const car = $derived(active?.vehicle);
@@ -94,6 +95,24 @@
   const firstImage = $derived(items[0] ? publicPhoto(items[0].vehicle, items[0].photoIndex) : '');
   const firstDimensions = $derived(highlightPhotoDimensions(items[0], stockVehicles));
   const requestedDimensions = $derived(highlightPhotoDimensions(requested, stockVehicles));
+  // Only prepare a neighbour after the current photograph has loaded in view.
+  let preparedFor = $state<number>();
+  const neighbour = $derived(
+    preparedFor === displayedIndex && items.length > 1 ? items[(displayedIndex + 1) % items.length] : undefined,
+  );
+  const ahead = $derived(neighbour && {
+    source: publicPhoto(neighbour.vehicle, neighbour.photoIndex),
+    dimensions: highlightPhotoDimensions(neighbour, stockVehicles),
+    framing: neighbour.framing,
+  });
+  function prepareNext() {
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return;
+    preparedFor = displayedIndex;
+  }
+
   function anchorStart(node: HTMLElement, _pending: boolean) {
     // Client navigation can mount the loading frame before its first image exists.
     document.documentElement.setAttribute('data-featured-photo-loading', '');
@@ -320,6 +339,7 @@
           aria-label={`Conhecer ${car.brand} ${car.model}${failed ? ', sem fotografia' : ''}`}
         >
           <FeaturedPhoto
+            {ahead}
             source={image}
             dimensions={requestedDimensions}
             framing={requested?.framing}
@@ -335,8 +355,11 @@
       {/snippet}
       <div
         class="hd-photo-stage"
+        class:swiping
+        aria-busy={index !== displayedIndex}
         use:photoSwipe={{
-          enabled: items.length > 1 && index === displayedIndex,
+          enabled: items.length > 1,
+          drag: (distance) => { swiping = distance !== undefined; },
           previous: () => select(index - 1),
           next: () => select(index + 1),
         }}
@@ -375,6 +398,7 @@
                   type="button"
                   aria-label={`Ver destaque ${position + 1}: ${item.vehicle.brand} ${item.vehicle.model}`}
                   aria-pressed={position === displayedIndex}
+                  class:requested={position === index && index !== displayedIndex}
                   aria-controls="hd-vehicle-caption"
                   onclick={() => select(position)}
                   onkeydown={keyboard}
@@ -412,7 +436,8 @@
       use:featuredAutoplay={{
         count: reducedMotion ? 0 : items.length,
         revision: selection,
-        ready: index === displayedIndex,
+        ready: index === displayedIndex && !swiping,
+        prepareNext,
         next: () => select(displayedIndex + 1, true),
       }}
       role="region"

@@ -22,6 +22,7 @@
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
 .hd-root[data-featured-card] .hd-photo-failed {
   --roof-ink: #a6a7ab;
+  --roof-passes: 1;
   --roof-width: min(58%, 270px);
   background:
     radial-gradient(ellipse 42% 3% at 50% 62%, #0007, transparent),
@@ -58,7 +59,15 @@
   /* The 720 × 320 lockup has its roof between rows 41 and 134. */
   aspect-ratio: 720 / 94;
   mask: url('../../assets/optimized/logo-dark-360.webp?no-inline') center 18% / 100% auto no-repeat;
-  background-color: var(--roof-ink, #5c5d60);
+  /* The base stays visible even at the darkest point of the reflection.
+     Only the small masked mark repaints, never the whole photograph. */
+  background-color: var(--roof-ink, #797c81);
+  background-image:
+    linear-gradient(110deg, transparent 38%, #e1ecff35 44%, #fff 49%, #f5f8ff85 52%, transparent 60%),
+    linear-gradient(165deg, #fff4 25%, transparent 49%, #12171f40 65%, #fff3 86%);
+  background-repeat: no-repeat;
+  background-size: 245% 100%, 100% 100%;
+  background-position: 110% 0, center;
   opacity: .85;
 }
 .photo-row .vehicle-photo::before, .hd-photo::after { top: 50%; }
@@ -66,9 +75,22 @@
   top: 50%;
   width: 75%;
   z-index: -1;
-  background-color: #949499;
+  --roof-ink: #949499;
+  --roof-passes: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .public-card .card-image::before,
+  .campaign-photo::before,
+  .hd-photo::after,
+  .photo-row .vehicle-photo::before,
+  :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before,
+  .pending-card .card-image::before {
+    animation: roof-reflection 3s 100ms ease-in-out var(--roof-passes, 3);
+  }
+  @keyframes roof-reflection {
+    0% { background-position: 110% 0, center; }
+    60%, 100% { background-position: -10% 0, center; }
+  }
   .public-card[data-photo-batch='shown'] .card-image picture > img[data-photo-ready],
   .photo-row .vehicle-photo[data-photo-batch='shown'] img {
     animation: photo-arrival 280ms cubic-bezier(.2,.55,.3,1);

@@ -128,6 +128,10 @@
 .hd-root[data-featured-card] .hd-progress button[aria-pressed='true'] > span {
   background: var(--red, #e30613);
 }
+.hd-root[data-featured-card] .hd-progress button.requested > span {
+  background: #fff;
+  scale: 1 1.35;
+}
 @media (hover: hover) and (pointer: fine) {
   /* Grow only the mark so crossing a boundary never moves the next target. */
   .hd-root[data-featured-card] .hd-progress button:hover > span {
@@ -268,6 +272,23 @@
 }
 @media (scripting: none) {
   .hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next, .hd-controls) { display: none; }
+}
+
+/* Keep the controls stationary and preserve the original crop at rest. */
+@media (prefers-reduced-motion: no-preference) {
+  .hd-root[data-featured-card] .hd-photo img { transition: scale 200ms ease-out; }
+  .hd-root[data-featured-card] .swiping .hd-photo img { scale: 1.018; }
+}
+@media (min-width: 701px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hd-root[data-featured-card] .hd-photo img {
+    transition: scale 480ms cubic-bezier(.2,.65,.3,1);
+  }
+  .hd-root[data-featured-card] .hd-feature:has(.hd-photo-stage:hover, a:focus-visible, .hd-caption a:hover) .hd-photo {
+    box-shadow: 0 18px 42px -16px #000b, 0 0 0 1px #ffffff38;
+  }
+  .hd-root[data-featured-card] .hd-feature:has(.hd-photo-stage:hover, a:focus-visible, .hd-caption a:hover) .hd-photo img {
+    scale: 1.032;
+  }
 }
 
 /* Show the roofline until the first decoded photo and frame are ready. */

@@ -8,6 +8,12 @@
     const observer = new MutationObserver(changes => {
       for (const { target } of changes) {
         if (!(target instanceof HTMLDetailsElement)) continue;
+        // Older engines lack exclusive native details groups.
+        if (target.open && !('name' in HTMLDetailsElement.prototype)) {
+          for (const other of list.querySelectorAll<HTMLDetailsElement>('details[open]')) {
+            if (other !== target) other.open = false;
+          }
+        }
         const answer = target.querySelector<HTMLElement>('.answer');
         if (answer) answer.inert = !target.open;
       }
@@ -27,7 +33,7 @@
   <div id="proximo-passo">
     <h2 id="before-visit">Antes da visita<span>.</span></h2>
     <div class="visit-topics" use:syncAnswers>
-      <details>
+      <details name="before-visit">
         <summary>Em que stand está o carro?{@render chevron()}</summary>
         <div class="answer">
           <p>
@@ -37,7 +43,7 @@
           </p>
         </div>
       </details>
-      <details>
+      <details name="before-visit">
         <summary>Como comparo dois modelos?{@render chevron()}</summary>
         <div class="answer">
           <p>
@@ -47,7 +53,7 @@
           </p>
         </div>
       </details>
-      <details>
+      <details name="before-visit">
         <summary>O que levo para a retoma?{@render chevron()}</summary>
         <div class="answer">
           <p>
@@ -98,6 +104,7 @@
     font: 500 clamp(18px, 1.46vw, 23px)/1.32 var(--site-font);
     letter-spacing: -.033em;
     text-wrap: balance;
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
   summary::-webkit-details-marker { display: none; }
@@ -132,7 +139,7 @@
     a:hover :global(svg) { transform: translate(2px,-2px); }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .chevron { transition: transform 360ms cubic-bezier(.22,.6,.22,1), color 180ms; }
+    .chevron { transition: transform 200ms cubic-bezier(.2,.65,.3,1), color 140ms; }
     a :global(svg) { transition: transform 260ms ease; }
     @supports selector(details::details-content) {
       details::details-content {
@@ -142,15 +149,15 @@
         display: grid;
         grid-template-rows: 0fr;
         opacity: 0;
-        transition: grid-template-rows 380ms cubic-bezier(.25,.65,.25,1), opacity 190ms ease,
-          visibility 0s 380ms;
+        transition: grid-template-rows 210ms cubic-bezier(.22,.7,.28,1), opacity 120ms ease,
+          visibility 0s 210ms;
       }
       details:not([open]) .answer { pointer-events: none; }
       details[open]::details-content {
         visibility: visible;
         grid-template-rows: 1fr;
         opacity: 1;
-        transition-delay: 0ms, 55ms, 0ms;
+        transition-delay: 0ms, 12ms, 0ms;
       }
       details:global([data-resuming])::details-content,
       details:global([data-resuming]) .chevron { transition: none; }

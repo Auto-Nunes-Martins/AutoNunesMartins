@@ -40,18 +40,19 @@ export const readingPosition: Snapshot<Reading | null> = {
   },
   restore(saved) {
     if (!saved) return;
-    // Opening via CSS transitions would briefly leave the link hidden and
-    // unfocusable. Resolve all restored answers in one layout pass.
-    const open = Array.from(questions()).filter((_, index) => saved.answers[index]);
-    for (const answer of open) {
+    // Older history entries can contain several open answers. Prioritise the
+    // one the visitor followed and restore it without replaying the animation.
+    const focused = links()[saved.focus];
+    const answer = focused?.closest('details') ??
+      Array.from(questions()).find((_, index) => saved.answers[index]);
+    if (answer) {
       answer.setAttribute('data-resuming', '');
       answer.open = true;
+      answer.getBoundingClientRect();
+      answer.removeAttribute('data-resuming');
     }
-    open[0]?.getBoundingClientRect();
-    for (const answer of open) answer.removeAttribute('data-resuming');
     resumeRow('service-photos', saved.service);
     resumeRow('reviews-track', saved.review);
-    const focused = links()[saved.focus];
     if (!focused) return;
     // Kit resets hash focus on the next task. Restore keyboard focus after
     // that, without moving the viewport or overriding a subsequent choice.

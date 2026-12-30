@@ -113,8 +113,10 @@ async function checkReturnToQuestions(page, track) {
   await checkSlide(track, 1);
   const topics = page.locator('#sobre details');
   await topics.nth(1).locator('summary').press('Enter');
+  await expect(topics.nth(1)).toHaveJSProperty('open', true);
   await topics.nth(2).locator('summary').press('Space');
-  await expect(page.locator('#sobre details[open]')).toHaveCount(2);
+  await expect(page.locator('#sobre details[open]')).toHaveCount(1);
+  await expect(topics.last()).toHaveJSProperty('open', true);
   await expect.poll(() => topics.evaluateAll(list =>
     list.every(el => !el.getAnimations({ subtree: true }).length),
   )).toBe(true);
@@ -125,7 +127,8 @@ async function checkReturnToQuestions(page, track) {
   await page.waitForURL(/\/servicos\/retoma/);
   await page.goBack();
   await expect(link).toBeFocused();
-  await expect(page.locator('#sobre details[open]')).toHaveCount(2);
+  await expect(page.locator('#sobre details[open]')).toHaveCount(1);
+  await expect(topics.last()).toHaveJSProperty('open', true);
   await checkSlide(track, 1);
   await expect.poll(() => link.evaluate((el, y) => Math.abs(el.getBoundingClientRect().top - y), top))
     .toBeLessThanOrEqual(1);
@@ -215,6 +218,13 @@ export async function checkHomeReading(browser, origin, setReviews) {
   await expect(plain.locator('#avaliacoes button:visible,#propostas-servicos button:visible')).toHaveCount(0);
   await plain.locator('#sobre summary').first().tap();
   await expect(plain.locator('#sobre details[open] a')).toHaveAttribute('href', '#contactos');
+  // With scripting disabled, wait for the real moving target before the
+  // second tap. Playwright's in-page actionability retry cannot run here.
+  await expect.poll(() => plain.locator('#sobre details').first().evaluate(el =>
+    el.getAnimations({ subtree: true }).length,
+  )).toBe(0);
+  await plain.locator('#sobre summary').nth(1).tap();
+  await expect(plain.locator('#sobre details[open] a')).toHaveAttribute('href', '/viaturas');
   await plain.close();
 
   setReviews([{ ...fixtures[1], authorName: 'A'.repeat(100), text: 'B'.repeat(5000) }]);

@@ -65,6 +65,17 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           const roof = () => card.locator('.hd-photo').evaluate(el => getComputedStyle(el, '::after').content);
           assert.equal(await photoStage.evaluate(visible), true);
           assert.equal(await roof(), '""');
+          const surface = card.locator('.hd-photo');
+          const reflection = await surface.evaluate(el => {
+            const style = getComputedStyle(el, '::after');
+            return [style.animationName, Number(style.opacity), style.animationIterationCount];
+          });
+          assert.equal(reflection[0], 'roof-reflection');
+          assert.ok(reflection[1] > .5 && Number.isFinite(Number(reflection[2])));
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          assert.equal(await surface.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
+          assert.equal(await roof(), '""');
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
           picture.release();
           await expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
           await expect.poll(() => photoStage.evaluate(visible)).toBe(true);
@@ -140,7 +151,7 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           '1',
         );
       }
-      // A failed request must retain an unanimated, accessible placeholder.
+      // A failed request settles after one reflection. Never suggest an endless download.
       await page.route('**/photos/**', route =>
         new URL(route.request().url()).pathname.endsWith('/access') ? route.continue() : route.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
@@ -149,8 +160,12 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
       await expect(page.locator('.hd-photo-note')).toHaveCount(0);
       assert.ok(await missing.evaluate(el => {
         const mark = getComputedStyle(el, '::after');
-        return mark.content === '""' && Number(mark.opacity) > .5 && mark.animationName === 'none';
+        return mark.content === '""' && Number(mark.opacity) > .5 &&
+          (mark.animationName === 'none' || (mark.animationName === 'roof-reflection' && mark.animationIterationCount === '1'));
       }));
+      await expect.poll(() => missing.evaluate(el =>
+        el.getAnimations().some(animation => animation.animationName === 'roof-reflection'),
+      )).toBe(false);
       assert.deepEqual(errors, []);
       console.log(
         `Featured photo framing and entry passed at ${width}px on first visit and reload.`,

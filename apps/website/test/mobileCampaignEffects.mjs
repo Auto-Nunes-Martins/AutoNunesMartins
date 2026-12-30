@@ -96,11 +96,16 @@ export async function mobileCampaignEffects(browser, origin) {
       hasTouch: mobile,
     });
     page.setDefaultTimeout(15000);
+    let release;
+    const slow = new Promise(resolve => { release = resolve; });
     try {
-      await page.route('**/*', (route) =>
-        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
-      );
-      await page.goto(origin);
+      await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (mobile && url.pathname.includes('hero-check-aaaaaaaaaaa1/photos/0')) await slow;
+        return route.continue();
+      });
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.locator('.design.motion-on').waitFor();
       const photo = page.locator('.hd-photo');
       await expect(photo).toBeVisible();
@@ -156,13 +161,34 @@ export async function mobileCampaignEffects(browser, origin) {
         await hiddenDecor();
         await touch('touchmove', rect.x + rect.width * 0.2);
         await touch('touchend', rect.x + rect.width * 0.2);
+        // A slow next image must not swallow a swipe back. Once released, the
+        // warmed image must stay hidden until it is explicitly selected again.
+        await expect(photo.locator('.featured-photo-pending')).toHaveCount(1);
+        await expect(photo).toHaveAttribute('href', before);
+        const swipe = async (from, to) => {
+          await touch('touchstart', rect.x + rect.width * from);
+          await touch('touchmove', rect.x + rect.width * to);
+          await touch('touchend', rect.x + rect.width * to);
+        };
+        await swipe(.2, .8);
+        await expect(photo.locator('.featured-photo-pending')).toHaveCount(0);
+        release();
+        const buffer = photo.locator('.featured-photo-buffer');
+        await expect.poll(() => buffer.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+        const warmed = await buffer.elementHandle();
+        await expect(photo).toHaveAttribute('href', before);
+        await swipe(.8, .2);
         await expect(photo).not.toHaveAttribute('href', before);
+        assert.ok(await warmed.evaluate(el => el === document.querySelector('.hd-photo img:not([aria-hidden])')));
         await hiddenDecor();
         await photo.focus();
         await hiddenDecor();
       } else {
         // The approved desktop idle float intentionally never becomes stationary.
         await photo.hover({ force: true });
+        await expect.poll(() => photo.evaluate(el =>
+          Number(getComputedStyle(el.querySelector('img:not([aria-hidden])')).scale),
+        )).toBeGreaterThan(1);
         for (const button of ['.hd-photo-prev', '.hd-photo-next']) {
           await expect(page.locator(button)).toBeVisible();
           await expect(page.locator(button)).toHaveCSS('opacity', '1');
@@ -267,6 +293,7 @@ export async function mobileCampaignEffects(browser, origin) {
         `Effects: ${width}px swipe/hover, no ticker, scroll endpoints and reduced motion passed.`,
       );
     } finally {
+      release();
       await page.close();
     }
   }

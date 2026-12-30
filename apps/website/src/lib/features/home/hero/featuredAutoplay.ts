@@ -1,6 +1,12 @@
 import { hasKeyboardFocus } from './featuredKeyboardFocus';
 
-type Options = { count: number; revision: number; ready: boolean; next: () => void };
+type Options = {
+  count: number;
+  revision: number;
+  ready: boolean;
+  next: () => void;
+  prepareNext?: () => void;
+};
 
 /** One full viewing interval after entry, each selection and every return to the card. */
 export function featuredAutoplay(node: HTMLElement, initial: Options) {
@@ -19,7 +25,7 @@ export function featuredAutoplay(node: HTMLElement, initial: Options) {
   const sync = () => {
     if (destroyed) return;
     cancel();
-    const image = node.querySelector<HTMLImageElement>('.hd-photo img');
+    const image = node.querySelector<HTMLImageElement>('.hd-photo img:not([aria-hidden])');
     // An already visible image can be loaded while the next one is still decoding.
     // Wait for the requested entry to be displayed before starting its interval.
     const loaded = options.ready && !!image?.complete && image.naturalWidth > 0;
@@ -29,6 +35,9 @@ export function featuredAutoplay(node: HTMLElement, initial: Options) {
     node.dataset.presentationPaused = String(paused || !loaded || !entered);
     node.dataset.carouselEntered = String(introDone);
     node.dataset.carouselPaused = String(paused || !loaded || !introDone);
+    if (options.count > 1 && entered && loaded && visible && !document.hidden) {
+      options.prepareNext?.();
+    }
     if (options.count > 1 && entered && introDone && loaded && !paused) {
       timer = setTimeout(() => {
         timer = undefined;
@@ -47,7 +56,11 @@ export function featuredAutoplay(node: HTMLElement, initial: Options) {
       }, 4000);
     }
   };
-  const afterInput = () => queueMicrotask(sync);
+  const afterInput = (event: Event) => {
+    // A speculative load must not restart the current car's four seconds.
+    if ((event.target as Element | null)?.classList?.contains('featured-photo-buffer')) return;
+    queueMicrotask(sync);
+  };
   const enter = (event: PointerEvent) => {
     pointerInside = event.pointerType !== 'touch' && pointer.matches;
     sync();
