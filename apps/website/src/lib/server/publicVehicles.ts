@@ -1,5 +1,4 @@
-import { env } from '$env/dynamic/private';
-import { PUBLIC_BACKEND_URL } from '$env/static/public';
+import { publicRead } from './publicRead';
 import { unavailableVehicleSchema } from '../unavailableVehicle';
 import {
   emptyStock,
@@ -10,18 +9,8 @@ import {
   type PublicVehicle,
 } from '../publicVehicles';
 
-// Native server fetch intentionally avoids SvelteKit credential forwarding and CRM auth helpers.
-export async function publicRequest(path: string, headers: Record<string, string> = {}) {
-  return fetch(
-    new URL(`/api/public/vehicles${path}`, env.INTERNAL_BACKEND_URL || PUBLIC_BACKEND_URL),
-    {
-      headers: { accept: 'application/json', ...headers },
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(8000),
-    },
-  );
+export function publicRequest(path: string, headers: Record<string, string> = {}) {
+  return publicRead(`/api/public/vehicles${path}`, headers);
 }
 export async function loadPublicStock(params: URLSearchParams): Promise<PublicStock> {
   // Enforce the dependency even if the public API is deployed independently.
