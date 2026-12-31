@@ -1,3 +1,4 @@
+import { isHomePhotoSpacer } from './homePhotoPriority';
 import { catalogPlaceholder } from './localAssets';
 
 type Source = {
@@ -38,7 +39,8 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
   let displayed = node.complete && node.naturalWidth > 0 ? node.currentSrc || node.src : '';
   let restoreSnapshot: (() => void) | undefined;
   function setPhotoReady(ready: boolean) {
-    if (source.hideUntilLoaded) node.toggleAttribute('data-photo-ready', ready);
+    if (source.hideUntilLoaded)
+      node.toggleAttribute('data-photo-ready', ready && !isHomePhotoSpacer(node));
   }
   function clearTransition() {
     transition?.cancel();

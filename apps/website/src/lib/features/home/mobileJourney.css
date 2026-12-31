@@ -33,12 +33,11 @@
     padding-inline: 0;
   }
   .design.site.site-home .home-hero .hd-landscape {
-    mask-image: linear-gradient(transparent, black 12%, black 70%, transparent 98%);
+    mask-image: linear-gradient(transparent, black 8%, black 70%, transparent 97%);
   }
   .design.site.site-home:not(.dark) .home-hero .hd-landscape {
-    mask-image: linear-gradient(black 34%, transparent 68%);
+    mask-image: linear-gradient(black 30%, transparent 66%);
   }
-  .design.site.site-home:not(.dark) .home-hero .hd-landscape img { opacity: .7; }
   .design.site.site-home:not(.dark) .home-hero :is(h1, .hd-title-line, .hd-town) {
     color: #fff;
     text-shadow: 0 1px 5px #0006;

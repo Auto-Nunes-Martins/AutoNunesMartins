@@ -13,7 +13,7 @@ function gate() {
 }
 
 // Run with "node test/heroLayout.browser.mjs --featured-entry" against the local build.
-export async function checkFeaturedEntry(browser, origin, photo, delayHighlights) {
+export async function checkFeaturedEntry(browser, origin, photo, delayHighlights, setPhotoVersion) {
   for (const width of [1440, 390]) {
     const mobile = width === 390;
     const context = await browser.newContext({
@@ -25,6 +25,7 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     try {
+      setPhotoVersion('a');
       for (const phase of ['cold', 'reload']) {
         const scripts = gate();
         const picture = gate();
@@ -41,7 +42,12 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
         await page.route('**/*', routeTraffic);
         try {
           if (phase === 'cold') await page.goto(origin, { waitUntil: 'commit' });
-          else await page.reload({ waitUntil: 'commit' });
+          else {
+            // WebKit can reuse a decoded mobile cover without a request, even
+            // with interception enabled. A new version forces a real slow reload.
+            setPhotoVersion('b');
+            await page.reload({ waitUntil: 'commit' });
+          }
           const card = page.locator('.hd-feature[role="region"]');
           const photoStage = card.locator('.hd-photo-stage');
           const image = card.locator('.hd-photo img').first();
@@ -56,7 +62,7 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           await expect(image).toHaveCSS('object-position', crop);
           const visible = (node) =>
             node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-          assert.equal(await image.evaluate((node) => node.naturalWidth), 0);
+          assert.equal(await image.evaluate((node) => node.naturalWidth), 0, `${width}px ${phase}: gated photo`);
           assert.equal(
             await image.evaluate(visible),
             false,
@@ -80,11 +86,26 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           assert.equal(await surface.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
           assert.equal(await roof(), '""');
           await page.emulateMedia({ reducedMotion: 'no-preference' });
+          // Keep the request gated until the mark has actually been painted.
+          // This also exercises the initial HTML before hydration.
+          await surface.evaluate(el => {
+            window.arrivals = [];
+            el.addEventListener('animationend', event => {
+              if (['photo-arrival', 'roof-exit'].includes(event.animationName))
+                window.arrivals.push([event.animationName, event.elapsedTime]);
+            });
+          });
+          await expect.poll(() => surface.evaluate(el =>
+            el.getAnimations({ subtree: true }).some(a =>
+              a.animationName === 'roof-reflection' && a.currentTime > 140),
+          )).toBe(true);
           picture.release();
           await expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
           await expect.poll(() => photoStage.evaluate(visible)).toBe(true);
           await expect.poll(() => image.evaluate(visible)).toBe(true);
           await expect.poll(roof).toBe('none');
+          await expect.poll(() => page.evaluate(() => window.arrivals.slice().sort()))
+            .toEqual([['photo-arrival', .18], ['roof-exit', .18]]);
           const pose = () =>
             image.evaluate((node) => {
               const style = getComputedStyle(node);
@@ -155,7 +176,8 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
           '1',
         );
       }
-      // Keep a slower glint on a missing photo, without suggesting another network request.
+      // A failed cover retains a still mark with or without reduced motion.
+      setPhotoVersion('c');
       await page.route('**/photos/**', route =>
         new URL(route.request().url()).pathname.endsWith('/access') ? route.continue() : route.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
@@ -164,13 +186,13 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
       await expect(page.locator('.hd-photo-note')).toHaveCount(0);
       assert.ok(await missing.evaluate(el => {
         const mark = getComputedStyle(el, '::after');
-        return mark.content === '""' && Number(mark.opacity) > .5 &&
-          (mark.animationName === 'none' || (mark.animationName === 'roof-reflection' && mark.animationIterationCount === 'infinite'));
+        return mark.content === '""' && Number(mark.opacity) > .5 && mark.animationName === 'none';
       }));
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await expect.poll(() => missing.evaluate(el => {
         const mark = getComputedStyle(el, '::after');
-        return mark.animationName === 'roof-reflection' && parseFloat(mark.animationDuration) > 4;
+        return mark.content === '""' && mark.animationName === 'none' &&
+          !el.querySelector('img[data-photo-arrival]');
       })).toBe(true);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       assert.equal(await missing.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
@@ -178,6 +200,7 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
       // reveal the original photo without navigating or reloading the page.
       await page.unrouteAll({ behavior: 'wait' });
       await page.emulateMedia({ reducedMotion: 'no-preference' });
+      setPhotoVersion('d');
       await page.route('**/photos/**', route => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/access')) return route.continue();
@@ -192,9 +215,10 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
         img.complete && img.naturalWidth > 0 && img.currentSrc.includes('retry=1&') &&
         img.hasAttribute('data-photo-ready') && img.closest('article').dataset.photoBatch === 'shown',
       )).toBe(true);
-      assert.equal(await cover.evaluate(img =>
+      await expect.poll(() => cover.evaluate(img =>
         getComputedStyle(img.closest('.card-image'), '::before').animationName,
-      ), 'none');
+      )).toBe('none');
+      await expect(cover).toHaveCSS('opacity', '1');
       assert.deepEqual(errors, []);
       console.log(
         `Featured photo framing and entry passed at ${width}px on first visit and reload.`,

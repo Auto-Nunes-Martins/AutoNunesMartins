@@ -711,6 +711,29 @@ try {
         type,
         touchPoints: fraction == null ? [] : [{ x: x + railWidth * fraction, y: y + height / 2 }],
       });
+      assert.deepEqual(await rail.locator('.image').evaluateAll(nodes =>
+        nodes.map(el => getComputedStyle(el).scale)), Array(6).fill('none'));
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      // The visible artwork follows the finger without moving link bounds.
+      const scales = () => rail.evaluate(async row => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return [...row.querySelectorAll('a .image')].slice(0, 2).map(el => Number(getComputedStyle(el).scale));
+      });
+      const [full, edge] = await scales();
+      assert.equal(full, 1);
+      assert.ok(edge > .8 && edge < 1);
+      await touch('touchStart', .82);
+      await touch('touchMove', .64);
+      await touch('touchMove', .38);
+      const [left, right] = await scales();
+      assert.ok(left < full && left > edge && right > edge && right < full);
+      await touch('touchMove', .70);
+      const [returning, receding] = await scales();
+      assert.ok(returning > left && receding < right);
+      await touch('touchMove', .82);
+      await touch('touchEnd');
+      await page.waitForFunction(() => document.getElementById('service-photos').scrollLeft < 1);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       // A short deliberate drag should be sufficient in either direction.
       for (const [start, direction, index] of [[.64, -1, 1], [.32, 1, 0]]) {
         await touch('touchStart', start);

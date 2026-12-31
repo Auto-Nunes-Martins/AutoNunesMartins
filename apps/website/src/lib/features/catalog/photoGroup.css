@@ -9,7 +9,9 @@
 @media (scripting: enabled) {
   .public-card:not([data-photo-batch='shown']) .card-image,
   .public-card .card-image:has(picture > img:not([data-photo-ready])),
-  .photo-row .vehicle-photo:not([data-photo-batch='shown']),
+  .photo-row .vehicle-photo:not([data-photo-batch='shown']):where(:not(:has(canvas))),
+  .pending-card .card-image,
+  .pending-favorite[aria-busy='true'] .saved-placeholder,
   .campaign-photo:has(> img:not([data-photo-ready])),
   [data-featured-card] .hd-feature:not([data-featured-photo-ready]) .hd-photo {
     --roofline: '';
@@ -20,21 +22,24 @@
   .photo-row .vehicle-photo[data-photo-batch='waiting'] img { opacity: 0; }
 }
 
-/* Slow the glint once the photo is known to be unavailable. */
+/* A confirmed absence is a still mark, even while the fallback SVG
+   itself downloads. A saved archival photo may still replace it. */
+.photo-row .vehicle-photo[data-unavailable] { --roof-animation: none; }
+.saved-placeholder {
+  position: absolute;
+  inset: 0;
+  --roofline: '';
+  --roof-ink: var(--muted);
+}
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
 .hd-root[data-featured-card] .hd-photo-failed {
   --roof-ink: #a6a7ab;
-  --roof-cycle: 4.8s;
+  --roofline: '';
+  --roof-animation: none;
   --roof-width: min(58%, 270px);
   background:
     radial-gradient(ellipse 42% 3% at 50% 62%, #0007, transparent),
     radial-gradient(ellipse at 50% 70%, #34353a, #1d1e22 60%, #121315);
-}
-/* The generic SVG can be supplied in the HTML or after a failed request. */
-:is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo):has(img[src*="catalog-placeholder"]:not([aria-hidden="true"])),
-.hd-photo-failed, .pending-card .card-image {
-  --roofline: '';
-  --roof-animation: roof-reflection;
 }
 :is(.public-card .card-image, .photo-row .vehicle-photo, .campaign-photo, .hd-photo, .detail-thumbnails, .viewer-thumbnails) img[src*="catalog-placeholder"] {
   visibility: hidden;
@@ -52,7 +57,8 @@
 .hd-photo::after,
 .photo-row .vehicle-photo::before,
 :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before,
-.pending-card .card-image::before {
+.pending-card .card-image::before,
+.saved-placeholder::before {
   content: var(--roofline, none);
   position: absolute;
   left: 50%;
@@ -74,7 +80,7 @@
   background-position: 110% 0, center;
   opacity: .85;
 }
-.photo-row .vehicle-photo::before, .hd-photo::after { top: 50%; }
+.photo-row .vehicle-photo::before, .hd-photo::after, .saved-placeholder::before { top: 50%; }
 :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before {
   top: 50%;
   width: 75%;
@@ -83,8 +89,7 @@
   --roof-passes: 1;
 }
 :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]:has(img[src*="catalog-placeholder"])::before {
-  --roof-passes: infinite;
-  --roof-cycle: 4.8s;
+  --roof-animation: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .public-card .card-image::before,
@@ -92,16 +97,31 @@
   .hd-photo::after,
   .photo-row .vehicle-photo::before,
   :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]::before,
-  .pending-card .card-image::before {
-    animation: var(--roof-animation, none) var(--roof-cycle, 2.2s) linear var(--roof-passes, infinite);
+  .pending-card .card-image::before,
+  .saved-placeholder::before {
+    animation: var(--roof-animation, none) 2.2s linear var(--roof-passes, infinite);
   }
   @keyframes roof-reflection {
     0% { background-position: 114% 0, center; }
     74%, 100% { background-position: -14% 0, center; }
   }
-  .public-card[data-photo-batch='shown'] .card-image picture > img[data-photo-ready],
-  .photo-row .vehicle-photo[data-photo-batch='shown'] img {
-    animation: photo-arrival 280ms cubic-bezier(.2,.55,.3,1);
+
+  /* The ready gates stay in charge. Crossfade only when the loading mark
+     actually painted, and leave the gallery's main image alone. */
+  .public-card[data-photo-batch='shown'] .card-image picture > img[data-photo-ready][data-photo-arrival],
+  .photo-row .vehicle-photo[data-photo-batch='shown'] img[data-photo-arrival],
+  .campaign-photo > img[data-photo-ready][data-photo-arrival],
+  .hd-root[data-featured-card] .hd-feature[data-featured-photo-ready] .hd-photo img[data-photo-arrival]:not([aria-hidden]),
+  :is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed] img[data-photo-arrival] {
+    animation: photo-arrival 180ms ease-out;
   }
-  @keyframes photo-arrival { from { opacity: .22; } }
+  .public-card[data-photo-batch='shown'] .card-image:has(picture > img[data-photo-ready][data-photo-arrival])::before,
+  .photo-row .vehicle-photo[data-photo-batch='shown']:has(img[data-photo-arrival])::before,
+  .campaign-photo:has(> img[data-photo-ready][data-photo-arrival])::before,
+  .hd-feature[data-featured-photo-ready] .hd-photo:has(> img[data-photo-arrival]:not([aria-hidden]))::after {
+    content: '';
+    animation: roof-exit 180ms ease-out both;
+  }
+  @keyframes photo-arrival { from { opacity: 0; } }
+  @keyframes roof-exit { to { opacity: 0; } }
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ImageOff, RotateCcw, X } from 'lucide-svelte';
+  import { RotateCcw, X } from 'lucide-svelte';
   import type { SelectedVehicle } from '$lib/selectedVehicles';
   import SelectionPreview from '../catalog/SelectionPreview.svelte';
   let {
@@ -27,7 +27,7 @@
   <div class="pending-image">
     {#if identity?.preview}<SelectionPreview preview={identity.preview} />
     {:else if photo}<img src={photo} alt="" onerror={() => (failedPhoto = photo)} />
-    {:else}<ImageOff size={30} strokeWidth={1.2} aria-hidden="true" />{/if}
+    {:else}<span class="saved-placeholder" aria-hidden="true"></span>{/if}
     <button
       class="remove"
       type="button"

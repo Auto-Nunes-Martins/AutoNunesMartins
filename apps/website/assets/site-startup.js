@@ -4,6 +4,45 @@
 // app.html sets the document palette before this bundled script is inlined.
 // CSS uses that document state, independently of the SSR component's class.
 
+// Shared by pre-hydration covers and client-side navigation. Time the actual
+// loading mark, not the age of the page or the network request. An instant
+// cache hit has no mark yet. Never delay a load or animate another slide.
+if (typeof document.addEventListener === 'function') {
+  const waiting = new WeakMap();
+  // Keep the same start time when a streamed hero replaces its skeleton.
+  const owner = slot => slot.closest('.hd-root') || slot;
+  document.addEventListener('animationstart', event => {
+    if (event.animationName !== 'roof-reflection') return;
+    const slot = owner(event.target);
+    if (!waiting.has(slot)) waiting.set(slot, performance.now());
+  }, true);
+  document.addEventListener('load', event => {
+    const image = event.target;
+    if (image.tagName !== 'IMG' || !image.naturalWidth || image.hasAttribute('aria-hidden')) return;
+    if (image.currentSrc.startsWith('data:') || image.currentSrc.includes('catalog-placeholder')) return;
+    const slot = image.closest(
+      '.hd-photo, .card-image, .campaign-photo, .photo-row .vehicle-photo, ' +
+      ':is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]'
+    );
+    if (!slot || slot.hasAttribute('data-unavailable') || slot.closest('.ghost')) return;
+    const key = owner(slot);
+    const since = waiting.get(key);
+    if (since === undefined) return;
+    waiting.delete(key);
+    // Browsers can replay load after hydration, a responsive source change
+    // or a buffered carousel image becoming active.
+    if (image.hasAttribute('data-photo-ready') ||
+        image.closest('.hd-feature[data-featured-photo-ready], .vehicle-photo[data-photo-batch="shown"]')) return;
+    if (performance.now() - since >= 100 && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      image.setAttribute('data-photo-arrival', '');
+  }, true);
+  const finishArrival = event => {
+    if (event.animationName === 'photo-arrival') event.target.removeAttribute('data-photo-arrival');
+  };
+  document.addEventListener('animationend', finishArrival, true);
+  document.addEventListener('animationcancel', finishArrival, true);
+}
+
 // A cached or slowly streamed first photo can load before Svelte runs. Keep its
 // frame in the layout and reveal the two together as soon as the image is decoded.
 if (location.pathname === '/' && typeof document.addEventListener === 'function') {

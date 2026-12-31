@@ -3,7 +3,7 @@ import { cornerFacade } from '../sceneCombinations';
 export const heroBackdrop = {
   ...cornerFacade,
   focus: '50% 59%',
-  mobileFocus: '53% 42%',
+  mobileFocus: '22% 50%',
 } as const;
 
 // Allow for the entry animation's maximum 1.055 scale.

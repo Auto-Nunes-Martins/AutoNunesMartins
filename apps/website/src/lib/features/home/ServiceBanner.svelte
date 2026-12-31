@@ -7,21 +7,34 @@
   const sizes = '(max-width: 700px) 85vw, 520px';
   let rail: ReturnType<typeof magneticRail>;
   let position = $state({ progress: 0, steps: 0, previous: false, next: false });
+  // Measure the untransformed links only on resize. The last stop is shorter
+  // than the others, so use the real scroll range rather than the card index.
+  let geometry = $state<{ range: number; view: number; left: number; width: number }[]>([]);
   function serviceRail(row: HTMLDivElement) {
     rail = magneticRail(row, next => { position = next; }, 'firm');
-    // Only the photograph peeks from the next card on narrow screens.
-    const peek = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        entry.target.toggleAttribute('data-peek', entry.intersectionRatio < .65);
-      }
-    }, { root: row, threshold: .65 });
-    for (const card of row.children) peek.observe(card);
+    const cards = Array.from(row.querySelectorAll('a'));
+    const layout = new ResizeObserver(() => {
+      const view = row.clientWidth;
+      const range = row.scrollWidth - view;
+      geometry = cards.map(card => ({ range, view, left: card.offsetLeft, width: card.offsetWidth }));
+    });
+    layout.observe(row);
+    if (cards[0]) layout.observe(cards[0]);
     return {
       destroy() {
-        peek.disconnect();
+        layout.disconnect();
         rail.destroy();
       },
     };
+  }
+
+  function depth(index: number) {
+    const box = geometry[index];
+    if (!box?.width) return 0;
+    const left = box.left - position.progress * box.range;
+    const clipped = left < 0 ? left : Math.max(0, left + box.width - box.view);
+    // Signed so that the facing edges stay together during a reversal.
+    return Math.max(-1, Math.min(1, clipped / box.width));
   }
 </script>
 
@@ -41,9 +54,13 @@
   </div>
   <div class="photos" id="service-photos" use:serviceRail
     role="group" aria-labelledby="home-services-title">
-    {#each services as service}
+    {#each services as service, index}
+      {@const offset = depth(index)}
       {@const scene = serviceImages[service.slug]}
-      <a href={servicePath(service.slug)} aria-label={service.title} draggable="false">
+      <a href={servicePath(service.slug)} aria-label={service.title} draggable="false"
+        data-peek={Math.abs(offset) > .35 ? '' : undefined}
+        style:--depth={Math.abs(offset)}
+        style:--near-edge={offset < 0 ? 'right' : 'left'}>
         <span class="image">
           <picture style:--focus={scene.focus} style:--phone-focus={scene.mobile}>
             <source type="image/avif" srcset={scene.image.avifDesktop} {sizes} />
@@ -259,9 +276,25 @@
     img { object-position: var(--phone-focus); }
     .caption { font-size: clamp(18px, 5vw, 21px); }
   }
+  @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+    /* Only the artwork changes scale. The full link, snap stops and
+       vertical scrolling stay fixed. No timed easing behind the finger. */
+    .image {
+      transform-origin: var(--near-edge) center;
+      scale: calc(1 - .115 * var(--depth));
+    }
+    img { scale: calc(1 + .085 * var(--depth)); }
+    a:not(:focus-visible) :is(.caption, .line) {
+      transition: none;
+      translate: 0 calc(-16px * var(--depth));
+      opacity: clamp(0, 2.22 - 4 * var(--depth), 1);
+    }
+  }
   @media (max-width: 599px) {
     .photos { grid-auto-columns: min(calc(89% - 10px), 382px); }
-    a:global([data-peek]):not(:focus-visible) :is(.caption, .line) { opacity: 0; }
+    @media (prefers-reduced-motion: reduce) {
+      a[data-peek]:not(:focus-visible) :is(.caption, .line) { opacity: 0; }
+    }
   }
   @media (max-width: 359px) {
     .heading::after { background: transparent; }

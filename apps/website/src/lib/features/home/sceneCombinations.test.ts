@@ -5,9 +5,9 @@ import { roadScenes } from './roadScenes';
 import { cornerFacade } from './sceneCombinations';
 
 describe('shared facade backgrounds', () => {
-  it('uses the glazed corner on both sections with the original hero framing', () => {
+  it('uses the glazed corner on both sections with independent phone and desktop framing', () => {
     expect(cornerFacade).toMatchObject({ ...facade2, slug: 'esquina', width: 1024, height: 768 });
-    expect(heroBackdrop).toEqual({ ...cornerFacade, focus: '50% 59%', mobileFocus: '53% 42%' });
+    expect(heroBackdrop).toEqual({ ...cornerFacade, focus: '50% 59%', mobileFocus: '22% 50%' });
   });
 
   it('retains the independent AVIF and WebP responsive sources', () => {

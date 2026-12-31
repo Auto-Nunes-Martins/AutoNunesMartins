@@ -1,3 +1,4 @@
+import { isHomePhotoSpacer } from '../../homePhotoPriority';
 import './photoGroup.css';
 
 // Only covers participate. Promotional badges and other decorative images
@@ -12,9 +13,7 @@ export function photoGroup(root: HTMLElement) {
   function ready(img: HTMLImageElement) {
     if (!img.complete || !img.naturalWidth || !img.currentSrc) return false;
     if (img.closest('.vehicle-photo')) return true;
-    if (img.currentSrc.startsWith('data:image/svg+xml,') &&
-        img.parentElement?.querySelector('source[data-home-photo-priority]')) return false;
-    return img.hasAttribute('data-photo-ready');
+    return !isHomePhotoSpacer(img) && img.hasAttribute('data-photo-ready');
   }
 
   // Commit every ready cover in the same paint. A slow, lazy or failed
@@ -43,7 +42,8 @@ export function photoGroup(root: HTMLElement) {
     for (const img of order) {
       if (previous.has(img)) continue;
       const tile = img.closest<HTMLElement>('.public-card, .vehicle-photo')!;
-      if (fadeSlots) {
+      // A settled missing cover should not pulse like a newly arrived photo.
+      if (fadeSlots && !tile.hasAttribute('data-unavailable') && !img.src.includes('catalog-placeholder')) {
         tile.animate([{ opacity: .46 }, { opacity: 1 }], {
           duration: 310, easing: 'cubic-bezier(.2,.55,.3,1)',
         });

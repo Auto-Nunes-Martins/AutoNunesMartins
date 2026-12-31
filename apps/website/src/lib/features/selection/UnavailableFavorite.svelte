@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ImageOff, X } from 'lucide-svelte';
+  import { X } from 'lucide-svelte';
   import type { SelectedVehicle } from '$lib/selectedVehicles';
   let {
     entry,
@@ -26,9 +26,7 @@
         onerror={() => (failedPhoto = photo)}
       />
     {:else}
-      <span role="img" aria-label="Sem fotografia disponível"
-        ><ImageOff size={23} strokeWidth={1.3} aria-hidden="true" /></span
-      >
+      <span class="saved-placeholder" role="img" aria-label="Sem fotografia disponível"></span>
     {/if}
   </div>
   <div class="saved-identity">
@@ -59,6 +57,7 @@
     border-bottom: 1px solid var(--line);
   }
   .saved-photo {
+    position: relative;
     width: 112px;
     height: 84px;
     border-radius: 4px;
@@ -70,12 +69,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-  }
-  .saved-photo span {
-    display: grid;
-    place-items: center;
-    height: 100%;
-    color: var(--muted);
   }
   h3 {
     font-size: 16px;

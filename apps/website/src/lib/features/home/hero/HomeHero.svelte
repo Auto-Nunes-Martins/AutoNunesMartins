@@ -548,16 +548,24 @@
   }
   @media (max-width: 700px) {
     .hd-root.hd-featured[data-home-hero] .curves picture[data-photo="esquina"]::after {
-      background: linear-gradient(110deg, #090a0dce, #090a0d8c 50%, #090a0d4d),
-        linear-gradient(0deg, #090a0dee, transparent 58%);
+      background: linear-gradient(92deg, #090b10c4, #090b109c 55%, #090a0d38 82%),
+        linear-gradient(0deg, #090a0de6 22%, transparent 72%);
     }
     .hd-root.hd-featured .curves picture {
       background: #0c0c0e;
     }
-    .hd-root.hd-featured .curves img {
+    /* Anchor the corner sign (42% down the facade) beside the title.
+       Base the crop on the stable viewport, independent of the address bar. */
+    .hd-root.hd-featured[data-home-hero] .curves picture[data-photo="esquina"] img {
+      --facade-height: clamp(98vw, 109svh, 150vw);
       position: absolute;
-      top: -12%;
-      mask-image: linear-gradient(black 63%, transparent 96%);
+      height: var(--facade-height);
+      top: calc(var(--sign-line, 8%) - var(--facade-height) * .42);
+      mask-image: linear-gradient(black 74%, transparent 98%);
+      filter: saturate(.7) contrast(1.02) brightness(.98);
+    }
+    @media (min-height: 720px) and (max-aspect-ratio: 11/20) {
+      .hd-root .curves picture { --sign-line: 12%; }
     }
   }
   /* The tablet scroll cue sits above the copy when no list is open. */

@@ -43,19 +43,31 @@
     return `--focus-${device}:${focus};--fit-${device}:${fit === 'auto' ? 'var(--auto-fit, cover)' : fit};--zoom-${device}:${zoom};`;
   }
 
+  // A loaded image may select a new responsive candidate on resize. Only
+  // skip decoding when the same element still holds the decoded candidate.
+  const decoded = new WeakMap<HTMLImageElement, string>();
+  async function decodePhoto(image: HTMLImageElement) {
+    const candidate = image.currentSrc;
+    try {
+      await image.decode();
+    } catch {
+      if (!image.complete || !image.naturalWidth) return false;
+    }
+    if (!candidate || candidate !== image.currentSrc || !image.naturalWidth) return false;
+    decoded.set(image, candidate);
+    return true;
+  }
+
   function hydratePhoto(node: HTMLImageElement, options: Parameters<typeof photoFraming>[1]) {
     const framing = photoFraming(node, options);
     node.dataset.framingLive = '';
     // A cached image can finish before this node is connected on client navigation.
     if (node.complete && node.naturalWidth && !node.hasAttribute('aria-hidden')) {
-      void node
-        .decode()
-        .then(() => {
-          if (node.isConnected && !node.hasAttribute('aria-hidden')) {
-            node.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
-          }
-        })
-        .catch(() => {});
+      void decodePhoto(node).then((ready) => {
+        if (ready && node.isConnected && !node.hasAttribute('aria-hidden')) {
+          node.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
+        }
+      });
     }
     return framing;
   }
@@ -64,6 +76,9 @@
   );
   let pending = $state<Frame | undefined>();
   let outgoing = $state<Frame | undefined>();
+  // Keep the last viewed image beside the forward buffer. Backtracking
+  // needs neither a new request nor another decode on the fast path.
+  let previous = $state<Frame | undefined>();
   // After first paint the actual slot is known. Select the same candidate as
   // coverPhotoSizes before assigning srcset, even on a very slow connection.
   function slot(size?: PhotoDimensions, crop?: PhotoFraming) {
@@ -76,10 +91,10 @@
   // Reuse the keyed element for the next slide, including an in-flight download.
   // Never start a speculative request during a blend or while waiting for input.
   $effect(() => {
-    if (!ahead?.source || pending || outgoing || source !== displayed.source || ahead.source === source) return;
+    if (!ahead?.source || pending || outgoing || source !== displayed.source ||
+      ahead.source === source || ahead.source === previous?.source) return;
     pending = { ...ahead, slot: slot(ahead.dimensions, ahead.framing), alt: '', fallback: false };
   });
-  let transitioning: Frame | undefined;
   let crossfade: Animation | undefined;
   onDestroy(() => crossfade?.cancel());
   $effect(() => {
@@ -90,16 +105,18 @@
       // from its current opacity and commit the matching caption with it.
       const returning = outgoing?.source === source ? outgoing : undefined;
       const image = returning?.node;
-      const opacity = image ? 1 - Number(getComputedStyle(image).opacity) : 1;
-      crossfade?.cancel();
-      transitioning = undefined;
       if (returning && image) {
-        void show(returning, image, opacity);
+        void show(returning, image, 1 - Number(getComputedStyle(image).opacity));
         return;
       }
-      outgoing = undefined;
+      if (previous?.source === source) {
+        pending = previous;
+        previous = undefined;
+      }
       if (source !== displayed.source && pending?.source === source) {
         pending.alt = alt;
+        pending.framing = framing;
+        pending.dimensions = dimensions;
         const staged = pending.node;
         if (staged?.complete) {
           if (staged.naturalWidth) void ready(pending, staged);
@@ -117,35 +134,29 @@
     });
   });
   async function ready(frame: Frame, image: HTMLImageElement) {
-    try {
-      await image.decode();
-    } catch {
-      if (!image.complete || !image.naturalWidth) return;
-    }
+    if (decoded.get(image) !== image.currentSrc && !(await decodePhoto(image))) return;
     if (displayed === frame)
       image.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
-    if (pending !== frame || source !== frame.source || transitioning === frame) return;
+    if (pending !== frame || source !== frame.source) return;
     await show(frame, image);
   }
   async function show(frame: Frame, image: HTMLImageElement, opacity = 1) {
-    transitioning = frame;
+    crossfade?.cancel();
+    crossfade = undefined;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    previous = reduced && !displayed.fallback ? displayed : undefined;
     outgoing = reduced ? undefined : displayed;
     // Confirm the decoded entry once: photo, metadata, link and progress all
     // change in the same render. Only the old decorative layer fades away.
     displayed = frame;
     image.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
     pending = undefined;
-    transitioning = undefined;
     onfailure(frame.fallback);
     ondisplay(frame.source);
     await tick();
-    if (source !== frame.source || displayed !== frame || reduced) return;
-    const previous = image.parentElement?.querySelector<HTMLImageElement>(
-      '.featured-photo-outgoing',
-    );
-    if (!previous) return;
-    const fade = previous.animate([{ opacity }, { opacity: 0 }], {
+    const layer = outgoing?.node;
+    if (displayed !== frame || !layer || reduced) return;
+    const fade = layer.animate([{ opacity }, { opacity: 0 }], {
       duration: 240 * opacity,
       easing: 'cubic-bezier(.22,.62,.28,1)',
       fill: 'forwards',
@@ -157,6 +168,8 @@
       return;
     }
     if (crossfade !== fade) return;
+    fade.cancel();
+    previous = outgoing?.fallback ? undefined : outgoing;
     outgoing = undefined;
     crossfade = undefined;
   }
@@ -172,7 +185,7 @@
   }
 </script>
 
-{#each [...(outgoing ? [outgoing] : []), displayed, ...(pending ? [pending] : [])] as frame (frame.source)}
+{#each [...(outgoing ? [outgoing] : []), displayed, ...(pending ? [pending] : []), ...(previous ? [previous] : [])] as frame (frame.source)}
   {@const buffer = frame === pending && frame.source !== source}
   {@const framing = frame.fallback ? undefined : frame.framing}
   <img
@@ -210,8 +223,9 @@
     aria-hidden={frame !== displayed ? true : undefined}
     class:featured-photo-pending={frame === pending && !buffer}
     class:featured-photo-buffer={buffer}
+    class:featured-photo-retained={frame === previous}
     class:featured-photo-outgoing={frame === outgoing}
-    fetchpriority={buffer ? 'low' : 'high'}
+    fetchpriority={buffer || frame === previous ? 'low' : 'high'}
     decoding="async"
     onload={(event) => ready(frame, event.currentTarget as HTMLImageElement)}
     onerror={(event) => failed(frame, event.currentTarget as HTMLImageElement)}
@@ -240,6 +254,7 @@
       transform: scale(var(--zoom-mobile, 1));
     }
   }
+  img.featured-photo-retained,
   img.featured-photo-buffer,
   img.featured-photo-pending {
     position: absolute;

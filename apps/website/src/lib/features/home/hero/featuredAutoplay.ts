@@ -58,7 +58,8 @@ export function featuredAutoplay(node: HTMLElement, initial: Options) {
   };
   const afterInput = (event: Event) => {
     // A speculative load must not restart the current car's four seconds.
-    if ((event.target as Element | null)?.classList?.contains('featured-photo-buffer')) return;
+    const classes = (event.target as Element | null)?.classList;
+    if (classes?.contains('featured-photo-buffer') || classes?.contains('featured-photo-retained')) return;
     queueMicrotask(sync);
   };
   const enter = (event: PointerEvent) => {

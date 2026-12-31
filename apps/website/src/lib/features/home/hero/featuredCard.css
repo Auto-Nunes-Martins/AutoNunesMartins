@@ -129,8 +129,9 @@
   background: var(--red, #e30613);
 }
 .hd-root[data-featured-card] .hd-progress button.requested > span {
-  background: #fff;
-  scale: 1 1.35;
+  /* A partial mark acknowledges a slow request. Only the displayed car
+     gets a solid mark, in the same frame as the caption and link. */
+  background: linear-gradient(90deg, var(--red, #e30613) 32%, #ffffff66 32%);
 }
 @media (hover: hover) and (pointer: fine) {
   /* Grow only the mark so crossing a boundary never moves the next target. */
@@ -140,7 +141,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .hd-root[data-featured-card] .hd-progress button > span {
-    transition: scale 160ms ease-out, background-color 150ms ease;
+    transition: scale 160ms ease-out;
   }
 }
 .hd-root[data-featured-card] .hd-caption-stack {

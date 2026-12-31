@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { expect } from '@playwright/test';
 const origin = process.env.WEBSITE_URL || 'http://localhost:5173';
 const image = await readFile('static/images/about/preparation-demo-v1-960.webp');
 const output = path.resolve('.svelte-kit/saved-unavailable-review');
@@ -86,4 +87,87 @@ async function run(route,width,initialFailures) {
   console.log(`PASS ${route} ${width}px ${initialFailures?'all failures without prior data, retry success':'session identity/photo, all failures, retry success/unavailable'}, counts, removal, no retry loop`);
   await context.close();
 }
-try{for(const width of [1440,390])for(const route of ['favoritos','comparar'])for(const initial of [false,true]){if(process.env.RETRY_ROUTE&&process.env.RETRY_ROUTE!==route)continue;await run(route,width,initial);}}finally{await browser.close();}
+
+// Exercise both sides of the same view. Hold the lookup separately from
+// the photograph so a missing cover can never masquerade as an active one.
+async function photoStates(route, width) {
+  const compare = route === 'comparar';
+  const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width < 700 });
+  const lookup = Promise.withResolvers();
+  const cover = Promise.withResolvers();
+  const mark = el => {
+    const css = getComputedStyle(el, '::before');
+    return [css.content, css.animationName, Number(css.opacity) > .5];
+  };
+  try {
+    await page.addInitScript(({key, ids}) => {
+      localStorage.setItem(key, JSON.stringify(ids));
+      localStorage.setItem('anm-site-consent-v1', JSON.stringify({
+        preferences: false, ads: false, analytics: false, maps: false, expires: Date.now() + 600000,
+      }));
+    }, {
+      key: compare ? 'anm-comparison-v1' : 'anm-favorites-v1', ids: ids.slice(0, 2),
+    });
+    await page.route('**/*', async r => {
+      const url = new URL(r.request().url());
+      if (url.origin !== origin || r.request().method() !== 'GET') return r.abort();
+      if (url.pathname === '/comparar/dados') {
+        await lookup.promise;
+        return r.fulfill({ json: { items: [
+          { id: ids[0], status: 200, vehicle: vehicle(0), photoVersions: [version] },
+          { id: ids[1], status: 404, vehicle: null, unavailableVehicle: { ...unavailable(1), photo: null } },
+        ] } });
+      }
+      if (url.pathname.endsWith('/photos/0')) {
+        await cover.promise;
+        return r.fulfill({ body: image, contentType: 'image/webp', headers: { 'x-photo-version': version } });
+      }
+      return r.continue();
+    });
+    await page.goto(origin + '/' + route, {waitUntil: 'domcontentloaded'});
+    const slot = i => page.locator(`[data-selection-id="${ids[i]}"]`);
+    const photo = i => compare ? slot(i) : slot(i).locator('.card-image');
+    const pending = ['""', 'roof-reflection', true];
+    const still = ['""', 'none', true];
+    await expect.poll(() => photo(1).evaluate(mark)).toEqual(pending);
+    const geometry = await photo(1).boundingBox();
+    lookup.resolve();
+    await expect(page.getByText('Já não disponível', { exact: true }).first()).toBeVisible();
+    const missing = compare ? slot(1) : slot(1).locator('.saved-placeholder');
+    await expect.poll(() => missing.evaluate(mark)).toEqual(still);
+    if (compare) {
+      const after = await missing.boundingBox();
+      assert.equal(after.width, geometry.width);
+      assert.equal(after.height, geometry.height);
+      assert.equal(await missing.evaluate(el => el.getAnimations({subtree:true}).length), 0);
+    }
+    await expect.poll(() => photo(0).evaluate(mark)).toEqual(pending);
+    await page.waitForTimeout(180);
+    cover.resolve();
+    await expect.poll(() => photo(0).evaluate(el =>
+      el.querySelector('img')?.naturalWidth > 0 && getComputedStyle(el, '::before').content === 'none',
+    )).toBe(true);
+    assert.deepEqual(await missing.evaluate(mark), still);
+    if (process.env.SELECTION_PHOTO_OUTPUT) {
+      if (!compare) await missing.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path: path.join(process.env.SELECTION_PHOTO_OUTPUT, `v2-luz-${route}-simulado-${width}.png`)});
+    }
+    console.log(`PASS ${route} ${width}px waiting, unavailable and decoded covers`);
+  } finally {
+    lookup.resolve();
+    cover.resolve();
+    await page.close();
+  }
+}
+try {
+  for (const width of [1440,390]) {
+    for (const route of ['favoritos','comparar']) {
+      if (process.env.RETRY_ROUTE && process.env.RETRY_ROUTE !== route) continue;
+      await photoStates(route, width);
+      for (const initial of [false,true]) await run(route, width, initial);
+    }
+  }
+} finally {
+  await browser.close();
+}

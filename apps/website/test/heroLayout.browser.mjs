@@ -278,8 +278,15 @@ try {
     await publicPerformance(browser, origin, vehicles[0].slug);
   }
   if (heroDeliveryCheck) await heroDelivery(browser, origin);
-  if (featuredEntryCheck)
-    await checkFeaturedEntry(browser, origin, photo, (gate) => (pendingHighlights = gate));
+  if (featuredEntryCheck) {
+    const original = vehicles[0].photos[0];
+    try {
+      await checkFeaturedEntry(browser, origin, photo, (gate) => (pendingHighlights = gate),
+        (version) => { vehicles[0].photos[0] = original.replace(/v=[^&]+/, 'v=' + version.repeat(64)); });
+    } finally {
+      vehicles[0].photos[0] = original;
+    }
+  }
   if (slowDeviceCheck) await slowDevices(browser, origin, vehicles[0].slug, photo);
   if (galleryRotationCheck) await galleryRotation(browser, origin, vehicles[0].slug);
   if (styleRecoveryCheck) await siteStyleRecovery(browser, origin);

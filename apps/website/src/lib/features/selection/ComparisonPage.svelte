@@ -250,7 +250,11 @@
             <td class="attribute-space" aria-hidden="true"></td>
             {#each visible as entry (entry.id)}
               <td>
-                <div class="vehicle-photo" data-selection-id={entry.id}>
+                <div
+                  class="vehicle-photo"
+                  data-selection-id={entry.id}
+                  data-unavailable={entry.status === 404 ? '' : undefined}
+                >
                   {#if entry.status === 0}<div class="pending-photo" aria-hidden="true"></div>
                   {:else if entry.vehicle}
                     {@const session = imageSessions.get(entry.id)!}
@@ -479,9 +483,6 @@
     margin-top: 8px;
     font-size: 13px;
     color: var(--muted);
-  }
-  .pending-photo {
-    background: var(--surface);
   }
   .pending-line {
     display: block;

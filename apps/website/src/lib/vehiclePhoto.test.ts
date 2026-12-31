@@ -5,6 +5,7 @@ import { vehiclePhoto } from './vehiclePhoto';
 // Exercise real event dispatch without requiring a browser for the action's state.
 class ImageNode extends EventTarget {
   src = '/viaturas/car-abcdef123456/photos/0';
+  currentSrc = '';
   complete = false;
   naturalWidth = 0;
   attributes = new Map<string, string>();
@@ -44,6 +45,23 @@ describe('vehicle photo fallback', () => {
       action: vehiclePhoto(node.asImage(), { src, srcset, hideUntilLoaded: true }),
     };
   }
+
+  it('waits for the real mobile cover after its transparent layout spacer loads', () => {
+    const node = new ImageNode();
+    Object.assign(node, { parentElement: { querySelector: () => ({}) } });
+    node.complete = true;
+    node.naturalWidth = 3;
+    node.currentSrc = 'data:image/svg+xml,%3Csvg%2F%3E';
+    const action = vehiclePhoto(node.asImage(), { src: node.src, hideUntilLoaded: true });
+    expect(node.attributes.has('data-photo-ready')).toBe(false);
+    node.dispatchEvent(new Event('load'));
+    expect(node.attributes.has('data-photo-ready')).toBe(false);
+    node.currentSrc = node.src;
+    node.naturalWidth = 800;
+    node.dispatchEvent(new Event('load'));
+    expect(node.attributes.has('data-photo-ready')).toBe(true);
+    action.destroy();
+  });
 
   it('keeps the responsive candidates and cancels pending recovery after a cover arrives', () => {
     const { node, src, srcset, action } = cover(503);

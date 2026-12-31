@@ -128,6 +128,9 @@ export async function mobileCampaignEffects(browser, origin) {
       if (mobile) {
         await hiddenDecor();
         const before = await photo.getAttribute('href');
+        const original = await photo.locator('img:not([aria-hidden])').elementHandle();
+        const marks = page.locator('.hd-progress button');
+        const selected = await marks.first().locator('span').evaluate(el => getComputedStyle(el).backgroundColor);
         // The action uses Touch Events on mobile (including WebKit), not pointer events.
         const rect = await photo.boundingBox();
         const touch = async (type, x) =>
@@ -164,6 +167,9 @@ export async function mobileCampaignEffects(browser, origin) {
         // A slow next image must not swallow a swipe back. Once released, the
         // warmed image must stay hidden until it is explicitly selected again.
         await expect(photo.locator('.featured-photo-pending')).toHaveCount(1);
+        await expect(marks.first()).toHaveAttribute('aria-pressed', 'true');
+        await expect(marks.nth(1)).toHaveAttribute('aria-pressed', 'false');
+        await expect(marks.nth(1).locator('span')).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
         await expect(photo).toHaveAttribute('href', before);
         const swipe = async (from, to) => {
           await touch('touchstart', rect.x + rect.width * from);
@@ -180,6 +186,21 @@ export async function mobileCampaignEffects(browser, origin) {
         await swipe(.8, .2);
         await expect(photo).not.toHaveAttribute('href', before);
         assert.ok(await warmed.evaluate(el => el === document.querySelector('.hd-photo img:not([aria-hidden])')));
+        // Return after the blend, then reverse during it. A decoded neighbour
+        // must be selected on release, without a new load or a pending frame.
+        await expect(photo.locator('.featured-photo-outgoing')).toHaveCount(0);
+        const verify = async (frame, i) => {
+          assert.ok(await frame.evaluate(el => el === document.querySelector('.hd-photo img:not([aria-hidden])')));
+          assert.deepEqual(await marks.nth(i).evaluate(el => [
+            el.getAttribute('aria-pressed'), getComputedStyle(el.firstElementChild).backgroundColor,
+          ]), ['true', selected]);
+          assert.equal(await photo.getAttribute('href'), await page.locator('.hd-caption:not(.hd-caption-sizing) a.hd-details').getAttribute('href'));
+          await expect(photo.locator('img[data-photo-arrival]')).toHaveCount(0);
+        };
+        await swipe(.2, .8);
+        await verify(original, 0);
+        await swipe(.8, .2);
+        await verify(warmed, 1);
         await hiddenDecor();
         await photo.focus();
         await hiddenDecor();
