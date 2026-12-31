@@ -1,11 +1,26 @@
 <script lang="ts">
+  import type { LayoutId } from './layouts';
+  import SelectionRail from './SelectionRail.svelte';
   import type { DashboardPayload } from '$lib/server/dashboard';
   import { formatEUR } from '$lib/utils/format';
   import Amount from '../sale/SaleSummaryAmount.svelte';
   import InfoTip from '../common/InfoTip.svelte';
   import VatSummary from './VatSummary.svelte';
   import type { Performance } from './performance';
-  let { report, data }: { report: Performance; data: DashboardPayload } = $props();
+  import BestSellers from './BestSellers.svelte';
+  let {
+    report,
+    data,
+    detail,
+    onSelect,
+    view='original',
+  }: {
+    view?:LayoutId;
+    report: Performance;
+    data: DashboardPayload;
+    detail: Performance['series'][number] | undefined;
+    onSelect: (key: string) => void;
+  } = $props();
   const totals = $derived(report.current);
   const pct = new Intl.NumberFormat('pt-PT', {
     maximumFractionDigits: 1,
@@ -14,10 +29,17 @@
   const expensesShare = $derived(
     totals.profit > 0 ? (totals.expenses / totals.profit) * 100 : null,
   );
+  let afterCosts = $state(false);
+  const margin = $derived(afterCosts ? totals.resultMargin : totals.margin);
+  const before = $derived(afterCosts ? report.previous?.resultMargin : report.previous?.margin);
+  const difference = $derived(
+    margin != null && before != null ? Math.round((margin - before) * 10) / 10 : null,
+  );
   const positive = $derived(Math.max(0, ...report.series.map((r) => r.result)));
   const negative = $derived(Math.max(0, ...report.series.map((r) => -r.result)));
   const span = $derived(positive + negative || 1);
   let hover = $state<string>();
+  let focus = $state<string>();
   let cursor = $state(0);
   function traverse(event: KeyboardEvent & { currentTarget: HTMLButtonElement }, index: number) {
     const last = report.series.length - 1;
@@ -30,13 +52,13 @@
       ?.querySelectorAll('button')
       [Math.max(0, Math.min(last, dest))]?.focus();
   }
-  const point = $derived(report.series.find((row) => row.key === hover));
+  const point = $derived(report.series.find((row) => row.key === (hover ?? focus ?? detail?.key)));
 </script>
 
-<div class="finances" class:no-tax={!data.fiscalVat}>
+<div data-design={view} class="finances" class:no-tax={!data.fiscalVat}>
   <article>
     <header>
-      <h3>Resultado após despesas</h3>
+      <h3>Resultado</h3>
       <InfoTip
         label="Cálculo do resultado"
         text="Lucro das vendas menos despesas operacionais do período. O lucro já inclui os custos das viaturas e as comissões líquidas."
@@ -46,6 +68,9 @@
     <strong class:loss={totals.result < 0}
       ><Amount value={formatEUR(totals.result)} subtle /></strong
     >
+    {#if expensesShare !== null}
+      <p>Despesas · {pct.format(expensesShare)}% do lucro</p>
+    {:else}<p>Lucro das vendas menos despesas operacionais</p>{/if}
     {#if positive || negative}
       <div class="history" role="group" aria-label="Resultado por {report.daily ? 'dia' : 'mês'}">
         {#each report.series as row, index}
@@ -55,14 +80,20 @@
             aria-label={row.title + ' · ' + formatEUR(row.result)}
             class:loss={row.result < 0}
             class:lit={point?.key === row.key}
-            onpointerenter={() => (hover = row.key)}
+            aria-pressed={detail?.key === row.key}
+            title={'Mostrar detalhe de ' + row.title}
+            onpointermove={() => (hover = row.key)}
             onpointerleave={() => (hover = undefined)}
             onfocus={() => {
+              hover = undefined;
               cursor = index;
-              hover = row.key;
+              focus = row.key;
             }}
-            onblur={() => (hover = undefined)}
-            onclick={() => (hover = row.key)}
+            onblur={() => (focus = undefined)}
+            onclick={() => {
+              focus = row.key;
+              onSelect(detail?.key === row.key ? '' : row.key);
+            }}
             ><i
               style:height={(Math.abs(row.result) / span) * 100 + '%'}
               style:bottom={((negative + Math.min(0, row.result)) / span) * 100 + '%'}
@@ -90,38 +121,50 @@
   </article>
   <article>
     <header>
-      <h3>Rentabilidade</h3>
+      <h3>Margem</h3>
       <InfoTip
         label="Margem das vendas"
-        text="Lucro das vendas dividido pela faturação. As despesas operacionais são descontadas apenas no resultado."
+        text="As margens comparam o lucro ou o resultado com a faturação. A variação em pontos percentuais é relativa ao período anterior."
+        note="Após despesas, o resultado por viatura distribui as despesas operacionais do período pelas viaturas vendidas."
       />
     </header>
-    <strong
-      ><Amount
-        value={totals.margin == null ? '—' : pct.format(totals.margin) + '%'}
-        subtle
-      /></strong
-    >
-    <p>Margem das vendas</p>
+    <div class="margin">
+      <strong class:loss={margin !== null && margin < 0}
+        ><Amount value={margin == null ? '—' : pct.format(margin) + '%'} subtle /></strong
+      >
+      {#if difference != null}<span
+          class:gain={difference > 0}
+          class:loss={difference < 0}
+          title={report.previousLabel}
+          >{difference > 0 ? '+' : ''}{pct.format(difference)} p.p.</span
+        >{/if}
+    </div>
+    {#if margin != null}
+      <div class="portion" aria-hidden="true" class:loss={margin < 0}>
+        <span style:transform={'scaleX(' + Math.min(1, Math.abs(margin) / 100) + ')'}></span>
+      </div>
+    {/if}
+    <div class="switch" role="group" aria-label="Cálculo da margem">
+      <SelectionRail value={afterCosts} />
+      <button onclick={() => (afterCosts = false)} aria-pressed={!afterCosts}>Só vendas</button>
+      <button onclick={() => (afterCosts = true)} aria-pressed={afterCosts}>Após despesas</button>
+    </div>
     <dl>
       <div>
         <dt>Preço médio</dt>
         <dd>{formatEUR(totals.ticket)}</dd>
       </div>
       <div>
-        <dt>Lucro por viatura</dt>
-        <dd>{formatEUR(totals.unitProfit)}</dd>
+        <dt>{afterCosts ? 'Resultado' : 'Lucro'} por viatura</dt>
+        <dd>
+          <Amount value={formatEUR(afterCosts ? totals.unitResult : totals.unitProfit)} subtle />
+        </dd>
       </div>
       <div>
         <dt>Comissões líquidas</dt>
         <dd>{formatEUR(totals.commission)}</dd>
       </div>
     </dl>
-    {#if expensesShare !== null}
-      <p class="costs">
-        As despesas representam <b>{pct.format(expensesShare)}%</b> do lucro das vendas.
-      </p>
-    {/if}
   </article>
   {#if data.fiscalVat}
     <article>
@@ -132,92 +175,147 @@
       />
     </article>
   {/if}
+  <article class="best"><BestSellers gallery={view==='galeria'} {report} {detail} {onSelect} /></article>
 </div>
 
 <style>
   .finances {
-    --figure: clamp(24px, 2.4cqi, 34px);
+    --figure: clamp(23px, 2.1cqi, 35px);
     display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .no-tax {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--dash-gap);
-    --inset: clamp(16px, 1.9cqi, 26px);
   }
   article {
     min-width: 0;
-    background: linear-gradient(145deg, var(--color-bg-2), transparent 65%), var(--color-bg-1);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    padding: var(--inset);
     display: flex;
     flex-direction: column;
+    padding-inline: clamp(14px, 1.75cqi, 32px);
+  }
+  article + article {
+    border-left: 1px solid var(--line);
   }
   article:first-child {
-    background: linear-gradient(135deg, var(--color-bg-3), transparent 76%), var(--color-bg-1);
+    padding-left: 0;
+  }
+  article:last-child {
+    padding-right: 0;
   }
   header,
   dl div,
   .hint {
     display: flex;
+    gap: 4px;
     align-items: center;
-    gap: 8px;
     justify-content: space-between;
   }
+  header {
+    min-height: 32px;
+  }
   h3 {
-    font: 620 15px/1.35 var(--font-sans);
+    font: 600 clamp(16px, 1.36cqi, 21px)/1.35 var(--font-sans);
     letter-spacing: -0.02em;
   }
   strong {
-    font: 720 var(--figure)/1.2 var(--font-sans);
-    letter-spacing: -0.04em;
-    margin-top: 12px;
+    font: 700 var(--figure)/1.22 var(--font-display);
+    letter-spacing: -0.02em;
+    margin-top: 9px;
     overflow-wrap: anywhere;
   }
   p,
   dt,
-  .hint {
+  .hint,
+  .margin span {
     color: var(--color-text-muted);
-    font: 500 13px/1.5 var(--font-sans);
+    font: 430 12px/1.45 var(--font-sans);
   }
   p {
     margin: 5px 0 0;
   }
-  .costs {
-    font-size: 12px;
-    margin-top: 14px;
+  .margin {
+    display: flex;
+    align-items: baseline;
+    gap: 2px 8px;
+    flex-wrap: wrap;
   }
+  .margin .gain {
+    color: var(--color-success);
+  }
+  .margin .loss {
+    color: var(--color-danger);
+  }
+  .portion {
+    height: 13px;
+    margin: 17px 0 4px;
+    background: var(--color-border);
+    mask-image: repeating-linear-gradient(to right, #000 0 3px, transparent 3px 5px);
+  }
+  .portion span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: currentColor;
+    transform-origin: left;
+  }
+  .portion.loss span {
+    background: var(--color-danger);
+  }
+  .history button[aria-pressed='true'] i {
+    opacity: 1;
+    color: var(--color-red-soft);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .portion span {
+      transition: transform 630ms var(--ease-brand);
+    }
+  }
+  .switch {
+    margin: 10px 0 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    border-bottom: 1px solid var(--line);
+  }
+  .switch button {
+    min-height: 38px;
+    font: 480 12px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .switch button:is(:hover, [aria-pressed='true']),
   b {
     color: var(--color-text);
   }
   dl {
     margin-top: auto;
-    padding-top: 16px;
+  }
+  .switch + dl div:first-child {
+    border-top: none;
   }
   dl div {
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--line);
     flex-wrap: wrap;
-    padding: 12px 0;
-    gap: 3px 8px;
+    padding: 11px 0;
+    gap: 3px 6px;
   }
   dl div:last-child {
     padding-bottom: 0;
   }
   dd {
-    font: 620 14px/1.35 var(--font-sans);
+    font: 500 13px/1.35 var(--font-sans);
     overflow-wrap: anywhere;
   }
   .history {
     position: relative;
     display: flex;
     align-items: stretch;
-    height: 72px;
-    margin-top: 24px;
-    color: var(--color-text);
+    height: 66px;
+    margin-top: 18px;
   }
   .quiet {
     display: grid;
     place-items: center;
-    min-height: 98px;
-    margin-top: 24px;
+    min-height: 95px;
     text-align: center;
   }
   .zero {
@@ -233,16 +331,19 @@
     flex: 1;
     min-width: 0;
     box-shadow: none;
-    border-radius: 4px;
+    border-radius: 0;
   }
   i {
     position: absolute;
-    width: min(64%, 32px);
+    width: min(60%, 31px);
     left: 50%;
     translate: -50% 0;
-    background: currentColor;
-    border-radius: 3px;
-    opacity: 0.7;
+    background: linear-gradient(
+      180deg,
+      currentColor,
+      color-mix(in srgb, currentColor 36%, transparent)
+    );
+    opacity: 0.8;
   }
   .lit {
     background: var(--color-interaction-hover);
@@ -251,27 +352,50 @@
     opacity: 1;
   }
   .loss {
-    color: var(--color-red-soft);
+    color: var(--color-danger);
   }
   .hint {
-    font-size: 12px;
+    font-size: 11px;
     min-height: 20px;
-    margin-top: 6px;
+    margin: 4px 0 12px;
   }
-  .no-tax {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  @container business (width < 1010px) {
+  @container business (width < 1080px) {
     .finances {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 32px;
     }
-    article:nth-child(3) {
+    article:nth-child(odd) {
+      padding-left: 0;
+      border-left: none;
+    }
+    article:nth-child(even) {
+      padding-right: 0;
+    }
+    .no-tax article:last-child {
       grid-column: 1/-1;
     }
   }
-  @container business (width < 670px) {
+  @container business (width < 560px) {
     .finances {
       grid-template-columns: minmax(0, 1fr);
+      row-gap: 18px;
+    }
+    .finances article {
+      padding: 0;
+      border-left: none;
+    }
+    .finances article + article {
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    .switch + dl {
+      padding-top: 10px;
+    }
+    .switch + dl div:first-child {
+      border-top: none;
+    }
+    .history {
+      height: 80px;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -279,10 +403,44 @@
     .zero,
     button {
       transition:
-        height 350ms var(--ease-brand),
-        bottom 350ms var(--ease-brand),
-        opacity 160ms,
-        background-color 160ms;
+        height 460ms var(--ease-brand),
+        bottom 460ms var(--ease-brand),
+        opacity 240ms,
+        background-color 240ms,
+        color 240ms;
     }
   }
+
+  .finances[data-design='galeria'] .best {border:0;padding:0;grid-column:1/-1;}
+  .finances[data-design='galeria'] {gap:clamp(18px,2.6cqi,40px) 0;}
+  @container business (width>=815px){
+    .finances[data-design='galeria']{grid-template-columns:repeat(3,minmax(0,1fr));}
+    .finances.no-tax[data-design='galeria']{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .finances[data-design='galeria'] article:nth-child(3):not(.best){border-left:1px solid var(--line);padding-left:clamp(14px,1.75cqi,32px);}
+    .finances[data-design='galeria'] article:nth-last-child(2){padding-right:0;}
+  }
+  @container business (width>=560px) and (width<815px) {
+    .finances[data-design='galeria'] article:nth-child(3) {grid-column:1/-1;}
+  }
+  .finances[data-design='pulso'] {gap:12px;}
+  .finances[data-design='pulso'] article {padding:clamp(18px,2cqi,38px);border:0;border-radius:var(--radius-card);background:var(--color-bg-2);}
+  .finances[data-design='pulso'] article:first-child {background:linear-gradient(125deg,color-mix(in srgb,var(--color-red-soft) 10%,var(--color-bg-2)),var(--color-bg-2));}
+  .finances[data-design='pulso'] .history button:not(.loss) i{background:linear-gradient(180deg,var(--color-red-soft),color-mix(in srgb,var(--color-red-soft) 18%,transparent));border-radius:3px 3px 0 0;}
+  .finances[data-design='pulso'] .portion {height:6px;mask-image:none;border-radius:100px;overflow:hidden;}
+  @container business (width>=815px){
+    .finances[data-design='pulso'] {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .finances[data-design='pulso'] .history {height:125px;}
+    .finances[data-design='pulso'] .history i{width:75%;max-width:60px;}
+    .finances[data-design='pulso'] strong{font-size:clamp(25px,3.8cqi,54px);font-weight:570;letter-spacing:-.04em;}
+    .finances[data-design='pulso'] .switch{margin-top:22px;}
+    .finances[data-design='pulso'] dl div{padding:14px 0;}
+    .finances[data-design='pulso'] dl dt,.finances[data-design='pulso'] p{font-size:14px;}
+    .finances[data-design='pulso'] dl dd{font-size:17px;}
+    .finances[data-design='pulso'] .portion{margin-top:30px;}
+    .finances[data-design='pulso'].no-tax article:last-child {grid-column:1/-1;}
+  }
+  .finances[data-design='panorama'] strong{font-size:clamp(30px,2.9cqi,50px);font-weight:600;}
+  .finances[data-design='panorama'] .portion {background:var(--color-border-strong);mask-image:repeating-linear-gradient(110deg,#000 0 4px,transparent 4px 7px);}
+  .finances[data-design='panorama'] .portion span{background:var(--color-red-soft);}
+  .finances[data-design='cockpit'] .history button:not(.loss) i {background:var(--color-red-soft);mask-image:repeating-linear-gradient(0deg,#000 0 5px,transparent 5px 7px);}
 </style>

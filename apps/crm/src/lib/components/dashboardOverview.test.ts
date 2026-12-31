@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import * as svelte from 'svelte';
+import * as motion from 'svelte/motion';
 import { readable } from 'svelte/store';
 // @ts-expect-error Compiler-generated server components use this runtime.
 import * as runtime from 'svelte/internal/server';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import * as week from './dashboard/week';
 import * as format from '$lib/utils/format';
 import * as taskPresentation from '$lib/components/task/presentation';
 import { linkedRow } from '$lib/lists/linkedRow';
@@ -34,8 +36,11 @@ function fromSource(source: string, file: string): OverviewComponent {
     const specifier = node.moduleSpecifier.text;
     let value: unknown;
     if (specifier === 'svelte/internal/server') value = runtime;
+    else if (specifier === './week') value = week;
     else if (specifier === 'svelte') value = svelte;
-    else if (['svelte/animate', 'svelte/transition', 'svelte/easing'].includes(specifier)) value = {};
+    else if (specifier === 'svelte/motion') value = motion;
+    else if (['svelte/animate', 'svelte/transition', 'svelte/easing'].includes(specifier))
+      value = {};
     else if (specifier === 'svelte-sonner') value = {};
     else if (specifier === '$lib/stores/reducedMotion') value = { reducedMotion: readable(false) };
     else if (specifier === 'lucide-svelte') value = new Proxy({}, { get: () => icon });
@@ -45,9 +50,11 @@ function fromSource(source: string, file: string): OverviewComponent {
         PUBLIC_BACKEND_URL: 'https://backend.example',
         PUBLIC_WEBSITE_URL: 'https://website.example',
       };
+    else if (specifier === '../vehicle/BrandLogo.svelte') value = {default:icon};
     else if (specifier === '@anm/types/richDescription') value = { descriptionPreviewNodes };
     else if (specifier === '@anm/types') value = { framingStyle, licensePlatePtSchema };
-    else if (specifier === '$lib/highlights/dashboardPhotoFraming') value = { dashboardPhotoFraming };
+    else if (specifier === '$lib/highlights/dashboardPhotoFraming')
+      value = { dashboardPhotoFraming };
     else if (specifier === '$lib/photos/publicVehiclePhoto') value = { publicVehiclePhotoUrl };
     else if (specifier === '$lib/utils/publicVehicleUrl') value = { publicVehicleUrl };
     else if (specifier === '$app/navigation') value = { invalidateAll: async () => {} };
@@ -68,7 +75,8 @@ function fromSource(source: string, file: string): OverviewComponent {
         activityStyle: () => ({ icon, color: 'var(--color-info)', label: 'Evento' }),
         activityContextText: () => null,
       };
-    else if (specifier === '$lib/photos/vehicleImage') value = { photoFallback: () => ({}), photoAttrs };
+    else if (specifier === '$lib/photos/vehicleImage')
+      value = { photoFallback: () => ({}), photoAttrs };
     else if (specifier.endsWith('.svelte'))
       value = {
         default: load(
@@ -136,9 +144,7 @@ describe('dashboard operational overview', () => {
                   : null,
                 availability: 'AVAILABLE',
                 photos: [path + (versioned ? `?v=${version}` : '')],
-                galleryFraming: [
-                  { desktop: { x: 24, y: 62 }, mobile: { x: 41, y: 70 } },
-                ],
+                galleryFraming: [{ desktop: { x: 24, y: 62 }, mobile: { x: 41, y: 70 } }],
               },
             },
           ],
@@ -259,7 +265,7 @@ describe('dashboard operational overview', () => {
     expect(html).not.toContain('Dado antigo');
     expect(html).not.toContain('Sem tarefas a pedir atenção');
   });
-  it('limits the compact preview to four actionable tasks while keeping full management available', () => {
+  it('includes all loaded actionable tasks while keeping full management available', () => {
     const items = Array.from({ length: 7 }, (_, index) => ({
       id: `task-${index}`,
       title: `Trabalho ${index}`,
@@ -270,9 +276,9 @@ describe('dashboard operational overview', () => {
       assignee: null,
     }));
     const html = render(component('TodayTasks'), { props: { currentUserId: 'me', items } }).body;
-    expect(html.match(/aria-label="Concluir tarefa:/g)).toHaveLength(4);
+    expect(html.match(/aria-label="Concluir tarefa:/g)).toHaveLength(6);
     expect(html).not.toContain('/tarefas/task-0/editar');
-    expect(html).not.toContain('/tarefas/task-5/editar');
+    expect(html).toContain('/tarefas/task-5/editar');
     expect(html).toContain('Ver todas');
     expect(html).toContain('Atualizar tarefas');
   });
@@ -308,26 +314,29 @@ describe('dashboard operational overview', () => {
       expect(content).toContain(expected);
     expect(html).toContain('/viaturas/stock-car');
   });
-  it('keeps activity text, actor and navigation in the recent activity overview', () => {
-    const html = render(component('RecentActivityFeed'), {
-      props: {
-        items: [
-          {
-            id: 'event',
-            type: 'VEHICLE_UPDATED',
-            entityType: 'vehicle',
-            entityId: 'stock-car',
-            message: 'Fotografias e anúncio atualizados',
-            createdAt: new Date(Date.now() - 300000).toISOString(),
-            actor: { id: 'test-user', name: 'Utilizador de teste' },
-          },
-        ],
-      },
-    }).body;
-    const content = text(html);
-    expect(content).toContain('Fotografias e anúncio atualizados');
-    expect(content).toContain('Utilizador de teste');
-    expect(content).toMatch(/5\s?min/i);
-    expect(html).toContain('/viaturas/stock-car');
-  });
+  it.each(['RecentActivityFeed', 'ActivityTimeline'])(
+    'keeps activity text, actor and navigation in %s',
+    (name) => {
+      const html = render(component(name), {
+        props: {
+          items: [
+            {
+              id: 'event',
+              type: 'VEHICLE_UPDATED',
+              entityType: 'vehicle',
+              entityId: 'stock-car',
+              message: 'Fotografias e anúncio atualizados',
+              createdAt: new Date(Date.now() - 300000).toISOString(),
+              actor: { id: 'test-user', name: 'Utilizador de teste' },
+            },
+          ],
+        },
+      }).body;
+      const content = text(html);
+      expect(content).toContain('Fotografias e anúncio atualizados');
+      expect(content).toContain('Utilizador de teste');
+      expect(content).toMatch(/5\s?min/i);
+      expect(html).toContain('/viaturas/stock-car');
+    },
+  );
 });

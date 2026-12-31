@@ -568,12 +568,6 @@
     letter-spacing: 0;
     text-transform: none;
   }
-  .vehicle-detail :global(.vehicle-deletion) {
-    --status-fade-strength: 6%;
-    padding: var(--record-pad);
-  }
-  .vehicle-detail :global(.vehicle-deletion p) { max-width: 94ch; font-size: 13px; }
-  .vehicle-detail :global(.vehicle-deletion h2) { font-size: 15px; font-weight: 650; color: color-mix(in oklab, var(--status-foreground) 95%, var(--color-text)); }
   .sale-information { padding: var(--record-pad); overflow-wrap: anywhere; }
   .vehicle-actions :global(.crm-action) {
     font-weight: 600;

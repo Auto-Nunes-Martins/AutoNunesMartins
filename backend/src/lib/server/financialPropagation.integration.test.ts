@@ -129,11 +129,22 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   expect(other.receipts).toHaveLength(1);
   expect(other.receipts[0]).toMatchObject({amount:'29.99',recordedByName:'Admin',reference:'Teste'});
   expect(receiptBalance(other.salePrice,'0',other.financeExpected,other.receipts).remaining).toBe(1997001);
+  const pending = await chart();
+  expect(pending.analytics?.days.find((d) => d.key === '2025-12-15')).toMatchObject({
+    count: 2, revenue: 40000, received: 1029.99, due: 34970.01, unreviewed: 0,
+  });
+  expect(pending.salesChart.received?.[10]).toBe(1029.99);
+  expect(pending.salesChart.due?.[10]).toBe(34970.01);
   await recordReceipt(second.id,{...partial,id:'108dfbc3-c2ab-4e9e-9fd8-2139be035847',payer:'LENDER',amount:'2000.01'},{id:'admin',name:'Admin'});
   await recordReceipt(second.id,{...partial,id:'298df56d-b4f5-46e7-9c7d-fd00294d6077',amount:'17970.00'},{id:'admin',name:'Admin'});
   const settled = (await getSaleById(second.id))!;
   expect(receiptBalance(settled.salePrice,'0',settled.financeExpected,settled.receipts))
     .toMatchObject({paid:2000000,remaining:0,customerRemaining:0,lenderRemaining:0});
+  const updated = await chart();
+  expect(updated.salesChart.received?.[10]).toBe(21000);
+  expect(updated.salesChart.due?.[10]).toBe(15000);
+  await db.query('UPDATE "SaleReceipt" SET "voidedAt" = NOW() WHERE id = $1', [partial.id]);
+  expect((await chart()).salesChart.due?.[10]).toBe(15029.99);
 });
 
 it('distinguishes an empty opening account from sales created without receipt information', async () => {
@@ -145,9 +156,50 @@ it('distinguishes an empty opening account from sales created without receipt in
   expect(saved).toMatchObject({receiptsReviewed:true,receipts:[],financeExpected:null});
   expect(receiptBalance(saved.salePrice,'0',saved.financeExpected,saved.receipts))
     .toMatchObject({remaining:321009,paid:0,lenderRemaining:null});
+  const data = await chart();
+  expect(data.salesChart.unreviewed?.[10]).toBe(1);
+  expect(data.salesChart.due?.[10]).toBe(3210.09);
 });
 
 describe('real financial services → isolated PostgreSQL → dashboard, lists, customers and public stock', () => {
+  it('totals all priced available vehicles past the stock alert, beyond the six preview rows', async () => {
+    await db.exec(`INSERT INTO "Vehicle"
+      ("id","brand","model","year","fuel","mileage","purchasePrice","salePrice","status","acquisitionDate","updatedAt")
+      SELECT 'aged-' || i, 'Renault', 'Clio', 2020, 'DIESEL', 12000, 8000, 10000.25, 'AVAILABLE', '2025-10-10', NOW()
+      FROM generate_series(1, 5) AS i;
+      INSERT INTO "Vehicle"
+      ("id","brand","model","year","fuel","mileage","purchasePrice","salePrice","status","acquisitionDate","updatedAt") VALUES
+      ('recent','Ford','Fiesta',2022,'DIESEL',15000,6000,9500,'AVAILABLE','2026-01-21',NOW()),
+      ('unpriced','Ford','Focus',2020,'DIESEL',15000,6000,NULL,'AVAILABLE','2025-08-21',NOW()),
+      ('reserved','Ford','Focus',2020,'DIESEL',15000,6000,8500,'RESERVED','2025-08-21',NOW());`);
+    const data = await chart();
+    expect(data.stockAged).toHaveLength(6);
+    expect(data.alerts.stockAged).toBe(8);
+    expect(data.analytics?.stock.find((row) => row.status === 'AVAILABLE')).toMatchObject({
+      count: 9,
+      ages: [1, 0, 0, 8],
+      priced: 8,
+      value: '80501.25',
+      agedPriced: 7,
+      agedValue: '71001.25',
+    });
+    expect(data.analytics?.stock.find((row) => row.status === 'RESERVED')?.ages).toEqual([0, 0, 0, 1]);
+  });
+
+  it('uses the same open, assigned and overdue criteria as the opportunity list', async () => {
+    await db.exec(`INSERT INTO "User" ("id","clerkId","email","name","deactivatedAt")
+      VALUES ('old','old','old@example.test','Old',NOW());
+      INSERT INTO "Task" (id, title, "dueDate", status, "updatedAt") VALUES
+      ('late','A','2026-01-24','TODO',NOW()), ('done','B','2026-01-01','DONE',NOW()),
+      ('today','C','2026-01-25','IN_PROGRESS',NOW());
+      INSERT INTO "OpportunityStage" (id, name, position) VALUES ('s','Novo',5);
+      INSERT INTO "Opportunity" (id, "buyerName", subject, "ownerId", "stageId", "taskId", state) VALUES
+      ('a','A','A','admin','s','late','OPEN'), ('b','B','B','old','s','done','OPEN'),
+      ('c','C','C',NULL,'s','today','OPEN'), ('d','D','D','admin','s',NULL,'LOST');`);
+    expect((await chart()).opportunities).toEqual({ open: 3, mine: 1, unassigned: 2, overdue: 1 });
+    expect((await loadDashboard('another', now)).opportunities?.mine).toBe(0);
+  });
+
   it('uses the sale price for the website and campaign catalogue and protects an active discount', async () => {
     await updateVehicle('A', { salePrice: '18000' }, actor);
     expect((await readCampaignEditor(mocks.db)).candidates.find((v) => v.id === 'A')?.price).toBe(

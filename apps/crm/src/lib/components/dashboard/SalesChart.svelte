@@ -1,55 +1,95 @@
 <script lang="ts">
-  import { ChartColumn, ChartSpline, ChevronLeft, ChevronRight } from 'lucide-svelte';
+  import { X, MousePointer2 } from 'lucide-svelte';
   import { salesChartGeometry } from './salesChartGeometry';
-  import { metrics, metricValue, type Metric, type Performance } from './performance';
+  import { chartMoney, metrics, metricValue, type Metric, type Performance } from './performance';
+  let {
+    report,
+    metric,
+    detailKey,
+    mode,
+    active,
+    onPreview,
+    onPick,
+  }: {
+    report: Performance;
+    metric: Metric;
+    detailKey: string;
+    mode: 'Combinado' | 'Linhas' | 'Barras';
+    active: number;
+    onPreview: (key: string) => void;
+    onPick: (key: string) => void;
+  } = $props();
 
-  let { report, metric }: { report: Performance; metric: Metric } = $props();
-  const id = $props.id();
-  let bars = $state(false);
-  let picked = $state('');
-  let hover = $state('');
+  const shadeId = $props.id();
   const series = $derived(report.series);
-  let compare = $state(true);
-  const values = $derived(series.map((row) => row[metric]));
+  let compare = $state(false);
+  let cumulative = $state(false);
+  function points(amounts: number[]) {
+    if (!cumulative) return amounts;
+    let cents = 0;
+    return amounts.map((n) => {
+      cents += Math.round(n * 100);
+      return cents / 100;
+    });
+  }
+  const formatPoint = (value: number) =>
+    metric === 'count' ? metricValue('count', value) : chartMoney(value);
+  let plotWidth = $state(600);
+  // Keep the first and last dates visible and space out the intermediate ticks.
+  const tickIndexes = $derived.by(() => {
+    const last = series.length - 1;
+    const intervals = Math.max(1, Math.min(last, Math.floor(plotWidth / (report.daily ? 38 : 46))));
+    return new Set(
+      Array.from({ length: intervals + 1 }, (_, i) => Math.round((i * last) / intervals)),
+    );
+  });
+  let readoutWidth = $state(96);
+  const values = $derived(points(series.map((row) => row[metric])));
   const former = $derived(
-    compare ? series.flatMap((row) => (row.comparison ? [row.comparison[metric]] : [])) : [],
+    compare
+      ? points(series.flatMap((row) => (row.comparison ? [row.comparison[metric]] : [])))
+      : [],
   );
-  const chart = $derived(salesChartGeometry(values, former));
-  const reference = $derived(salesChartGeometry(former, values));
+  const chart = $derived(salesChartGeometry(values, former, 60));
+  const reference = $derived(salesChartGeometry(former, values, 60));
   const selected = $derived.by(() => {
-    const index = series.findIndex((row) => row.key === picked);
+    const index = series.findIndex((row) => row.key === detailKey);
     return index >= 0 ? index : series.length - 1;
   });
-  const active = $derived(
-    hover && series.some((row) => row.key === hover)
-      ? series.findIndex((row) => row.key === hover)
-      : selected,
-  );
+
   const row = $derived(series[active]!);
+  const empty = $derived(!values.some(Boolean));
   const metricLabel = $derived(metrics.find(([key]) => key === metric)![1]);
   const floor = $derived(chart.ticks.at(-1)!);
   const zero = $derived((-floor * 100) / (chart.ceiling - floor));
-  const empty = $derived(series.every((point) => point[metric] === 0));
-  const scale = $derived(Math.max(Math.abs(floor), chart.ceiling));
-  const divisor = $derived(scale >= 1000000 ? 1000000 : scale >= 1000 ? 1000 : 1);
+  const value = $derived(report.current[metric]);
+  const previous = $derived(report.previous?.[metric]);
+  const change = $derived(
+    previous ? Math.round(((value - previous) * 1000) / Math.abs(previous)) / 10 : null,
+  );
+  const pct = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 1 });
   function axis(n: number) {
-    if (!n) return '0';
-    return (
-      (n / divisor).toLocaleString('pt-PT', { maximumFractionDigits: 3 }) +
-      (divisor === 1000000 ? ' M' : divisor === 1000 ? ' k' : '')
-    );
+    const scale = Math.max(Math.abs(floor), chart.ceiling);
+    if (metric === 'count') return metricValue(metric, n);
+    if (n && scale >= 1000000) return (n / 1000000).toLocaleString('pt-PT') + ' M €';
+    return chartMoney(n);
   }
   function select(index: number) {
-    hover = '';
-    picked = series[Math.max(0, Math.min(series.length - 1, index))]!.key;
+    onPreview('');
+    onPick(series[Math.max(0, Math.min(series.length - 1, index))]!.key);
   }
+  let touchStart: { x: number; y: number } | null = null;
   function pointAt(event: PointerEvent & { currentTarget: EventTarget & HTMLDivElement }) {
     const rect = event.currentTarget.getBoundingClientRect();
     const i = Math.floor(((event.clientX - rect.left) / rect.width) * series.length);
-    if (event.buttons === 1) select(i);
-    else if (event.pointerType === 'mouse') hover = series[i]?.key ?? '';
+    if (event.buttons === 1 || event.type === 'pointerup') select(i);
+    else if (event.pointerType === 'mouse') onPreview(series[i]?.key ?? '');
   }
   function move(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      onPick('');
+      return;
+    }
     const target = (
       {
         ArrowLeft: selected - 1,
@@ -68,35 +108,43 @@
 </script>
 
 <section class="chart" aria-label="Evolução de {metricLabel.toLowerCase()}">
-  <header>
-    <div>
-      <h3>Evolução · {metricLabel}</h3>
-      <span
-        >{report.daily ? 'Por dia' : 'Por mês'}{metric === 'count' ? ' · viaturas' : ' · €'}</span
-      >
-    </div>
-    <div class="modes" role="group" aria-label="Tipo de gráfico">
-      <button aria-pressed={!bars} aria-label="Linhas" title="Linhas" onclick={() => (bars = false)}
-        ><ChartSpline size={17} /></button
-      >
-      <button aria-pressed={bars} aria-label="Barras" title="Barras" onclick={() => (bars = true)}
-        ><ChartColumn size={17} /></button
-      >
-    </div>
-  </header>
-  <div class="key">
-    <span>{report.label}</span>
-    {#if report.previous}
+  <div class="guide">
+    <button
+      class="cumulative"
+      role="switch"
+      aria-checked={cumulative}
+      aria-label="Acumulado"
+      title="Somar desde o início do período"
+      onclick={() => (cumulative = !cumulative)}
+    >
+      <i aria-hidden="true"></i>Acumulado
+    </button>
+    {#if detailKey}
       <button
-        aria-pressed={compare}
-        aria-label="Comparar com {report.previousLabel}"
-        onclick={() => (compare = !compare)}
+        onclick={() => {
+          onPreview('');
+          onPick('');
+        }}
+        aria-label="Limpar seleção do gráfico"
       >
-        {report.previousLabel}
+        {series[selected]!.title}
+        <X size={14} aria-hidden="true" />
       </button>
+    {:else}
+      <span
+        ><MousePointer2 size={14} aria-hidden="true" />Seleciona {report.daily
+          ? 'um dia'
+          : 'um mês'} para ver o detalhe</span
+      >
     {/if}
   </div>
-  <div class="plot" class:daily={report.daily} class:dense={series.length > 8}>
+  <div
+    class="plot"
+    data-draw
+    class:daily={report.daily}
+    bind:clientWidth={plotWidth}
+    style:--position={((active + 0.5) * 100) / series.length + '%'}
+  >
     {#each chart.ticks as tick, i}
       <div
         class="rule"
@@ -108,48 +156,54 @@
     {/each}
     {#if empty && !former.some(Boolean)}
       <div class="empty">
-        {metric === 'count' ? 'Sem vendas neste período' : 'Sem valores nesta série'}
+        {metric === 'count' ? 'Sem vendas neste período' : 'Sem valores neste período'}
       </div>
     {/if}
-    <svg
-      class="curve reference"
-      class:hidden-line={!former.some(Boolean)}
-      viewBox="0 0 1000 176"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path
-        d={reference.line}
-        transform={'scale(' + former.length / series.length + ' 1)'}
-        fill="none"
-        stroke="currentColor"
-        stroke-dasharray="4 5"
-        stroke-width="1.6"
-        vector-effect="non-scaling-stroke"
-      />
-    </svg>
-    <svg
-      class="curve"
-      class:hidden-line={bars || empty}
-      viewBox="0 0 1000 176"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient {id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stop-color="currentColor" stop-opacity=".29" />
-          <stop offset="100%" stop-color="currentColor" stop-opacity=".015" />
-        </linearGradient>
-      </defs>
-      <path d={chart.area} fill={'url(#' + id + ')'} />
-      <path
-        d={chart.line}
-        stroke="currentColor"
-        stroke-width="2.4"
-        fill="none"
-        vector-effect="non-scaling-stroke"
-      />
-    </svg>
+      <svg
+        class="curve reference"
+        class:hidden-line={!former.some(Boolean)}
+        viewBox="0 0 1000 176"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          d={reference.line}
+          transform={'scale(' + former.length / series.length + ' 1)'}
+          fill="none"
+          stroke="currentColor"
+          stroke-dasharray="4 5"
+          stroke-width="1.5"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+      <svg
+        class="curve"
+        class:hidden-line={mode === 'Barras' || empty}
+        viewBox="0 0 1000 176"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={shadeId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.39" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0.006" />
+          </linearGradient>
+        </defs>
+        <path
+          d={chart.area}
+          fill={'url(#' + shadeId + ')'}
+          opacity={mode === 'Linhas' ? 1 : 0.72}
+        />
+        <path
+          d={chart.line}
+          stroke="currentColor"
+          stroke-width="2.35"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
     <div
       class="columns"
       role="slider"
@@ -160,215 +214,211 @@
       aria-valuenow={selected + 1}
       aria-valuetext={series[selected]!.title +
         ' · ' +
-        metricValue(metric, series[selected]![metric])}
+        (cumulative ? 'acumulado · ' : '') +
+        metricValue(metric, values[selected]!)}
       onpointerdown={(e) => {
         if (e.button === 0) {
           e.currentTarget.focus({ preventScroll: true });
-          pointAt(e);
+          if (e.pointerType === 'touch') touchStart = { x: e.clientX, y: e.clientY };
+          else {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pointAt(e);
+          }
         }
       }}
-      onpointermove={pointAt}
+      onpointermove={(e) => {
+        if (
+          touchStart &&
+          Math.abs(e.clientX - touchStart.x) <= Math.max(9, Math.abs(e.clientY - touchStart.y))
+        )
+          return;
+        pointAt(e);
+      }}
+      onpointerup={(e) => {
+        if (touchStart && Math.abs(e.clientY - touchStart.y) < 12) pointAt(e);
+        touchStart = null;
+      }}
+      onpointercancel={() => (touchStart = null)}
       onkeydown={move}
-      onpointerleave={() => (hover = '')}
-      onblur={() => (hover = '')}
+      onpointerleave={() => onPreview('')}
+      onblur={() => onPreview('')}
     >
-      {#each chart.points as point, i}
-        {@const datum = series[i]!}
-        <div aria-hidden="true" class:current={i === active}>
+      {#each chart.points as dot, i}
+        <div aria-hidden="true" class:current={i === active} style:left={i*100/series.length+'%'} style:width={100/series.length+'%'}>
           <span
             class="column"
-            class:visible={bars}
-            style:bottom={Math.min(point.percent, zero) + '%'}
-            style:height={Math.abs(point.percent - zero) + '%'}
+            class:negative={dot.value < 0}
+            class:hidden-line={mode === 'Linhas'}
+            style:bottom={Math.min(dot.percent, zero) + '%'}
+            style:height={Math.abs(dot.percent - zero) + '%'}
           ></span>
-          <span class="dot" class:faded={bars || empty} style:bottom={point.percent + '%'}></span>
-          <span class="tick">{datum.label}</span>
+          <span
+            class="dot"
+            class:hidden-line={mode === 'Barras' || empty}
+            style:bottom={dot.percent + '%'}
+          ></span>
+          {#if tickIndexes.has(i)}<span class="tick">{series[i]!.label}</span>{/if}
         </div>
       {/each}
     </div>
-    <div
-      class="readout"
-      class:over={!!hover && !empty}
-      aria-hidden="true"
-      style:left={'clamp(68px,' + ((active + 0.5) * 100) / series.length + '%,100% - 68px)'}
-      class:lower={chart.points[active]!.percent > 55}
-    >
-      {row.title} <b>{metricValue(metric, row[metric])}</b>
-    </div>
+    {#if !empty}
+      <div class="cursor" aria-hidden="true"></div>
+      <div
+        class="readout"
+        bind:offsetWidth={readoutWidth}
+        style:--half={readoutWidth / 2 + 'px'}
+        aria-hidden="true"
+      >
+        {#if cumulative || report.daily || series.length > 8}<span
+            >{cumulative ? 'Até ' : ''}{row.title} ·
+          </span>{/if}
+        <b>{formatPoint(values[active]!)}</b>
+      </div>
+    {/if}
   </div>
   <footer>
-    <button aria-label="Ponto anterior" disabled={active === 0} onclick={() => select(active - 1)}
-      ><ChevronLeft size={17} /></button
-    >
-    <div aria-live="polite" aria-atomic="true">
-      <span>{row.title}</span>
-      <strong
-        >{metricValue(metric, row[metric])}{metric === 'count'
-          ? row.count === 1
-            ? ' venda'
-            : ' vendas'
-          : ''}</strong
-      >
-      <span class="secondary"
-        >{compare && row.comparison
-          ? 'Anterior · ' + metricValue(metric, row.comparison[metric])
-          : metric === 'count'
-            ? metricValue('revenue', row.revenue)
-            : row.count + (row.count === 1 ? ' venda' : ' vendas')}</span
-      >
+    <div class="key">
+      <span>{report.label}</span>
+      {#if report.previous}
+        <button
+          aria-pressed={compare}
+          aria-label="Comparar com {report.previousLabel}"
+          title={'Comparar com ' + report.previousLabel}
+          onclick={() => (compare = !compare)}
+          >{compare ? report.previousLabel : 'Comparar'}{#if compare && former[active] != null}<span
+              >· {formatPoint(former[active]!)}</span
+            >{/if}</button
+        >
+      {/if}
     </div>
-    <button
-      aria-label="Ponto seguinte"
-      disabled={active === series.length - 1}
-      onclick={() => select(active + 1)}><ChevronRight size={17} /></button
-    >
+    {#if change != null}<div
+        class="total"
+        title={report.previous
+          ? report.previousLabel + ' · ' + metricValue(metric, report.previous[metric])
+          : undefined}
+      >
+        <small>vs. {report.previousLabel}</small>
+        <span class:loss={change < 0} class:positive={change > 0}
+          >{change > 0 ? '+' : ''}{pct.format(change)}%<span class="sr-only">
+            em relação a {report.previousLabel}</span
+          ></span
+        >
+      </div>{/if}
   </footer>
 </section>
 
 <style>
   .chart {
-    container: trend / inline-size;
     min-width: 0;
-    background: var(--color-bg-1);
-    font-variant-numeric: tabular-nums;
-  }
-  header,
-  footer,
-  footer div,
-  .modes {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  header {
-    padding: 18px 22px 0;
-  }
-  h3 {
-    font: 650 17px/1.35 var(--font-sans);
-    letter-spacing: -0.025em;
-  }
-  header span,
-  footer span {
-    color: var(--color-text-muted);
-    font: 500 12px/1.5 var(--font-sans);
-  }
-  .modes {
-    background: var(--color-control, var(--color-bg-0));
-    gap: 2px;
-    padding: 3px;
-    border-radius: 7px;
-  }
-  header button,
-  footer button {
-    height: 34px;
-    width: 40px;
-    display: grid;
-    place-items: center;
-    color: var(--color-text-muted);
-    border-radius: 5px;
-  }
-  button:enabled:hover {
-    color: var(--color-text);
-  }
-  :is(header, footer) button:enabled:hover {
-    background: var(--color-interaction-hover);
-  }
-  .modes button[aria-pressed='true'] {
-    background: var(--color-bg-3);
-    color: var(--color-text);
-    box-shadow: inset 0 0 0 1px var(--color-border);
-  }
-  button:disabled {
-    opacity: 0.32;
-  }
-  .chart {
+    container: trend/inline-size;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    background: linear-gradient(155deg, var(--color-bg-2), transparent 65%), var(--color-bg-1);
+    justify-content: space-between;
   }
-  .reference {
-    color: var(--color-text-muted);
-    opacity: 0.66;
-  }
-  .key {
+  .guide,
+  .guide span,
+  .guide button {
     display: flex;
-    gap: 12px;
     align-items: center;
+    gap: 6px;
     flex-wrap: wrap;
-    margin: 6px 18px;
-    font: 550 12px/1.35 var(--font-sans);
+    font: 460 12px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .guide {
+    justify-content: space-between;
+    min-height: 38px;
+    gap: 4px;
+  }
+  .guide button {
+    background: var(--color-bg-2);
+    border-radius: var(--radius-btn);
+    padding: 0 10px;
     min-height: 36px;
-  }
-  .key span,
-  .key button {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px;
-  }
-  .key span::before,
-  .key button::before {
-    content: '';
-    width: 18px;
-    border-top: 2px solid var(--color-red-soft);
-  }
-  .key button {
-    color: var(--color-text-muted);
-    border-radius: 4px;
-    min-height: 34px;
-  }
-  .key button::before {
-    border-top: 2px dashed currentColor;
-  }
-  .key button[aria-pressed='false'] {
-    text-decoration: line-through;
-  }
-  .key button:hover {
-    background: var(--color-interaction-hover);
-  }
-  .columns {
-    touch-action: pan-y;
-  }
-  .readout {
-    position: absolute;
-    top: 3%;
-    translate: -50% 0;
-    opacity: 0;
-    pointer-events: none;
-    border-radius: 6px;
-    border: 1px solid var(--color-border-strong);
-    background: var(--color-bg-0);
-    box-shadow: 0 6px 16px #0002;
-    font: 500 11px/1.5 var(--font-sans);
-    color: var(--color-text-muted);
-    text-align: center;
-    padding: 6px 12px;
-    width: 144px;
-  }
-  .readout b {
-    display: block;
     color: var(--color-text);
-    font-size: 13px;
+    box-shadow: none;
   }
-  .readout.lower {
-    top: auto;
-    bottom: 3%;
+  .guide button:hover {
+    background: var(--color-bg-3);
   }
-  .readout.over {
-    opacity: 1;
+  .guide .cumulative {
+    background: transparent;
+    padding-inline: 0 6px;
   }
-  .columns:focus-visible {
-    outline: 1px solid var(--color-text-muted);
-    outline-offset: 6px;
+  .cumulative i {
+    width: 29px;
+    height: 16px;
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+    background: var(--color-bg-2);
+    border-radius: 20px;
+    position: relative;
+  }
+  .cumulative i::before {
+    content: '';
+    position: absolute;
+    inset: 3px auto auto 3px;
+    width: 10px;
+    height: 10px;
+    background: var(--color-text-muted);
+    border-radius: 50%;
+  }
+  .cumulative[aria-checked='true'] i {
+    background: var(--color-red-soft);
+  }
+  .cumulative[aria-checked='true'] i::before {
+    translate: 13px 0;
+    background: white;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cumulative i,
+    .cumulative i::before {
+      transition:
+        translate 0.38s var(--ease-brand),
+        background 0.28s;
+    }
+  }
+  @container trend (width<425px) {
+    .guide span {
+      font-size: 11px;
+      max-width: 48%;
+      text-align: right;
+      justify-content: end;
+    }
+    .guide span :global(svg) {
+      display: none;
+    }
+    .guide button {
+      min-height: 40px;
+    }
+    .guide {
+      min-height: 40px;
+    }
   }
   .plot {
     position: relative;
-    margin: 18px 22px 48px 65px;
-    height: clamp(155px, 27cqi, 222px);
+    margin: 48px 6px 38px 80px;
     flex: 1 0 auto;
-    color: var(--color-red-soft);
+    height: clamp(180px, 27cqi, 304px);
+    color: var(--color-text);
+  }
+  .rule {
+    position: absolute;
+    width: 100%;
+    border-top: 1px dashed var(--line);
+  }
+  .baseline {
+    border-top: 1px solid var(--color-border-strong);
+  }
+  .rule span,
+  .tick {
+    position: absolute;
+    font: 440 11px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .rule span {
+    right: calc(100% + 12px);
+    translate: 0 -50%;
   }
   .curve,
   .columns,
@@ -382,184 +432,295 @@
   .empty {
     display: grid;
     place-items: center;
+    color: var(--color-text-muted);
     font-size: 13px;
+  }
+  .curve {
+    z-index: 1;
+    pointer-events: none;
+  }
+  .curve:not(.reference) {
+    color: var(--color-red-soft);
+  }
+  .curve:not(.reference) path:last-child {
+    filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--color-red-soft) 30%, transparent));
+  }
+  .reference {
     color: var(--color-text-muted);
-  }
-  .rule {
-    position: absolute;
-    width: 100%;
-    border-top: 1px dashed var(--color-border);
-  }
-  .rule.baseline {
-    border-top-style: solid;
-    border-color: var(--color-border-strong);
-  }
-  .rule span,
-  .tick {
-    position: absolute;
-    color: var(--color-text-muted);
-    font: 500 11px/1.3 var(--font-sans);
-    white-space: nowrap;
-  }
-  .rule span {
-    right: calc(100% + 10px);
-    transform: translateY(-50%);
+    opacity: 0.85;
   }
   .columns {
+    touch-action: pan-y;
     display: flex;
-  }
-  .columns > div {
-    position: relative;
-    flex: 1;
-    min-width: 0;
     cursor: crosshair;
   }
-  .columns > div::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 50%;
-    border-left: 1px dashed var(--color-border-strong);
-    opacity: 0;
+  .columns:focus-visible {
+    outline: 1px solid var(--color-text-muted);
+    outline-offset: 6px;
   }
-  .columns > div.current::before {
-    opacity: 1;
+  .columns > div {
+    position: absolute;
+    top:0;
+    height:100%;
+    min-width: 0;
   }
   .column,
   .dot,
   .tick {
+    position: absolute;
     left: 50%;
     translate: -50% 0;
   }
-  .column,
-  .dot {
-    position: absolute;
-    background: var(--color-red-soft);
-  }
   .column {
-    width: min(55%, 40px);
-    opacity: 0;
-    border-radius: 3px;
+    width: min(53%, 82px);
+    border-radius: 3px 3px 0 0;
+    background: linear-gradient(
+      to bottom,
+      currentColor,
+      color-mix(in srgb, currentColor 23%, transparent)
+    );
+    opacity: 0.23;
   }
-  .column.visible {
-    opacity: 0.74;
+  .column.negative {
+    border-radius: 0 0 3px 3px;
+    color: var(--color-danger);
+    opacity: 0.6;
+    background: linear-gradient(
+      to top,
+      currentColor,
+      color-mix(in srgb, currentColor 36%, transparent)
+    );
   }
-  .current .column.visible {
-    opacity: 1;
+  .current .column {
+    opacity: 0.68;
+    color: var(--color-red-soft);
+  }
+  .current .negative {
+    opacity: 0.82;
   }
   .dot {
-    height: 8px;
-    width: 8px;
+    height: 7px;
+    width: 7px;
+    background: var(--color-bg-0);
+    border: 1.7px solid var(--color-red-soft);
     border-radius: 50%;
     translate: -50% 50%;
-    border: 2px solid var(--color-bg-1);
+    z-index: 2;
   }
   .daily .dot {
-    width: 6px;
-    height: 6px;
-    border-width: 1px;
+    height: 4px;
+    width: 4px;
   }
   .current .dot {
-    width: 11px;
-    height: 11px;
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-red-soft) 18%, transparent);
-    border-color: var(--color-bg-1);
-  }
-  .faded,
-  .hidden-line {
-    opacity: 0;
+    scale: 1.55;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-red-soft) 19%, transparent);
+    color: var(--color-red-soft);
+    background: var(--color-bg-0);
+    border: 1.75px solid currentColor;
   }
   .tick {
-    top: calc(100% + 12px);
-  }
-  .daily div:not(:nth-child(4n + 1)) .tick {
-    display: none;
+    top: calc(100% + 11px);
   }
   .current .tick {
     color: var(--color-text);
-    font-weight: 700;
+    font-weight: 620;
+  }
+
+  .hidden-line,
+  .column.hidden-line,
+  .current .hidden-line {
+    opacity: 0;
+  }
+  .readout {
+    position: absolute;
+    z-index: 3;
+    left: clamp(var(--half), var(--position), 100% - var(--half));
+    bottom: calc(100% + 13px);
+    translate: -50% 0;
+    width: max-content;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 4px 9px;
+    border: 1px solid var(--color-border-strong);
+    box-shadow: 0 4px 12px #0002;
+    border-radius: var(--radius-btn);
+    background: color-mix(in srgb, var(--color-bg-0) 96%, transparent);
+    font: 480 12px/1.45 var(--font-sans);
+    pointer-events: none;
+    text-align: center;
+  }
+  .readout b {
+    font-weight: 500;
+  }
+  .readout span {
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+  .cursor {
+    position: absolute;
+    left: var(--position);
+    width: 1px;
+    bottom: 0;
+    height: calc(100% + 13px);
+    background: linear-gradient(
+      to bottom,
+      var(--color-red-soft),
+      color-mix(in srgb, var(--color-red-soft) 28%, transparent)
+    );
+    pointer-events: none;
+  }
+  footer,
+  .key,
+  .key button,
+  .key > span,
+  .total {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 450 12px/1.4 var(--font-sans);
   }
   footer {
-    border-top: 1px solid var(--color-border);
-    padding: 8px 12px;
-    background: var(--color-control, var(--color-bg-0));
-    font-size: 13px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    min-height: 40px;
   }
-  footer div {
-    gap: 18px;
+  .key {
+    gap: 16px;
+  }
+  .key button,
+  .key > span {
+    gap: 6px;
+    min-height: 40px;
+    box-shadow: none;
+  }
+  .key button {
+    color: var(--color-text-muted);
+    border-bottom: 1px solid transparent;
+  }
+  .key button[aria-pressed='true'],
+  .key button:hover {
+    color: var(--color-text);
+  }
+  .key button[aria-pressed='true'] {
+    border-bottom-color: currentColor;
+  }
+  .key > span::before,
+  .key button::before {
+    content: '';
+    width: 16px;
+    border-top: 2px solid var(--color-red-soft);
+  }
+  .key button::before {
+    border-top: 1.5px dashed currentColor;
+  }
+  .key button {
     flex-wrap: wrap;
     justify-content: center;
-    text-align: center;
-    min-width: 0;
+    row-gap: 2px;
   }
-  footer strong {
-    overflow-wrap: anywhere;
+  .total {
+    min-height: 36px;
+    flex-wrap: wrap;
+    gap: 3px 8px;
   }
-  @container trend (max-width:510px) {
-    .plot {
-      margin-inline: 53px 14px;
+  .total small {
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+  .total > span {
+    font-weight: 600;
+  }
+  .total > span {
+    color: var(--color-text-muted);
+  }
+  .total .positive {
+    color: var(--color-success);
+  }
+  .total .loss {
+    color: var(--color-danger);
+  }
+  @container trend (width<660px) {
+    .key > span {
+      white-space: nowrap;
     }
-    .key {
-      margin-inline: 10px;
-      gap: 3px;
+    .key button {
       font-size: 11px;
     }
-    .key button,
-    .key span {
-      gap: 4px;
-    }
-    .key span::before,
-    .key button::before {
-      width: 12px;
-    }
-    .dense:not(.daily) div:nth-child(even) .tick,
-    .daily div:not(:nth-child(8n + 1)) .tick {
-      display: none;
-    }
+  }
+  @container trend (width<485px) {
     footer {
-      padding: 6px;
-      gap: 2px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
     }
-    footer div {
-      gap: 2px;
-      flex-direction: column;
+    .key,
+    .total {
+      justify-content: space-between;
     }
-    header {
-      padding: 14px 14px 0;
+
+    .total {
+      min-height: 28px;
     }
   }
-  @media (pointer: coarse) {
-    header button,
-    footer button {
-      height: 42px;
-      width: 42px;
+  @container trend (width<520px) {
+    .plot {
+      margin-inline: 71px 9px;
+    }
+
+    .key {
+      gap: 12px;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    button,
-    .dot,
     .column,
+    .dot,
     .curve,
-    button::before,
-    .tick {
+    .tick,
+    .cursor,
+    .readout,
+    .guide button,
+    .key button {
       transition:
-        opacity 180ms,
-        background-color 180ms,
+        opacity 270ms,
+        scale 290ms var(--ease-brand),
+        box-shadow 280ms,
+        background-color 230ms,
         color 180ms,
-        box-shadow 180ms,
-        bottom 300ms var(--ease-brand),
-        height 300ms var(--ease-brand),
-        width 200ms var(--ease-brand);
+        border-color 180ms,
+        left 180ms var(--ease-brand),
+        bottom 550ms var(--ease-brand),
+        height 550ms var(--ease-brand);
     }
+    .curve {
+      animation: draw-in 670ms var(--ease-brand);
+    }
+    .columns > div {transition:width 550ms var(--ease-brand),left 550ms var(--ease-brand);}
     path {
-      transition: d 300ms var(--ease-brand);
-    }
-    .readout {
       transition:
-        opacity 160ms,
-        left 155ms var(--ease-brand);
+        d 550ms var(--ease-brand),
+        transform 550ms var(--ease-brand),
+        opacity 350ms;
     }
-    .columns > div::before {
-      transition: opacity 140ms;
+    .column {
+      animation: rise 570ms var(--ease-brand);
+      transform-origin: bottom;
+    }
+    .negative {
+      transform-origin: top;
+    }
+    @keyframes draw-in {
+      from {
+        clip-path: inset(-8px 100% -8px -8px);
+      }
+      to {
+        clip-path: inset(-8px);
+      }
+    }
+    @keyframes rise {
+      from {
+        transform: scaleY(0);
+      }
     }
   }
 </style>

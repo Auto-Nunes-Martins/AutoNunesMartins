@@ -62,24 +62,25 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    padding: 20px;
+    padding: clamp(14px, 1.65vw, 22px);
     border-radius: var(--radius-card);
   }
   h2 {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 650;
+    color: color-mix(in oklab, var(--status-foreground) 95%, var(--color-text));
     margin: 0 0 6px;
   }
   h2 :global(svg) {
     flex: none;
   }
   p {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.7;
-    max-width: 75ch;
+    max-width: 94ch;
     margin: 0;
   }
   @media (max-width: 600px) {

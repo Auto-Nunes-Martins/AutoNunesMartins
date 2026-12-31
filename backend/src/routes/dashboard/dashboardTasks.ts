@@ -4,6 +4,7 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
 import { requireUser, type AuthedRequest } from '../../middleware/clerk.js';
+import type { TodayTaskRow } from '../../lib/server/dashboardService.js';
 
 const router = Router();
 
@@ -17,16 +18,6 @@ const querySchema = z
   .refine((query) => query.scope !== 'byUser' || Boolean(query.assigneeId?.trim()), {
     message: 'Responsável obrigatório',
   });
-
-interface TaskRow {
-  id: string;
-  title: string;
-  priority: string;
-  status: string;
-  dueDate: string | null;
-  assignee: { id: string; name: string } | null;
-  isOverdue: boolean;
-}
 
 function startOfToday(): Date {
   const t = new Date();
@@ -42,17 +33,14 @@ function endOfToday(): Date {
 const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 
 /**
- * Top 8 tasks for the dashboard widget, filtered by chosen scope.
- * Sorted: URGENT first, then by priority, then due date.
- *
- * Phase 1 single ADMIN role → no per-user visibility restriction here.
- * The filter is purely a convenience: pick whose tasks to look at.
+ * The dashboard agenda refresh uses the same presentation fields as the
+ * initial dashboard, with visibility constrained by the route below.
  */
 async function buildTodayTasks(
   actorId: string,
   scope: 'mine' | 'general' | 'all' | 'byUser',
   assigneeId: string | undefined,
-): Promise<TaskRow[]> {
+): Promise<TodayTaskRow[]> {
   const todayStart = startOfToday();
   const todayEnd = endOfToday();
 
@@ -76,7 +64,10 @@ async function buildTodayTasks(
     where: { AND: [baseWhere, scopeClause] },
     orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }],
     take: 30,
-    include: { assignee: { select: { id: true, name: true } } },
+    include: {
+      assignee: { select: { id: true, name: true } },
+      vehicle: { select: { brand: true, model: true } },
+    },
   });
 
   rows.sort((a, b) => {
@@ -104,6 +95,8 @@ async function buildTodayTasks(
     priority: t.priority,
     status: t.status,
     dueDate: t.dueDate?.toISOString() ?? null,
+    reminderDate: t.reminderDate?.toISOString() ?? null,
+    vehicle: t.vehicle ?? null,
     assignee: t.assignee ? { id: t.assignee.id, name: t.assignee.name } : null,
     isOverdue: Boolean(t.dueDate && t.dueDate < todayStart),
   }));

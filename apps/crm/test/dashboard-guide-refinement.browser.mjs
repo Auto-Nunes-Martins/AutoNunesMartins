@@ -1,7 +1,6 @@
 // Real CRM surfaces, isolated data and local demonstration images only.
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -18,10 +17,7 @@ before(async () => {
   console.log('REVIEW CAPTURES ' + directory);
   const write = (name, value) => writeFile(path.join(directory, name), value);
   await write('package.json', '{"type":"module"}');
-  for (const [file, name] of [
-    ['src/lib/components/dashboard/FeaturedVehicleHero.svelte', 'HeroBefore.svelte'],
-    ['src/routes/(app)/guia/+page.svelte', 'GuideBefore.svelte'],
-  ])
+  for (const [file, name] of [['src/routes/(app)/guia/+page.svelte', 'GuideBefore.svelte']])
     await write(
       name,
       execFileSync('git', ['show', 'HEAD:apps/crm/' + file], { cwd: root, encoding: 'utf8' }),
@@ -46,7 +42,7 @@ before(async () => {
     'App.svelte',
     `<script>
     import {onMount,tick} from 'svelte';import {writable} from 'svelte/store';
-    import Hero from '$lib/components/dashboard/FeaturedVehicleHero.svelte';import Before from './HeroBefore.svelte';
+    import Hero from '$lib/components/dashboard/FeaturedVehicleHero.svelte';
     import Guide from '$guide';import GuideBefore from './GuideBefore.svelte';import Clients from '$clients';
     let mode=new URL(location.href).searchParams.get('mode')||'hero';let scenario=$state('normal');
     const item=(index=0)=>({id:'c00000000000000000000000'+index,licensePlate:'AA-00-AA',photoIndex:0,vehicle:{brand:'Dacia',model:index?'Jogger Extreme 1.0 TCe ECO-G 7 lugares edição de demonstração com equipamento adicional':'Jogger',year:2022,fuel:index?'HYBRID':'GASOLINE',mileage:42000,price:index?null:'23900',availability:index?'RESERVED':'AVAILABLE',slug:index?null:'dacia-jogger-aaaaaaaaaaaa',description:'Revisão e manutenção confirmadas. Viatura de demonstração com histórico e equipamento registados.',photos:[index?'/portrait.svg':'/demo.jpg'],galleryFraming:[{desktop:{x:50,y:65},mobile:{x:50,y:60}}]}});
@@ -54,7 +50,7 @@ before(async () => {
     const list={items:[],total:0,page:1,pageSize:25,totalPages:0};const clientData={filters:{q:''},list:Promise.resolve(list),listView:writable({value:list,updating:false})};
     onMount(()=>{window.fixtureSet=async value=>{scenario=value;await tick();};window.fixtureReady=true;});
   </script><main class="fixture-content">
-    {#if mode==='guide'}<Guide/>{:else if mode==='guide-before'}<GuideBefore/>{:else if mode==='clients'}<Clients data={clientData}/>{:else if mode==='hero-before'}<Before {highlights} canManage salesThisMonth={4} revenueYtd="123900"/>{:else}<Hero {highlights} canManage salesThisMonth={4} revenueYtd="123900"/>{/if}
+    {#if mode==='guide'}<Guide/>{:else if mode==='guide-before'}<GuideBefore/>{:else if mode==='clients'}<Clients data={clientData}/>{:else}<Hero {highlights} canManage/>{/if}
   </main><style>.fixture-content{margin-left:240px;padding:24px;min-width:0;max-width:1768px}@media(max-width:767px){.fixture-content{margin-left:0;padding:16px}}</style>`,
   );
   await write(
@@ -145,232 +141,110 @@ async function open(width, theme, mode) {
   await page.waitForTimeout(500);
   return { context, page, errors };
 }
-async function geometry(page) {
-  return page.evaluate(() => {
-    const box = (s) => document.querySelector(s)?.getBoundingClientRect().toJSON();
-    const photo = document.querySelector('.hero-photo'),
-      actions = document.querySelector('.links');
-    return {
-      hero: box('.hero-block'),
-      copy: box('.hero-copy'),
-      photo: box('.hero-photo'),
-      actions: box('.links'),
-      photoStyle:
-        photo &&
-        ['aspectRatio', 'maxHeight', 'backgroundColor'].map((k) => getComputedStyle(photo)[k]),
-      buttons:
-        actions &&
-        [...actions.children].map((node) => {
-          const r = node.getBoundingClientRect(),
-            a = actions.getBoundingClientRect(),
-            c = getComputedStyle(node);
-          return {
-            text: node.textContent.trim(),
-            href: node.getAttribute('href'),
-            target: node.getAttribute('target'),
-            x: r.x - a.x,
-            y: r.y - a.y,
-            width: r.width,
-            height: r.height,
-            style: [
-              'backgroundColor',
-              'borderColor',
-              'borderRadius',
-              'fontSize',
-              'fontWeight',
-              'padding',
-            ].map((k) => c[k]),
-          };
-        }),
-      fit: photo?.dataset.dashboardFit,
-      overflow: document.documentElement.scrollWidth > innerWidth,
-    };
-  });
-}
 test(
-  'showcase photo and action contracts survive the left-side refinement',
-  { timeout: 120000 },
+  'showroom keeps the vehicle, links, gallery frame and controls aligned across changes',
+  { timeout: 150000 },
   async () => {
-    for (const width of [1366, 390])
+    for (const width of [1440, 1024, 390, 320])
       for (const theme of ['dark', 'light']) {
-        const { context, page, errors } = await open(width, theme, 'hero-before');
+        const { context, page, errors } = await open(width, theme, 'hero');
         try {
-          await page.locator('.hero-photo img.is-active').evaluate((img) => img.decode());
-          await page.waitForTimeout(500);
-          const hash = (b) => createHash('sha256').update(b).digest('hex');
-          // Check the raster independently of live statistics and the shared plate.
-          // Keep the complete hero visible in the before/after captures below.
-          const imageOnly = '.photo-top, .photo-bottom {visibility:hidden!important}';
-          const photoBeforeBuffer = await page
-            .locator('.hero-photo')
-            .screenshot({ style: imageOnly, path: path.join(directory, theme + '-' + width + '-photo-before.png') });
-          const photoBefore = hash(photoBeforeBuffer);
-          const actionBackdrop = '.hero-copy {background-image:none!important}';
-          const actionsBeforeBuffer = await page.locator('.links').screenshot({
-            style: actionBackdrop,
-            path: path.join(directory, theme + '-' + width + '-actions-before.png'),
-          });
-          const actionsBefore = hash(actionsBeforeBuffer);
-          const before = await geometry(page);
-          await page
-            .locator('.hero-block')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-hero-before.png') });
-          await page.getByRole('button', { name: 'Destaque seguinte' }).click();
-          await page.locator('.hero-photo img.is-active').evaluate((img) => img.decode());
-          await page.waitForTimeout(500);
-          const longBefore = await geometry(page);
-          await page.goto(origin + '/?mode=hero');
-          await page.mouse.move(0, 0);
-          await page.waitForFunction(() => window.fixtureReady);
-          await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-          await page.evaluate(() => document.fonts.ready);
-          await page.locator('.hero-photo img.is-active').evaluate((img) => img.decode());
-          await page.waitForTimeout(500);
-          const after = await geometry(page);
-          await page
-            .locator('.hero-block')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-hero-after.png') });
-          console.log(
-            JSON.stringify({
-              width,
-              theme,
-              photoBefore: before.photo,
-              photoAfter: after.photo,
-              actionsBefore: before.actions,
-              actionsAfter: after.actions,
-            }),
-          );
-          assert.deepEqual(after.buttons, before.buttons);
-          assert.equal(await page.locator('.specs svg').count(), 0);
-          assert.equal(
-            await page.locator('.hero-copy').getByText('Disponível', { exact: true }).count(),
-            0,
-          );
-          const colors = await page.evaluate(() => {
-            const p = document.createElement('span');
-            p.style.color = 'var(--color-red)';
-            document.body.append(p);
-            const expected = getComputedStyle(p).color;
-            p.style.color = 'var(--color-red-soft)';
-            const model = getComputedStyle(p).color;
-            p.remove();
-            return {
-              expected,
-              model,
-              actual: getComputedStyle(document.querySelector('.hero-copy h2 > span')).color,
-              separator: getComputedStyle(document.querySelector('.eyebrow-separator')).color,
-            };
-          });
-          assert.equal(colors.actual, colors.model);
-          await expect(page.locator('.photo-bottom .vehicle-plate')).toContainText('AA-00-AA');
-          await expect(page.locator('.stats')).toContainText('Vendas');
-          await expect(page.locator('.stats')).toContainText('Faturação');
-          assert.equal(colors.separator, colors.expected);
-          console.log(JSON.stringify({ kind: 'brand-red', width, theme, ...colors }));
-          const photoAfterBuffer = await page
-            .locator('.hero-photo')
-            .screenshot({ style: imageOnly, path: path.join(directory, theme + '-' + width + '-photo-after.png') });
-          if (hash(photoAfterBuffer) !== photoBefore) {
-            const { default: sharp } = await import('sharp');
-            const a = await sharp(photoBeforeBuffer).ensureAlpha().raw().toBuffer(),
-              b = await sharp(photoAfterBuffer).ensureAlpha().raw().toBuffer();
-            let max = 0,
-              total = 0,
-              changed = 0;
-            for (let i = 0; i < b.length; i++) {
-              const delta = Math.abs(a[i] - b[i]);
-              max = Math.max(max, delta);
-              total += delta;
-              if (delta) changed++;
-            }
-            const mean = total / b.length;
-            console.log(
-              JSON.stringify({ kind: 'photo-raster-comparison', width, theme, max, mean, changed }),
-            );
-            // The blurred backdrop can be rasterized differently after scrolling;
-            // retain a small per-channel/mean tolerance alongside exact geometry checks.
-            assert.ok(max <= 16 && mean < 0.2, 'Photo rendering stays visually equivalent');
-          }
-          const actionsAfterBuffer = await page
-            .locator('.links')
-            .screenshot({ style: actionBackdrop, path: path.join(directory, theme + '-' + width + '-actions-after.png') });
-          if (hash(actionsAfterBuffer) !== actionsBefore) {
-            const { default: sharp } = await import('sharp');
-            const a = await sharp(actionsBeforeBuffer).ensureAlpha().raw().toBuffer(),
-              b = await sharp(actionsAfterBuffer).ensureAlpha().raw().toBuffer();
-            const bitmapWidth = (await sharp(actionsBeforeBuffer).metadata()).width;
-            let max = 0,
-              total = 0;
-            for (let i = 0; i < b.length; i++) {
-              const delta = Math.abs(a[i] - b[i]);
-              max = Math.max(max, delta);
-              total += delta;
-              if (delta > 2) {
-                const n = Math.floor(i / 4),
-                  x = n % bitmapWidth,
-                  y = Math.floor(n / bitmapWidth);
-                assert.ok(
-                  before.buttons.some(
-                    (r) =>
-                      r.style[2] !== '0px' &&
-                      (Math.abs(x - r.x) <= 4 || Math.abs(x - (r.x + r.width - 1)) <= 4) &&
-                      (Math.abs(y - r.y) <= 4 || Math.abs(y - (r.y + r.height - 1)) <= 4),
-                  ),
-                  'Changed pixels stay within rounded corners',
-                );
-              }
-            }
-            const mean = total / b.length;
-            console.log(
-              JSON.stringify({ kind: 'action-raster-comparison', width, theme, max, mean }),
-            );
-            assert.ok(max <= 20 && mean < 0.002, 'Only rounded-corner anti-aliasing is allowed');
-          }
-          assert.deepEqual(after.photoStyle, before.photoStyle);
-          assert.equal(after.photo.width, before.photo.width);
-          assert.equal(after.photo.height, before.photo.height);
-          assert.equal(after.copy.height, before.copy.height);
-          assert.equal(after.photo.y, before.photo.y);
-          assert.equal(after.overflow, false);
-          await page
-            .locator('.hero-block')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-hero-after.png') });
-          await page.getByRole('button', { name: 'Destaque seguinte' }).click();
-          await expect(page.locator('.hero-copy h2')).toContainText('edição de demonstração');
-          await page.locator('.hero-photo img.is-active').evaluate((img) => img.decode());
-          await page.waitForTimeout(500);
-          const longAfter = await geometry(page);
-          if (width < 768) {
-            // Mixed-case model names wrap into fewer lines above the mobile photo.
-            // Keep the frame size and require no extra displacement on slide change.
-            for (const key of ['x', 'width', 'height'])
-              assert.equal(longAfter.photo[key], longBefore.photo[key]);
-            assert.ok(longAfter.photo.top >= longAfter.copy.bottom);
+          const carousel = page.getByRole('region', { name: 'Destaques da homepage' });
+          const photo = carousel.locator('.hero-photo');
+          const active = photo.locator('img.is-active');
+          const next = carousel.getByRole('button', { name: 'Destaque seguinte' });
+          const title = carousel.getByRole('heading');
+          const checkFit = async () => {
+            await active.evaluate((img) => img.decode());
+            await expect.poll(() => photo.getAttribute('data-dashboard-fit')).toMatch(/safe|fill/);
             assert.ok(
-              Math.abs(longAfter.photo.top - after.photo.top) <=
-                Math.abs(longBefore.photo.top - before.photo.top),
+              await photo.evaluate((el) => {
+                const img = el.querySelector('img.is-active');
+                const a = img.getBoundingClientRect(),
+                  b = el.getBoundingClientRect();
+                return (
+                  Math.abs(a.width / a.height - img.naturalWidth / img.naturalHeight) < 0.01 &&
+                  ((a.left <= b.left + 1 &&
+                    a.right >= b.right - 1 &&
+                    a.top <= b.top + 1 &&
+                    a.bottom >= b.bottom - 1) ||
+                    (el.dataset.dashboardFit === 'safe' &&
+                      Math.abs(a.width - b.width) <= 1 &&
+                      getComputedStyle(el, '::before').backgroundImage !== 'none'))
+                );
+              }),
             );
-          } else {
-            assert.deepEqual(longAfter.photo, longBefore.photo);
+          };
+          await checkFit();
+          await expect(title).toContainText('Jogger');
+          if (width === 1440 && theme === 'dark' && await page.evaluate(()=>document.fullscreenEnabled)) {
+            await carousel.getByRole('button',{name:'Ver montra em ecrã inteiro'}).click();
+            await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);
+            await page.keyboard.press('ArrowRight');
+            await expect(title).toContainText('Extreme');
+            await page.keyboard.press('ArrowLeft');
+            await expect(title).toHaveText('DaciaJogger');
+            await carousel.getByRole('button',{name:'Sair do ecrã inteiro'}).click();
+            await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(false);
           }
-          assert.deepEqual(longAfter.buttons, longBefore.buttons);
-          await expect(page.getByRole('link', { name: 'Ver ficha pública' })).toHaveCount(0);
-          assert.equal((await geometry(page)).overflow, false);
-          await page
-            .locator('.hero-block')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-hero-long.png') });
-          await page.getByRole('button', { name: 'Destaque anterior' }).focus();
-          await page.keyboard.press('Enter');
-          await expect(page.locator('.hero-copy h2')).toHaveText('DaciaJogger');
+          await expect(carousel.locator('.vehicle-plate')).toContainText('AA-00-AA');
+          await expect(carousel.getByRole('link', { name: 'Ver ficha pública' })).toHaveAttribute(
+            'target',
+            '_blank',
+          );
+          await expect(carousel.getByRole('link', { name: 'Gerir destaques' })).toHaveAttribute(
+            'href',
+            '/site/destaques',
+          );
+          await expect(
+            carousel.getByRole('link', { name: 'Ver ficha', exact: true }),
+          ).toHaveAttribute('href', '/viaturas/c000000000000000000000000');
+          await carousel.screenshot({
+            path: path.join(directory, theme + '-' + width + '-hero.png'),
+          });
+          const frame = await photo.boundingBox();
+          const control = await next.boundingBox();
+          await carousel.getByRole('button',{name:'Reproduzir destaques'}).click();
+          await expect(carousel.getByRole('button',{name:'Pausar apresentação'})).toBeVisible();
+          await next.click();
+          await expect(carousel.getByRole('button',{name:'Reproduzir destaques'})).toBeVisible();
+          await page.waitForTimeout(100);
+          assert.deepEqual(await next.boundingBox(), control);
+          await checkFit();
+          await expect(title).toContainText('edição de demonstração');
+          await expect(carousel.getByRole('link', { name: 'Ver ficha pública' })).toHaveCount(0);
+          await expect(
+            carousel.getByRole('link', { name: 'Ver ficha', exact: true }),
+          ).toHaveAttribute('href', '/viaturas/c000000000000000000000001');
+          await page.waitForTimeout(420);
+          assert.deepEqual(await photo.boundingBox(), frame);
+          assert.deepEqual(await next.boundingBox(), control);
+          await carousel.screenshot({
+            path: path.join(directory, theme + '-' + width + '-long.png'),
+          });
+          await carousel.getByRole('button', { name: 'Destaque anterior' }).press('Enter');
+          await expect(title).toHaveText('DaciaJogger');
+          await next.click();
+          const first = carousel.getByRole('button', { name: 'Mostrar Dacia Jogger', exact: true });
+          await first.click();
+          await expect(title).toHaveText('DaciaJogger');
+          await first.press('End');
+          const last = carousel.locator('.previews button').last();
+          await expect(last).toBeFocused();
+          await expect(last).toHaveAttribute('aria-pressed', 'true');
+          await last.press('ArrowRight');
+          await expect(first).toBeFocused();
+          await expect(title).toHaveText('DaciaJogger');
           for (const scenario of ['single', 'missing', 'empty']) {
             await page.evaluate((v) => window.fixtureSet(v), scenario);
-            if (scenario === 'single')
-              await expect(page.getByRole('button', { name: 'Destaque seguinte' })).toBeDisabled();
+            if (scenario === 'single') await expect(next).toHaveCount(0);
             if (scenario === 'missing')
               await expect(page.getByText('Fotografia indisponível')).toBeVisible();
             if (scenario === 'empty')
               await expect(page.getByRole('link', { name: 'Escolher destaques' })).toBeVisible();
-            assert.equal((await geometry(page)).overflow, false);
+            assert.ok(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            );
           }
           assert.deepEqual(errors, []);
         } finally {

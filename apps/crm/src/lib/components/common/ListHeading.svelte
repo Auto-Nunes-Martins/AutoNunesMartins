@@ -3,6 +3,7 @@
   import { CalendarDays } from 'lucide-svelte';
   import PageDate from '$lib/components/brand/PageDate.svelte';
   import ExportMenu from './ExportMenu.svelte';
+  import ListTitle from './ListTitle.svelte';
 
   let { title, date, detail, description, exportUrl, query, children }: {
     title: string;
@@ -17,7 +18,7 @@
 
 <header class="list-heading">
   <div class="identity">
-    <h1>{title}</h1>
+    <ListTitle {title} />
     <div class="context">
       {#if description}
         <p>{description}</p>
@@ -42,11 +43,6 @@
   .list-heading, .actions, .context { display: flex; align-items: center; }
   .list-heading { justify-content: space-between; gap: 12px; }
   .identity { min-width: 0; }
-  h1 {
-    font: 800 clamp(26px, 2.3vw, 34px)/1.12 var(--font-display);
-    letter-spacing: -.035em;
-    color: var(--color-text);
-  }
   .context {
     margin-top: 7px;
     gap: 6px 8px;

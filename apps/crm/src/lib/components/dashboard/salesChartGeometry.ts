@@ -1,5 +1,5 @@
 /** The curve passes through each month and stays within adjacent values. */
-export function salesChartGeometry(values: readonly number[], reference: readonly number[] = []) {
+export function salesChartGeometry(values: readonly number[], reference: readonly number[] = [], segmentBudget=0) {
   const maximum = Math.max(0, ...values, ...reference);
   const minimum = Math.min(0, ...values, ...reference);
   const span = maximum - minimum;
@@ -34,13 +34,32 @@ export function salesChartGeometry(values: readonly number[], reference: readonl
     return before * after > 0 ? (2 * before * after) / (before + after) : 0;
   });
   const coordinate = (x: number, y: number) => `${x.toFixed(2)},${y.toFixed(2)}`;
-  const segments = points.slice(1).map((point, index) => {
-    const previous = points[index]!;
-    const dx = (point.x - previous.x) / 3;
-    const startControl = coordinate(previous.x + dx, previous.y + tangents[index]! / 3);
-    const endControl = coordinate(point.x - dx, point.y - tangents[index + 1]! / 3);
-    return `C${startControl} ${endControl} ${coordinate(point.x, point.y)}`;
+  // Split each Hermite segment exactly, preserving the original data points.
+  // Matching path command counts let browsers interpolate month ↔ day curves
+  // (and reverse mid-transition) without restarting the whole drawing.
+  const intervalsCount=points.length-1;
+  const budget=Math.max(intervalsCount,segmentBudget);
+  const segments=points.slice(1).flatMap((point,index)=>{
+    const start=points[index]!;
+    const count=Math.round((index+1)*budget/intervalsCount)-Math.round(index*budget/intervalsCount);
+    const dx=(point.x-start.x)/count;
+    const c=tangents[index]!;
+    const b=3*(point.y-start.y)-2*c-tangents[index+1]!;
+    const a=2*(start.y-point.y)+c+tangents[index+1]!;
+    const y=(t:number)=>((a*t+b)*t+c)*t+start.y;
+    const slope=(t:number)=>(3*a*t+2*b)*t+c;
+    return Array.from({length:count},(_,i)=>{
+      const left=i/count,right=(i+1)/count;
+      const x=start.x+dx*i;
+      const inPoint=coordinate(x+dx/3,y(left)+slope(left)/(3*count));
+      const outPoint=coordinate(x+2*dx/3,y(right)-slope(right)/(3*count));
+      return 'C'+inPoint+' '+outPoint+' '+coordinate(x+dx,y(right));
+    });
   });
+  if(first&&!intervalsCount && segmentBudget){
+    const p=coordinate(first.x,first.y);
+    segments.push(...Array<string>(segmentBudget).fill('C'+p+' '+p+' '+p));
+  }
   const line = first ? [`M${coordinate(first.x, first.y)}`, ...segments].join(' ') : '';
   return {
     ceiling,

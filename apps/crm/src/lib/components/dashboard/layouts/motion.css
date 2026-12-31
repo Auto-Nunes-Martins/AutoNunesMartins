@@ -1,0 +1,28 @@
+/* Only the dashboard uses a transition here. The shell remains in register:
+   the old frame recedes over the live page without moving the navigation. */
+@media (prefers-reduced-motion:no-preference) {
+  :root:has(.dashboard[data-switching])::view-transition {
+    pointer-events:none;
+  }
+  :root:has(.dashboard[data-switching])::view-transition-group(root) {
+    animation-duration: .44s;
+    animation-timing-function:cubic-bezier(.21,.76,.26,1);
+  }
+  :root:has(.dashboard[data-switching])::view-transition-old(root) {
+    mix-blend-mode:normal;
+    z-index:1;
+    animation:dashboard-leave .38s cubic-bezier(.36,0,.2,1) both;
+  }
+  :root:has(.dashboard[data-switching])::view-transition-new(root) {
+    mix-blend-mode:normal;
+    animation:none;
+  }
+  @keyframes dashboard-leave{to{opacity:0;}}
+  .dashboard[data-switching] .chooser .choices[inert] {
+    visibility:hidden;
+    transition:none;
+  }
+  .dashboard :is([data-waiting] .wire,[data-waiting] .bar,[data-waiting] .summit) {
+    animation-play-state:paused;
+  }
+}

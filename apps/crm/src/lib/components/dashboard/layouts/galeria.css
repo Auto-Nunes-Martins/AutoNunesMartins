@@ -1,0 +1,38 @@
+/* A photograph-led collection. Give the images space and keep controls on
+   the same baseline as the information they affect. */
+main .dashboard[data-view='galeria'] {
+  --font-display:'Manrope Variable',system-ui,sans-serif;
+  --font-sans:var(--font-display);
+  --gallery-ink:var(--color-red-soft);
+  --dash-gap:clamp(24px,2.4vw,48px);
+  --dash-title:clamp(20px,1.8vw,32px);
+  --radius-card:4px;
+  color:var(--color-text);font-family:var(--font-sans);
+}
+main .dashboard[data-view='galeria'] .opening .showroom:not(:fullscreen){border:0;border-radius:0;box-shadow:none;overflow:visible;}
+main .dashboard[data-view='galeria'] .opening .showroom:not(:fullscreen) .scene .hero-block.gallery-wall {border:none;outline:none;box-shadow:none;}
+main .dashboard[data-view='galeria'] .intro nav button {font-weight:620;}
+main .dashboard[data-view='galeria'] .intro nav button[aria-current] {background:transparent;color:var(--gallery-ink);box-shadow:inset 0 -1px currentColor;border-radius:0;}
+main .dashboard[data-view='galeria'] .stock .switch button {font-weight:540;}
+main .dashboard[data-view='galeria'] #stock {align-items:start;gap:clamp(24px,3cqi,64px);}
+main .dashboard[data-view='galeria'] #stock .distribution{margin-top:20px;gap:14px;}
+main .dashboard[data-view='galeria'] #stock .distribution .graphic {border-radius:4px;background:linear-gradient(160deg,var(--color-bg-2),var(--color-bg-1));padding:clamp(16px,1.65cqi,30px);}
+main .dashboard[data-view='galeria'] .operation .updates {border-bottom:1px solid var(--dash-line);padding:var(--dash-gap) 0;}
+main .dashboard[data-view='galeria'] .operation .opportunities {align-self:start;margin:0;}
+main .dashboard[data-view='galeria'] #dia {border-top:0;padding:0;}
+main .dashboard[data-view='galeria'] .work .task-slot::before {box-shadow:none;background:var(--color-bg-1);border-width:0;}
+main .dashboard[data-view='galeria'] .work .task-slot:is(:hover,:focus-within)::before {box-shadow:inset 0 0 0 1px var(--gallery-ink);background:var(--color-bg-2);}
+main .dashboard[data-view='galeria'] .work .task-copy {font-weight:625;}
+main .dashboard[data-view='galeria'] .work .date {background:none;border-color:var(--color-border-strong);}
+main .dashboard[data-view='galeria'] .overview .measures button[aria-pressed=true] {background:var(--color-bg-1);}
+main .dashboard[data-view='galeria'] .overview {margin:0;}
+main .dashboard[data-view='galeria'] .snapshot {border:none;background:var(--color-bg-1);padding:var(--dash-pad);border-radius:var(--radius-card);}
+main .dashboard[data-view='galeria'] .aging h3 {font-size:var(--dash-title);}
+@container dashboard (width>=960px){
+  main .dashboard[data-view='galeria'] #stock {grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);}
+  main .dashboard[data-view='galeria'] .updates .journal {border-left:1px solid var(--dash-line);padding-inline-start:var(--dash-gap);}
+}
+@container dashboard (width < 550px) {
+  main .dashboard[data-view='galeria'] .intro {row-gap:12px;}
+  main .dashboard[data-view='galeria'] .snapshot{padding:16px 0;background:none;border-top:1px solid var(--dash-line);}
+}

@@ -1,0 +1,74 @@
+/* A weekday desk: the working day and the live cover share one horizon. */
+main .dashboard[data-view='agenda'] {
+ --editorial:var(--font-sans);
+ --dash-gap:clamp(20px,2.1vw,46px);
+ --desk-space:clamp(22px,2.9cqi,64px);
+ --desk-accent:var(--color-red-soft);
+ color:var(--color-text);
+ padding-block:clamp(22px,2.2vw,46px);
+}
+main .dashboard[data-view='agenda'] .intro {
+ padding-bottom:clamp(16px,1.8cqi,33px);
+ border-bottom:1px solid var(--dash-line);
+}
+main .dashboard[data-view='agenda'] .intro.docked {padding-block:8px;}
+main .dashboard[data-view='agenda'] .intro nav button {font-weight:550;}
+main .dashboard[data-view='agenda'] .intro nav button[aria-current] {background:transparent;color:var(--desk-accent);}
+main .dashboard[data-view='agenda'] .intro nav button svg {display:none;}
+main .dashboard[data-view='agenda'] :is(.operation, .schedule, .agenda-links, .overview, .receipts) h2,main .dashboard[data-view='agenda'] :is(.aging, .alerts, .finance, .receipts) h3{
+ font:660 clamp(21px,1.85cqi,34px)/1.16 var(--editorial);
+ letter-spacing:-.043em;
+}
+main .dashboard[data-view='agenda'] .opening {gap:clamp(16px,1.65cqi,34px);}
+main .dashboard[data-view='agenda'] .opening .showroom:not(:fullscreen){overflow:visible;}
+main .dashboard[data-view='agenda'] .opening .desk-cover h3{font:760 clamp(23px,5.55cqi,49px)/1.07 var(--font-sans);letter-spacing:-.048em;}
+main .dashboard[data-view='agenda'] .work.vertical header {margin-top:clamp(21px,2cqi,36px);}
+main .dashboard[data-view='agenda'] .work.vertical h2 .date {display:none;}
+main .dashboard[data-view='agenda'] .work.vertical .actions .create {background:var(--color-red);color:white;}
+main .dashboard[data-view='agenda'] .work.vertical .actions .create:hover {filter:brightness(1.13);}
+main .dashboard[data-view='agenda'] .work.vertical .task-slot .task-copy {font-weight:580;font-size:clamp(15px,2.9cqi,20px);}
+main .dashboard[data-view='agenda'] .work.vertical .task-slot .task-copy::before {display:none;}
+main .dashboard[data-view='agenda'] .work.vertical .task-slot .check-target {border-radius:4px;}
+main .dashboard[data-view='agenda'] .work.vertical .task-slot:is(:hover,:focus-within)::before {background:var(--color-interaction-hover);}
+main .dashboard[data-view='agenda'] .agenda-links .opportunities {border-top:1px solid var(--dash-line);padding-top:18px;}
+main .dashboard[data-view='agenda'] .snapshot {
+ border-block:1px solid var(--dash-line);
+ padding-block:clamp(18px,1.8cqi,32px);
+}
+main .dashboard[data-view='agenda'] .snapshot > :is(a,button) strong {font-weight:650;letter-spacing:-.035em;}
+main .dashboard[data-view='agenda'] .snapshot :is(.amount svg, .mini-sales) {color:var(--desk-accent);}
+main .dashboard[data-view='agenda'] .operation {padding-bottom:0;}
+main .dashboard[data-view='agenda'] .operation .updates {padding-top:0;}
+main .dashboard[data-view='agenda'] .operation .updates .journal {background:none;}
+main .dashboard[data-view='agenda'] > .overview {border-top:1px solid var(--dash-line);}
+main .dashboard[data-view='agenda'] > .receipts {background:none;border-block:1px solid var(--dash-line);padding-inline:0;}
+@container dashboard (width >= 940px){
+ main .dashboard[data-view='agenda'] .operation .updates {padding-left:var(--dash-gap);border-left:1px solid var(--dash-line);}
+}
+@container dashboard (width<940px) and (width>=610px){
+ main .dashboard[data-view='agenda'] .opening {grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);align-items:start;}
+ main .dashboard[data-view='agenda'] .opening .showroom:only-child {grid-column:1/-1;}
+}
+@container dashboard (width >= 940px) and (width < 1580px) {
+ main .dashboard[data-view='agenda'] .balanced .opportunities{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,3fr);gap:clamp(20px,3cqi,54px);align-items:center;}
+ main .dashboard[data-view='agenda'] .balanced .opportunities>header {display:block;}
+ main .dashboard[data-view='agenda'] .balanced .opportunities .open {justify-content:start;min-height:32px;}
+ main .dashboard[data-view='agenda'] .balanced .pipeline {margin:0;}
+ main .dashboard[data-view='agenda'] .balanced .pipeline .line {border:0;border-left:1px solid var(--dash-line);display:grid;grid-template-columns:auto minmax(0,1fr) max-content;gap:12px;padding:12px 1.8cqi;align-items:center;}
+ main .dashboard[data-view='agenda'] .balanced .pipeline .line::before {background:transparent;}
+ main .dashboard[data-view='agenda'] .balanced .line .glyph {width:20px;align-items:center;position:relative;}
+ main .dashboard[data-view='agenda'] .balanced .line .glyph svg + svg {position:absolute;inset:0;}
+ main .dashboard[data-view='agenda'] .balanced .pipeline .line strong {font-size:clamp(25px,2.7cqi,36px);grid-column:3;margin:0;}
+ main .dashboard[data-view='agenda'] .balanced .pipeline .line span {grid-row:1;grid-column:2;font-weight:510;}
+}
+main .dashboard[data-view='agenda'] #financas header {flex-wrap:wrap;}
+main .dashboard[data-view='agenda'] .periods{background:transparent;}
+main .dashboard[data-view='agenda'] .aging .photo {padding:0;box-shadow:none;background:var(--color-bg-1);border-radius:4px;}
+main .dashboard[data-view='agenda'] .stock .readout strong {font-weight:650;line-height:1;font-variant-numeric:lining-nums;}
+@container business (width < 400px) {
+ main .dashboard[data-view='agenda'] .overview .controls h2 {font-size:20px;}
+}
+main .dashboard[data-view='agenda'] .ranking .leaders img{filter:grayscale(1);}
+main .dashboard[data-view='agenda'] .agenda-links .pipeline .line{padding-inline:6px;gap:6px;}
+main .dashboard[data-view='agenda'] .agenda-links .pipeline .line strong{font-weight:620;letter-spacing:-.03em;margin-top:7px;line-height:1;}
+main .dashboard[data-view='agenda'] .agenda-links .pipeline .line span{font-size:clamp(12px,3.2cqi,15px);}

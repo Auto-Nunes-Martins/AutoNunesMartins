@@ -10,14 +10,40 @@ export const periods = [
 ] as const;
 export type Period = (typeof periods)[number][0];
 export const metrics = [
-  ['count', 'Vendas'],
   ['revenue', 'Faturação'],
+  ['count', 'Vendas'],
   ['profit', 'Lucro das vendas'],
   ['result', 'Resultado'],
 ] as const;
 export type Metric = (typeof metrics)[number][0];
 export const metricValue = (key: Metric, value: number) =>
   key === 'count' ? formatInt(value) : formatEUR(value);
+
+/** Leave cents visible whenever they carry information. */
+export const chartMoney = (value: number) => formatEUR(value).replace(/,00(?=\s*€$)/, '');
+
+/** The operational expense is a bridge from profit to result, not a third
+ * absolute bar. Both endpoints and zero have to fit even in a loss month. */
+export function resultBridge(profit: number, result: number) {
+  const floor = Math.min(0, profit, result);
+  const range = Math.max(0, profit, result) - floor || 1;
+  const position = (n: number) => ((n - floor) / range) * 100;
+  const zero = position(0);
+  const before = position(profit);
+  const after = position(result);
+  return {
+    zero,
+    bars: [
+      [zero, before],
+      [before, after],
+      [zero, after],
+    ].map(([start = 0, end = 0]) => ({
+      bottom: Math.min(start, end),
+      height: Math.abs(end - start),
+      end,
+    })),
+  };
+}
 
 const short = new Intl.DateTimeFormat('pt-PT', { month: 'short', timeZone: 'UTC' });
 function monthLabel(key: string, full = false) {
@@ -45,6 +71,8 @@ export function totals(rows: DashboardBucket[]) {
     commission: sum('commission') / 100,
     expenses: expenses / 100,
     result: (profit - expenses) / 100,
+    resultMargin: revenue > 0 ? ((profit - expenses) * 100) / revenue : null,
+    unitResult: count ? (profit - expenses) / count / 100 : null,
     margin: revenue > 0 ? (profit * 100) / revenue : null,
     ticket: count ? revenue / count / 100 : null,
     unitProfit: count ? profit / count / 100 : null,
@@ -54,6 +82,13 @@ export function totals(rows: DashboardBucket[]) {
 function daysIn(key: string) {
   const start = new Date(key + '-01T00:00:00Z');
   return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+}
+
+/** Scope a ledger link to a single calendar bucket without changing the report period. */
+export function bucketQuery(key: string) {
+  return key.length === 7
+    ? '?dateFrom=' + key + '-01&dateTo=' + key + '-' + daysIn(key)
+    : '?dateFrom=' + key + '&dateTo=' + key;
 }
 
 export function performanceFor(data: DashboardPayload, period: Period) {

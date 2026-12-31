@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardPayload } from '$lib/server/dashboard';
-import { performanceFor, totals } from './performance';
+import { bucketQuery, chartMoney, performanceFor, resultBridge, totals } from './performance';
 import { salesChartGeometry } from './salesChartGeometry';
 
 const bucket = {
@@ -34,6 +34,34 @@ const data = {
 } as unknown as DashboardPayload;
 
 describe('dashboard analysis', () => {
+  it('keeps expense bridges connected across the baseline including losses, refunds and zero', () => {
+    for (const [profit, result] of [
+      [100, 60],
+      [50, -50],
+      [-40, -100],
+      [-50, 50],
+      [0, 0],
+      [0, -20],
+      [10, 10],
+    ] as const) {
+      const { zero, bars } = resultBridge(profit, result);
+      const delta = bars[1]!;
+      expect(delta.bottom).toBe(Math.min(bars[0]!.end, bars[2]!.end));
+      expect(delta.bottom + delta.height).toBeCloseTo(Math.max(bars[0]!.end, bars[2]!.end));
+      expect(delta.height === 0).toBe(result === profit);
+      expect(bars[2]!.end < zero).toBe(result < 0);
+      for (const bar of bars) {
+        expect(bar.bottom).toBeGreaterThanOrEqual(0);
+        expect(bar.bottom + bar.height).toBeLessThanOrEqual(100);
+      }
+    }
+    expect(chartMoney(20)).not.toContain(',00');
+    expect(chartMoney(20.01)).toContain(',01');
+  });
+  it('opens the exact calendar interval selected in the chart', () => {
+    expect(bucketQuery('2024-02')).toBe('?dateFrom=2024-02-01&dateTo=2024-02-29');
+    expect(bucketQuery('2026-03-29')).toBe('?dateFrom=2026-03-29&dateTo=2026-03-29');
+  });
   it('uses the equivalent calendar months for this year and contiguous rolling ranges otherwise', () => {
     const year = performanceFor(data, 'year');
     expect(year.months).toEqual(['2024-01', '2024-02', '2024-03']);
@@ -53,12 +81,26 @@ describe('dashboard analysis', () => {
     expect(last.query).toContain('dateTo=2024-02-29');
   });
   it('distinguishes no sales from zero money and computes a weighted margin', () => {
-    expect(totals([])).toMatchObject({ ticket: null, margin: null, unitProfit: null, revenue: 0 });
+    expect(totals([])).toMatchObject({
+      ticket: null,
+      margin: null,
+      unitProfit: null,
+      unitResult: null,
+      resultMargin: null,
+      revenue: 0,
+    });
     const result = totals([
       { ...bucket, key: 'a' },
       { ...bucket, key: 'b', revenue: 84.85, profit: -3.53 },
     ]);
-    expect(result).toMatchObject({ margin: -2, unitProfit: -1, ticket: 50, result: -2.5 });
+    expect(result).toMatchObject({
+      margin: -2,
+      unitProfit: -1,
+      ticket: 50,
+      result: -2.5,
+      resultMargin: -2.5,
+      unitResult: -1.25,
+    });
   });
   it('plots losses below zero and gives both series the same scale', () => {
     const a = salesChartGeometry([-12.55, 0, 1], [500]);

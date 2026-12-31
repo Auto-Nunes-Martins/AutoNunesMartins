@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { compile, parse } from 'svelte/compiler';
+import { compile, parse, type AST } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import * as svelte from 'svelte';
 // The compiler-generated runtime has no public TypeScript declarations.
@@ -8,6 +8,7 @@ import * as svelte from 'svelte';
 import * as server from 'svelte/internal/server';
 import { isValidNIF } from '../../../../../shared/types/src/nif';
 import * as numbers from '../forms/numericField';
+import { formatEUR } from '../utils/format';
 
 // Render the real components without needing a running SvelteKit app. Enhance
 // and navigation are browser-only and are not invoked during server rendering.
@@ -34,8 +35,9 @@ function component(source: string, imports: Record<string, unknown> = {}) {
     .replace(/^import\s+\{[^}]+\}\s+from '\$lib\/forms\/formFeedback';/m, '')
     .replace(/^import \{ ([^}]+) \} from '\$lib\/forms\/numericField';/m, 'const { $1 } = imports.numbers;')
     .replace(/^import \{ crmPath \} from '\$lib\/paths';/m, 'const crmPath = (path) => path;')
+    .replace(/^import \{ formatEUR \} from '\$lib\/utils\/format';/m, 'const formatEUR = imports.formatEUR;')
     .replace('export default function', 'return function');
-  return new Function('imports', code)({ server, svelte, isValidNIF, numbers, ...imports });
+  return new Function('imports', code)({ server, svelte, isValidNIF, numbers, formatEUR, ...imports });
 }
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -44,6 +46,7 @@ const PanelHeader = component('<script>let {title} = $props();</script><h2>{titl
 const CustomerForm = component(source('./customer/CustomerForm.svelte'), { Button, PanelHeader });
 const DateIcon = component('<svg></svg>');
 const DateInput = component(source('./common/DateInput.svelte'), {
+  DateEntry: component(source('./common/DateEntry.svelte')),
   CalendarDays: DateIcon,
   ChevronLeft: DateIcon,
   ChevronRight: DateIcon,
@@ -67,20 +70,21 @@ const TaskForm = component(source('./task/TaskForm.svelte'), {
   CalendarDays: DateIcon,
 });
 
-type Element = { name: string; attributes: any[]; ancestors: Element[] };
+type Element = Pick<AST.RegularElement, 'name' | 'attributes'> & { ancestors: Element[] };
 
 function elements(html: string): Element[] {
   const result: Element[] = [];
-  function visit(node: any, ancestors: Element[]) {
+  function visit(node: unknown, ancestors: Element[]) {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
       for (const child of node) visit(child, ancestors);
       return;
     }
-    if (node.type === 'RegularElement') {
-      const element = { name: node.name, attributes: node.attributes, ancestors };
+    if ('type' in node && node.type === 'RegularElement') {
+      const { name, attributes, fragment } = node as AST.RegularElement;
+      const element = { name, attributes, ancestors };
       result.push(element);
-      visit(node.fragment, [...ancestors, element]);
+      visit(fragment, [...ancestors, element]);
     } else {
       for (const [key, child] of Object.entries(node)) {
         if (key !== 'attributes') visit(child, ancestors);
@@ -92,8 +96,11 @@ function elements(html: string): Element[] {
 }
 
 function attribute(element: Element, name: string): string | undefined {
-  const attr = element.attributes.find((attr) => attr.name === name);
-  return attr?.value === true ? '' : attr?.value?.[0]?.data;
+  const attr = element.attributes.find((attr) => attr.type === 'Attribute' && attr.name === name);
+  if (attr?.type !== 'Attribute') return;
+  if (attr.value === true) return '';
+  const first = Array.isArray(attr.value) ? attr.value[0] : undefined;
+  return first?.type === 'Text' ? first.data : undefined;
 }
 
 function owner(button: Element, nodes: Element[]): Element | undefined {

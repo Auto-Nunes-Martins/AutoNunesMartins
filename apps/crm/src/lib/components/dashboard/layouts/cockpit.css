@@ -1,0 +1,162 @@
+/* One bank of live instruments, four switchable work surfaces. */
+main .dashboard[data-view='cockpit']{
+  --color-bg-0:#0e0f10;
+  --color-bg-1:#17181a;
+  --color-bg-2:#232528;
+  --color-bg-3:#303235;
+  --color-bg-elevated:#1b1c1e;
+  --color-red-soft:#ff4353;
+  --color-red:#e20613;
+  --color-text:#f9f8f2;
+  --color-text-muted:#b1b2b1;
+  --color-text-faint:#9b9e9f;
+  --color-border:#fcf9e921;
+  --color-border-strong:#fcf9e944;
+  --font-display:var(--font-sans);
+  --radius-card:6px;
+  --radius-btn:2px;
+  --dash-gap:clamp(12px,1vw,22px);
+  --dash-title:clamp(20px,1.5vw,29px);
+  --dash-pad:clamp(17px,1.4vw,27px);
+  color:var(--color-text);
+  padding-top:clamp(18px,1.75vw,34px);
+}
+[data-theme='light'] main .dashboard[data-view='cockpit']{
+  --color-bg-0:#dde1db; --color-bg-1:#eef0ec; --color-bg-2:#e0e5e0; --color-bg-3:#cbd2cd; --color-bg-elevated:#f5f7f3;
+  --color-text:#181c1b; --color-text-muted:#4f5652; --color-text-faint:#4c534e; --color-red-soft:#b01b27; --color-red:#d80314;
+  --color-border:#2d2c222e; --color-border-strong:#2d2c2257;
+}
+.main-content:has(> .dashboard[data-view='cockpit']) {background:linear-gradient(180deg,transparent 0,#0e0f10 390px);}
+[data-theme='light'] .main-content:has(> .dashboard[data-view='cockpit']) {background:linear-gradient(180deg,transparent 0,#dde1db 390px);}
+main .dashboard[data-view='cockpit'] .intro {padding-bottom:8px;}
+
+main .dashboard[data-station] .intro .choices {order:1;}
+main .dashboard[data-station] .opening.paired{
+  grid-template-columns: minmax(0,1.18fr) minmax(427px,1fr);
+  gap:0;
+  background:linear-gradient(125deg,#0b0b0d,var(--color-bg-1) 60%,var(--color-bg-0));
+  border-radius:var(--radius-card);
+  box-shadow:0 0 0 1px var(--dash-line);
+}
+main .dashboard[data-station] .opening.paired #stock{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  padding:clamp(20px,2.1cqi,46px);
+  background:radial-gradient(ellipse at 29% 56%,color-mix(in srgb,var(--color-text) 6%,transparent),transparent 59%),linear-gradient(150deg,var(--color-bg-1),var(--color-bg-0));
+  position:relative;border:0;border-top-right-radius:var(--radius-card);
+}
+main .dashboard[data-view='cockpit'] :is(.stock,.schedule,.journal,.updates,.overview,.receipts) h2,main .dashboard[data-view='cockpit'] :is(.aging,.attention) h3{
+  font:670 var(--dash-title)/1.15 var(--font-display);letter-spacing:-.042em;
+}
+main .dashboard[data-station] .opening.paired .telemetry{grid-column:1/-1;}
+main .dashboard[data-station] .opening.paired .stock {display:flex;flex-direction:column;justify-content:space-between;}
+main .dashboard[data-station] .opening.paired .stock .switch {margin-top:9px;}
+main .dashboard[data-station] .opening.paired .stock .values {gap:5px 12px;}
+main .dashboard[data-station] .opening.paired .stock .values strong {font-size:clamp(25px,6cqi,40px);font-weight:600;letter-spacing:0;}
+main .dashboard[data-station] .opening.paired .stock .distribution .dial {max-width:clamp(183px,52cqi,410px);}
+main .dashboard[data-station] .stock .distribution .dial strong:not(.long){font:650 clamp(26px,19cqi,64px)/1.05 var(--font-display);letter-spacing:-.045em;}
+main .dashboard[data-station] .opening.paired .showroom:not(:fullscreen){border-radius:var(--radius-card) 0 0 0;box-shadow:none;border:0;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight){
+  --photo-height:clamp(235px,67cqi,650px);
+  min-height:var(--photo-height);background:#07070a;
+}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::after {
+  height:100%;background:linear-gradient(180deg,#040406a6,transparent 27%,transparent 50%,#09090a66 64%,#09090adb 84%,#09090a 99%);
+}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-photo {height:100%;mask-image:none;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) {
+  margin-top:clamp(165px,43cqi,490px);flex:1;justify-content:end;
+  padding:0 var(--pad) clamp(10px,2cqi,20px);gap:10px;background:none;
+  text-shadow:0 2px 9px #000b;box-shadow:none;
+}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) h2 {
+  font:760 clamp(27px,6.65cqi,64px)/1.04 var(--font-sans);letter-spacing:-.052em;
+}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-copy h2 span,
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-copy .links .primary svg {color:#ff4150;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) .eyebrow{inset:calc(var(--pad) + 2px) auto auto var(--pad);font:500 clamp(10px,1.8cqi,13px)/1.2 var(--font-mono);}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-copy .specs {margin-top:10px;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-copy .specs span{color:#e6e5e5;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links {border-top:1px solid #fff3;padding-top:5px;gap:clamp(12px,4cqi,24px);}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-copy .links .manage {margin-left:0;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .screen{inset:calc(var(--pad) - 6px) var(--pad) auto auto;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block footer{inset:auto var(--pad) clamp(10px,2cqi,20px) auto;max-width:38%;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .carousel-controls{gap:7px;}
+main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .previews{display:none;}
+@container showroom (width < 400px){
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links {gap:6px;}
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links .external {font-size:0;gap:0;min-width:30px;justify-content:center;}
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .links .external svg{width:18px;height:18px;}
+}
+@container showroom (width < 500px){
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) {margin-top:54cqi;}
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .hero-block .hero-photo {height:var(--photo-height);mask-image:linear-gradient(0deg,transparent,#000 22%);}
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .atmosphere {opacity:0;}
+}
+@container showroom (width > 680px){
+ main .dashboard[data-view='cockpit'] .showroom:not(:fullscreen) .scene .previews{display:flex;max-width:13cqi;}
+}
+main .dashboard[data-station] .stations {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;align-items:stretch;width:100%;margin:4px 0 0;
+  border-block:1px solid var(--color-border-strong);padding:0;border-radius:0;background:var(--color-bg-0);
+  position:sticky;top:0;z-index:5;scroll-margin-top:0;
+}
+main .dashboard[data-station] .stations button{
+  display:flex;align-items:center;justify-content:center;position:relative;
+  gap:12px;min-height:54px;padding-inline:12px;min-width:0;
+  border-right:1px solid var(--dash-line);border-radius:0;
+  font:570 clamp(14px,1.16cqi,20px)/1 var(--font-sans);letter-spacing:-.018em;
+}
+main .dashboard[data-station] .stations button:last-child{border:0;}
+main .dashboard[data-station] .stations small{position:absolute;left:16px;top:50%;translate:0 -50%;font:500 10px/1.2 var(--font-mono);color:var(--color-text-faint);}
+main .dashboard[data-station] .stations button::after{content:'';position:absolute;inset:auto 0 -1px;height:2px;background:var(--color-red-soft);scale:0 1;}
+main .dashboard[data-station] .stations button:is(:hover,:focus-visible){background:var(--color-bg-1);color:var(--color-text);}
+main .dashboard[data-station] .stations button[aria-pressed=true]{color:var(--color-text);background:linear-gradient(0deg,color-mix(in srgb,var(--color-red-soft) 12%,transparent),transparent 100%);}
+main .dashboard[data-station] .stations button[aria-pressed=true] :is(svg,small){color:var(--color-red-soft);}
+main .dashboard[data-station] .stations button[aria-pressed=true]::after{scale:1;box-shadow:0 -1px 15px color-mix(in srgb,var(--color-red-soft) 52%,transparent);}
+main .dashboard[data-station] :is(#dia, #operacao,#resumo,#financas,.receipts){scroll-margin-top:82px;}
+main .dashboard[data-station] #dia .schedule,main .dashboard[data-station] #dia .journal{border-top:0;}
+main .dashboard[data-station] .overview,main .dashboard[data-station] .receipts {border:1px solid var(--dash-line);padding:var(--dash-pad);margin:0;background:var(--color-bg-1);}
+main .dashboard[data-station]:not([data-station='dia']) > #dia,
+main .dashboard[data-station]:not([data-station='stock']) > #operacao,
+main .dashboard[data-station]:not([data-station='resumo']) > #resumo,
+main .dashboard[data-station]:not([data-station='financas']) > :is(#financas,.receipts) {display:none;}
+main .dashboard[data-station='financas'] > .receipts {order:1;}
+main .dashboard[data-station] #dia .task-slot .task-copy{font-size:15px;}
+main .dashboard[data-station] #dia .task-slot .check-target{border-radius:3px;}
+main .dashboard[data-station] #dia .work .date {font:600 16px/1 var(--font-display);background:var(--color-bg-3);border-top-color:var(--color-red-soft);}
+main .dashboard[data-station] .work .create {background:var(--color-text);color:var(--color-bg-0);}
+main .dashboard[data-station] .work .create:hover {background:var(--color-red-soft);}
+@container dashboard (width >= 1480px){
+  main .dashboard[data-station] .opening.paired{grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);}
+}
+@container dashboard (width < 960px){
+  main .dashboard[data-station] .stations small{display:none;}
+  main .dashboard[data-station] .stations{grid-row:auto;}
+  main .dashboard[data-station] .stations button{font-size:16px;min-height:46px;}
+}
+@container dashboard (width < 840px){
+  main .dashboard[data-station] .opening.paired {grid-template-columns:minmax(0,1fr);}
+  main .dashboard[data-station] .opening.paired .stock .distribution {grid-template-columns:minmax(154px,40%) minmax(0,1fr);align-items:center;}
+  main .dashboard[data-station] .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight) {--photo-height:clamp(194px,67cqi,365px);}
+}
+@container dashboard (width < 610px){
+  main .dashboard[data-station] .stations button{font-size:clamp(10px,3.35cqi,14px);padding:0 2px;letter-spacing:-.015em;}
+  main .dashboard[data-station] .stations button svg{display:none;}
+}
+@container dashboard (width < 420px){
+  main .dashboard[data-station] .stations {grid-template-columns:.73fr .85fr 1.42fr 1fr;}
+  main .dashboard[data-station] .opening.paired .stock .distribution {grid-template-columns:minmax(0,1fr);}
+  main .dashboard[data-station] .opening.paired .stock .distribution .dial {max-width:184px;}
+}
+@media (width<768px){main .dashboard[data-station] .stations {top:var(--crm-sticky-offset,69px);scroll-margin-top:69px;}}
+@media (prefers-reduced-motion:no-preference){
+  main .dashboard[data-station] .stations button::after {transition:scale .43s var(--ease-brand),box-shadow .45s;}
+  main .dashboard[data-station] .stations button small{transition:color .36s;}
+  main .dashboard[data-station] .stations {transition:top .32s var(--ease-brand);}
+}
+@container dashboard (width < 840px) {
+ main .dashboard[data-station] .opening.paired #stock {display:none;}
+ main .dashboard[data-station] .operation #stock{padding:var(--dash-pad);background:var(--color-bg-1);border:1px solid var(--dash-line);}
+ main .dashboard[data-station] .operation #stock .distribution .dial {max-width:215px;}
+ main .dashboard[data-station] .opening.paired .telemetry{grid-column:1/-1;}
+}

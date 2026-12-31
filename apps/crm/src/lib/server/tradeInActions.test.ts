@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$env/static/public', () => ({ PUBLIC_BACKEND_URL: 'https://api.test' }));
 const mocks = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('$lib/server/sales', () => ({ salesApi: { create: mocks.create } }));
-vi.mock('$lib/server/vehicles', () => ({ vehiclesApi: {} }));
+vi.mock('$lib/server/vehicles', () => ({
+  vehiclesApi: { get: async () => ({ id: 'original', description: null }) },
+}));
 vi.mock('$lib/server/customers', () => ({ customersApi: {} }));
 import { actions } from '../../routes/(app)/viaturas/[id]/vender/+page.server';
 const event = (fields: Record<string, string>) => {

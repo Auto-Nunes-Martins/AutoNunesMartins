@@ -2,11 +2,11 @@
 
 ## CRM and website interaction design
 
-For CRM interface work, including components with no precedent, read [the CRM design and interaction guide](docs/crm-design.md) before designing or editing. **Registar venda** in `apps/crm/src/routes/(app)/viaturas/[id]/vender/+page.svelte` is the owner's reference for the current direction. The old prototypes in `design-system.md` are historical. The public website has its [own visual identity](docs/site-visual-identity.md).
+For all CRM interface work, read the [CRM visual direction](design-system.md) and the [interaction, usability, accessibility and verification guide](docs/crm-design.md) before designing or editing. The public website has its [own visual identity](docs/site-visual-identity.md).
 
-Start from the user's task. Inspect a working example with a similar interaction and the shared styles. Carry over its hierarchy, restrained graphite surfaces, clear primary action, immediate feedback and continuity of motion. For a new pattern, identify what should stay in place, what should respond and how the user can recover.
+Start from the user's task and the owner's latest decisions. Preserve the Auto Nunes Martins identity while refining the visual language through feedback on real pages. V2 pages, including **Registar venda** and the dashboard, are evolving examples. No preliminary mockups or presentation of alternatives are required. Consult the current code and shared styles for context and compatibility. Choose the composition and interactions that best serve the task.
 
-When given creative freedom, explore a composition or interaction suited to the task. Keep the CRM identity by default. Honour explicit requests for a different direction within the requested scope. Use the guide's final checks and report what was actually verified. Record lasting design decisions in the guide when the owner adopts them.
+Make the primary action clear, give immediate feedback and plan how the user can recover. Follow the guide's final checks and report what was actually verified. Validate changes affecting other pages with the owner before generalising them. Record only decisions adopted by the owner as CRM-wide guidance.
 
 The owner prefers smooth transitions that make state changes easy to follow. When a selected item becomes a summary, keep its identity visible as it moves into place. When reopening a list or expanding a section, reveal content in its reading direction and let the surrounding layout adjust smoothly. Tailor motion to the action, keep keyboard focus predictable, and respect reduced-motion preferences.
 

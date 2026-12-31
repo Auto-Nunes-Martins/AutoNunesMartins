@@ -300,7 +300,7 @@ body {
     background-color: var(--color-interaction-hover);
   }
 }
-:is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):active {
+:where(:root:not([data-crm-feedback])) :is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):active:hover {
   background-color: var(--color-interaction-active);
 }
 
@@ -354,7 +354,7 @@ button.crm-round-icon:not(:disabled):not([aria-expanded='true']):focus-visible {
     background: var(--color-interaction-hover);
   }
 }
-button.crm-round-icon:not(:disabled):active {
+:where(:root:not([data-crm-feedback])) button.crm-round-icon:not(:disabled):active:hover {
   background: var(--color-interaction-active);
 }
 
@@ -365,11 +365,11 @@ button.crm-round-icon:not(:disabled):active {
     box-shadow: inset 0 0 0 100vmax var(--color-interaction-hover);
   }
 }
-:where(.crm-control-surface):where(:not(:disabled):not([aria-disabled='true']):active) {
+:where(:root:not([data-crm-feedback])) :where(.crm-control-surface):where(:not(:disabled):not([aria-disabled='true']):active:hover) {
   box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
 }
-:where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
-  :not(.crm-control-surface, :disabled, [aria-disabled='true']):active
+:where(:root:not([data-crm-feedback])) :where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
+  :not(.crm-control-surface, :disabled, [aria-disabled='true']):active:hover
 ) {
   opacity: .8;
 }
@@ -378,6 +378,27 @@ button.crm-round-icon:not(:disabled):active {
     :not(:disabled):not([aria-disabled='true']):hover
   ) {
     color: var(--color-text);
+  }
+}
+
+/* Transient pressure is independent of selection and never moves the hit area.
+   The CRM shell owns the opt-in attribute, including for Space and Enter. */
+[data-crm-press]:where(.crm-control-surface, .crm-secondary, .crm-round-icon):not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
+  box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
+}
+[data-crm-press]:where(:not(.crm-control-surface, .crm-secondary, .crm-round-icon, .crm-action, :disabled, [aria-disabled='true'], [aria-busy='true'])) {
+  opacity: .8;
+}
+.crm-action[data-crm-press]:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
+  box-shadow: inset 0 0 0 100vmax var(--press-tint, var(--color-interaction-active));
+  transition-duration: 55ms;
+}
+.crm-action[data-primary] { --press-tint: rgb(26 0 0 / 23%); }
+@media (prefers-reduced-motion: no-preference) {
+  .crm-action > svg { transition: scale 145ms var(--ease-brand); }
+  .crm-action[data-crm-press]:not(:disabled, [aria-disabled='true']) > svg {
+    scale: .9;
+    transition-duration: 65ms;
   }
 }
 

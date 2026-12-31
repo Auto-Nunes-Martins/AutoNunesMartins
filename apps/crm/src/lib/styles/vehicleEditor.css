@@ -42,12 +42,6 @@
   margin-inline: calc(-1 * var(--editor-pad));
   padding-block: 5px;
 }
-.vehicle-edit-page .vehicle-deletion {
-  --status-fade-strength: 6%;
-  padding: var(--editor-pad);
-}
-.vehicle-edit-page .vehicle-deletion h2 { font-size: 15px; color: var(--color-red-soft); }
-.vehicle-edit-page .vehicle-deletion p { max-width: 94ch; font-size: 13px; }
 
 .vehicle-edit-page .split-details .photo-draft { background: var(--color-bg-0); overflow: clip; }
 .vehicle-edit-page .photo-draft .cover-preview {

@@ -29,6 +29,10 @@ export interface SalesChartData {
   months: string[];
   sold: number[];
   revenue: number[];
+  /** Receipts to date, outstanding balance and pending reviews grouped by sale date. */
+  received?: number[];
+  due?: number[];
+  unreviewed?: number[];
   ytdSold: number;
   ytdRevenue: string;
   ytdAvgMarginPct: number | null;
@@ -81,6 +85,8 @@ export interface TodayTaskRow {
   priority: string;
   status: string;
   dueDate: string | null;
+  reminderDate?: string | null;
+  vehicle?: { brand: string; model: string } | null;
   assignee: { id: string; name: string } | null;
   isOverdue: boolean;
 }
@@ -108,6 +114,9 @@ export interface DashboardBucket {
   key: string;
   count: number;
   revenue: number;
+  received?: number;
+  due?: number;
+  unreviewed?: number;
   profit: number;
   commission: number;
   operatingExpenses: number;
@@ -120,13 +129,18 @@ export interface DashboardAnalytics {
   rankings: Record<'month' | 'last' | 'six' | 'year', BestSeller[]>;
   stock: {
     status: 'AVAILABLE' | 'RESERVED' | 'DOCS_PENDING';
+    /** Counts for 0–30, 31–60, 61–90 and more than 90 complete days. */
+    ages?: number[];
     count: number;
     priced: number;
     value: string;
+    agedValue?: string;
+    agedPriced?: number;
   }[];
 }
 
 export interface DashboardPayload {
+  opportunities?: { open: number; unassigned: number; overdue: number; mine: number };
   analytics?: DashboardAnalytics;
   fiscalVat?: {
     months: { month: string; payable: string; deductible: string; balance: string }[];
@@ -171,6 +185,8 @@ export interface DashboardHighlight {
     price: string | null;
     description: string | null;
     availability: string;
+    transmission?: 'AUTOMATIC'|'MANUAL'|null;
+    promotion?:{referencePrice:string; startsAt:string; endsAt:string};
     photos: string[];
     galleryFraming?: (GalleryPhotoFraming | null)[];
   };

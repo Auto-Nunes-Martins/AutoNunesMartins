@@ -45,3 +45,15 @@ describe('salesChartGeometry', () => {
     expect(chart.area).toBe(`${chart.line} L833.33,176 L166.67,176 Z`);
   });
 });
+describe('zoom from month to day',()=>{
+  it('keeps every measured knot and an interpolable curve for each time scale',()=>{
+    for(const n of [1,2,6,12,28,29,30,31]){
+      const values=Array.from({length:n},(_,i)=>[-52,110,7,0,85,32][i%6]!);
+      const chart=salesChartGeometry(values,[],60);
+      expect(chart.line.match(/C/g)).toHaveLength(60);
+      expect(chart.points).toEqual(salesChartGeometry(values).points);
+      for(const {x,y} of chart.points) expect(chart.line).toContain(x.toFixed(2)+','+y.toFixed(2));
+      expect(chart.line).not.toContain('NaN');
+    }
+  });
+});

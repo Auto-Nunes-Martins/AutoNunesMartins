@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     $transaction: vi.fn(),
     task: { create: vi.fn(), findFirst: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn() },
-    sale: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn() },
+    sale: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn() },
     vehicleExpense: {
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -206,6 +206,10 @@ beforeEach(() => {
         }
       : null,
   );
+  mocks.db.sale.findUniqueOrThrow.mockImplementation(async ({ where }) => {
+    if (!state.sale || where.id !== state.sale.id) throw new Error('Missing fixture sale');
+    return { tradeIn: state.sale.tradeIn, receipts: [] };
+  });
   mocks.db.sale.update.mockImplementation(async ({ data }) => {
     state.sale = { ...state.sale, ...data };
     return state.sale;

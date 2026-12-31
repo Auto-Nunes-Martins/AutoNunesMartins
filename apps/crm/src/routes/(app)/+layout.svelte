@@ -1,6 +1,7 @@
 <script lang="ts">
   import { crmRoute } from '$lib/paths';
   import { onMount } from 'svelte';
+  import { installPressFeedback } from '$lib/interactions/pressFeedback';
   import { MediaQuery } from 'svelte/reactivity';
   import { scrollY } from 'svelte/reactivity/window';
   import UnsavedChangesGuard from '$lib/components/common/UnsavedChangesGuard.svelte';
@@ -29,6 +30,7 @@
     ? `inset(max(0px, calc(${scrollY.current}px - var(--hidden-header, 0px))) 0 0)`
     : undefined);
   onMount(() => sidebar.hydrate());
+  onMount(installPressFeedback);
 
   // Lock the body scroll while the mobile drawer is open. Adds a class on
   // <html> rather than mutating inline styles so the lock survives HMR and
@@ -129,8 +131,8 @@
     min-height: 100vh;
     transition: margin-left var(--sidebar-motion);
   }
-  /* Overflow clipping keeps the document as the sticky save bar's scroll container. */
-  .main-area:global(:has(.vehicle-edit-page, .sale-workflow)), :global(body:has(.vehicle-edit-page, .sale-workflow)) { overflow-x: clip; }
+  /* The save bars and dashboard navigation must stick to the document scroll. */
+  .main-area:global(:has(.vehicle-edit-page, .sale-workflow, .dashboard)), :global(body:has(.vehicle-edit-page, .sale-workflow, .dashboard)) { overflow-x: clip; }
   .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 12px; }
   @media (max-width: 767px) {
     .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 69px; }

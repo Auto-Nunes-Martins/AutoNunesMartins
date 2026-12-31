@@ -44,6 +44,7 @@ const photosFor = (id) =>
   }));
 const fixtureToken = 'local-crm-fixture-token';
 
+let dashboardExample = '';
 function dashboardFixture() {
   const monthKeys = Array.from({length: 12}, (_, i) => '2026-' + String(i + 1).padStart(2, '0'));
   const sold = [5, 8, 6, 12, 7, 9, 14, 8, 6, 10, 12, 8];
@@ -64,13 +65,15 @@ function dashboardFixture() {
     kpis: {vendasMes: {count: 8, previousCount: 12}, faturacaoMes: amount, lucroMes: amount,
       comissoesMes: amount, margemMedia: {current: 11.67}, resultadoAposDespesasMes: amount,
       despesasOperacionaisMes: amount, sparklines: {vendas: sold, faturacao: revenue, lucro: profit, comissoes: commission, margem: sold}},
+    opportunities: {open:24,mine:8,unassigned:3,overdue:4},
     salesChart: {monthKeys, months: 'Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez'.split(' '), sold,
+      received: revenue.map(n => n * 0.8), due: revenue.map(n => n * 0.15), unreviewed: sold.map((_,i) => i===1 ? 1 : 0),
       profit, revenue, commission, operatingExpenses, resultAfterExpenses, vat: sold, ytdRevenue: '1890000', ytdSold:105,
       ytdAvgMarginPct: 11.67, totals12m: {sold:105}},
     fiscalVat: {months:monthKeys.map(month => ({month, payable:'3820', deductible:'1460', balance:'2360'})), pendingDocuments:2},
     analytics: {asOf:"2026-12-13",days, previous: [], rankings: {month:bestSellers, last:[], six:bestSellers, year:bestSellers},
-      stock: [{status:'AVAILABLE', count:19, priced:19, value:'428700'}, {status:'RESERVED', count:4, priced:4, value:'92000'},
-        {status:'DOCS_PENDING', count:2, priced:2, value:'37000'}]},
+      stock: [{status:'AVAILABLE', count:19, ages:[10,7,1,1], priced:19, value:'428700',agedValue:'47000',agedPriced:2}, {status:'RESERVED', count:4, ages:[2,2,0,0], priced:4, value:'92000'},
+        {status:'DOCS_PENDING', count:2, ages:[0,1,1,0], priced:2, value:'37000'}]},
     alerts: {stockAged:2, stockAgingDays:60, draftVehicles:1, tasksDueOrOverdue:0, remindersToday:0},
     stockAged:[{...vehicle,daysInStock:72,thumbnailUrl:null},
       {...vehicle,id:'stock-2',brand:'Audi',model:'A3 Sportback',licensePlate:'AA-02-AA',daysInStock:68,thumbnailUrl:null}], bestSellers,
@@ -135,16 +138,56 @@ const readBody = async (req) => {
 };
 
 before(async () => {
+  let firstTaskState = 'TODO';
   backend = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const reply = (value, status = 200) =>
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
     if (req.headers.authorization !== 'Bearer ' + fixtureToken)
       return reply({ error: 'Fixture auth required' }, 401);
-    if (url.pathname === '/api/dashboard') return reply(dashboardFixture());
+    if (url.pathname === '/api/dashboard/personal' && dashboardExample === 'personal')
+      return reply({ salesCount: 2, todayTasks: [], recentActivity: [] });
+    if (url.pathname === '/api/dashboard') {
+      const state=dashboardFixture();
+      state.todayTasks[0].status = firstTaskState;
+      if (dashboardExample === 'designs') {
+        state.todayTasks[0].vehicle = { brand: 'BMW', model: 'Série 3' };
+        state.todayTasks[3].vehicle = { brand: 'Audi', model: 'A3' };
+        state.recentActivity[1].entityId = vehicleId;
+      }
+      return reply(state);
+    }
+    if (url.pathname === '/api/tasks' && dashboardExample === 'designs') {
+      const dueDate = url.searchParams.get('dueAfter');
+      return reply({items:[
+        {id:'upcoming',title:'Visita de amanhã',assigneeId:null,status:'TODO',dueDate},
+        {id:'finished',title:'Visita concluída',assigneeId:null,status:'DONE',dueDate},
+      ]});
+    }
+    if(url.pathname==='/api/sales' && url.searchParams.get('pageSize')==='6' && dashboardExample==='designs'){
+      const {searchParams:q}=url;
+      if(q.get('state')!=='ACTIVE'||q.get('thumbnails')!=='1')return reply({},400);
+      const month=q.get('dateFrom').slice(0,7);
+      const total=q.get('dateFrom')===q.get('dateTo') ? 1 : dashboardFixture().salesChart.sold[Number(month.slice(5))-1];
+      const page=Number(q.get('page'));
+      const items=Array.from({length:total},(_,i)=>({
+        id:'sale-'+i,salePrice:'18000',purchasePrice:'15000',expensesTotal:'670',vatAmount:'320',commission:'90',realProfit:'2100',marginPct:11.67,
+        saleDate:total===1?q.get('dateFrom'):month+'-'+String([1,4,6,7,8,10,12,13][i]??i+10).padStart(2,'0'),
+        vehicle:{id:'car-'+i,brand:['BMW','Audi','Renault'][i%3],model:['320d','A3','Clio'][i%3],year:2021,vin:'not-for-overview',licensePlate:'not-for-overview'},
+        customer:{name:'not-for-overview',nif:'not-for-overview'},
+      }));
+      if(q.get('sortBy')==='saleDate') items.reverse();
+      return reply({items:items.slice((page-1)*6,page*6),total,page,totalPages:Math.ceil(total/6)});
+    }
+    if (url.pathname === '/api/tasks/task-0/status' && req.method === 'PATCH') {
+      const {status} = await readBody(req);
+      if (!['IN_PROGRESS','TODO'].includes(status)) return reply({},400);
+      firstTaskState = status;
+      return reply({status});
+    }
     if (url.pathname === '/api/me')
       return reply({
-        access: {createVehicle:true,editCatalog:true,socialPublishing:true,dashboard:'full'},
+        access: {createVehicle:true,editCatalog:true,socialPublishing:true,dashboard:dashboardExample==='personal'?'personal':'full'},
         user: {
           id: 'fixture',
           clerkId: 'fixture',
@@ -271,6 +314,13 @@ before(async () => {
       });
     if (url.pathname === '/api/homepage-highlights/showcase') {
       if (delayVehicleHeader) await new Promise((resolve) => setTimeout(resolve, 270));
+      if (dashboardExample === 'personal') return reply({items:[]});
+      if (dashboardExample === 'designs') return reply({
+        items:campaignCars.slice(0,6).map(([id,brand,model,price],index)=>({
+          id, vehicle:{...vehicle,brand,model,price,slug:'demo-'+index,photos:[]},
+          licensePlate:'AA-0'+index+'-BB',photoIndex:0
+        }))
+      });
       return reply({ items: [{ id: vehicleId, vehicle: {...vehicle, model:'Série 3 Touring', price:vehicle.salePrice, photos:[]},photoIndex:0,licensePlate:vehicle.licensePlate }] });
     }
     if (url.pathname === '/api/vehicles/' + openingSaleId + '/photos/signed') {
@@ -2779,6 +2829,211 @@ for (const [width, reduced] of [
   });
 }
 
+test('dashboard designs preserve live data, controls and preference across six workspaces', {timeout: 300000}, async () => {
+  dashboardExample = 'designs';
+  try {
+    for (const width of [1440,390,320]) {
+      const session = await openSession(width, width === 320 ? 'reduce' : 'no-preference');
+      try {
+        if(width === 320) await session.addInitScript(() => {
+          const get = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function(type,...options) {
+            return type === 'webgl2' ? null : get.apply(this,[type,...options]);
+          };
+        });
+        const page=await session.newPage();
+        const errors=[];
+        page.on('pageerror', e=>errors.push(e.message));
+        await page.goto(origin+'/dashboard',{timeout:90000});
+        await expect(page.locator('.topbar').getByRole('button',{name:'Alertas',exact:true})).toContainText('1',{timeout:45000});
+        const dash=page.locator('.dashboard');
+        const trigger=dash.getByRole('button',{name:/Escolher dashboard/});
+        const menu=dash.getByRole('menu',{name:'Versões da dashboard'});
+        const choose=async(id)=>{
+          await trigger.click();
+          await expect(menu.getByRole('menuitemradio')).toHaveCount(6);
+          const name=id.at(0).toUpperCase()+id.slice(1);
+          await menu.getByRole('menuitemradio',{name,exact:true}).click();
+          await expect(dash).toHaveAttribute('data-view',id);
+          await expect(dash).not.toHaveAttribute('data-switching','');
+          await expect(menu).toBeHidden();
+          await expect(trigger).toHaveAccessibleName('Escolher dashboard · '+name);
+          await expect(dash.locator('.welcome')).toContainText('V2');
+          await expect(dash.locator('.work')).toHaveCount(1);
+          await expect(dash.locator('.journal')).toHaveCount(1);
+          await expect(dash.locator('.showroom')).toHaveCount(1);
+          await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        };
+        await expect(dash).toHaveAttribute('data-view','original');
+        await trigger.press('ArrowDown');
+        await expect(menu.getByRole('menuitemradio',{name:'Original'}), 'First item focused, width '+width).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(menu.getByRole('menuitemradio',{name:'Pulso'})).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+        await choose('panorama');
+        const timeline=dash.getByRole('slider',{name:'Mês dos indicadores'});
+        await timeline.press('ArrowLeft');
+        await expect(timeline).toHaveAttribute('aria-valuetext','Nov 2026');
+        await expect(dash.locator('.month-track')).toContainText(/216\s?000/);
+        await timeline.press('End');
+        await dash.locator('.month-track .measured button').first().click();
+        const focus=dash.getByRole('region',{name:'Detalhe da seleção'});
+        await expect(focus).toContainText('8 vendas');
+        const vehicles=focus.getByRole('button',{name:'Viaturas vendidas'});
+        const movements=page.waitForResponse(r=>r.url().includes('/dashboard/movimentos?'));
+        await vehicles.click();
+        const payload=await (await movements).json();
+        assert.equal(payload.total,8);
+        assert.doesNotMatch(JSON.stringify(payload),/customer|licensePlate|not-for-overview/);
+        const sales=focus.locator('.cars button');
+        await expect(sales).toHaveCount(6);
+        await sales.first().press('ArrowRight');
+        await expect(focus.locator('.reading a')).toHaveAttribute('href','/vendas/sale-1');
+        await focus.getByRole('button',{name:'Vendas seguintes'}).click();
+        await expect(sales).toHaveCount(2);
+        await focus.getByRole('button',{name:'Recentes'}).click();
+        await expect(focus.locator('.reading a')).toHaveAttribute('href','/vendas/sale-7');
+        await focus.getByRole('button',{name:'Ver por dia'}).click();
+        await expect(dash.locator('.columns[role=slider]')).toHaveAttribute('aria-valuemax','13');
+        await dash.locator('#resumo .history .return').click();
+        await expect(dash.locator('.columns[role=slider]')).toHaveAttribute('aria-valuemax','12');
+        await expect(focus).toContainText('8 vendas');
+        await focus.getByRole('button',{name:'Fechar detalhe da seleção'}).click();
+        const line=dash.locator('.lineup .rail button');
+        await line.first().press('ArrowRight');
+        await expect(line.nth(1)).toHaveAttribute('aria-pressed','true');
+        await expect(dash.locator('.hero-copy')).toContainText('Countryman');
+        const periods=dash.getByRole('group',{name:'Período da dashboard'});
+        await periods.getByText('12 meses',{exact:true}).click();
+        await choose('galeria');
+        const current=dash.locator('.wall .current');
+        await expect(dash.locator('.wall .identity')).toContainText('Countryman');
+        await expect(periods.getByText('12 meses',{exact:true})).toHaveAttribute('aria-pressed','true');
+        await current.locator('.window').press('End');
+        await expect(dash.locator('.wall .identity')).toContainText('Renault');
+        await expect(current.locator('.window')).toBeInViewport({ratio:.88});
+        const compare=dash.getByRole('button',{name:'Comparar',exact:true});
+        await compare.click();
+        const comparison=dash.getByRole('region',{name:'Comparação de destaques'});
+        const alternatives=comparison.getByRole('group',{name:'Segunda viatura'}).getByRole('button');
+        await expect(alternatives).toHaveCount(5);
+        await alternatives.first().press('ArrowRight');
+        await expect(alternatives.nth(1)).toBeFocused();
+        await expect(comparison.locator('.match .right')).toContainText('MINI');
+        const swap=comparison.getByRole('button',{name:'Trocar posição das viaturas'});
+        await swap.click();
+        await expect(dash.locator('.wall .identity')).toContainText('MINI');
+        await swap.click();
+        await expect(dash.locator('.wall .identity')).toContainText('Renault');
+        await dash.locator('.lineup .scope').click();
+        await expect(comparison.locator('thead th')).toHaveCount(6);
+        await compare.click();
+        await expect(compare).toHaveAttribute('aria-expanded','false');
+        await dash.locator('.work .filters').getByRole('button',{name:/Viaturas/}).click();
+        await expect(dash.locator('.work .task-slot')).toHaveCount(2);
+        await expect(dash.locator('.work .task-slot .task-brand')).toHaveCount(2);
+        await dash.getByRole('button',{name:'Viaturas seguintes'}).click();
+        await expect(dash.locator('.aging .index')).toContainText('2 / 2');
+        await choose('agenda');
+        const deck=dash.locator('.desk-cover');
+        await deck.getByRole('button',{name:'Destaque seguinte'}).click();
+        await expect(deck.locator('.ident')).toContainText('BMW');
+        await deck.getByRole('button',{name:'Destaque anterior'}).click();
+        await expect(deck.locator('.ident')).toContainText('Renault');
+        await expect(dash.locator('.work .task-slot')).toHaveCount(4);
+        await dash.locator('.week .days button').first().press('ArrowRight');
+        await expect(dash.locator('.week .sheet a')).toHaveAttribute('href','/tarefas/upcoming/editar');
+        await expect(dash.locator('.week .sheet')).not.toContainText('Visita concluída');
+        const records=dash.locator('.ledger .record .row');
+        await expect(records).toHaveCount(12);
+        await dash.getByRole('button',{name:/Ordenar por Resultado/}).click();
+        await expect(records.first()).toContainText('Jul 2026');
+        await records.first().click();
+        await expect(records.first()).toHaveAttribute('aria-expanded','true');
+        await expect(dash.locator('.ledger .record').first().locator('a').first()).toHaveAttribute('href',/dateFrom=2026-07-01/);
+        await choose('pulso');
+        const periodTile=dash.locator('.period-map .tiles button');
+        await expect(periodTile.nth(6)).toHaveAttribute('aria-pressed','true');
+        await dash.locator('.pulse .metrics').getByRole('button',{name:'Resultado'}).click();
+        await dash.locator('.pulse .months button').nth(8).click();
+        await dash.locator('.pulse .inspect').click();
+        await expect(periodTile.nth(8)).toHaveAttribute('aria-pressed','true');
+        await expect(periodTile.nth(8)).toHaveClass(/loss/);
+        await periods.getByText('Este mês',{exact:true}).click();
+        await expect(periodTile.first()).toHaveAccessibleName(/01|1 .*Dez/i);
+        await periodTile.first().press('ArrowDown');
+        await expect(periodTile.nth(7)).toBeFocused();
+        await dash.locator('.journal .filters').getByRole('button',{name:/Tarefas/}).click();
+        await expect(dash.locator('.journal li')).toHaveCount(1);
+        await choose('cockpit');
+        const station=dash.getByRole('navigation',{name:'Áreas do Cockpit'});
+        await expect(dash.locator('#dia')).toBeVisible();
+        await expect(dash.locator('#financas')).toBeHidden();
+        await station.getByRole('button',{name:/Stock/}).click();
+        await expect(dash.locator('#stock')).toBeVisible();
+        await expect(dash.locator('#operacao .aging')).toBeVisible();
+        if (width === 320) {
+          await expect(dash.locator('.engine>svg')).toBeVisible();
+          await expect(dash.locator('.engine canvas')).not.toHaveAttribute('data-rendered','');
+        }
+        await station.getByRole('button',{name:/Finanças/}).click();
+        await expect(dash.locator('#dia')).toBeHidden();
+        const simulator=dash.locator('.simulator');
+        await expect(simulator.locator('output')).toContainText(/11\s?400/);
+        await simulator.getByRole('slider').press('ArrowRight');
+        await expect(simulator.locator('output')).toContainText(/13\s?500/);
+        await expect(simulator.locator('output small')).toContainText(/\+2\s?100/);
+        await simulator.getByRole('button',{name:/Simular equilíbrio/}).click();
+        await expect(simulator.getByRole('slider')).toHaveValue('3');
+        await expect(simulator.locator('output strong')).toContainText('900,00');
+        await simulator.getByRole('slider').press('ArrowLeft');
+        await expect(simulator.locator('output strong')).toHaveClass(/negative/);
+        await simulator.getByRole('button',{name:'Repor'}).click();
+        await expect(simulator.getByRole('slider')).toHaveValue('8');
+        await expect(simulator.locator('output strong')).not.toHaveClass(/negative/);
+        await dash.locator('.telemetry button').first().click();
+        await expect(dash.locator('#resumo')).toBeVisible();
+        await expect(dash.locator('.measures button').nth(1)).toHaveAttribute('aria-pressed','true');
+        const saved=await session.request.get(origin+'/dashboard');
+        assert.equal(saved.status(),200);
+        assert.match(await saved.text(), /data-view="cockpit"/);
+        await choose('original');
+        await expect(dash.locator('.hero-copy')).toContainText('Renault');
+        await expect(dash.locator('.simulator')).toHaveCount(0);
+        assert.deepEqual(errors,[]);
+      } finally {await session.close();}
+    }
+  } finally {dashboardExample='';}
+});
+
+test('dashboard designs keep the personal workspace private even with no highlights or tasks', {timeout: 140000}, async () => {
+  dashboardExample = 'personal';
+  const session=await openSession(390,'reduce');
+  try {
+    const page=await session.newPage();
+    await page.goto(origin+'/dashboard',{timeout:90000});
+    const forbidden=await session.request.get(origin+'/dashboard/movimentos?data=2026-12');
+    assert.equal(forbidden.status(),403);
+    const dash=page.locator('.dashboard');
+    await expect(page.locator('.topbar').getByRole('button',{name:'Alertas',exact:true})).toContainText('1',{timeout:45000});
+    await expect(dash.locator('.personal')).toContainText('Vendas registadas por mim');
+    for (const id of ['panorama','cockpit','agenda','galeria','pulso','original']) {
+      await dash.locator('.chooser .trigger').click();
+      await dash.getByRole('menuitemradio',{name:new RegExp('^'+id+'$','i')}).click();
+      await expect(dash).toHaveAttribute('data-view',id);
+      await expect(dash.locator('.without-highlight')).toBeVisible();
+      await expect(dash.locator('.task-empty')).toBeVisible();
+      await expect(dash.locator('.journal')).toContainText('Sem atividade recente');
+      await expect(dash.locator('.personal')).toHaveCount(1);
+      await expect(dash.locator('#stock,#resumo,#financas,.telemetry,.pulse,.download')).toHaveCount(0);
+    }
+  } finally {
+    dashboardExample='';
+    await session.close();
+  }
+});
+
 test('dashboard periods coordinate the chart, finances and sales link while stock stays live', {timeout: 180000}, async () => {
   for (const width of [1440,390,320]) {
     const context = await openSession(width, width === 320 ? 'reduce' : 'no-preference');
@@ -2791,27 +3046,74 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
       const overview = page.locator('.measures');
       const chart = page.getByRole('slider');
       const shortcuts = page.getByRole('navigation',{name:'Secções da dashboard'});
+      const ledger = page.getByRole('region',{name:'Recebimentos das vendas do período'});
+      await expect(page.getByRole('heading', {level:1})).toContainText('Operador');
+      await expect(page.locator('.topbar')).toContainText('Dashboard');
+      await expect(page.locator('.topbar h1')).toHaveCount(0);
+      await expect(page.locator('.snapshot')).toContainText(/144\s?000/);
+      await expect(ledger).toContainText(/835\s?200/);
+      await expect(page.locator('.opportunities a').filter({hasText:'Em atraso'})).toHaveAttribute('href','/oportunidades?filtro=atrasadas');
       await shortcuts.getByRole('button',{name:'Finanças'}).click();
       await expect(page.locator('#financas')).toBeFocused();
       await expect(page.locator('#financas h2')).toBeInViewport();
+      if (width === 1440) {
+        await expect.poll(()=>shortcuts.evaluate(el=>Math.abs(el.getBoundingClientRect().top))).toBeLessThan(32);
+        await expect(shortcuts.getByRole('button',{name:'Finanças'})).toHaveAttribute('aria-current','location');
+      }
+      const financePeriods = page.getByRole('group',{name:'Período das finanças'});
+      await financePeriods.getByText('Este mês',{exact:true}).click();
+      await expect(month).toHaveAttribute('aria-pressed','true');
+      await expect(ledger).toContainText(/115\s?200/);
+      await financePeriods.getByText('6 meses',{exact:true}).click();
+      await expect(chart).toHaveAttribute('aria-valuemax','6');
       const bars = page.locator('.history button');
       await bars.first().focus();
       await page.keyboard.press('ArrowRight');
       await expect(bars.nth(1)).toBeFocused();
       await expect(page.locator('.finances .hint')).toContainText('Ago 2026');
-      await shortcuts.getByRole('button',{name:'Resumo'}).click();
+      const finances = page.locator('.finances');
+      const breakdown = finances.getByRole('button',{name:'Por mês',exact:true});
+      await breakdown.click();
+      await expect(finances.locator('.monthly li')).toHaveCount(6);
+      await finances.getByRole('button',{name:'Ver totais'}).click();
+      await expect(finances.locator('.vat-total')).toContainText(/14\s?160,00/);
+      await finances.getByRole('button',{name:'Após despesas'}).click();
+      await expect(finances.locator('.margin')).toContainText('7,6%');
+      await expect(finances).toContainText('Resultado por viatura');
+      await finances.getByRole('button',{name:'Só vendas'}).click();
+      await expect(finances.locator('.margin')).toContainText('11,7%');
+      await bars.first().click();
+      await expect(bars.first()).toHaveAttribute('aria-pressed','true');
+      await expect(page.locator('.bridge .links a').first()).toHaveAttribute('href','/vendas?dateFrom=2026-07-01&dateTo=2026-07-31');
+      await bars.first().click();
+      await expect(bars.first()).toHaveAttribute('aria-pressed','false');
+      await shortcuts.getByRole('button',{name:'Desempenho'}).click();
       await expect(page.locator('#resumo')).toBeFocused();
       await expect(overview).toContainText('58');
+      const cumulative = page.getByRole('switch',{name:'Acumulado'});
+      await cumulative.click();
+      await expect(chart).toHaveAttribute('aria-valuetext',/acumulado · 1\s?044\s?000/);
+      await chart.press('Home');
+      await chart.press('ArrowRight');
+      await expect(chart).toHaveAttribute('aria-valuetext',/acumulado · 396\s?000/);
+      await page.getByRole('button',{name:'Limpar seleção do gráfico'}).click();
+      await cumulative.click();
+      await expect(chart).toHaveAttribute('aria-valuetext',/144\s?000/);
       await month.click();
       await expect(chart).toHaveAttribute('aria-valuemax','13');
+      await expect(ledger).toContainText(/115\s?200/);
+      await expect(ledger).toContainText(/21\s?600/);
+      await expect(ledger.getByRole('link')).toHaveAttribute('href','/vendas?dateFrom=2026-12-01&dateTo=2026-12-31');
       await expect(page.locator('.vat-total')).toContainText(/2360,00/);
-      await expect(page.locator('.ranking .link')).toHaveAttribute('href','/vendas?dateFrom=2026-12-01&dateTo=2026-12-31');
+      await expect(page.getByRole('link',{name:'Ver vendas do período'})).toHaveAttribute('href','/vendas?dateFrom=2026-12-01&dateTo=2026-12-31');
       await overview.getByText('Resultado',{exact:true}).click();
       await page.getByRole('button',{name:'Barras',exact:true}).click();
       await chart.focus();
       await chart.press('Home');
       await chart.press('ArrowRight');
       await expect(chart).toHaveAttribute('aria-valuenow','2');
+      await expect(page.locator('.ranking').getByRole('link',{name:'Vendas',exact:true})).toHaveAttribute('href','/vendas?dateFrom=2026-12-02&dateTo=2026-12-02');
+      await expect(page.locator('.ranking').getByRole('link',{name:'Despesas',exact:true})).toHaveAttribute('href','/financeiro?dateFrom=2026-12-02&dateTo=2026-12-02');
       await expect.poll(() => page.locator('.chart').evaluate(chart => {
         const zero = chart.querySelector('.baseline').getBoundingClientRect().top;
         const loss = chart.querySelectorAll('.column')[6].getBoundingClientRect();
@@ -2821,6 +3123,8 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
       await expect(chart).toHaveAttribute('aria-valuemax','30');
       await expect(page.locator('.ranking')).toContainText('Classificação indisponível');
       await periods.getByText('12 meses').click();
+      await expect(ledger).toContainText('1 venda por conferir');
+      await expect(ledger.locator('.share .track')).toHaveCount(0);
       await expect(chart).toHaveAttribute('aria-valuemax','12');
       await periods.evaluate(async el => {
         const buttons=el.querySelectorAll('button');
@@ -2831,25 +3135,95 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
         buttons[2].click();
       });
       await expect(chart).toHaveAttribute('aria-valuemax','6');
+      // The highlight must settle on the active button after reversing mid-transition.
+      for (const group of [periods, financePeriods]) {
+        await expect.poll(() => group.evaluate(node => {
+          const button = node.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+          const rail = node.querySelector(':scope > span').getBoundingClientRect();
+          return Math.abs(button.x - rail.x) + Math.abs(button.y - rail.y) + Math.abs(button.width - rail.width);
+        })).toBeLessThan(2);
+      }
+      const disclosure = ledger.getByRole('button',{name:'Detalhe mensal'});
+      await disclosure.click();
+      await expect(ledger.locator('.history-list').getByRole('link')).toHaveCount(6);
+      await expect(ledger.locator('.history-list a').first()).toHaveAttribute('href','/vendas?dateFrom=2026-12-01&dateTo=2026-12-31');
+      await disclosure.click();
+      await expect(disclosure).toHaveAttribute('aria-expanded','false');
       await expect(page.locator('.stock')).toContainText('25 viaturas em stock');
+      const youngest = page.locator('.stock .age').first();
+      const dial = page.locator('.stock .dial svg');
+      await dial.scrollIntoViewIfNeeded();
+      await expect(dial).toBeVisible();
+      const dialSize = await dial.boundingBox();
+      await dial.click({position:{x:dialSize.width*0.11,y:dialSize.width*.5}});
+      await expect(youngest).toHaveAttribute('aria-expanded','true');
+      await youngest.click();
+      await expect(youngest).toHaveAttribute('aria-expanded','false');
+      await youngest.click();
+      await expect(youngest).toHaveAttribute('aria-expanded','true');
+      await expect(page.locator('.stock .age-detail').first()).toContainText('Disponíveis 10');
+      await youngest.click();
+      await expect.poll(()=>page.locator('.stock .age-detail').first().evaluate(n=>n.offsetHeight)).toBe(0);
+      await expect(page.locator('.stock').getByRole('button',{name:'Tempo em stock'})).toHaveAttribute('aria-pressed','true');
+      const prices=page.locator('.stock').getByRole('button',{name:'PVP'});
+      await prices.click();
+      await expect(prices).toHaveAttribute('aria-pressed','true');
+      await page.locator('.stock').getByRole('button',{name:'Viaturas'}).click();
       const reserved = page.locator('.stock a').filter({hasText:'Reservadas'});
       await reserved.focus();
       await expect(page.locator('.stock .values')).toContainText(/92\s?000,00/);
       await expect(reserved).toHaveAttribute('href','/viaturas?status=RESERVED');
       const feed = page.getByRole('region',{name:'Atividade recente'});
-      const toggle = feed.getByRole('button',{name:'Ver mais 2'});
-      await toggle.click();
-      await expect(feed.getByText('Despesa de preparação registada')).toBeVisible();
-      await feed.getByRole('button',{name:'Mostrar menos'}).click();
-      await expect(feed.locator('.more')).toHaveAttribute('inert','');
+      await expect(feed.getByRole('listitem')).toHaveCount(6);
+      await feed.getByRole('button',{name:'Mais eventos da atividade'}).click();
+      await expect(feed.getByText('Despesa de preparação registada')).toBeInViewport();
+      await feed.getByRole('button',{name:'Voltar ao início da atividade'}).click();
+      await expect.poll(()=>feed.locator('.scroll').evaluate(el=>el.scrollTop)).toBe(0);
+      await feed.getByRole('button',{name:'Viaturas'}).click();
+      await expect(feed.getByRole('listitem')).toHaveCount(2);
+      await feed.getByRole('button',{name:'Tudo'}).click();
+      await expect(feed.getByRole('listitem')).toHaveCount(6);
+      await feed.locator('.scroll').focus();
+      await page.keyboard.press('End');
+      await expect(feed.getByText('Despesa de preparação registada')).toBeInViewport();
       await expect(feed.getByRole('link',{name:/Preço atualizado/})).toHaveAttribute('href','/viaturas/record-1');
       const tasks = page.locator('.work');
+      await tasks.getByRole('button',{name:'Em curso'}).click();
+      await expect(tasks.locator('.task-item')).toHaveCount(1);
+      await tasks.getByRole('button',{name:'Todas', exact:true}).click();
       await expect(tasks.locator('.task-item')).toHaveCount(4);
       await expect(tasks.getByRole('link',{name:'Nova tarefa'})).toHaveAttribute('href','/tarefas/nova');
+      const start = tasks.getByRole('button',{name:/Iniciar tarefa: Confirmar entrega/});
+      let patch;
+      await page.route('**/tarefas/task-0/status', route => {
+        patch=route.request().postDataJSON();
+        return route.fulfill({status:409,json:{}});
+      },{times:1});
+      await start.click();
+      await expect(tasks.getByRole('alert')).toContainText('confirmar o estado');
+      assert.equal(patch.status,'IN_PROGRESS');
+      await expect(start).toHaveAttribute('aria-disabled','false');
+      await start.click();
+      const pause = tasks.getByRole('button',{name:/Pausar tarefa: Confirmar entrega/});
+      await expect(pause).toBeVisible();
+      await expect(tasks.getByRole('alert')).toHaveCount(0);
+      await pause.click();
+      await expect(start).toBeVisible();
       await page.route('**/tarefas/task-0/status', route => route.fulfill({json:{}}));
       await tasks.getByRole('button',{name:/Concluir tarefa: Confirmar entrega/}).click();
       await expect(tasks.locator('.task-item')).toHaveCount(3);
       await expect(tasks).toContainText('3 por tratar');
+      await page.route('**/api/today-tasks*',route=>route.fulfill({json:{items:[]}}));
+      const refresh=tasks.getByRole('button',{name:'Atualizar tarefas'});
+      await expect(refresh).toBeEnabled();
+      await refresh.click();
+      await expect(tasks.getByText('Sem tarefas a pedir atenção.')).toBeVisible();
+      await expect(tasks.getByRole('group',{name:'Filtrar tarefas'})).toHaveCount(0);
+      await expect(tasks.getByRole('link',{name:'Nova tarefa'})).toBeVisible();
+      await page.route('**/api/today-tasks*',route=>route.fulfill({json:{items:dashboardFixture().todayTasks.slice(1,2)}}));
+      await refresh.click();
+      await expect(tasks.locator('.task-item')).toHaveCount(1);
+      await expect(tasks.getByRole('button',{name:'Tarefas seguintes'})).toHaveCount(0);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     } finally {await context.close();}
   }

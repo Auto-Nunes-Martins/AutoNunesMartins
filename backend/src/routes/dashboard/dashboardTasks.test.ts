@@ -62,6 +62,20 @@ describe('current dashboard task selection', () => {
     const data = await (await fetch(base + '/today-tasks?scope=all')).json();
     expect(data.items.map((t: any) => t.id)).toEqual(['overdue', 'urgent']);
   });
+  it('keeps reminder dates and vehicle names available when refreshing the agenda', async () => {
+    const vehicle = { brand: 'BMW', model: 'Série 3' };
+    const reminderDate = new Date('2026-12-14T00:00:00.000Z');
+    mocks.findMany.mockResolvedValue([
+      { ...row('reminder'), vehicle, reminderDate },
+      row('standalone'),
+    ]);
+    const data = await (await fetch(base + '/today-tasks?scope=mine')).json();
+    expect(mocks.findMany.mock.calls[0][0].include.vehicle).toEqual({
+      select: { brand: true, model: true },
+    });
+    expect(data.items[0]).toMatchObject({ reminderDate: reminderDate.toISOString(), vehicle });
+    expect(data.items[1]).toMatchObject({ reminderDate: null, vehicle: null });
+  });
   it('rejects a missing by-user filter instead of broadening it to everyone', async () => {
     expect((await fetch(base + '/today-tasks?scope=byUser')).status).toBe(400);
     expect(mocks.findMany).not.toHaveBeenCalled();

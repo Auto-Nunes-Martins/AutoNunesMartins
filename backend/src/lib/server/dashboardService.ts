@@ -46,6 +46,10 @@ export interface SalesChartData {
   months: string[];
   sold: number[];
   revenue: number[];
+  /** Receipts to date, outstanding balance and pending reviews grouped by sale date. */
+  received?: number[];
+  due?: number[];
+  unreviewed?: number[];
   ytdSold: number;
   ytdRevenue: string;
   ytdAvgMarginPct: number | null;
@@ -98,6 +102,8 @@ export interface TodayTaskRow {
   priority: string;
   status: string;
   dueDate: string | null;
+  reminderDate?: string | null;
+  vehicle?: { brand: string; model: string } | null;
   assignee: { id: string; name: string } | null;
   isOverdue: boolean;
 }
@@ -130,6 +136,9 @@ export interface DashboardBucket {
   key: string;
   count: number;
   revenue: number;
+  received?: number;
+  due?: number;
+  unreviewed?: number;
   profit: number;
   commission: number;
   operatingExpenses: number;
@@ -142,13 +151,18 @@ export interface DashboardAnalytics {
   rankings: Record<'month' | 'last' | 'six' | 'year', BestSeller[]>;
   stock: {
     status: 'AVAILABLE' | 'RESERVED' | 'DOCS_PENDING';
+    /** Counts for 0–30, 31–60, 61–90 and more than 90 complete days. */
+    ages?: number[];
     count: number;
     priced: number;
     value: string;
+    agedValue: string;
+    agedPriced: number;
   }[];
 }
 
 export interface DashboardPayload {
+  opportunities?: { open: number; unassigned: number; overdue: number; mine: number };
   analytics?: DashboardAnalytics;
   fiscalVat?: {
     months: { month: string; payable: string; deductible: string; balance: string }[];
@@ -197,6 +211,9 @@ function pctDelta(current: number, previous: number): number | null {
 
 interface MonthlyBucket {
   count: number;
+  received: number;
+  due: number;
+  unreviewed: number;
   revenue: number;
   profit: number;
   commission: number;
@@ -215,6 +232,9 @@ async function loadBuckets(now: Date) {
   type Row = {
     bucket: Date;
     count: number;
+    received: Prisma.Decimal;
+    due: Prisma.Decimal;
+    unreviewed: number;
     revenue: Prisma.Decimal;
     profit: Prisma.Decimal;
     commission: Prisma.Decimal;
@@ -224,13 +244,24 @@ async function loadBuckets(now: Date) {
     SELECT CASE WHEN stamp >= ${split} THEN date_trunc('day', stamp)
                 ELSE date_trunc('month', stamp) END AS bucket,
            SUM(units)::int AS count, SUM(revenue) AS revenue, SUM(profit) AS profit,
-           SUM(commission) AS commission, SUM(expenses) AS expenses
+           SUM(commission) AS commission, SUM(expenses) AS expenses,
+           SUM(received) AS received, SUM(due) AS due, SUM(unreviewed)::int AS unreviewed
     FROM (
-      SELECT "saleDate" AS stamp, 1 AS units, "salePrice" AS revenue, "realProfit" AS profit,
-             COALESCE("commission", 0) AS commission, 0 AS expenses
-        FROM "Sale" WHERE "saleDate" >= ${start} AND "saleDate" < ${end} AND "cancelledAt" IS NULL
+      SELECT s."saleDate" AS stamp, 1 AS units, s."salePrice" AS revenue, s."realProfit" AS profit,
+             COALESCE(s."commission", 0) AS commission, 0 AS expenses, r.paid AS received,
+             CASE WHEN s."receiptsReviewed"
+               THEN GREATEST(0, s."salePrice" - COALESCE(t."allowanceValue", 0) - r.paid)
+               ELSE 0 END AS due,
+             CASE WHEN s."receiptsReviewed" THEN 0 ELSE 1 END AS unreviewed
+        FROM "Sale" s
+        LEFT JOIN "TradeIn" t ON t."saleId" = s.id
+        CROSS JOIN LATERAL (
+          SELECT COALESCE(SUM(amount), 0) AS paid FROM "SaleReceipt"
+            WHERE "saleId" = s.id AND "voidedAt" IS NULL
+        ) r
+        WHERE s."saleDate" >= ${start} AND s."saleDate" < ${end} AND s."cancelledAt" IS NULL
       UNION ALL
-      SELECT "date", 0, 0, 0, 0, "amount" FROM "OperationalExpense"
+      SELECT "date", 0, 0, 0, 0, "amount", 0, 0, 0 FROM "OperationalExpense"
         WHERE "date" >= ${start} AND "date" < ${end}
     ) AS ledger GROUP BY 1 ORDER BY 1
   `;
@@ -239,6 +270,9 @@ async function loadBuckets(now: Date) {
       .toISOString()
       .slice(0, 7),
     count: 0,
+    received: 0,
+    due: 0,
+    unreviewed: 0,
     revenue: 0,
     profit: 0,
     commission: 0,
@@ -252,6 +286,9 @@ async function loadBuckets(now: Date) {
     const point = {
       key,
       count: row.count,
+      received: Number(row.received),
+      due: Number(row.due),
+      unreviewed: row.unreviewed,
       revenue: Number(row.revenue),
       profit: Number(row.profit),
       commission: Number(row.commission),
@@ -259,7 +296,15 @@ async function loadBuckets(now: Date) {
     };
     if (row.bucket >= split) days.push(point);
     month.count += point.count;
-    for (const field of ['revenue', 'profit', 'commission', 'operatingExpenses'] as const) {
+    month.unreviewed += point.unreviewed;
+    for (const field of [
+      'revenue',
+      'profit',
+      'commission',
+      'operatingExpenses',
+      'received',
+      'due',
+    ] as const) {
       month[field] = new Decimal(month[field]).plus(point[field]).toNumber();
     }
   }
@@ -270,13 +315,42 @@ async function loadBuckets(now: Date) {
   };
 }
 
-async function currentStock() {
+async function currentStock(now: Date) {
+  // Match the stock alert's cutoff. The six oldest vehicles are only a preview.
+  const cutoff = new Date(now.getTime() - (await appSettings.stockAgingDays()) * MS_PER_DAY);
   return prisma.$queryRaw<DashboardAnalytics['stock']>`
     SELECT "status", COUNT(*)::int AS count, COUNT("salePrice")::int AS priced,
-           COALESCE(SUM("salePrice"), 0)::text AS value
-    FROM "Vehicle" WHERE "status" IN ('AVAILABLE', 'RESERVED', 'DOCS_PENDING')
+           COALESCE(SUM("salePrice"), 0)::text AS value,
+           COALESCE(SUM("salePrice") FILTER (WHERE "acquisitionDate" < ${cutoff}::timestamp), 0)::text AS "agedValue",
+           (COUNT("salePrice") FILTER (WHERE "acquisitionDate" < ${cutoff}::timestamp))::int AS "agedPriced",
+           ARRAY[
+             (COUNT(*) FILTER (WHERE days <= 30))::int,
+             (COUNT(*) FILTER (WHERE days BETWEEN 31 AND 60))::int,
+             (COUNT(*) FILTER (WHERE days BETWEEN 61 AND 90))::int,
+             (COUNT(*) FILTER (WHERE days > 90))::int
+           ] AS ages
+    FROM (
+      SELECT "status", "salePrice", "acquisitionDate",
+             FLOOR(EXTRACT(EPOCH FROM (${now}::timestamp - "acquisitionDate")) / 86400) AS days
+        FROM "Vehicle" WHERE "status" IN ('AVAILABLE', 'RESERVED', 'DOCS_PENDING')
+    ) inventory
     GROUP BY "status"
   `;
+}
+
+// Keep these counts aligned with listOpportunities, including disabled owners.
+async function openOpportunities(actorId: string, calendar: Date) {
+  const [counts] = await prisma.$queryRaw<NonNullable<DashboardPayload['opportunities']>[]>`
+    SELECT COUNT(*)::int AS "open",
+           (COUNT(*) FILTER (WHERE o."ownerId" IS NULL OR u."deactivatedAt" IS NOT NULL))::int AS unassigned,
+           (COUNT(*) FILTER (WHERE t."dueDate" < ${calendar}::timestamp AND t.status <> 'DONE'))::int AS overdue,
+           (COUNT(*) FILTER (WHERE o."ownerId" = ${actorId}))::int AS mine
+      FROM "Opportunity" o
+      LEFT JOIN "User" u ON u.id = o."ownerId"
+      LEFT JOIN "Task" t ON t.id = o."taskId"
+     WHERE o.state = 'OPEN'
+  `;
+  return counts;
 }
 
 function buildKpis(buckets: MonthlyBucket[]): DashboardKpis {
@@ -365,6 +439,9 @@ function buildSalesChart(buckets: MonthlyBucket[], now: Date): SalesChartData {
   return {
     months,
     monthKeys,
+    received: buckets.map((b) => b.received),
+    due: buckets.map((b) => b.due),
+    unreviewed: buckets.map((b) => b.unreviewed),
     profit: buckets.map((b) => b.profit),
     commission: buckets.map((b) => b.commission),
     vat: buckets.map((b) => b.vat),
@@ -501,7 +578,10 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     // suitable for "in-progress first" in Prisma; doing it client-side is cheap.
     orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }],
     take: 30,
-    include: { assignee: { select: { id: true, name: true } } },
+    include: {
+      assignee: { select: { id: true, name: true } },
+      vehicle: { select: { brand: true, model: true } },
+    },
   });
 
   const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
@@ -534,6 +614,8 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     priority: t.priority,
     status: t.status,
     dueDate: t.dueDate?.toISOString() ?? null,
+    reminderDate: t.reminderDate?.toISOString() ?? null,
+    vehicle: t.vehicle ?? null,
     assignee: t.assignee ? { id: t.assignee.id, name: t.assignee.name } : null,
     isOverdue: Boolean(t.dueDate && t.dueDate < todayStart),
   }));
@@ -631,7 +713,7 @@ async function loadAlerts(actorId: string, now: Date): Promise<SmartAlerts> {
 export async function loadDashboard(actorId: string, now = new Date()): Promise<DashboardPayload> {
   const asOf = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' }).format(now);
   const calendar = new Date(asOf + 'T00:00:00Z');
-  const [history, leaders, stockAged, todayTasks, recentActivity, alerts, stock] =
+  const [history, leaders, stockAged, todayTasks, recentActivity, alerts, stock, opportunities] =
     await Promise.all([
       loadBuckets(calendar),
       loadBestSellers(calendar),
@@ -639,7 +721,8 @@ export async function loadDashboard(actorId: string, now = new Date()): Promise<
       loadTodayTasks(actorId),
       loadRecentActivity(),
       loadAlerts(actorId, now),
-      currentStock(),
+      currentStock(now),
+      openOpportunities(actorId, calendar),
     ]);
 
   const { buckets, previous, days } = history;
@@ -659,6 +742,7 @@ export async function loadDashboard(actorId: string, now = new Date()): Promise<
 
   return {
     analytics: { asOf, days, previous, rankings, stock },
+    opportunities,
     fiscalVat,
     kpis,
     salesChart,

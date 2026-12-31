@@ -58,6 +58,7 @@
 {#if href}
   <a
     {href}
+    data-primary={variant === 'primary' ? '' : undefined}
     data-sveltekit-reload={reload || undefined}
     aria-disabled={disabled || loading ? 'true' : undefined}
     tabindex={disabled || loading ? -1 : undefined}
@@ -73,6 +74,7 @@
   </a>
 {:else}
   <button
+    data-primary={variant === 'primary' ? '' : undefined}
     aria-haspopup={hasPopup}
     {type}
     {form}

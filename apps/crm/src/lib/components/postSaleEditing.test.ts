@@ -41,8 +41,9 @@ const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
   DateInput,
   NumericInput: component(source('./common/NumericInput.svelte'), { ...runtime, normalizeDecimal, displayNumber }),
   PendingDocuments: component(source('./vehicle/PendingDocuments.svelte'), { InfoTip: DateIcon, CheckboxMark: DateIcon }),
-  SaleSummaryAmount: component(source('./sale/SaleSummaryAmount.svelte'), runtime),
+  SaleSummaryAmount: component(source('./sale/SaleSummaryAmount.svelte'), { ...runtime, prefersReducedMotion: { current: true } }),
   formatEUR,
+  Wallet: DateIcon, CarFront: DateIcon, ClipboardList: DateIcon,
   VehicleSpecGlyph: DateIcon,
   onMount: () => {},
   untrack: (fn: () => unknown) => fn(),
@@ -134,7 +135,7 @@ describe('post-sale vehicle editing UI', () => {
     expect(html).toContain('value="RESERVED"');
     expect(html).not.toContain('value="SOLD"');
     expect(html).not.toContain('value="DELIVERED"');
-    expect(html).toContain('Preço de venda');
+    expect(html).toMatch(/Preço de venda<\/span>[\s\S]*?name="salePrice"[\s\S]*?€/);
     expect(html).toMatch(/name="salePrice"[^>]*placeholder="Sob consulta"/);
     expect(html).not.toContain('Preço registado da venda');
   });
