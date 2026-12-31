@@ -228,3 +228,77 @@ export async function checkFeaturedEntry(browser, origin, photo, delayHighlights
     }
   }
 }
+
+export async function checkHighlightRecovery(browser, origin, vehicles, scenario) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const retry = gate();
+  try {
+    const reads = scenario('recover', retry.promise);
+    await page.goto(origin, { waitUntil: 'commit' });
+    const waiting = page.locator('.hd-skeleton .hd-photo-stage');
+    await expect(waiting).toBeVisible();
+    await expect.poll(reads).toBe(2);
+    const before = await waiting.boundingBox();
+    retry.release();
+    await page.locator('.design[data-interactive]').waitFor();
+    const consent = page.getByRole('button', { name: 'Recusar', exact: true });
+    if (await consent.count()) await consent.click();
+    const hero = page.locator('.hd-feature[role="region"]');
+    const stage = hero.locator('.hd-photo-stage');
+    const photo = hero.locator('.hd-photo');
+    const caption = hero.locator('.hd-caption:not(.hd-caption-sizing) h2 a');
+    const controls = hero.locator('.hd-progress button');
+    async function selected(index) {
+      const href = '/viaturas/' + vehicles[index].slug;
+      await expect(controls.nth(index)).toHaveAttribute('aria-pressed', 'true');
+      await expect(photo).toHaveAttribute('href', href);
+      await expect(caption).toHaveAttribute('href', href);
+      await expect.poll(() => photo.locator('img:not([aria-hidden])').first().evaluate(img =>
+        img.complete && img.naturalWidth > 0 && getComputedStyle(img).opacity === '1')).toBe(true);
+    }
+    await selected(0);
+    const after = await stage.boundingBox();
+    console.log('Recovered highlight geometry', before, after);
+    for (const key of ['x', 'y', 'width', 'height'])
+      assert.ok(Math.abs(before[key] - after[key]) < 2, key + ' moved during recovery');
+    if (browser.browserType().name() === 'chromium') {
+      const cdp = await page.context().newCDPSession(page);
+      for (const direction of [1, -1]) {
+        for (let step = 0; step <= 5; step++) {
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: step === 0 ? 'touchStart' : step === 5 ? 'touchEnd' : 'touchMove',
+            touchPoints: step === 5 ? [] : [{
+              x: 195 + (2 - step) * 38 * direction, y: after.y + after.height / 2,
+            }],
+          });
+        }
+        await selected(direction === 1 ? 1 : 0);
+      }
+    } else {
+      await controls.nth(1).tap();
+      await selected(1);
+      await controls.first().tap();
+      await selected(0);
+    }
+    assert.equal(reads(), 2);
+    for (const mode of ['empty', 'outage']) {
+      const count = scenario(mode);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.locator('.hd-empty .hd-explore')).toHaveAttribute('href', '/viaturas');
+      await expect(controls).toHaveCount(0);
+      assert.equal(count(), mode === 'empty' ? 1 : 2);
+    }
+    assert.deepEqual(errors, []);
+    console.log('Mobile highlight recovery, navigation, empty selection and bounded outage passed.');
+  } finally {
+    retry.release();
+    scenario(undefined);
+    await page.close();
+  }
+}

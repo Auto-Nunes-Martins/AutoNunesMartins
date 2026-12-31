@@ -15,7 +15,7 @@ import { captureCarouselFrames, publicMotionCheck } from './publicMotionCheck.mj
 import { mobileCampaignEffects } from './mobileCampaignEffects.mjs';
 import { publicPerformance } from './publicPerformance.mjs';
 import { heroDelivery } from './heroDelivery.mjs';
-import { checkFeaturedEntry, featuredFraming } from './featuredEntry.mjs';
+import { checkFeaturedEntry, checkHighlightRecovery, featuredFraming } from './featuredEntry.mjs';
 import { slowDevices } from './slowDevices.mjs';
 import { galleryRotation } from './galleryRotation.mjs';
 import { siteStyleRecovery } from './siteStyleRecovery.mjs';
@@ -114,6 +114,8 @@ const selected = { ...vehicles[1], price: '19900.00', priceValidUntil: '2026-11-
 let selectionCount = 1;
 let campaignCount = 1;
 let pendingHighlights;
+let highlightCase;
+let highlightReads = 0;
 
 // The first selection also has a curated hero photo. Additional selections
 // come from the campaign response only and must be reachable in the same rail.
@@ -161,6 +163,18 @@ const backend = createServer((request, response) => {
     response.setHeader('x-photo-version', (second ? '2' : '1').repeat(64));
     response.end(second ? nextPhoto : photo);
     return;
+  }
+  if (highlightCase && url.pathname.endsWith('/homepage-highlights')) {
+    highlightReads++;
+    if (highlightCase === 'outage' || (highlightCase === 'recover' && highlightReads === 1)) {
+      response.writeHead(503).end();
+      return;
+    }
+    if (highlightCase === 'empty') {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ configured: true, items: [] }));
+      return;
+    }
   }
   let data;
   const inventory = showCampaigns ? [...promoted, selected] : vehicles;
@@ -286,6 +300,12 @@ try {
     } finally {
       vehicles[0].photos[0] = original;
     }
+    await checkHighlightRecovery(browser, origin, vehicles, (scenario, gate) => {
+      highlightCase = scenario;
+      highlightReads = 0;
+      pendingHighlights = gate;
+      return () => highlightReads;
+    });
   }
   if (slowDeviceCheck) await slowDevices(browser, origin, vehicles[0].slug, photo);
   if (galleryRotationCheck) await galleryRotation(browser, origin, vehicles[0].slug);

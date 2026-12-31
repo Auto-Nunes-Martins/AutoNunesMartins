@@ -63,6 +63,10 @@
   }
   .hd-root.hd-featured[data-featured-card] .hd-caption-stack::before { content: none; }
   .hd-root.hd-featured[data-featured-card] .hd-caption {
+    /* Keep the same slot while the highlights stream in. Allow two title
+       lines above the 26px details row, and grow normally for longer names. */
+    --caption-size: clamp(18px, 6cqi, 28px);
+    min-height: calc(20px + 2 * 1.17 * var(--caption-size) + 4px + 26px);
     padding-top: 20px;
     align-items: start;
     row-gap: 4px;
@@ -70,7 +74,7 @@
   }
   .hd-root.hd-featured[data-featured-card] .hd-caption h2,
   .hd-root.hd-featured[data-featured-card] .hd-price strong {
-    font-size: clamp(18px, 6cqi, 28px);
+    font-size: var(--caption-size);
     line-height: 1.17;
   }
   .hd-root.hd-featured[data-featured-card] .hd-caption h2 { overflow-wrap: anywhere; }

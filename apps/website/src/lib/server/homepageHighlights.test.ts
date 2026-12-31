@@ -17,7 +17,10 @@ const vehicle = {
   availability: 'AVAILABLE',
   photos: [`/api/public/vehicles/${slug}/photos/0`, `/api/public/vehicles/${slug}/photos/1`],
 };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 describe('homepage highlights BFF', () => {
   it('uses the chosen photo and the real public detail route', async () => {
     vi.stubGlobal(
@@ -40,12 +43,45 @@ describe('homepage highlights BFF', () => {
     { items: [{ vehicle, photoIndex: 20 }] },
     { items: [{ vehicle, photoIndex: 2 }] },
   ])('does not invent demo slides for empty or invalid results', async ({ items }) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ configured: true, items })));
+    const request = vi.fn().mockResolvedValue(Response.json({ configured: true, items }));
+    vi.stubGlobal('fetch', request);
     expect(highlightSlides(await loadHomepageHighlights())).toEqual([]);
+    expect(request).toHaveBeenCalledTimes(1);
   });
   it('does not restore demos on a backend outage', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    expect(await loadHomepageHighlights()).toEqual({ configured: true, items: [] });
+    vi.useFakeTimers();
+    const request = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', request);
+    const pending = loadHomepageHighlights();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await pending).toEqual({ configured: true, items: [] });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([502, 503, 504])('combines delayed recoveries after %i and discards the result', async (status) => {
+    vi.useFakeTimers();
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(Response.json({ configured: true, items: [{ vehicle, photoIndex: 0 }] }))
+      .mockResolvedValueOnce(Response.json({ configured: true, items: [] }));
+    vi.stubGlobal('fetch', request);
+    const pending = Promise.all([loadHomepageHighlights(), loadHomepageHighlights()]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(510);
+    for (const result of await pending) expect(result.items[0]?.vehicle.slug).toBe(slug);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect((await loadHomepageHighlights()).items).toEqual([]);
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([400, 404, 429, 503])('respects rejection or Retry-After (%i)', async (status) => {
+    const headers: Record<string, string> = status === 503 ? { 'Retry-After': '60' } : {};
+    const request = vi.fn().mockResolvedValue(new Response(null, { status, headers }));
+    vi.stubGlobal('fetch', request);
+    expect((await loadHomepageHighlights()).items).toEqual([]);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });
 
