@@ -11,23 +11,20 @@
   title={dark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
   onclick={onchange}
 >
-  <span class="theme-sun"><Sun size={19} strokeWidth={1.5} aria-hidden="true" /></span>
-  <span class="theme-moon"><Moon size={19} strokeWidth={1.5} aria-hidden="true" /></span>
+  <span class="theme-icons" aria-hidden="true">
+    <span class="theme-sun"><Sun size={19} strokeWidth={1.5} aria-hidden="true" /></span>
+    <span class="theme-moon"><Moon size={19} strokeWidth={1.5} aria-hidden="true" /></span>
+  </span>
 </button>
 
 <style>
-  .theme-sun {
-    display: inline-flex;
+  .theme-icons { display: inline-grid; flex: none; }
+  .theme-sun, .theme-moon { display: inline-flex; grid-area: 1 / 1; }
+  .theme-moon, :global(html[data-theme='light']) .theme-sun {
+    opacity: 0;
+    transform: rotate(-24deg) scale(.7);
   }
-  .theme-moon {
-    display: none;
-  }
-  :global(html[data-theme='light']) .theme-sun {
-    display: none;
-  }
-  :global(html[data-theme='light']) .theme-moon {
-    display: inline-flex;
-  }
+  :global(html[data-theme='light']) .theme-moon { opacity: 1; transform: none; }
   .theme-command {
     display: inline-flex;
     align-items: center;
@@ -64,6 +61,7 @@
     outline-offset: 3px;
   }
   @media (prefers-reduced-motion: no-preference) {
+    .theme-sun, .theme-moon { transition: opacity 140ms, transform 180ms ease-out; }
     .theme-command {
       transition: background-color 180ms ease;
     }

@@ -264,12 +264,15 @@
     outline-offset: 5px;
   }
   @media (hover: hover) {
-    a:hover {
-      color: #fff;
-      text-decoration: underline;
-      text-decoration-color: var(--red);
+    a:not(.invitation) {
+      text-decoration: underline transparent;
       text-underline-offset: 6px;
     }
+    a:hover { color: #fff; }
+    a:not(.invitation):hover { text-decoration-color: var(--red); }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    a:not(.invitation) { transition: color 150ms, text-decoration-color 160ms; }
   }
   /* Homepage density is opt-in; other pages keep their existing proportions. */
   .condensed .inner {

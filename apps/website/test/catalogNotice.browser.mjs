@@ -106,8 +106,10 @@ try {
     await email.fill('visitante@example.test');
     await activate(options);
     await choose(/^Modelo/);
-    const model = notice.locator('input[list=notice-models]');
+    const model = notice.getByRole('combobox', { name: 'E o modelo?', exact: true });
     await model.fill('Golf');
+    await model.press('Escape');
+    assert.equal(await model.getAttribute('aria-expanded'), 'false');
     await choose('Guardar');
     assert.match(await notice.locator('h3').innerText(), /Volkswagen Golf/);
     await choose('Repor');
@@ -126,6 +128,10 @@ try {
     await activate(notice.getByRole('option', { name: 'Volkswagen', exact: true }));
     assert.match(await notice.locator('h3').innerText(), /um Volkswagen\./);
     await question('E o modelo?');
+    await model.press('ArrowDown');
+    await notice.locator('#notice-models').waitFor();
+    await model.press('Escape');
+    assert.equal(await model.getAttribute('aria-expanded'), 'false');
     await choose('Saltar');
     await question('Até quanto quer gastar?');
     await choose('Voltar');

@@ -22,6 +22,20 @@ export function splitCatalogParams(params: URLSearchParams) {
   return { filters, extras };
 }
 
+/** Only count changes that clearing the current form would undo. */
+export function canClearCatalog(filters: URLSearchParams) {
+  for (const [key, value] of filters) {
+    if (!catalogKeys.has(key)) continue;
+    if (filters.getAll(key).length > 1) return true;
+    if (key === 'ordem' && value === 'relevancia') continue;
+    // Turning a page does not edit a filter.
+    if (key === 'pagina' && /^[1-9]\d*$/.test(value)) continue;
+    if (key === 'pageSize' && value === '9') continue;
+    if (value.trim()) return true;
+  }
+  return false;
+}
+
 export function normalizeCatalogUi(params: URLSearchParams) {
   const next = new URLSearchParams(params);
   let changed = false;

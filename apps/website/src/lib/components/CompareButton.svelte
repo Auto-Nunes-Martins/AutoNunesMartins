@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { selectionFeedback } from '$lib/features/ui/pressFeedback';
+  import { tick } from 'svelte';
   import { Check, Plus } from 'lucide-svelte';
   import { useComparison } from '$lib/comparison';
   let { id, name, overlay = false }: { id: string; name: string; overlay?: boolean } = $props();
@@ -8,15 +10,20 @@
 </script>
 
 <button
+  class="selection-action"
   type="button"
   class:selected
   class:overlay
   disabled={!$ready}
   aria-pressed={selected}
   aria-label={`${selected ? 'Na comparação' : 'Comparar'}: ${name}${selected ? ' — remover da comparação' : ''}`}
-  onclick={(event) => {
+  onclick={async (event) => {
     event.stopPropagation();
+    const button = event.currentTarget;
+    const before = selected;
     comparison.toggle(id, name);
+    await tick();
+    if (before !== selected) selectionFeedback(button, selected);
   }}
 >
   {selected ? 'Na comparação' : 'Comparar'}

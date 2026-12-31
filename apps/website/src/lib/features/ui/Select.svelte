@@ -3,6 +3,7 @@
   import { tick } from 'svelte';
   import { Check, ChevronDown } from 'lucide-svelte';
   import { brandLogo } from '$lib/brandLogos';
+  import { menuRoom, revealOptions } from './filterMenu';
   import { scrollFrame } from '../motion/scrollFrame';
 
   let {
@@ -40,7 +41,7 @@
     boundary?: string;
     placement?: 'auto' | 'below';
     heroSearch?: 'inline' | 'sheet';
-    menuStyle?: 'makes' | 'years' | 'sort';
+    menuStyle?: 'makes' | 'years' | 'sort' | 'list';
   } = $props();
   let root: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -89,30 +90,22 @@
             'px) scaleY(' + (1 - .025 * u) + ')',
       };
     }
-    return {
-      duration: 230,
-      easing: (t: number) => 1 - (1 - t) ** 3,
-      css: (t: number, u: number) =>
-        'opacity:' + Math.min(t * 2, 1) + ';clip-path:inset(' +
-        (above ? u * 100 + '% -20px -20px' : '0 -20px ' + u * 100 + '%') + ')',
-    };
+    return revealOptions(node);
   }
 
   function measurePosition() {
-    const bounds = trigger.getBoundingClientRect();
-    const viewport = window.visualViewport;
     const region = boundary ? root.closest(boundary)?.getBoundingClientRect() : undefined;
-    const origin = viewport?.offsetTop ?? 0;
-    const top = Math.max(origin, region?.top ?? origin);
-    const bottom = Math.min(origin + (viewport?.height ?? window.innerHeight), region?.bottom ?? Infinity);
-    const below = bottom - bounds.bottom - 16;
-    const over = bounds.top - top - 16;
+    const { below, over } = menuRoom(trigger, region);
     const limit = menuStyle === 'years' ? 266 : menuStyle === 'makes' ? 272 : menuStyle ? 284 : 280;
     const nextAbove = placement === 'auto' && below < Math.min(limit, options.length * 44 + 12) && over > below;
     const available = Math.max(44, Math.min(limit, nextAbove ? over : below));
-    // The hero opens on whole 44px rows, with 5px padding and a 1px border.
-    const nextHeight = heroSearch === 'inline' && available >= 100
-      ? 12 + 44 * Math.floor((available - 12) / 44) : available;
+    // Leave complete rows on touch screens, including the gaps in the year grid.
+    const snapRows = heroSearch === 'inline' ||
+      (menuStyle && matchMedia('(max-width: 700px)').matches);
+    const gap = menuStyle === 'years' ? 3 : 0;
+    const stride = 44 + gap;
+    const nextHeight = snapRows && available >= 100
+      ? 12 + stride * Math.floor((available - 12 + gap) / stride) - gap : available;
     return () => {
       above = nextAbove;
       maxHeight = nextHeight;
@@ -287,7 +280,8 @@
     aria-haspopup="listbox"
     aria-activedescendant={open && !searchable ? `${id}-option-${active}` : undefined}
     aria-describedby={describedBy}
-    disabled={disabled || !options.length}
+    disabled={(disabled && !menuStyle) || !options.length}
+    aria-disabled={disabled && menuStyle ? true : undefined}
     onclick={() => {
       if (open) open = false;
       else void reveal();
@@ -456,6 +450,7 @@
     outline: 2px solid var(--red);
     outline-offset: 3px;
   }
+  .select-trigger[aria-disabled='true'] { cursor: progress; }
   .select-trigger:disabled {
     cursor: default;
     opacity: 0.5;

@@ -567,7 +567,7 @@ nav {
     height: 2px;
     bottom: -9px;
     background: var(--red);
-    opacity: 1;
+    opacity: 0;
     clip-path: inset(0 100% 0 0);
     transform-origin: left;
   }
@@ -590,7 +590,7 @@ nav {
   }
   @media (prefers-reduced-motion: no-preference) {
     #stand-navigation .nav-label::after {
-      transition: clip-path 180ms ease-out;
+      transition: clip-path 210ms cubic-bezier(.22,.7,.28,1), opacity 150ms ease;
     }
   }
   #stand-navigation > a:focus-visible {
@@ -644,4 +644,13 @@ nav {
 .pill.primary {
   background: var(--red);
   color: white;
+}
+
+/* No transition on press: feedback lasts only for the actual gesture. */
+.design.site [data-held]:not(:disabled) {
+  filter: brightness(.84);
+  opacity: .84;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .design.site [data-held]:not(:disabled) { scale: .975; }
 }

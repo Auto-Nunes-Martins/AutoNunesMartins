@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { catalogUiParams, catalogYearOptions, normalizeCatalogUi, splitCatalogParams } from './catalogUiFilters';
+import { canClearCatalog, catalogUiParams, catalogYearOptions, normalizeCatalogUi, splitCatalogParams } from './catalogUiFilters';
 
 describe('visible public catalog filters', () => {
+  it('offers clear only for non-default stock parameters, including edits and invalid values', () => {
+    const defaults = new URLSearchParams('ref=home&ordem=relevancia&pagina=1&pageSize=9&q=');
+    expect(canClearCatalog(defaults)).toBe(false);
+    expect(canClearCatalog(new URLSearchParams('pagina=2'))).toBe(false);
+    for (const change of ['marca=Audi&modelo=A3', 'ordem=km', 'q=Fiat', 'pagina=2&marca=Audi', 'pagina=invalid', 'pageSize=12',
+      'ano_min=2018', 'preco_max=-1', 'combustivel=DIESEL', 'marca=&marca=']) {
+      expect(canClearCatalog(new URLSearchParams(change))).toBe(true);
+    }
+    const edit = catalogUiParams(defaults, 'preco_max', '15000');
+    expect(canClearCatalog(edit)).toBe(true);
+    expect(canClearCatalog(catalogUiParams(edit, 'preco_max', ''))).toBe(false);
+    expect(canClearCatalog(splitCatalogParams(edit).extras)).toBe(false);
+  });
   it('accepts empty native form fields without concealing repeated filters', () => {
     const params = new URLSearchParams('q=&marca=Audi&ano_min=&combustivel=&ordem=&preco_max=15000');
     expect(normalizeCatalogUi(params).toString()).toBe('marca=Audi&preco_max=15000');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { disclosure } from '$lib/features/ui/disclosure';
   import { ChevronDown } from 'lucide-svelte';
   import { catalogBrandLinks, type PublicBrandDirectory } from '$lib/catalogBrandLinks';
   import { brandLogo } from '$lib/brandLogos';
@@ -9,26 +10,28 @@
 </script>
 
 {#if links.length}
-  <details>
+  <details class="reading-disclosure" use:disclosure>
     <summary>
       Explorar o catálogo por marca
       <ChevronDown size={18} aria-hidden="true" />
     </summary>
-    <nav aria-label="Marcas do catálogo">
-      {#each links as brand (brand.name)}
-        {@const logo = failedLogos.includes(brand.name) ? undefined : brandLogo(brand.name)}
-        <a href={brand.href}>
-          <span>
-            {#if logo}
-              <img src={logo} alt="" width="34" height="25" loading="lazy"
-                onerror={() => (failedLogos = [...failedLogos, brand.name])} />
-            {/if}
-          </span>
-          {brand.name}
-          <small>{brand.count}<span class="sr-only"> {brand.count === 1 ? 'viatura' : 'viaturas'}</span></small>
-        </a>
-      {/each}
-    </nav>
+    <div class="disclosure-body">
+      <nav aria-label="Marcas do catálogo">
+        {#each links as brand (brand.name)}
+          {@const logo = failedLogos.includes(brand.name) ? undefined : brandLogo(brand.name)}
+          <a href={brand.href}>
+            <span>
+              {#if logo}
+                <img src={logo} alt="" width="34" height="25" loading="lazy"
+                  onerror={() => (failedLogos = [...failedLogos, brand.name])} />
+              {/if}
+            </span>
+            {brand.name}
+            <small>{brand.count}<span class="sr-only"> {brand.count === 1 ? 'viatura' : 'viaturas'}</span></small>
+          </a>
+        {/each}
+      </nav>
+    </div>
   </details>
 {/if}
 
@@ -45,8 +48,6 @@
     font: 520 clamp(17px, 1.5vw, 23px)/1.3 var(--site-font);
     letter-spacing: -.035em;
   }
-  summary::-webkit-details-marker { display: none; }
-  details[open] summary :global(svg) { rotate: 180deg; }
   nav {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));

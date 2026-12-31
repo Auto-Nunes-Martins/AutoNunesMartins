@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { selectionFeedback } from '$lib/features/ui/pressFeedback';
   import { Heart } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { useFavorites } from '$lib/favorites';
@@ -14,6 +15,7 @@
 </script>
 
 <button
+  class="selection-action"
   type="button"
   class:with-text={text}
   class:on-photo={onPhoto}
@@ -26,8 +28,10 @@
   onclick={async (event) => {
     event.stopPropagation();
     const button = event.currentTarget;
+    const before = selected;
     favorites.toggle(id, name);
     await tick();
+    if (before !== selected) selectionFeedback(button, selected);
     if (!button.isConnected)
       document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
   }}
@@ -99,5 +103,8 @@
     button.on-photo.selected:hover {
       color: var(--red);
     }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button { transition: color 140ms, background-color 140ms; }
   }
 </style>

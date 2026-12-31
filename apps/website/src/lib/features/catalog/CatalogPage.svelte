@@ -7,7 +7,7 @@
   import { tick, onDestroy } from 'svelte';
   import { page, navigating } from '$app/stores';
   import { goto, beforeNavigate } from '$app/navigation';
-  import { ArrowLeft, ArrowRight, CarFront, SlidersHorizontal, TriangleAlert, X } from 'lucide-svelte';
+  import { ArrowLeft, ArrowRight, CarFront, ChevronDown, SlidersHorizontal, TriangleAlert, X } from 'lucide-svelte';
   import {
     hasCatalogSelection,
     publicCard,
@@ -26,6 +26,7 @@
   import { catalogInputErrors } from './catalogFilters';
   import { sortOptions, catalogUrl } from './catalog';
   import {
+    canClearCatalog,
     catalogUiLabels as filterLabels,
     catalogUiParams,
     catalogYearOptions,
@@ -45,15 +46,16 @@
   const params = $derived($page.url.searchParams);
   let draftQuery = $state<string | null>(null);
   let updating = $state(false);
-  let paging = $state(false);
+  let pendingPage = $state<number | null>(null);
   let resultsGrid = $state<HTMLDivElement>();
   let navigationError = $state('');
   let debounce: ReturnType<typeof setTimeout> | undefined;
   let requestVersion = 0;
   const formParams = $derived(new URLSearchParams(draftQuery ?? params.toString()));
   const catalogQuery = $derived(splitCatalogParams(formParams));
+  const canClear = $derived(canClearCatalog(catalogQuery.filters));
   const inputErrors = $derived(catalogInputErrors(catalogQuery.filters));
-  const busy = $derived(updating || paging || !!$navigating);
+  const busy = $derived(updating || pendingPage !== null || !!$navigating);
   const results = $derived({
     ...stock.catalog,
     pages: stock.catalog.totalPages,
@@ -91,6 +93,7 @@
   let filtersOpen = $state(false);
   let resultsHeading: HTMLHeadingElement;
   let filterToggle: HTMLButtonElement;
+  let filterHeading: HTMLHeadingElement;
   function filterValue(key: FilterKey) {
     const value = formParams.get(key) ?? '';
     if (key === 'preco_max' && /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value))) return formatVehiclePrice(value);
@@ -98,7 +101,7 @@
     return value;
   }
   function resetDraft() {
-    paging = false;
+    pendingPage = null;
     clearTimeout(debounce);
     requestVersion += 1;
     draftQuery = null;
@@ -145,7 +148,7 @@
     }
   }
   function update(key: string, value: string, delay = 0) {
-    paging = false;
+    pendingPage = null;
     clearTimeout(debounce);
     requestVersion += 1;
     navigationError = '';
@@ -160,6 +163,11 @@
     else void applyDraft();
   }
   function clear() {
+    // The clear control disappears. Keep keyboard focus near the fields.
+    if (document.activeElement?.matches('.filter-heading .clear, .active-filters .clear-all')) {
+      const target = filterHeading.getClientRects().length ? filterHeading : filterToggle;
+      target.focus({ preventScroll: true });
+    }
     resetDraft();
     draftQuery = catalogQuery.extras.toString();
     void applyDraft();
@@ -186,7 +194,7 @@
     if (href === $page.url.href) return;
     const version = requestVersion;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    paging = true;
+    pendingPage = Number(new URL(href).searchParams.get('pagina') ?? 1);
     try {
       await goto(href, { noScroll: true, keepFocus: true });
       if (version === requestVersion) await showResults(!reduced);
@@ -194,7 +202,7 @@
       if (version === requestVersion)
         navigationError = 'Não foi possível mudar de página. Tente novamente.';
     } finally {
-      if (version === requestVersion) paging = false;
+      if (version === requestVersion) pendingPage = null;
     }
   }
 </script>
@@ -263,9 +271,10 @@
         >
           <SlidersHorizontal size={17} aria-hidden="true" /> Filtros {active.length
             ? `(${active.length})`
-            : ''}<span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+            : ''}<ChevronDown size={15} aria-hidden="true" />
         </button>
         <div id="catalog-filter-panel" class:expanded={filtersOpen}>
+          <div class="filter-content">
           <form
             action="/viaturas"
             method="GET"
@@ -275,14 +284,11 @@
             }}
           >
             <div class="filter-heading">
-              <h2>O que procura?</h2>
-              <a class="native-option clear" href="/viaturas">Limpar</a>
-              <button
-                type="button"
-                class="clear"
-                onclick={clear}
-                disabled={!catalogQuery.filters.size}>Limpar</button
-              >
+              <h2 tabindex="-1" bind:this={filterHeading}>O que procura?</h2>
+              {#if canClear}
+                <a class="native-option clear" href={'/viaturas' + (catalogQuery.extras.size ? '?' + catalogQuery.extras : '')}>Limpar</a>
+                <button type="button" class="clear" onclick={clear}>Limpar</button>
+              {/if}
             </div>
             <label class="search-field"
               >Pesquisar<input
@@ -297,6 +303,7 @@
             {@render filterChips(true)}
             <Select
               id="catalog-brand"
+              menuStyle="list"
               nativeFallback
               showBrandLogos
               label="Marca"
@@ -328,6 +335,7 @@
             >
             <Select
               id="catalog-year"
+              menuStyle="years"
               nativeFallback
               label="Ano mínimo"
               name="ano_min"
@@ -343,6 +351,7 @@
             {#if navigationError}<p class="range-note" role="alert">{navigationError}</p>{/if}
             <Select
               id="catalog-fuel"
+              menuStyle="list"
               nativeFallback
               label="Combustível"
               name="combustivel"
@@ -373,6 +382,7 @@
               /></button
             >
           </form>
+          </div>
         </div>
       </div>
     </aside>
@@ -386,6 +396,7 @@
         {#if results.items.length}<div class="sort-label">
           <Select
             id="catalog-sort"
+              menuStyle="sort"
             label="Ordenar por"
             name="ordem"
             value={formParams.get('ordem') ?? 'relevancia'}
@@ -435,7 +446,7 @@
       </div>
       </div>
       {#snippet pagination()}
-      {#if results.total}<nav class="pagination" aria-label="Paginação de viaturas">
+      {#if results.total}<nav class="pagination" aria-label="Paginação de viaturas" data-sveltekit-preload-data="hover">
           {#if results.page > 1}<a
               href={catalogUrl(params, 'pagina', String(results.page - 1))}
               aria-label="Página anterior"
@@ -448,6 +459,7 @@
             {#each pageNumbers as number}<a
                 href={catalogUrl(params, 'pagina', String(number))}
                 aria-label={`Página ${number}`}
+                class:pending={pendingPage === number && number !== results.page}
                 aria-current={number === results.page ? 'page' : undefined}
                 onclick={changePage}>{number}</a
               >{/each}
@@ -645,8 +657,9 @@
     --control-line: color-mix(in srgb, var(--text) 22%, transparent);
     --control-hover: color-mix(in srgb, var(--text) 7%, transparent);
     --control-edge: color-mix(in srgb, var(--text) 46%, transparent);
+    --menu-shadow: 0 10px 24px -8px #0007;
   }
-  :global(html[data-theme='light']) #inicio .catalog-layout { --control-paper: #fbfbf9; --site-panel-bg: #fdfdfb; }
+  :global(html[data-theme='light']) #inicio .catalog-layout { --control-paper: #fbfbf9; --site-panel-bg: #fdfdfb; --menu-shadow: 0 10px 24px -8px #15151930; }
   #inicio .catalog-layout :global(label) {
     font: 520 13px/18px var(--site-font);
     letter-spacing: -.012em;
@@ -676,6 +689,15 @@
     box-shadow: inset 0 0 0 1px var(--control-edge);
   }
   #inicio .catalog-layout :global(button:focus-visible) { outline: 2px solid var(--red); outline-offset: 3px; }
+  /* The news menus float 6px from the field, including when opening upwards. */
+  #inicio .catalog-layout :global(.refined .select-list:not(.above)) { top: calc(100% + 6px); }
+  #inicio .catalog-layout :global(.refined .select-list.above) { bottom: calc(44px + 6px); }
+  #inicio .catalog-layout :global(.refined .select-list button) { min-height: 42px; font-size: 13px; }
+  #inicio .catalog-layout :global(.make input) { padding-right: 45px; }
+  #inicio .catalog-layout :global(.make .select-list button) { justify-content: flex-start; }
+  #inicio .catalog-layout :global(.make .select-list button:not([aria-selected=true]):hover) { background: var(--control-hover); }
+  #inicio .catalog-layout :global(.refined .select-list button > span) { transform: none; }
+  #inicio .catalog-layout :global(.refined:not(.open):has(.select-list)) { z-index: 29; }
   #inicio .catalog-layout :global(.open .select-trigger > svg) { color: var(--text); }
   #inicio .catalog-layout :global(.select-list) {
     background: var(--control-paper);
@@ -684,7 +706,7 @@
     scrollbar-width: thin;
     scrollbar-color: var(--control-edge) transparent;
     overscroll-behavior: auto;
-    box-shadow: 0 10px 24px -8px #0004;
+    box-shadow: var(--menu-shadow);
   }
   #inicio .catalog-layout :global(.select-list button) {
     padding: 7px 8px;
@@ -700,12 +722,12 @@
     background: var(--control-hover);
     font-weight: 580;
   }
-  #inicio .catalog-layout :global(.select-list:not(:has(button:hover)) button.highlighted) {
+  #inicio .catalog-layout :global(.select-list:not(:has(button:hover)) button.highlighted:not([aria-selected=true])) {
     box-shadow: inset 0 0 0 1px var(--control-edge);
     background: var(--control-hover);
   }
   .clear { padding-inline: 8px; margin-right: -8px; text-decoration: none; }
-  .clear:not(:disabled):hover, .clear-all:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+  .clear:hover, .clear-all:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
   .search-field { gap: var(--search-label-gap); line-height: var(--search-label-height); }
   @media (hover: hover) {
     #inicio .catalog-layout :global(:is(input, .select-trigger):hover), #inicio .filter-toggle:hover,
@@ -959,14 +981,43 @@
   .pagination > a {
     padding-inline: 10px;
   }
-  .pagination [aria-current] {
-    background: var(--text);
-    color: var(--bg);
+  .pagination div a {
+    position: relative;
+    isolation: isolate;
     border-radius: 50%;
+    aspect-ratio: 1;
+    color: var(--text);
+  }
+  .pagination div a::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: -1;
+    background: var(--text);
+    opacity: 0;
+    transform: scale(.56);
+  }
+  .pagination div a[aria-current] { color: var(--bg); }
+  .pagination div a[aria-current]::before { transform: none; opacity: 1; }
+  .pagination div a.pending { box-shadow: inset 0 0 0 1px var(--muted); }
+  .pagination div a:is(.pending, :global([data-held]), :focus-visible):not([aria-current])::before {
+    transform: none;
+    opacity: .16;
   }
   @media (hover: hover) {
-    .pagination a:not([aria-current]):hover {
-      background: var(--surface);
+    .pagination > a:hover { background-color: var(--surface); }
+    .pagination div a:not([aria-current]):hover::before {
+      transform: none;
+      opacity: .09;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pagination > a { transition: background-color 140ms; }
+    .pagination div a { transition: color 100ms, scale 160ms cubic-bezier(.16,.88,.34,1.35); }
+    .pagination div a:global([data-held]) { transition: none; }
+    .pagination div a::before {
+      transition: opacity 115ms, transform 180ms cubic-bezier(.2,.7,.25,1);
     }
   }
   .disabled {
@@ -979,7 +1030,7 @@
       min-height: var(--card-start);
       margin-bottom: 0;
     }
-    .sort-label { width: clamp(150px, 16vw, 200px); }
+    .sort-label { width: 200px; }
   }
   @media (max-width: 1200px) {
     .catalog-grid {
@@ -1022,7 +1073,8 @@
     #catalog-results-heading { scroll-margin-top: calc(var(--nav-visible-height, 76px) + 75px); }
     .filter-toggle { display: flex; align-items: center; }
     #inicio .sortable .filter-toggle { width: calc(42% - 5px); }
-    .filter-toggle span { margin-left: auto; font-size: 17px; line-height: 1; }
+    .filter-toggle :global(svg:last-child) { margin-left: auto; flex: none; }
+    .filter-toggle[aria-expanded='true'] :global(svg:last-child) { transform: rotate(180deg); }
     .sort-label {
       position: absolute;
       right: 0;
@@ -1030,18 +1082,41 @@
       width: calc(58% - 5px);
     }
     #inicio .sort-label :global(.select-trigger) { justify-content: space-between; }
+    #inicio .catalog-layout :global(.refined .select-list button) { min-height: 44px; padding-inline: 6px; }
+    #inicio .sort-label :global(.select-value > span) { white-space: nowrap; }
     #inicio .sort-label :global(.select-list) {
-      width: max(100%, 204px);
+      width: max(100%, 184px);
       right: 0;
       left: auto;
     }
-    #catalog-filter-panel {
-      display: none;
-    }
-    #catalog-filter-panel.expanded {
-      display: block;
-      padding: 16px 0 24px;
-      border-bottom: 1px solid var(--line);
+    @media (scripting: enabled) {
+      /* WebKit can repeatedly anchor to the translating header while the
+         keyboard is in this panel, moving the focused field off screen. */
+      :global(html:has(#catalog-filter-panel.expanded)) { overflow-anchor: none; }
+      #catalog-filter-panel {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        visibility: hidden;
+      }
+      .filter-content { min-height: 0; overflow: clip; }
+      #catalog-filter-panel.expanded {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        visibility: visible;
+      }
+      #catalog-filter-panel.expanded .filter-content { overflow: visible; }
+      #catalog-filter-panel:not(.expanded) { pointer-events: none; }
+      .filter-content form { padding: 16px 0 24px; border-bottom: 1px solid var(--line); }
+      @media (prefers-reduced-motion: no-preference) {
+        .filter-toggle :global(svg:last-child) { transition: transform 210ms cubic-bezier(.22,.7,.25,1); }
+        #catalog-filter-panel {
+          transition: grid-template-rows 230ms cubic-bezier(.22,.7,.25,1), opacity 135ms, visibility 0s 230ms;
+        }
+        #catalog-filter-panel.expanded { transition-delay: 0ms, 10ms, 0ms; }
+        .filter-content { transition: overflow 0s 230ms allow-discrete; }
+        #catalog-filter-panel:not(.expanded) .filter-content { transition: none; }
+      }
     }
     form {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1059,7 +1134,9 @@
       font-size: 13px;
       gap: 4px;
     }
-    .filter-toggle span { display: none; }
+    #inicio .sortable .filter-toggle { width: calc(39% - 5px); }
+    .sort-label { width: calc(61% - 5px); }
+    .filter-toggle :global(svg:first-child) { display: none; }
   }
   @media (max-width: 540px) {
     form {

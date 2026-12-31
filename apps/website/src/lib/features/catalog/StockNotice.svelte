@@ -193,17 +193,13 @@
               </p>
               {#if current.error}<p role="alert">{current.error} <a href="#contactos">Contactos do stand</a></p>{/if}
             {:else if step === 'marca'}
-              <NoticeMake {brands} value={answer} {disabled} unconfirmed={answer !== criteria.marca}
+              <NoticeMake choices={brands} value={answer} {disabled} unconfirmed={answer !== criteria.marca}
                 {write} commit={value => confirm(value)} />
             {:else}
               <div class="send-row">
                 {#if step === 'modelo'}
-                  <input aria-labelledby="notice-question" type="text" list="notice-models" value={answer}
-                    maxlength="100" placeholder="Escolher ou escrever" autocomplete="off" disabled={disabled}
-                    oninput={event => write(event.currentTarget.value)} />
-                  <datalist id="notice-models">
-                    {#each matchingModels as model}<option value={model.value}></option>{/each}
-                  </datalist>
+                  <NoticeMake choices={matchingModels} model value={answer} {disabled}
+                    unconfirmed={answer !== criteria.modelo} {write} commit={value => confirm(value)} />
                 {:else if step === 'preco_max'}
                   <input aria-labelledby="notice-question" type="number" inputmode="decimal" min="1"
                     max="9999999999.99" step="0.01" placeholder="Preço máximo (€)" value={answer} disabled={disabled}
@@ -213,7 +209,7 @@
                     max="2200" step="1" placeholder="Ano mínimo" value={answer} disabled={disabled}
                     oninput={event => write(event.currentTarget.value)} />
                 {:else if step === 'combustivel'}
-                  <Select id="notice-fuel" label="Combustível" hideLabel={empty} value={answer} {disabled}
+                  <Select id="notice-fuel" menuStyle="list" label="Combustível" hideLabel={empty} value={answer} {disabled}
                     options={[{ value: '', label: 'Todos' }, ...Object.entries(fuelLabels).map(([value,label]) => ({ value, label }))]}
                     onChange={write} />
                 {:else}

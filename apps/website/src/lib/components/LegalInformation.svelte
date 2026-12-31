@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { disclosure } from '$lib/features/ui/disclosure';
+  import { ChevronDown } from 'lucide-svelte';
   import PublicLegalPage from './PublicLegalPage.svelte';
   import LegalFields from './LegalFields.svelte';
   import readiness from '$lib/publicationReadiness.json';
@@ -40,8 +42,11 @@
     <h2>Identificação do operador</h2>
     <p>Auto Nunes Martins é o nome comercial do site.</p>
     <LegalFields fields={operatorFields} />
-    <details open={corporateKnown}>
-      <summary>Menções societárias</summary><LegalFields fields={corporate} />
+    <details class="reading-disclosure" use:disclosure open={corporateKnown}>
+      <summary>Menções societárias <ChevronDown size={18} aria-hidden="true" /></summary>
+      <div class="disclosure-body">
+        <LegalFields fields={corporate} />
+      </div>
     </details>
     {#if standContact.email}<p>
         Contacto: <a href={`mailto:${standContact.email}`}>{standContact.email}</a>.

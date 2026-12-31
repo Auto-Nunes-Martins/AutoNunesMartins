@@ -184,15 +184,10 @@ try {
         ['/quem-somos#a-nossa-historia', '/quem-somos#a-nossa-equipa']);
       assert.equal(await compact.locator('.stat').count(), 4);
       assert.equal(await page.locator('.stock-shelves + #newsletter + #why-us.streamlined').count(), 1);
-      const photo = page.locator('#descobrir select');
-      assert.equal(await photo.count(), 1);
-      assert.equal(await page.locator('#descobrir a select').count(), 0);
-      assert.equal(await photo.inputValue(), 'serra');
-      for (const id of ['rio', 'ponte', 'interior', 'serra']) {
-        await photo.selectOption(id);
-        await page.waitForURL(u => u.searchParams.get('descobrir') === id);
-        assert.equal(await page.locator('#descobrir a').getAttribute('href'), '/viaturas');
-      }
+      const discover = page.locator('#descobrir');
+      assert.equal(await discover.getAttribute('href'), '/viaturas');
+      assert.equal(await discover.locator('select').count(), 0);
+      assert.match(await discover.locator('img').getAttribute('src'), /catalogo-serra/);
       assert.equal(await switches.count(), 1);
       const serviceSize = () => page.locator('#propostas-servicos').evaluate(el => [el.offsetWidth, el.offsetHeight]);
       const reference = await serviceSize();

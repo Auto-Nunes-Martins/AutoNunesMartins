@@ -1,6 +1,7 @@
 <script lang="ts">
   import JsonLd from '$lib/components/JsonLd.svelte';
   import { stagedVehicles } from '$lib/features/catalog/stagedVehicles.svelte';
+  import { pressFeedback } from '../ui/pressFeedback';
   import { photoGroup } from '$lib/features/catalog/photoGroup';
   import { homepageDescription, standSocialImage, vehicleSocialImage } from '$lib/socialImages';
   import {
@@ -34,7 +35,6 @@
   import { filterHomeStock } from '../home/filterHomeStock';
   import StockShelves from '../home/StockShelves.svelte';
   import HomeHero from '../home/hero/HomeHero.svelte';
-  import { roadScenes } from '../home/roadScenes';
   import SocialMetadata from '$lib/components/SocialMetadata.svelte';
   import { createContactForm } from '$lib/contactForm.svelte';
   import ContactFeedback from '$lib/components/ContactFeedback.svelte';
@@ -60,7 +60,6 @@
   import { vehicleDetails } from '../vehicles/vehicleDetails';
   import { dev } from '$app/environment';
   import DiscoverVehicles from '../home/DiscoverVehicles.svelte';
-  import DiscoverPreview from '../home/DiscoverPreview.svelte';
   import PromotionTerms from '../campaigns/PromotionTerms.svelte';
   import CardPromotionPrice from '../campaigns/CardPromotionPrice.svelte';
   import CardPromotionOverlay from '../campaigns/CardPromotionOverlay.svelte';
@@ -589,6 +588,7 @@
   class:has-address={!!standContact.address ||
     !!standContact.email ||
     standContact.hours.length > 0}
+  use:pressFeedback
   use:designMotion
 >
   <div class="read-line" aria-hidden="true"></div>
@@ -1224,11 +1224,7 @@
                     <button onclick={clearHomeFilters}>Limpar filtros <ArrowUpRight size={17} aria-hidden="true" /></button>
                   {/if}
                 </div>{/if}
-              {#if dev}
-                <DiscoverPreview />
-              {:else}
-                <DiscoverVehicles background={roadScenes.catalog} />
-              {/if}
+              <DiscoverVehicles />
             </div>
             </div>
           </div>

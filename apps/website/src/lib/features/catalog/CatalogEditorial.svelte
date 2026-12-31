@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { disclosure } from '$lib/features/ui/disclosure';
+  import { ChevronDown } from 'lucide-svelte';
   import { ArrowUpRight } from 'lucide-svelte';
   import { catalogEditorial } from '$lib/catalogEditorial';
   import type { PublicStock } from '$lib/publicVehicles';
@@ -27,29 +29,35 @@
     </div>
     <div class="guide">
       {#each guide.guides as item}
-        <details>
-          <summary>{item.title}</summary>
-          <p>{item.text}</p>
+        <details class="reading-disclosure" use:disclosure>
+          <summary>{item.title} <ChevronDown size={18} aria-hidden="true" /></summary>
+          <div class="disclosure-body">
+            <p>{item.text}</p>
+          </div>
         </details>
       {/each}
       {#if guide.vehicles.length}
-        <details>
-          <summary>{guide.pageLabel}</summary>
-          <p>{guide.intro} {guide.price}</p>
-          {#each guide.vehicles as vehicle}
-            <a href={vehicle.href}>
-              <span>{vehicle.label}<small>{vehicle.detail}</small></span>
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
-          {/each}
+        <details class="reading-disclosure" use:disclosure>
+          <summary>{guide.pageLabel} <ChevronDown size={18} aria-hidden="true" /></summary>
+          <div class="disclosure-body">
+            <p>{guide.intro} {guide.price}</p>
+            {#each guide.vehicles as vehicle}
+              <a href={vehicle.href}>
+                <span>{vehicle.label}<small>{vehicle.detail}</small></span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            {/each}
+          </div>
         </details>
       {/if}
-      <details>
-        <summary>Filtros, favoritos e comparação</summary>
-        {#each catalogQuestions as item}
-          <h3>{item.question}</h3>
-          <p>{item.answer}</p>
-        {/each}
+      <details class="reading-disclosure" use:disclosure>
+        <summary>Filtros, favoritos e comparação <ChevronDown size={18} aria-hidden="true" /></summary>
+        <div class="disclosure-body">
+          {#each catalogQuestions as item}
+            <h3>{item.question}</h3>
+            <p>{item.answer}</p>
+          {/each}
+        </div>
       </details>
     </div>
   </section>
@@ -99,9 +107,6 @@
     font: 510 clamp(15px, 1.2vw, 18px)/1.4 var(--site-font);
     letter-spacing: -.025em;
   }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: '+' / ''; font: 400 21px/1 var(--site-font); color: var(--muted); }
-  details[open] summary::after { content: '−' / ''; color: var(--red); }
   p, small {
     display: block;
     margin: 0;

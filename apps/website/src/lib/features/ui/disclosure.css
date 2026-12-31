@@ -1,0 +1,38 @@
+details.reading-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+.reading-disclosure > summary::-webkit-details-marker { display: none; }
+.reading-disclosure > summary > svg { flex: none; color: var(--muted); }
+.reading-disclosure[open] > summary > svg { transform: rotate(180deg); color: var(--text); }
+@media (hover: hover) {
+  .reading-disclosure > summary:hover > svg { color: var(--red); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading-disclosure > summary > svg {
+    transition: transform 200ms cubic-bezier(.22,.7,.28,1), color 140ms;
+  }
+  @supports selector(details::details-content) {
+    details.reading-disclosure::details-content {
+      content-visibility: visible;
+      visibility: hidden;
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 210ms cubic-bezier(.22,.7,.28,1), opacity 120ms ease,
+        visibility 0s 210ms;
+    }
+    details.reading-disclosure[open]::details-content {
+      visibility: visible;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition-delay: 0ms, 12ms, 0ms;
+    }
+    .reading-disclosure > .disclosure-body { min-height: 0; overflow: clip; overflow-clip-margin: 4px; }
+    .reading-disclosure:not([open]) > .disclosure-body { pointer-events: none; }
+  }
+}
