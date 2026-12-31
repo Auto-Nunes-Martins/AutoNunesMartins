@@ -17,14 +17,6 @@
   .design.site.site-home .editorial-pause,
   .design.site.site-home .compact-footer .invitation-wrap { display: none; }
 
-  .design.site.site-home.has-address {
-    --nav-row-height: 66px;
-    --nav-compact-row-height: 66px;
-  }
-  .design.site.site-home.has-address > .stand-header {
-    border-bottom: 0;
-    background: var(--bg);
-  }
   .design.site.site-home .home-hero {
     background-color: var(--bg);
   }
@@ -35,8 +27,21 @@
   .design.site.site-home .home-hero .hd-landscape {
     mask-image: linear-gradient(transparent, black 8%, black 70%, transparent 97%);
   }
+  /* The street ends behind the car. Carry its stone and asphalt tones down
+     to the caption, then let the next section's paper show through. */
+  .design.site.site-home .home-hero .hd-landscape.curves picture[data-photo="esquina"] {
+    background:
+      radial-gradient(ellipse 94% 50% at 94% 49%, #49443f, transparent 100%),
+      linear-gradient(#17191c 32%, #26282c 60%, var(--bg) 100%);
+  }
+  .design.site.site-home .home-hero .hd-landscape.curves picture[data-photo="esquina"]::after {
+    mask-image: linear-gradient(black 32%, transparent 62%);
+  }
+  .design.site.site-home:not(.dark) .home-hero .hd-landscape.curves picture[data-photo="esquina"] {
+    background: linear-gradient(#7a746d 37%, #e1dfd9 61%, var(--bg) 95%);
+  }
   .design.site.site-home:not(.dark) .home-hero .hd-landscape {
-    mask-image: linear-gradient(black 30%, transparent 66%);
+    mask-image: linear-gradient(black 30%, transparent 96%);
   }
   .design.site.site-home:not(.dark) .home-hero :is(h1, .hd-title-line, .hd-town) {
     color: #fff;

@@ -243,9 +243,7 @@
 <main class="catalog" id="inicio">
   <div class="catalog-intro">
     <div>
-      <p class="eyebrow">Catálogo de viaturas
-        {#if results.items.length}<span>{results.total} {results.total === 1 ? 'viatura' : 'viaturas'}</span>{/if}
-      </p>
+      <p class="eyebrow">Catálogo de viaturas</p>
       <h1>{#if emptySearch}A sua pesquisa{:else if seo.label && seo.heading.endsWith(seo.label)}{seo.heading.slice(0, -seo.label.length)}<em>{seo.label}</em>{:else}{seo.heading}{/if}<span aria-hidden="true">.</span></h1>
       {#if !emptySearch}<p class="intro-count">{catalogSummary(params, stock, seo.label)}</p>{/if}
     </div>
@@ -257,7 +255,8 @@
     {#if busy}A atualizar resultados…
     {:else if stock.status === 'unavailable'}Não foi possível consultar os resultados.
     {:else if stock.status === 'invalid'}Os filtros precisam de ser corrigidos.
-    {:else}{results.total} {results.total === 1 ? 'viatura encontrada' : 'viaturas encontradas'}.{/if}
+    {:else if !results.items.length}Sem resultados.
+    {:else}Resultados atualizados. Página {results.page}.{/if}
   </p>
   <div class="catalog-layout" class:sortable={results.items.length > 0}>
     <aside class="catalog-filters" aria-label="Filtros de viaturas">
@@ -390,7 +389,7 @@
       <div class="results-toolbar" class:empty-search={emptySearch}>
         <div>
           <h2 id="catalog-results-heading" bind:this={resultsHeading} tabindex="-1">
-            {#if emptySearch}Aviso de entrada{:else if results.items.length}{results.total} {results.total === 1 ? 'viatura' : 'viaturas'}<span>.</span>{:else}Resultados da pesquisa{/if}
+            {#if emptySearch}Aviso de entrada{:else if results.items.length}Resultados<span>.</span>{:else}Resultados da pesquisa{/if}
           </h2>
         </div>
         {#if results.items.length}<div class="sort-label">
@@ -535,14 +534,6 @@
     letter-spacing: .1em;
     color: var(--muted);
   }
-  .eyebrow span {
-    display: none;
-    margin-left: auto;
-    font: 520 13px/1.3 var(--site-font);
-    letter-spacing: -.015em;
-    text-transform: none;
-    color: var(--text);
-  }
   .catalog-intro {
     display: flex;
     justify-content: space-between;
@@ -683,6 +674,11 @@
   #inicio .catalog-layout :global(:is(input:focus, .open .select-trigger)), #inicio .filter-toggle[aria-expanded=true] {
     border-color: var(--control-edge);
     background: var(--control-paper);
+  }
+  #inicio .filter-toggle:global([data-held]) {
+    background: color-mix(in srgb, var(--text) 13%, var(--bg));
+    border-color: var(--control-edge);
+    transition: none;
   }
   #inicio .catalog-layout :global(input:focus) {
     outline: none;
@@ -1001,21 +997,28 @@
   .pagination div a[aria-current] { color: var(--bg); }
   .pagination div a[aria-current]::before { transform: none; opacity: 1; }
   .pagination div a.pending { box-shadow: inset 0 0 0 1px var(--muted); }
-  .pagination div a:is(.pending, :global([data-held]), :focus-visible):not([aria-current])::before {
+  .pagination div a:is(.pending, :focus-visible):not([aria-current])::before {
     transform: none;
     opacity: .16;
   }
   @media (hover: hover) {
     .pagination > a:hover { background-color: var(--surface); }
-    .pagination div a:not([aria-current]):hover::before {
+    .pagination div a:not([aria-current],.pending):hover::before {
       transform: none;
       opacity: .09;
     }
   }
+  /* Compress only the disc. Its number and 44px hit area stay still. */
+  .pagination div a:global([data-held]):not([aria-current])::before {
+    opacity: .24;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .pagination > a { transition: background-color 140ms; }
-    .pagination div a { transition: color 100ms, scale 160ms cubic-bezier(.16,.88,.34,1.35); }
-    .pagination div a:global([data-held]) { transition: none; }
+    .pagination div a { transition: color 100ms; }
+    .pagination div a:global([data-held]):not([aria-current])::before {
+      transform: scale(.84);
+      transition-duration: 65ms, 90ms;
+    }
     .pagination div a::before {
       transition: opacity 115ms, transform 180ms cubic-bezier(.2,.7,.25,1);
     }
@@ -1050,7 +1053,6 @@
     .catalog { padding-top: 22px; }
     .catalog-intro { padding-bottom: 16px; }
     .catalog-intro > div { width: 100%; }
-    .eyebrow span { display: block; }
     h1 { margin-top: 10px; }
     .intro-count { margin-top: 10px; font-size: 15px; line-height: 1.48; }
     .catalog-layout {

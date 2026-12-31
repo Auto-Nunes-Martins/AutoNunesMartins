@@ -113,12 +113,12 @@
   @media (max-width: 800px), (max-width: 1023px) and (pointer: coarse), (max-width: 1023px) and (pointer: none) {
     .map-frame {
       --pivot: min(var(--pin-x), 100% - 40px);
-      --blend: clamp(56px, 48%, 100px);
+      --blend: clamp(51px, 46%, 100px);
       margin: 1px 1px 1px -12px;
       border-radius: 0 calc(var(--visit-radius) - 1px) calc(var(--visit-radius) - 1px) 0;
-      mask-image: linear-gradient(95deg, transparent 9px,
-        #00000014 calc(var(--blend) * .32), #00000083 calc(var(--blend) * .58),
-        #000000e8 calc(var(--blend) * .84), black var(--blend));
+      mask-image: linear-gradient(to right, transparent 6px,
+        #0000000a calc(var(--blend) * .24), #00000044 calc(var(--blend) * .42),
+        #000000a6 calc(var(--blend) * .62), #000000ed calc(var(--blend) * .84), black var(--blend));
     }
   }
   .name, .canvas :global(.street-names span) {

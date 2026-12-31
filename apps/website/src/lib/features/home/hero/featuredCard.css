@@ -74,7 +74,7 @@
   outline-offset: -3px;
   transition: opacity 320ms ease-in-out, background-color 180ms ease, border-color 180ms ease, scale 120ms ease;
 }
-.hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next):active {
+.hd-root[data-featured-card] :is(.hd-photo-prev, .hd-photo-next):is(:active:focus-visible, [data-press-origin='inside']) {
   scale: .93;
 }
 @media (hover: hover) and (pointer: fine) {

@@ -17,6 +17,7 @@ import { publicPerformance } from './publicPerformance.mjs';
 import { heroDelivery } from './heroDelivery.mjs';
 import { checkFeaturedEntry, checkHighlightRecovery, featuredFraming } from './featuredEntry.mjs';
 import { slowDevices } from './slowDevices.mjs';
+import { publicControls, thumbnailStates } from './publicControls.mjs';
 import { galleryRotation } from './galleryRotation.mjs';
 import { siteStyleRecovery } from './siteStyleRecovery.mjs';
 
@@ -31,6 +32,8 @@ const performanceCheck = process.argv.includes('--performance');
 const heroDeliveryCheck = process.argv.includes('--hero-delivery');
 const featuredEntryCheck = process.argv.includes('--featured-entry');
 const slowDeviceCheck = process.argv.includes('--slow-devices');
+const publicControlsCheck = process.argv.includes('--public-controls');
+const thumbnailCheck = process.argv.includes('--thumbnail-states');
 const galleryRotationCheck = process.argv.includes('--gallery-rotation');
 const styleRecoveryCheck = process.argv.includes('--style-recovery');
 const campaignPreview =
@@ -86,10 +89,10 @@ const vehicles = (
     `/api/public/vehicles/hero-check-${String(n).padStart(12, 'a')}/photos/0?v=${String(n + 1).repeat(64)}`,
   ],
 }));
-if (galleryRotationCheck) {
+function galleryFixture(photoCount) {
   vehicles[0].model = 'Série 3 Touring 320d EfficientDynamics Advantage Automatic';
   for (const vehicle of vehicles)
-    vehicle.photos = [0, 1, 2].map((index) =>
+    vehicle.photos = Array.from({ length: photoCount }, (_, index) =>
       vehicle.photos[0]
         .replace('/photos/0?', `/photos/${index}?`)
         .replace(/v=[^&]+/, 'v=' + String(index + 1).repeat(64)),
@@ -224,10 +227,10 @@ const backend = createServer((request, response) => {
       // Leave the second highlight out of stock previews so its first request
       // comes from the carousel, where the browser test can delay it.
       items: interactions ? inventory.slice(0, 1) : inventory,
-      total: interactions ? 1 : vehicles.length,
-      page: 1,
-      pageSize: 30,
-      totalPages: 1,
+      total: publicControlsCheck ? 18 : interactions ? 1 : vehicles.length,
+      page: publicControlsCheck ? Number(url.searchParams.get('pagina') ?? 1) : 1,
+      pageSize: publicControlsCheck ? 9 : 30,
+      totalPages: publicControlsCheck ? 2 : 1,
       facets: {
         brands: [],
         models: [],
@@ -308,7 +311,23 @@ try {
     });
   }
   if (slowDeviceCheck) await slowDevices(browser, origin, vehicles[0].slug, photo);
-  if (galleryRotationCheck) await galleryRotation(browser, origin, vehicles[0].slug);
+  if (publicControlsCheck) {
+    const original = showCampaigns;
+    showCampaigns = true;
+    try {
+      await publicControls(browser, origin);
+    } finally {
+      showCampaigns = original;
+    }
+  }
+  if (thumbnailCheck) {
+    galleryFixture(8);
+    await thumbnailStates(browser, origin, vehicles[0], photo);
+  }
+  if (galleryRotationCheck) {
+    galleryFixture(3);
+    await galleryRotation(browser, origin, vehicles[0].slug);
+  }
   if (styleRecoveryCheck) await siteStyleRecovery(browser, origin);
   if (productionCampaignCheck) {
     const response = await fetch(origin);
@@ -680,6 +699,8 @@ try {
     heroDeliveryCheck ||
     featuredEntryCheck ||
     slowDeviceCheck ||
+    publicControlsCheck ||
+    thumbnailCheck ||
     galleryRotationCheck ||
     styleRecoveryCheck ||
     effectsCheck
@@ -963,6 +984,8 @@ try {
     !heroDeliveryCheck &&
     !featuredEntryCheck &&
     !slowDeviceCheck &&
+    !publicControlsCheck &&
+    !thumbnailCheck &&
     !galleryRotationCheck &&
     !styleRecoveryCheck &&
     !effectsCheck

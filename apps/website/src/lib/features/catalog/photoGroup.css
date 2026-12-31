@@ -51,6 +51,18 @@
   --roofline: '';
   --roof-animation: roof-reflection;
   isolation: isolate;
+  background-color: #222327;
+  background-clip: padding-box;
+}
+html[data-theme="light"] .detail-thumbnails button[aria-pressed] {
+  background-color: #e4e4e1;
+  --thumbnail-ink: #484a50;
+}
+/* Browsers may paint a broken-image frame even for an empty alt. Keep
+   the box in the rail; suppress only the unpaintable thumbnail itself. */
+:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed] >
+  img:is(:not([src]), [src=""], [data-thumbnail-state="waiting"], [data-thumbnail-state="failed"]) {
+  visibility: hidden;
 }
 .public-card .card-image::before,
 .campaign-photo::before,
@@ -85,10 +97,10 @@
   top: 50%;
   width: 75%;
   z-index: -1;
-  --roof-ink: #949499;
+  --roof-ink: var(--thumbnail-ink, #949499);
   --roof-passes: 1;
 }
-:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]:has(img[src*="catalog-placeholder"])::before {
+:is(.detail-thumbnails, .viewer-thumbnails) button[aria-pressed]:has(img:is([src*="catalog-placeholder"], [data-thumbnail-state="failed"], [data-thumbnail-state="ready"]))::before {
   --roof-animation: none;
 }
 @media (prefers-reduced-motion: no-preference) {

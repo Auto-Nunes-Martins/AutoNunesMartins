@@ -1,6 +1,7 @@
+import { innerNavProgress } from './catalogNavigation';
 import { scrollFrame, setScrollStyle } from '../motion/scrollFrame';
 
-type Options = { enabled: boolean; open: boolean; close: () => void };
+type Options = { home: boolean; open: boolean; close: () => void };
 
 /** Finish the desktop navigation entrance at the lower edge of the hero. */
 export function compactNavProgress(
@@ -35,20 +36,19 @@ export function hybridNav(header: HTMLElement, initial: Options) {
   const draw = () => {
     // The contact dialog fixes the body, which temporarily reports zero scroll.
     if (document.documentElement.classList.contains('contact-scroll-locked')) return;
-    if (!options.enabled) {
-      return reset;
-    }
     const y = Math.max(0, window.scrollY);
     // The desktop header only needs the measured position after the first 100px.
-    if (!phone.matches && y >= 100 && heroBottom === undefined) {
+    if (options.home && !phone.matches && y >= 100 && heroBottom === undefined) {
       const hero = root.querySelector<HTMLElement>('.home-hero, .site-intro');
       if (!hero) return reset;
       heroBottom = hero.getBoundingClientRect().bottom + y;
     }
     // On phones, keep the same opaque navigation available throughout the journey.
-    const state = phone.matches
-      ? { pinned: true, progress: 1 }
-      : compactNavProgress(y, heroBottom ?? 0, innerHeight);
+    const state = !options.home
+      ? innerNavProgress(y, root.querySelector<HTMLElement>('.nav-contact-strip')?.offsetHeight ?? 0)
+      : phone.matches
+        ? { pinned: true, progress: 1 }
+        : compactNavProgress(y, heroBottom ?? 0, innerHeight);
     // Never fade a menu or a keyboard target out from under its current user.
     const wasPinned = y > 100 && root.classList.contains('nav-pinned');
     const engaged =

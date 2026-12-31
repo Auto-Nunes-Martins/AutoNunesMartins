@@ -7,6 +7,7 @@ type Source = {
   srcset?: string;
   fade?: boolean;
   fullscreen?: boolean;
+  thumbnail?: boolean;
   onLoading?: (loading: boolean) => void;
   session?: PublicGallerySession;
 };
@@ -31,7 +32,19 @@ export function publicGalleryPhoto(
   let unsubscribe = session?.subscribe?.(() => void show());
   session?.attach();
 
+  // A thumbnail can be waiting on another consumer's request with no src
+  // of its own. Only paint native pixels once this particular image has them.
+  function thumbnailLoaded() {
+    if (node.naturalWidth) node.dataset.thumbnailState = 'ready';
+  }
+  if (initial.thumbnail) {
+    node.dataset.thumbnailState = 'waiting';
+    thumbnailLoaded();
+    node.addEventListener('load', thumbnailLoaded);
+  }
+
   function blank() {
+    if (source.thumbnail) node.dataset.thumbnailState = 'failed';
     clearPreview?.();
     clearPreview = undefined;
     renderer?.destroy();
@@ -98,6 +111,7 @@ export function publicGalleryPhoto(
     }
     const retained = session.hasCopy?.(current.src) ?? false;
     const visible = node.complete && node.naturalWidth > 0;
+    if (current.thumbnail && !visible) node.dataset.thumbnailState = 'waiting';
     current.onLoading?.(!retained && !preview && !visible);
     const copy = await session.read(
       current.src,
@@ -118,6 +132,8 @@ export function publicGalleryPhoto(
       try {
         await ready.decode();
       } catch {
+        if (current.thumbnail && alive && version === revision && !node.naturalWidth)
+          node.dataset.thumbnailState = 'failed';
         return;
       }
       if (!alive || version !== revision) return;
@@ -264,6 +280,7 @@ export function publicGalleryPhoto(
       clearPreview?.();
       cancelSeed?.();
       node.removeEventListener('error', failed);
+      if (initial.thumbnail) node.removeEventListener('load', thumbnailLoaded);
       if (typeof window !== 'undefined') window.removeEventListener('resize', resized);
       if (typeof window !== 'undefined')
         window.visualViewport?.removeEventListener('resize', resized);

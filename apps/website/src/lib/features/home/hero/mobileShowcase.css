@@ -114,39 +114,4 @@
     .hd-root.hd-featured[data-home-hero] .hd-title-line > * { animation: mobile-intro 380ms ease-out both; }
     @keyframes mobile-intro { from { opacity: .35; translate: 0 6px; } }
   }
-
-  .design.site.site-home .stand-header .header-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  .design.site.site-home.has-address > .stand-header .header-actions :is(.nav-favorites, .nav-phone, .mobile-menu) {
-    display: inline-flex;
-    width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
-    padding: 0;
-    justify-content: center;
-    align-items: center;
-    color: var(--text);
-    background: transparent;
-    border: 0;
-    box-shadow: none;
-    border-radius: 5px;
-  }
-  .design.site.site-home.has-address > .stand-header .header-actions :is(.nav-phone,.mobile-menu) svg {
-    width: 21px;
-    height: 21px;
-  }
-  .design.site.site-home .stand-header .nav-phone .nav-phone-copy {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .design.site.site-home .stand-header .nav-phone::before,
-  .design.site.site-home .stand-header .nav-phone::after { display: none; }
-  .design.site.site-home.has-address > .stand-header .header-actions > :active { background: var(--line); }
-  .design.site.site-home.has-address > header.stand-header { padding-right: 9px; }
 }

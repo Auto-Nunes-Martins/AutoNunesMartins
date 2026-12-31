@@ -164,7 +164,6 @@
     border: 1px solid #ffffff59;
     background: #10111388;
   }
-  .mobile-catalog :is(a,button):active { scale: .98; }
   @media (max-width: 359px) {
     .filter-toggle, .mobile-catalog a { padding-inline: 14px; }
     .mobile-catalog { font-size: 14px; gap: 9px; }
@@ -248,10 +247,11 @@
     border: none;
   }
   .sheet-heading button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-  .sheet-heading button:active { scale: .94; }
   dialog.closing { translate: 0 102%; }
   dialog.closing::backdrop { opacity: 0; }
   @media (prefers-reduced-motion: no-preference) {
+    .mobile-catalog :is(a,button):is(:active:focus-visible, :global([data-press-origin='inside'])) { scale: .98; }
+    .sheet-heading button:is(:active:focus-visible, :global([data-press-origin='inside'])) { scale: .94; }
     .mobile-catalog :is(button,a), .sheet-heading button { transition: scale 130ms ease; }
     dialog[open]:not(.dragging) { transition: translate 360ms cubic-bezier(.2,.8,.2,1); }
     dialog[open]::backdrop { transition: opacity 260ms ease; }

@@ -166,7 +166,7 @@
     outline: 2px solid var(--text);
     outline-offset: 3px;
   }
-  .portal:is(:focus-visible, :active)::after {
+  .portal:is(:focus-visible, :global([data-press-origin='inside']))::after {
     opacity: 1;
   }
   @media (hover: hover) {

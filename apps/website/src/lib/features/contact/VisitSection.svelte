@@ -496,7 +496,7 @@
     }
     .places .address-link:focus-visible { outline: none; }
     .address-link:focus-visible::after { outline: 2px solid currentColor; outline-offset: 3px; }
-    .address-link:active::after { background: #ffffff10; }
+    .address-link:is(:active:focus-visible, :global([data-press-origin='inside']))::after { background: #ffffff10; }
   }
   @media (min-width: 801px) and (pointer: fine), (min-width: 1024px) {
     /* Both addresses together match the height of the opening hours. */

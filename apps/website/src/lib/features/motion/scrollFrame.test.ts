@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scrollFrame, setScrollStyle } from './scrollFrame';
 import { designMotion } from './designMotion';
-import { catalogNavigation } from '../layout/catalogNavigation';
+import { hybridNav } from '../layout/hybridNav';
 import { catalogSticky } from '../catalog/catalogSticky';
 
 let frames: Map<number, FrameRequestCallback>;
@@ -149,7 +149,7 @@ describe('scroll action read/write integration', () => {
           ? readingIndicator
           : {
               get offsetHeight() {
-                return read('strip', 40);
+                return read('strip', width <= 1000 ? 0 : 40);
               },
             },
       addEventListener: vi.fn(),
@@ -178,6 +178,8 @@ describe('scroll action read/write integration', () => {
       },
     };
     const header = {
+      style: style(),
+      removeAttribute: vi.fn(),
       parentElement: root,
       classList,
       querySelector: () => null,
@@ -216,18 +218,19 @@ describe('scroll action read/write integration', () => {
   it('reads the page height before motion/nav writes and retains the reading indicator', () => {
     const { calls, root, header, win, readingIndicator } = fixture();
     const motion = designMotion(root);
-    const nav = catalogNavigation(header, { enabled: true, open: false, directional: true });
+    const nav = hybridNav(header, { home: false, open: false, close: vi.fn() });
     cleanup.push(motion.destroy, nav.destroy);
     advance();
     advance(); // initialization/restoration
     calls.length = 0;
+    win.scrollY = 160;
     win.addEventListener.mock.calls.find(([event]) => event === 'scroll')![1]();
-    nav.update({ enabled: true, open: false, directional: true });
+    nav.update({ home: false, open: false, close: vi.fn() });
     advance();
     const firstWrite = calls.findIndex((call) => call.startsWith('write'));
     expect(firstWrite).toBeGreaterThan(0);
     expect(calls.slice(firstWrite).some((call) => call.startsWith('read'))).toBe(false);
-    expect(readingIndicator.style.getPropertyValue('--reading')).toBe(String(100 / 1200));
+    expect(readingIndicator.style.getPropertyValue('--reading')).toBe(String(160 / 1200));
     expect(root.style.getPropertyValue('--reading')).toBe('');
     calls.length = 0;
     win.addEventListener.mock.calls.find(([event]) => event === 'scroll')![1]();
@@ -366,53 +369,58 @@ describe('scroll action read/write integration', () => {
 
   it('keeps the mobile navigation visible for an open menu and cancels pending work on teardown', () => {
     const { header, root, win } = fixture(390);
-    const action = catalogNavigation(header, { enabled: true, open: false, directional: true });
+    const action = hybridNav(header, { home: false, open: false, close: vi.fn() });
     cleanup.push(action.destroy);
     const scroll = win.addEventListener.mock.calls.find(([event]) => event === 'scroll')![1];
     win.scrollY = 200;
     scroll();
     advance();
-    expect(header.classList.contains('catalog-nav-hidden')).toBe(true);
-    action.update({ enabled: true, open: true, directional: true });
+    expect(root.classList.contains('nav-pinned')).toBe(true);
+    expect(header.inert).toBe(false);
+    action.update({ home: false, open: true, close: vi.fn() });
     advance();
-    expect(header.classList.contains('catalog-nav-hidden')).toBe(false);
-    action.update({ enabled: true, open: false, directional: true });
+    expect(root.classList.contains('nav-pinned')).toBe(true);
+    expect(header.inert).toBe(false);
+    action.update({ home: false, open: false, close: vi.fn() });
     advance();
     win.scrollY = 300;
     scroll();
     advance();
-    expect(header.classList.contains('catalog-nav-hidden')).toBe(true);
+    expect(root.classList.contains('nav-pinned')).toBe(true);
+    expect(header.inert).toBe(false);
     win.scrollY = 250;
     scroll();
     advance();
-    expect(header.classList.contains('catalog-nav-hidden')).toBe(false);
+    expect(root.classList.contains('nav-pinned')).toBe(true);
+    expect(header.inert).toBe(false);
     scroll();
     action.destroy();
     advance();
-    expect(root.classList.contains('nav-compact')).toBe(false);
+    expect(root.classList.contains('nav-pinned')).toBe(false);
   });
 
   it('keeps the pinned header in place while the contact form fixes the body', () => {
     const { header, root, win, documentClasses } = fixture();
-    const nav = catalogNavigation(header, { enabled: true, open: false, directional: false });
+    const nav = hybridNav(header, { home: false, open: false, close: vi.fn() });
     cleanup.push(nav.destroy);
     const scroll = win.addEventListener.mock.calls.find(([event]) => event === 'scroll')![1];
-    expect(root.classList.contains('nav-compact')).toBe(true);
+    expect(root.classList.contains('nav-pinned')).toBe(true);
     documentClasses.add('contact-scroll-locked');
     win.scrollY = 0;
     scroll();
     advance();
-    expect(root.classList.contains('nav-compact')).toBe(true);
+    expect(root.classList.contains('nav-pinned')).toBe(true);
     documentClasses.delete('contact-scroll-locked');
     scroll();
     advance();
-    expect(root.classList.contains('nav-compact')).toBe(false);
+    expect(root.classList.contains('nav-pinned')).toBe(false);
   });
 
-  it('skips compact-navigation geometry when that navigation mode is inactive', () => {
-    const { calls, header } = fixture();
-    const action = catalogNavigation(header, { enabled: false, open: false, directional: false });
+  it('uses the shared navigation without reading the contact strip on the phone homepage', () => {
+    const { calls, header } = fixture(390);
+    const action = hybridNav(header, { home: true, open: false, close: vi.fn() });
     cleanup.push(action.destroy);
-    expect(calls.some((call) => call.startsWith('read'))).toBe(false);
+    expect(calls).not.toContain('read strip');
+    expect(header.inert).toBe(false);
   });
 });

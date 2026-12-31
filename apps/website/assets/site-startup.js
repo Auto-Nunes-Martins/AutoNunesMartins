@@ -323,8 +323,8 @@ function initializeSiteLayout() {
     if (innerNavRoot) {
       var contactStrip = innerNavRoot.querySelector('.nav-contact-strip');
       innerNavRoot.classList.toggle(
-        'nav-compact',
-        scrollY > (contactStrip ? contactStrip.offsetHeight : 0) + 2,
+        'nav-pinned',
+        scrollY >= (contactStrip ? contactStrip.offsetHeight : 0),
       );
     }
     var siteRoot = document.querySelector('.site-home, .site-company');

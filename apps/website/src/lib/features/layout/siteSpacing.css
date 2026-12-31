@@ -178,37 +178,11 @@
   .design.site header .logo img {
     width: 120px;
   }
-  .design.site header .header-actions {
-    gap: 8px;
-  }
-  .design.site .nav-phone {
-    min-height: 40px;
-    padding: 10px;
-    font-size: 11px;
-  }
-  .design.site .nav-phone {
-    gap: 6px;
-  }
-  .design.site .nav-phone svg {
-    width: 18px;
-    height: 18px;
-  }
 }
 @media (max-width: 380px) {
   .design.site .stand-header {
     padding-inline: 8px;
     gap: 6px;
-  }
-  .design.site header .header-actions {
-    gap: 4px;
-  }
-  .design.site .nav-phone {
-    padding-inline: 8px;
-    font-size: 10px;
-  }
-  .design.site header .mobile-menu {
-    width: 34px;
-    height: 38px;
   }
 }
 .design.site.site-inner > main.not-found {
@@ -244,18 +218,17 @@
   display: block;
   height: 94px;
 }
-.design.site.site-home.nav-pinned > header,
-.design.site.site-inner.nav-compact > header.stand-header {
+.design.site.nav-pinned > header.stand-header {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
   height: 80px;
   padding-block: 0;
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--bg);
+  backdrop-filter: none;
   border-bottom-color: color-mix(in srgb, var(--line) 55%, transparent);
-  opacity: var(--nav-progress, 0);
-  transform: translateY(calc(-18px * (1 - var(--nav-progress, 0))));
+  opacity: var(--nav-progress, 1);
+  transform: translateY(calc(-18px * (1 - var(--nav-progress, 1))));
   transition: none;
 }
 .design.site.site-home.nav-pinned > header[inert] {
@@ -267,16 +240,11 @@
 }
 :where(html)[data-theme='light'] .design.site > header.stand-header,
 :where(html)[data-theme='light'] .design.site.site-home > header.stand-header,
-:where(html)[data-theme='light'] .design.site.site-inner.nav-compact > header.stand-header,
 :where(html)[data-theme='light'] .design.site.site-company > header.stand-header {
   background: color-mix(in srgb, var(--site-nav-surface) 94%, transparent);
   backdrop-filter: blur(8px);
 }
-.design.site.site-home.nav-pinned > header.stand-header {
-  backdrop-filter: none;
-  background: var(--bg);
-}
-:where(html)[data-theme='light'] .design.site.site-home.nav-pinned > header.stand-header {
+:where(html)[data-theme='light'] .design.site.nav-pinned > header.stand-header {
   background: #f2f2f2;
 }
 .design.site-home.nav-pinned header .edition-label {

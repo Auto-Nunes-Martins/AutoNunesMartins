@@ -61,11 +61,6 @@
   > header.stand-header {
   transition-property: height, min-height, transform;
 }
-:where(html)[data-theme='light']
-  .design.site.site-inner
-  > .stand-header.stand-header.stand-header {
-  transition-property: height, min-height, transform;
-}
 :where(html)[data-theme='light'] .design.site .trust-services article {
   transition-property: border-color;
 }

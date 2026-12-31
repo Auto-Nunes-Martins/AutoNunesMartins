@@ -1,6 +1,7 @@
 <script lang="ts">
   import JsonLd from '$lib/components/JsonLd.svelte';
   import { stagedVehicles } from '$lib/features/catalog/stagedVehicles.svelte';
+  import { switchTheme } from './themeTransition';
   import { pressFeedback } from '../ui/pressFeedback';
   import { photoGroup } from '$lib/features/catalog/photoGroup';
   import { homepageDescription, standSocialImage, vehicleSocialImage } from '$lib/socialImages';
@@ -67,7 +68,6 @@
   import CampaignComparison from '../campaigns/CampaignComparison.svelte';
   import CampaignStrip from '../campaigns/CampaignStrip.svelte';
   import { hybridNav } from './hybridNav';
-  import { catalogNavigation } from './catalogNavigation';
   import './catalogNavigation.css';
   import { mobileNavigation } from './mobileNavigation';
   import { ringPhone } from '../contact/phoneAttention';
@@ -399,7 +399,7 @@
     zoom = 0;
   });
   function toggleTheme() {
-    theme.toggle();
+    switchTheme(theme.toggle);
   }
   async function contact(
     message?: string,
@@ -626,22 +626,8 @@
   <div class="nav-reserve" aria-hidden="true"></div>
   <header
     class="stand-header"
-    use:catalogNavigation={{
-      enabled: !!(
-        favorites ||
-        compare ||
-        companyPage ||
-        id ||
-        catalog ||
-        privacy ||
-        publicVehicle ||
-        errorStatus
-      ),
-      directional: catalog,
-      open: navOpen,
-    }}
     use:hybridNav={{
-      enabled: !favorites && !compare && !companyPage && !id && !catalog && !privacy && !publicVehicle,
+      home: $page.url.pathname === '/',
       open: navOpen,
       close: () => (navOpen = false),
     }}
@@ -683,7 +669,7 @@
       >
       <a
         href="/viaturas"
-        aria-current={catalog ? 'page' : undefined}
+        aria-current={catalog || publicVehicle ? 'page' : undefined}
         onclick={() => (navOpen = false)}
         ><span class="nav-label">Viaturas</span>
       </a><a
@@ -706,25 +692,18 @@
       >
       <a class="nav-contacts" href="/contactos" aria-current={$page.url.pathname === '/contactos' ? 'page' : undefined}
         onclick={() => (navOpen = false)}><span class="nav-label">Contactos</span></a>
-      {#if $page.url.pathname === '/'}
-        <a class="home-mobile-shortcut" href="#propostas-servicos" onclick={() => (navOpen = false)}
-          ><span class="nav-label">Serviços</span></a>
-        <a class="home-mobile-shortcut" href="#contactos" onclick={() => (navOpen = false)}
-          ><span class="nav-label">Contactos e horários</span></a>
-        {#if homeWhatsapp}
-          <a class="home-mobile-shortcut home-whatsapp" href={homeWhatsapp} target="_blank"
-            rel="noopener noreferrer" referrerpolicy="no-referrer" onclick={() => (navOpen = false)}
-            ><span class="nav-label">WhatsApp{standContact.whatsapp?.demo ? ' — demonstração' : ''}</span></a>
-        {/if}
-      {:else if guideMessage}
-        <a class="home-mobile-shortcut" href="#outros-servicos" onclick={() => (navOpen = false)}
-          ><span class="nav-label">Outros serviços</span></a>
-        <a class="home-mobile-shortcut" href="#contactos" onclick={() => (navOpen = false)}
-          ><span class="nav-label">Contactos e horários</span></a>
-      {:else}
-        <a class="home-mobile-shortcut" href={$page.url.pathname === '/contactos' ? '#contactos-details' : '/contactos'}
-          aria-current={$page.url.pathname === '/contactos' ? 'page' : undefined}
-          onclick={() => (navOpen = false)}><span class="nav-label">Contactos e horários</span></a>
+      <a class="home-mobile-shortcut"
+        href={guideMessage ? '#outros-servicos' : $page.url.pathname === '/' ? '#propostas-servicos' : '/#propostas-servicos'}
+        onclick={() => (navOpen = false)}
+        ><span class="nav-label">{guideMessage ? 'Outros serviços' : 'Serviços'}</span></a>
+      <a class="home-mobile-shortcut"
+        href={$page.url.pathname === '/contactos' ? '#contactos-details' : $page.url.pathname === '/' || guideMessage ? '#contactos' : '/contactos'}
+        aria-current={$page.url.pathname === '/contactos' ? 'page' : undefined}
+        onclick={() => (navOpen = false)}><span class="nav-label">Contactos e horários</span></a>
+      {#if homeWhatsapp}
+        <a class="home-mobile-shortcut home-whatsapp" href={homeWhatsapp} target="_blank"
+          rel="noopener noreferrer" referrerpolicy="no-referrer" onclick={() => (navOpen = false)}
+          ><span class="nav-label">WhatsApp{standContact.whatsapp?.demo ? ' — demonstração' : ''}</span></a>
       {/if}
       <div class="mobile-theme"><ThemeToggle dark={isDark} onchange={toggleTheme} /></div>
     </nav>
@@ -988,6 +967,7 @@
                           vehiclePhotoSet(publicPhoto(publicVehicle, i)),
                         )}
                         use:publicGalleryPhoto={{
+                          thumbnail: true,
                           session: gallerySession!,
                           src: sizedPhoto(publicPhoto(publicVehicle, i), 1600),
                         }}
@@ -1009,6 +989,7 @@
                         vehiclePhotoSet(publicPhoto(publicVehicle, 0)),
                       )}
                       use:publicGalleryPhoto={{
+                        thumbnail: true,
                         session: gallerySession,
                         src: sizedPhoto(publicPhoto(publicVehicle, 0), 1600),
                       }}
@@ -1501,6 +1482,7 @@
             >
               <img
                 use:publicGalleryPhoto={{
+                  thumbnail: true,
                   session: gallerySession!,
                   src: sizedPhoto(publicPhoto(publicVehicle, i), 1600),
                 }}
@@ -1519,6 +1501,7 @@
           >
             <img
               use:publicGalleryPhoto={{
+                thumbnail: true,
                 session: gallerySession!,
                 src: sizedPhoto(publicPhoto(publicVehicle, 0), 1600),
               }}

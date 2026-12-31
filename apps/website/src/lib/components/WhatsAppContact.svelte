@@ -136,6 +136,7 @@
   {#if href}
     <a
       {href}
+      draggable="false"
       target="_blank"
       rel="noopener noreferrer"
       referrerpolicy="no-referrer"

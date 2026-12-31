@@ -86,3 +86,51 @@ body {
     scroll-behavior: auto;
   }
 }
+
+/* Prevent link previews and image ghosts only for the current press.
+   The rest of the page, including inline links, stays selectable. */
+.design.site [data-press-origin],
+.design.site [data-press-origin] :is(img, svg, span) {
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The action also marks controls rendered inside child components. */
+.design.site [data-held]:not(:disabled, .pagination div a) {
+  filter: brightness(.84);
+  opacity: .84;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .design.site [data-held]:not(:disabled, .pagination div a) { scale: .975; }
+}
+
+/* Cross-fade just this explicit theme change. The new view stays live,
+   without the additive blending or layout interpolation of the UA effect. */
+html[data-theme-switch]::view-transition {
+  pointer-events: none;
+}
+/* Hand off the mobile label without superimposing the two different words. */
+@media (max-width: 700px) {
+  html[data-theme-switch] .mobile-theme .theme-command { view-transition-name: theme-control; }
+}
+html[data-theme-switch]::view-transition-group(theme-control),
+html[data-theme-switch]::view-transition-group(root),
+html[data-theme-switch]::view-transition-old(root),
+html[data-theme-switch]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-switch]::view-transition-new(root) {
+  animation: theme-in 210ms cubic-bezier(.36, 0, .28, 1) both;
+}
+html[data-theme-switch]::view-transition-old(theme-control) {
+  animation: theme-in 70ms ease-in reverse both;
+}
+html[data-theme-switch]::view-transition-new(theme-control) {
+  animation: theme-in 105ms 75ms ease-out both;
+}
+@keyframes theme-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

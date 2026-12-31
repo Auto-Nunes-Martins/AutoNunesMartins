@@ -332,13 +332,6 @@
   .design.site .stand-header .logo img {
     width: 100%;
   }
-  .design.site .nav-phone {
-    gap: 6px;
-    padding-inline: 8px;
-  }
-  .nav-phone-number {
-    font-size: 9px;
-  }
 }
 .design.site {
   font-family: var(--site-font);
@@ -347,40 +340,10 @@
 .design.site-privacy {
   --site-frame: min(96%, calc(100% - 48px));
 }
-.design.site.site-company {
-  --company-nav-height: 94px;
-}
-.design.site.site-company header {
-  position: sticky;
-  top: 0;
-  height: var(--company-nav-height);
-  min-height: var(--company-nav-height);
-  box-sizing: border-box;
-  z-index: 60;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
-  transform: none;
-}
-.design.site.site-company :global(#contactos) {
-  scroll-margin-top: calc(var(--company-nav-height) + 20px);
-}
-@media (max-width: 700px) {
-  .design.site.site-company {
-    --company-nav-height: 82px;
-  }
-}
-.design.site-catalog header,
-.design.site-privacy header {
-  padding-inline: max(24px, 2%, calc((100% - var(--site-frame-max)) / 2));
-}
 @media (max-width: 700px) {
   .design.site-catalog,
   .design.site-privacy {
     --site-frame: 90%;
-  }
-  .design.site-catalog header,
-  .design.site-privacy header {
-    padding-inline: 5%;
   }
 }
 .design {
@@ -644,13 +607,4 @@ nav {
 .pill.primary {
   background: var(--red);
   color: white;
-}
-
-/* No transition on press: feedback lasts only for the actual gesture. */
-.design.site [data-held]:not(:disabled) {
-  filter: brightness(.84);
-  opacity: .84;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .design.site [data-held]:not(:disabled) { scale: .975; }
 }

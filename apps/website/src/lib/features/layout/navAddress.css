@@ -3,7 +3,7 @@
   --nav-inline-space: max(2.5%, calc((100vw - var(--site-frame-max, 1440px)) / 2));
   --nav-inline-start: var(--nav-inline-space);
 }
-:root:where(:has(.site-home, .site-catalog, .site-privacy, .site-detail)) {
+:root:where(:has(.design.site)) {
   --nav-inline-space: max(24px, 2%, calc((100% - var(--site-frame-max, 1440px)) / 2));
 }
 
@@ -14,12 +14,6 @@
   --nav-compact-row-height: 80px;
   --nav-full-height: var(--nav-row-height);
   --nav-visible-height: var(--nav-full-height);
-}
-.design.site.has-address.site-company {
-  --nav-row-height: 80px;
-}
-.design.site.has-address.site-inner.nav-compact {
-  --nav-visible-height: var(--nav-compact-row-height);
 }
 .design.site.has-address.has-address > header.stand-header {
   box-sizing: border-box;
@@ -142,6 +136,7 @@
   }
 }
 @media (max-width: 1000px) {
+  .design.site.has-address { --nav-address-height: 0px; }
   .design.site.has-address > header.stand-header #stand-navigation {
     top: 100%;
     max-height: calc(100dvh - var(--nav-visible-height));
@@ -154,40 +149,8 @@
     --nav-inline-space: 16px;
   }
   .design.site.has-address {
-    --nav-row-height: 76px;
-    --nav-compact-row-height: 72px;
-  }
-  /* Only the mobile header changes height on pin. Keep that change local
-     so the first scroll doesn't invalidate inherited styles across the page. */
-  .design.site.has-address.site-home.nav-pinned > header.stand-header {
-    --nav-visible-height: var(--nav-compact-row-height);
-  }
-  .design.site.has-address.site-home.nav-pinned :is(section[id], [id='selecao'], a, button, input, select) {
-    scroll-margin-top: calc(var(--nav-compact-row-height) + 20px);
-  }
-  .design.site.has-address.site-company {
-    --nav-row-height: 76px;
-  }
-}
-/* The clock previews the next item without exposing a fragment of its text.
-   The region still scrolls freely by touch and keyboard at any text size. */
-@media (max-width: 620px) {
-  .design.site .nav-contact-inner {
-    container-type: inline-size;
-  }
-  .design.site .nav-contact-left {
-    --strip-gap: clamp(7px, 50cqi - 145px, 20px);
-    gap: var(--strip-gap);
-  }
-  .design.site .nav-contact-left:has(.nav-hours) .nav-address {
-    flex-shrink: 0;
-    min-inline-size: calc(100cqi - 2 * var(--strip-gap) - 16px);
-  }
-  .design.site .nav-contact-left > .nav-hours {
-    padding-inline-start: var(--strip-gap);
-  }
-  .design.site .nav-hours > svg {
-    margin-right: 0;
+    --nav-row-height: 66px;
+    --nav-compact-row-height: 66px;
   }
 }
 @media (max-width: 380px) {

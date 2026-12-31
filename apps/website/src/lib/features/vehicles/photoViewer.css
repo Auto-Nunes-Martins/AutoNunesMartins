@@ -24,6 +24,8 @@ html:has(dialog.gallery-dialog[open]) {
 }
 .design.site .gallery-dialog[open] {
   display: grid;
+  /* A pending photo must not widen the grid and push the strip off screen. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 6px;
 }
