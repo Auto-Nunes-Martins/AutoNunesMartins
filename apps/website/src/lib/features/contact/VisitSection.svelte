@@ -47,6 +47,7 @@
         <a class="address-link" href={space.url} target="_blank" rel="noopener noreferrer"
           aria-label={'Abrir no mapa — ' + space.street + ', ' + space.city}>
           <span class="address">{space.street}<small>{space.city}</small></span>
+          <span class="map-label">Abrir no mapa</span>
           <ArrowUpRight size={20} aria-hidden="true" />
         </a>
         <VisitMap place={index === 0 ? 'hermano' : 'montalvao'} street={space.street} url={space.url}
@@ -235,6 +236,7 @@
     font-size: 1.13em;
     letter-spacing: -0.03em;
   }
+  .map-label { display: none; }
   .address-link > :global(svg) { flex: none; margin-left: auto; }
   .address-link:focus-visible > :global(svg) { color: var(--red, #e30613); }
   @media (hover: hover) {
@@ -438,6 +440,7 @@
   .schedule li + li { border-top: 1px solid #ffffff19; }
   /* The entire compact card links to its stand. No gesture layer over the map. */
   @media (max-width: 800px), (max-width: 1023px) and (pointer: coarse), (max-width: 1023px) and (pointer: none) {
+    .schedule ul { background: linear-gradient(130deg, #202225, #1d1e21); }
     .places {
       display: grid;
       gap: 10px;
@@ -449,22 +452,41 @@
       grid-template-columns: minmax(0, min(58%, 238px)) minmax(0, 1fr);
       min-height: 99px;
       border-radius: var(--visit-radius);
-      background: linear-gradient(110deg, #242629, #1d1e21);
+      background: linear-gradient(110deg, #202225, #1d1e21);
       box-shadow: inset 0 0 0 1px #ffffff0b;
     }
     .place .address-link {
       font: 600 clamp(15px, 3.95vw, 18px)/1.24 var(--site-font);
       border: 0;
-      padding: 14px 0 14px clamp(12px, 4vw, 24px);
-      gap: 4px;
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      align-content: center;
+      align-items: center;
+      padding: 10px 0 10px clamp(12px, 4vw, 24px);
+      gap: 9px 3px;
     }
-    .address { text-wrap: pretty; }
+    .address { grid-column: 1 / -1; min-width: 0; text-wrap: pretty; }
+    .map-label {
+      display: block;
+      font-size: clamp(12.5px, 3.2vw, 14px);
+      line-height: 16px;
+      font-weight: 500;
+      letter-spacing: -.01em;
+    }
     @media (max-width: 359px) {
       .places .place { grid-template-columns: minmax(0, 64%) minmax(0, 1fr); }
       .place .address-link { padding-left: 11px; }
     }
-    .address small { font-size: 13px; font-weight: 450; margin-top: 5px; }
-    .place .address-link > :global(svg) { width: 17px; height: 17px; color: #c6c7cb; }
+    @media (min-width: 801px) {
+      /* Touch tablets have the static maps but two columns of details. */
+      .places h3 { margin-bottom: 8px; }
+      .place .address-link { padding-left: 16px; font-size: 16px; }
+      .schedule { display: flex; flex-direction: column; }
+      .schedule ul { display: grid; flex: 1; align-items: stretch; }
+      .schedule li { align-items: center; }
+    }
+    .address small { font-size: 13px; font-weight: 450; margin-top: 3px; }
+    .place .address-link > :global(svg) { width: 15px; height: 15px; margin-left: 0; }
     .place .address-link::after {
       content: '';
       position: absolute;

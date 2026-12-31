@@ -55,6 +55,7 @@ try {
       assert.ok(button.height >= 44 && button.x + button.width <= caption.x + caption.width);
     }
     await expect(page.locator('#visit-title')).toHaveCount(0);
+    await expect(page.locator('footer .source')).toHaveCount(0);
     const photo = await bridge.evaluate((img) => img.currentSrc);
     assert.ok(photo);
     const [montalvao, hermano] = await directions.evaluateAll((items) => items.map((item) => item.href));
@@ -128,6 +129,31 @@ try {
       if (width <= 800) {
         await expect(section.locator('.map-frame .preview:visible')).toHaveCount(2);
         await expect(section.locator('.map-frame canvas, .map-frame .map')).toHaveCount(0);
+        await expect(section.locator('.map-label:visible')).toHaveText(['Abrir no mapa', 'Abrir no mapa']);
+        for (const place of await section.locator('.place').all()) {
+          assert.ok(await place.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            const map = el.querySelector('.map-frame').getBoundingClientRect();
+            const pin = el.querySelector('.pin').getBoundingClientRect();
+            const action = el.querySelector('.map-label').getBoundingClientRect();
+            return map.top > box.top && map.right < box.right && map.bottom < box.bottom &&
+              pin.left > map.left && pin.right < map.right && action.right < map.left;
+          }), 'Map stays inside the card and the action remains beside the address');
+        }
+        // Compare both text runs, not the top of the larger tappable link.
+        const credit = page.locator('footer .source');
+        await expect(credit).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+        assert.ok(await credit.evaluate(link => {
+          const owner = [...link.parentElement.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+          const line = node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect().bottom;
+          };
+          return link.offsetHeight >= 44 && Math.abs(line(owner) - line(link)) < 1;
+        }), 'Map attribution and copyright share a baseline');
+      } else {
+        await expect(section.locator('.map-label:visible')).toHaveCount(0);
       }
       await expect(page.locator('.whatsapp-float')).toBeHidden();
       assert.deepEqual(

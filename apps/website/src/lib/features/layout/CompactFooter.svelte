@@ -391,7 +391,7 @@
       gap: 2px 8px;
       font-size: 12px;
     }
-    .baseline .source { margin-left: 0; padding-block: 8px; }
+    .baseline .source { display: inline-flex; margin-left: 0; padding-block: 8px; }
     p span { margin-left: 0; }
   }
 </style>

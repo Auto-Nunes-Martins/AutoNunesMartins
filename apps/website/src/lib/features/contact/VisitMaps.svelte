@@ -108,6 +108,19 @@
     min-height: 0;
     mask-image: linear-gradient(90deg, transparent, black 24%);
   }
+  /* Keep the static map inside the card's hairline. Ease the join with the
+     address, leaving the pin and street labels on the opaque part. */
+  @media (max-width: 800px), (max-width: 1023px) and (pointer: coarse), (max-width: 1023px) and (pointer: none) {
+    .map-frame {
+      --pivot: min(var(--pin-x), 100% - 40px);
+      --blend: clamp(56px, 48%, 100px);
+      margin: 1px 1px 1px -12px;
+      border-radius: 0 calc(var(--visit-radius) - 1px) calc(var(--visit-radius) - 1px) 0;
+      mask-image: linear-gradient(95deg, transparent 9px,
+        #00000014 calc(var(--blend) * .32), #00000083 calc(var(--blend) * .58),
+        #000000e8 calc(var(--blend) * .84), black var(--blend));
+    }
+  }
   .name, .canvas :global(.street-names span) {
     position: absolute;
     pointer-events: none;
