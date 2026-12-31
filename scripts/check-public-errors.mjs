@@ -115,6 +115,11 @@ try {
       'internal error details must stay out of HTML',
     );
     const main = /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1];
+    assert.ok(main, path);
+    if (status === 404 && !path.includes(unavailableSlug)) {
+      assert.match(main, /Erro 404/);
+      assert.doesNotMatch(main, /<(?:picture|img)\b/);
+    }
     if (path.includes(unavailableSlug)) {
       assert.ok(main.includes('JÁ NÃO ESTÁ DISPONÍVEL') && main.includes('2019'));
       assert.equal(
@@ -130,7 +135,7 @@ try {
       );
     }
     assert.ok(
-      main?.includes('href="/"') && main.includes('href="/viaturas"'),
+      main.includes('href="/"') && main.includes('href="/viaturas"'),
       'error page recovery links',
     );
     assert.equal(response.headers.get('x-robots-tag'), 'noindex, follow');

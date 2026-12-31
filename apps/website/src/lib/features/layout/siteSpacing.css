@@ -204,6 +204,14 @@
 .design.site.site-inner > main.not-found.vehicle-error {
   padding-block: var(--site-space-page-start) var(--site-space-section);
 }
+.design.site.site-inner > main.not-found:has(> .missing-page) {
+  --header-space: calc(var(--nav-row-height, 94px) + var(--nav-address-height, 0px));
+  display: grid;
+  align-items: center;
+  min-block-size: calc(100svh - var(--header-space));
+  /* Centre the 404 in the viewport, allowing the content to grow on short screens. */
+  padding-block: 24px calc(24px + var(--header-space));
+}
 @media (max-width: 700px) {
   .design.site.site-inner > main.not-found {
     padding-top: 32px;
