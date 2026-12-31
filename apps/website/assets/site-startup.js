@@ -210,7 +210,7 @@ if (
 
 // Native lazy loading can start several large stock photos while the hero is loading.
 // Keep the real img URLs in SSR. Only offscreen mobile-home pictures wait, and any
-// scroll/resize, nearby intersection, hero completion or hero failure releases them.
+// nearby card still loads even when the visitor never moves.
 window.initializeHomePhotoPriority = function (scope) {
   (scope || document)
     .querySelectorAll('source[data-home-photo-priority]')
@@ -221,23 +221,38 @@ window.initializeHomePhotoPriority = function (scope) {
       var observer;
       var release = function () {
         source.media = 'not all';
-        if (observer) observer.disconnect();
+        if (source._releaseHomePhoto) source._releaseHomePhoto();
         delete source._releaseHomePhoto;
       };
       if (!matchMedia('(max-width: 700px)').matches || typeof IntersectionObserver === 'undefined') {
         release();
         return;
       }
-      // Give each card a viewport's head start, including after a fast scroll
-      // or history restoration, without releasing the whole selection at once.
-      observer = new IntersectionObserver(
-        function (entries) {
-          if (entries.some(function (entry) { return entry.isIntersecting; })) release();
-        },
-        { rootMargin: Math.max(600, innerHeight) + 'px 0px' },
-      );
-      observer.observe(picture.parentElement);
-      source._releaseHomePhoto = function () { observer.disconnect(); };
+      // Leave bandwidth for the next highlight on the first screen. Restore
+      // a full viewport of look-ahead on the first scroll or history return.
+      function watch(margin) {
+        if (observer) observer.disconnect();
+        observer = new IntersectionObserver(
+          function (entries) {
+            if (entries.some(function (entry) { return entry.isIntersecting; })) release();
+          },
+          { rootMargin: margin + 'px 0px' },
+        );
+        observer.observe(picture.parentElement);
+      }
+      function lookAhead() {
+        watch(Math.max(600, innerHeight));
+      }
+      source._releaseHomePhoto = function () {
+        observer.disconnect();
+        window.removeEventListener('scroll', lookAhead);
+      };
+      if (scrollY < 10 && document.querySelector('.hd-root[data-featured-card]')) {
+        watch(Math.round(innerHeight * 0.12));
+        window.addEventListener('scroll', lookAhead, { once: true, passive: true });
+      } else {
+        lookAhead();
+      }
     });
 };
 

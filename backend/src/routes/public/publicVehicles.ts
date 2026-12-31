@@ -1,3 +1,4 @@
+import { publicCatalogRead } from '../../lib/data/publicReadLane.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { withCoverPhotoDimensions } from '../../lib/data/photoDimensions.js';
 import { isPhotoWidth, readPhotoBytes } from '../../lib/server/photoVariants.js';
@@ -136,8 +137,11 @@ router.get(
       return;
     }
     try {
-      const result = await listPublicVehicles(prisma, query.data);
-      result.items = await withCoverPhotoDimensions(prisma, result.items);
+      const result = await publicCatalogRead(async () => {
+        const page = await listPublicVehicles(prisma, query.data);
+        page.items = await withCoverPhotoDimensions(prisma, page.items);
+        return page;
+      });
       res.json(result);
     } catch {
       logger.error('Public vehicle listing unavailable');
@@ -154,7 +158,7 @@ router.get(
       return;
     }
     try {
-      res.json(await listAvailablePublicBrands(prisma));
+      res.json(await publicCatalogRead(() => listAvailablePublicBrands(prisma)));
     } catch {
       logger.error('Public brand directory unavailable');
       res.status(503).json({ error: 'Public brand directory temporarily unavailable' });
@@ -200,7 +204,7 @@ router.get(
   '/homepage-highlights',
   asyncHandler(async (_req, res) => {
     try {
-      res.json(await readPublicHighlights(prisma));
+      res.json(await publicCatalogRead(() => readPublicHighlights(prisma)));
     } catch {
       logger.error('Public homepage highlights unavailable');
       res.status(503).json({ error: 'Destaques temporariamente indisponíveis' });
@@ -212,9 +216,8 @@ router.get(
   '/campaigns',
   asyncHandler(async (_req, res) => {
     try {
-      const vehicles = await withCoverPhotoDimensions(
-        prisma,
-        await listPublicCampaignVehicles(prisma),
+      const vehicles = await publicCatalogRead(async () =>
+        withCoverPhotoDimensions(prisma, await listPublicCampaignVehicles(prisma)),
       );
       res.json({
         items: vehicles.filter((vehicle) => vehicle.promotion),

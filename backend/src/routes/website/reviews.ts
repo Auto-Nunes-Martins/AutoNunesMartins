@@ -1,3 +1,4 @@
+import { publicCatalogRead } from '../../lib/data/publicReadLane.js';
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { reviewInputSchema } from '@anm/types';
@@ -38,7 +39,7 @@ publicReviewsRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
     try {
-      res.json(await list());
+      res.json(await publicCatalogRead(list));
     } catch {
       res.status(503).json({ error: 'Reviews temporarily unavailable' });
     }
@@ -51,10 +52,13 @@ publicReviewsRouter.get(
       res.status(404).end();
       return;
     }
-    const review = await prisma.webReview.findUnique({
-      where: { id: reviewId(req) },
-      select: { avatarData: true, avatarVersion: true },
-    });
+    const id = reviewId(req);
+    const review = await publicCatalogRead(() =>
+      prisma.webReview.findUnique({
+        where: { id },
+        select: { avatarData: true, avatarVersion: true },
+      }),
+    );
     if (!review?.avatarData || review.avatarVersion !== req.params.version) {
       res.status(404).end();
       return;

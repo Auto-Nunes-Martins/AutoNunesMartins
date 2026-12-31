@@ -1,3 +1,4 @@
+import { publicCatalogRead } from './publicReadLane.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { publicSpecificationsSchema, galleryFramingSchema } from '@anm/types';
@@ -484,6 +485,47 @@ export async function relatedPublicVehicles(db: PrismaClient, slug: string) {
   );
 }
 
+// Combine distinct vehicles already waiting for a turn. Close each batch
+// BEFORE its SQL starts. Only the existing same-slug in-flight sharing below
+// survives that boundary. No timer, settled path cache or storage fetch here.
+type PhotoBatch = { slugs: Set<string>; result: Promise<Map<string, string[]>> };
+const queuedPhotos = new WeakMap<PrismaClient, PhotoBatch>();
+
+async function readPhotoPaths(db: PrismaClient, slug: string) {
+  if (process.env.VERCEL !== '1') {
+    const row = await db.vehicle.findFirst({
+      where: { ...publicVehicleWhere(), publicSlug: slug },
+      select: { id: true, photos: true },
+    });
+    return row ? approvedPaths(row) : null;
+  }
+
+  let batch = queuedPhotos.get(db);
+  if (!batch || batch.slugs.size >= 12) {
+    const slugs = new Set<string>();
+    const detach = () => {
+      if (queuedPhotos.get(db)?.slugs === slugs) queuedPhotos.delete(db);
+    };
+    const result = publicCatalogRead(async () => {
+      detach();
+      const rows = await db.vehicle.findMany({
+        where: { ...publicVehicleWhere(), publicSlug: { in: [...slugs] } },
+        select: { id: true, photos: true, publicSlug: true },
+      });
+      const paths = new Map<string, string[]>();
+      for (const row of rows) {
+        if (row.publicSlug) paths.set(row.publicSlug, approvedPaths(row));
+      }
+      return paths;
+    });
+    // Admission may fail before the callback runs.
+    batch = { slugs, result: result.finally(detach) };
+    queuedPhotos.set(db, batch);
+  }
+  batch.slugs.add(slug);
+  return (await batch.result).get(slug) ?? null;
+}
+
 const pendingPhotoAuthorizations = new WeakMap<
   PrismaClient,
   Map<string, Promise<string[] | null>>
@@ -501,13 +543,7 @@ function currentPublicPhotoPaths(db: PrismaClient, slug: string): Promise<string
   if (existing) return existing;
   // Defer invocation so even a synchronous client failure runs cleanup after set().
   const request = Promise.resolve()
-    .then(() =>
-      db.vehicle.findFirst({
-        where: { ...publicVehicleWhere(), publicSlug: slug },
-        select: { id: true, photos: true },
-      }),
-    )
-    .then((row) => (row ? approvedPaths(row) : null))
+    .then(() => readPhotoPaths(db, slug))
     .finally(() => {
       pending.delete(slug);
     });

@@ -8,6 +8,7 @@ function setup({ top = 1600, scroll = 0, complete = false, mobile = true, observ
   const listeners = new Map<string, () => void>();
   let intersection: (entries: { isIntersecting: boolean }[]) => void = () => {};
   let disconnected = false;
+  const margins: string[] = [];
   const hero = {
     complete,
     addEventListener: (e: string, cb: () => void) => listeners.set(e, cb),
@@ -33,7 +34,8 @@ function setup({ top = 1600, scroll = 0, complete = false, mobile = true, observ
     ...(observer
       ? {
           IntersectionObserver: class {
-            constructor(cb: typeof intersection) {
+            constructor(cb: typeof intersection, options: { rootMargin: string }) {
+              margins.push(options.rootMargin);
               intersection = cb;
             }
             observe() {}
@@ -44,10 +46,15 @@ function setup({ top = 1600, scroll = 0, complete = false, mobile = true, observ
         }
       : {}),
   };
+  Object.assign(win, {
+    addEventListener: context.addEventListener,
+    removeEventListener: context.removeEventListener,
+  });
   runInNewContext(startup, context);
   win.initializeHomePhotoPriority(scope);
   return {
     source,
+    margins,
     listeners,
     context,
     intersect: () => intersection([{ isIntersecting: true }]),
@@ -65,6 +72,15 @@ describe('mobile homepage photo request priority', () => {
       expect(test.source.media).toBe('not all');
       expect(test.disconnected()).toBe(true);
     }
+  });
+  it('reserves the first screen for highlights but restores look-ahead on scroll', () => {
+    const test = setup();
+    expect(test.margins).toEqual(['99px 0px']);
+    test.listeners.get('scroll')?.();
+    expect(test.margins).toEqual(['99px 0px', '823px 0px']);
+    test.intersect();
+    expect(test.listeners.has('scroll')).toBe(false);
+    expect(setup({ scroll: 800 }).margins).toEqual(['823px 0px']);
   });
   it('releases photos when approaching the viewport', () => {
     const test = setup();
