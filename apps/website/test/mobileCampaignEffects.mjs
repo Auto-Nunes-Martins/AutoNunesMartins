@@ -163,6 +163,12 @@ export async function mobileCampaignEffects(browser, origin) {
         await page.waitForTimeout(650);
         await hiddenDecor();
         await touch('touchmove', rect.x + rect.width * 0.2);
+        // The finger gets a visible response before release, even while
+        // the next image is gated. Its caption is still the current car's.
+        await expect.poll(() => photo.locator('img:not([aria-hidden])').evaluate(img =>
+          parseFloat(getComputedStyle(img).translate),
+        )).toBeLessThan(0);
+        await expect(photo).toHaveAttribute('href', before);
         await touch('touchend', rect.x + rect.width * 0.2);
         // A slow next image must not swallow a swipe back. Once released, the
         // warmed image must stay hidden until it is explicitly selected again.

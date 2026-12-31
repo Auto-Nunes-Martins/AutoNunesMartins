@@ -74,6 +74,23 @@ describe('Vercel homepage requests', () => {
     expect(String(read.mock.calls[2]![0])).toContain('/brands');
   });
 
+  it('gives a queued cover its transfer window without extending the queue deadline', async () => {
+    const timers: AbortController[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController();
+      timers.push(controller);
+      return controller.signal;
+    });
+    const read = vi.fn<typeof fetch>(async () => new Response());
+    vi.stubGlobal('fetch', read);
+    await Promise.all([publicRead(cards[0]), publicRead(cards[1]), publicRead(cards[5])]);
+    timers[2]!.abort();
+    const transfer = read.mock.calls[2]![1]!.signal;
+    expect(transfer?.aborted).toBe(false);
+    timers[3]!.abort();
+    expect(transfer?.aborted).toBe(true);
+  });
+
   it('leaves other gallery photos, access checks and non-Vercel requests unqueued', async () => {
     const read = vi.fn(async () => new Response());
     vi.stubGlobal('fetch', read);

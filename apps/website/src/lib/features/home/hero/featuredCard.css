@@ -277,8 +277,24 @@
 
 /* Keep the controls stationary and preserve the original crop at rest. */
 @media (prefers-reduced-motion: no-preference) {
-  .hd-root[data-featured-card] .hd-photo img { transition: scale 200ms ease-out; }
-  .hd-root[data-featured-card] .swiping .hd-photo img { scale: 1.018; }
+  .hd-root[data-featured-card] .hd-photo img {
+    transition: scale 180ms ease-out, translate 180ms ease-out;
+  }
+  .hd-root[data-featured-card] .swiping .hd-photo img {
+    /* The photo follows the finger. Clip the overscan inside the original frame. */
+    scale: var(--swipe-scale);
+    translate: var(--swipe-offset) 0;
+    transition: none;
+  }
+  .hd-root[data-featured-card] .hd-progress button.requested > span {
+    background: linear-gradient(90deg, #ffffff55 25%, var(--red) 25% 44%, #ffffff55 44%);
+    background-size: 180% 100%;
+    animation: requested-cover 720ms ease-in-out infinite alternate;
+  }
+  @keyframes requested-cover {
+    from { background-position: 0 0; }
+    to { background-position: 50% 0; }
+  }
 }
 @media (min-width: 701px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .hd-root[data-featured-card] .hd-photo img {

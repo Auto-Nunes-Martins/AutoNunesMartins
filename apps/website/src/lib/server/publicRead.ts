@@ -35,24 +35,28 @@ export async function publicRead(
   headers: Record<string, string> = {},
 ) {
   const url = new URL(path, env.INTERNAL_BACKEND_URL || PUBLIC_BACKEND_URL);
-  // Queue time counts towards the same eight-second deadline as before.
+  // A queued cover may have only milliseconds left when its slot opens.
+  // Keep the queue bounded, but allow a full read after admission so that
+  // a successful response isn't interrupted mid-image by the queue timer.
   const signal = AbortSignal.timeout(8000);
-  const read = () =>
+  const cover = url.pathname.endsWith('/photos/0');
+  const read = (deadline = signal) =>
     fetch(url, {
       headers: { accept: 'application/json', ...headers },
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'error',
-      signal,
+      signal: deadline,
     });
-  if (env.VERCEL !== '1' || !(feed.has(url.pathname) || url.pathname.endsWith('/photos/0'))) {
+  if (env.VERCEL !== '1' || !(feed.has(url.pathname) || cover)) {
     return read();
   }
 
-  if (active < 2) active++;
+  const queued = active >= 2;
+  if (!queued) active++;
   else await waitForSlot(signal);
   try {
-    return await read();
+    return await read(cover && queued ? AbortSignal.timeout(8000) : signal);
   } finally {
     const next = waiting.values().next().value;
     if (next) {

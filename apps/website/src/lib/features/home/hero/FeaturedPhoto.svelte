@@ -5,10 +5,12 @@
   import { cardPhoto, cardPhotoSet, type PhotoDimensions } from '$lib/vehiclePhotoSources';
   import { coverSourceWidth } from '$lib/coverImageSizes';
   import { coverPhotoSizes } from '$lib/coverPhotoSizes';
+  import { transientPhotoError } from '$lib/vehiclePhoto';
   import { catalogPlaceholder } from '$lib/localAssets';
 
   let {
     ahead,
+    further,
     source,
     dimensions,
     framing,
@@ -16,7 +18,8 @@
     onfailure,
     ondisplay,
   }: {
-    ahead?: { source: string; dimensions?: PhotoDimensions; framing?: PhotoFraming };
+    ahead?: Neighbour;
+    further?: Neighbour;
     source: string;
     dimensions?: PhotoDimensions;
     framing?: PhotoFraming;
@@ -24,11 +27,14 @@
     onfailure: (failed: boolean) => void;
     ondisplay: (source: string) => void;
   } = $props();
+  type Neighbour = { source: string; dimensions?: PhotoDimensions; framing?: PhotoFraming };
   type Frame = {
     source: string;
     alt: string;
     fallback: boolean;
     node?: HTMLImageElement;
+    primed?: boolean;
+    retry?: boolean;
     slot?: string;
     framing?: PhotoFraming;
     dimensions?: PhotoDimensions;
@@ -74,11 +80,11 @@
   let displayed = $state<Frame>(
     untrack(() => ({ source, alt, framing, dimensions, fallback: false })),
   );
-  let pending = $state<Frame | undefined>();
   let outgoing = $state<Frame | undefined>();
-  // Keep the last viewed image beside the forward buffer. Backtracking
-  // needs neither a new request nor another decode on the fast path.
-  let previous = $state<Frame | undefined>();
+  // A bounded set of keyed <img>s. Reversing, or cancelling an in-flight
+  // swipe, must not discard a transfer or revalidate a decoded neighbour.
+  let pool = $state<Frame[]>([]);
+  const pending = $derived(pool.find(frame => frame.source === source));
   // After first paint the actual slot is known. Select the same candidate as
   // coverPhotoSizes before assigning srcset, even on a very slow connection.
   function slot(size?: PhotoDimensions, crop?: PhotoFraming) {
@@ -88,53 +94,59 @@
     return `${coverSourceWidth(box.width, box.height, size.width / size.height)}px`;
   }
 
-  // Reuse the keyed element for the next slide, including an in-flight download.
-  // Never start a speculative request during a blend or while waiting for input.
+  function stage(item: Neighbour) {
+    if (outgoing?.source === item.source) return outgoing;
+    const found = pool.find(frame => frame.source === item.source);
+    if (found) return found;
+    pool = [{ ...item, slot: slot(item.dimensions, item.framing), alt: '', fallback: false }, ...pool].slice(0, 3);
+    return pool[0]!;
+  }
+  // Start the neighbour during the blend. The second buffer is touch-only,
+  // sequential, and never competes with a selected photo still in flight.
   $effect(() => {
-    if (!ahead?.source || pending || outgoing || source !== displayed.source ||
-      ahead.source === source || ahead.source === previous?.source) return;
-    pending = { ...ahead, slot: slot(ahead.dimensions, ahead.framing), alt: '', fallback: false };
+    if (!ahead?.source || source !== displayed.source || ahead.source === source) return;
+    const item = ahead;
+    const first = untrack(() => stage(item));
+    if (first.primed && !first.fallback && further?.source &&
+        further.source !== source && further.source !== first.source) {
+      const second = further;
+      untrack(() => {
+        if (first !== outgoing && !pool.some(frame => frame.source === second.source)) {
+          pool = [first, ...pool.filter(frame => frame !== first)];
+          stage(second);
+        }
+      });
+    }
   });
   let crossfade: Animation | undefined;
   onDestroy(() => crossfade?.cancel());
   $effect(() => {
-    const next = { source, alt, framing, dimensions, fallback: false };
+    const next = { source, framing, dimensions };
+    const label = alt;
     untrack(() => {
-      // A quick return reuses the keyed outgoing image. It is already
-      // decoded and will not emit another load event. Reverse the blend
-      // from its current opacity and commit the matching caption with it.
-      const returning = outgoing?.source === source ? outgoing : undefined;
-      const image = returning?.node;
-      if (returning && image) {
-        void show(returning, image, 1 - Number(getComputedStyle(image).opacity));
-        return;
-      }
-      if (previous?.source === source) {
-        pending = previous;
-        previous = undefined;
-      }
-      if (source !== displayed.source && pending?.source === source) {
-        pending.alt = alt;
-        pending.framing = framing;
-        pending.dimensions = dimensions;
-        const staged = pending.node;
-        if (staged?.complete) {
-          if (staged.naturalWidth) void ready(pending, staged);
-          else failed(pending, staged);
-        }
-        return;
-      }
-      pending = source === displayed.source ? undefined : { ...next, slot: slot(dimensions, framing) };
       if (source === displayed.source) {
         displayed.framing = framing;
         displayed.dimensions = dimensions;
+        onfailure(displayed.fallback);
+        ondisplay(source);
+        return;
       }
-      onfailure(source === displayed.source && displayed.fallback);
-      if (source === displayed.source) ondisplay(source);
+      const frame = stage(next);
+      frame.alt = label;
+      frame.framing = framing;
+      frame.dimensions = dimensions;
+      const image = frame.node;
+      if (image && frame === outgoing) {
+        void show(frame, image, 1 - Number(getComputedStyle(image).opacity));
+      } else if (image?.complete) {
+        if (image.naturalWidth) void ready(frame, image);
+        else failed(frame, image);
+      }
     });
   });
   async function ready(frame: Frame, image: HTMLImageElement) {
     if (decoded.get(image) !== image.currentSrc && !(await decodePhoto(image))) return;
+    frame.primed = true;
     if (displayed === frame)
       image.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
     if (pending !== frame || source !== frame.source) return;
@@ -144,13 +156,12 @@
     crossfade?.cancel();
     crossfade = undefined;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    previous = reduced && !displayed.fallback ? displayed : undefined;
+    pool = [displayed, ...pool.filter(item => item !== frame)].slice(0, 3);
     outgoing = reduced ? undefined : displayed;
     // Confirm the decoded entry once: photo, metadata, link and progress all
     // change in the same render. Only the old decorative layer fades away.
     displayed = frame;
     image.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
-    pending = undefined;
     onfailure(frame.fallback);
     ondisplay(frame.source);
     await tick();
@@ -169,7 +180,6 @@
     }
     if (crossfade !== fade) return;
     fade.cancel();
-    previous = outgoing?.fallback ? undefined : outgoing;
     outgoing = undefined;
     crossfade = undefined;
   }
@@ -180,13 +190,19 @@
         image.closest('.hd-feature')?.setAttribute('data-featured-photo-ready', '');
       return;
     }
+    if (!frame.retry && frame.source.startsWith('/viaturas/') && transientPhotoError(image)) {
+      frame.retry = true;
+      return;
+    }
     frame.fallback = true;
     if (frame === displayed) onfailure(true);
   }
 </script>
 
-{#each [...(outgoing ? [outgoing] : []), displayed, ...(pending ? [pending] : []), ...(previous ? [previous] : [])] as frame (frame.source)}
-  {@const buffer = frame === pending && frame.source !== source}
+{#each [...(outgoing ? [outgoing] : []), displayed, ...pool.filter(item => item !== outgoing)] as frame (frame.source)}
+  {@const buffer = frame.source === ahead?.source && frame !== displayed && frame !== outgoing && !pending}
+  {@const retained = !buffer && frame !== displayed && frame !== outgoing && frame !== pending}
+  {@const candidates = frame.fallback ? undefined : cardPhotoSet(frame.source)}
   {@const framing = frame.fallback ? undefined : frame.framing}
   <img
     bind:this={frame.node}
@@ -213,7 +229,7 @@
       enabled: !frame.fallback,
     }}
     src={frame.fallback ? catalogPlaceholder : cardPhoto(frame.source)}
-    srcset={frame.fallback ? undefined : cardPhotoSet(frame.source)}
+    srcset={frame.retry ? candidates?.replaceAll('?', '?retry=1&') : candidates}
     sizes={frame.slot ?? featuredPhotoSizesForRatio(
       !frame.fallback && frame.dimensions ? frame.dimensions.width / frame.dimensions.height : 0,
     )}
@@ -223,9 +239,9 @@
     aria-hidden={frame !== displayed ? true : undefined}
     class:featured-photo-pending={frame === pending && !buffer}
     class:featured-photo-buffer={buffer}
-    class:featured-photo-retained={frame === previous}
+    class:featured-photo-retained={retained}
     class:featured-photo-outgoing={frame === outgoing}
-    fetchpriority={buffer || frame === previous ? 'low' : 'high'}
+    fetchpriority={retained ? 'low' : buffer ? 'auto' : 'high'}
     decoding="async"
     onload={(event) => ready(frame, event.currentTarget as HTMLImageElement)}
     onerror={(event) => failed(frame, event.currentTarget as HTMLImageElement)}

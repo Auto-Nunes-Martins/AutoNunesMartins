@@ -13,14 +13,15 @@ type Source = {
 // Space out the two attempts so a failed row doesn't restart as one burst.
 const retryDelays = [900, 3500];
 
-function canRetryCover(node: HTMLImageElement, source: Source) {
-  if (!source.hideUntilLoaded || !source.src.startsWith('/viaturas/')) return false;
+export function transientPhotoError(node: HTMLImageElement) {
   // Resource Timing may be unavailable, especially for a disconnected client.
   const entry = performance.getEntriesByName?.(node.currentSrc || node.src, 'resource').at(-1) as
     | PerformanceResourceTiming
     | undefined;
   const status = entry?.responseStatus;
-  return !status || status >= 500;
+  // A 200 on an *error* event means headers arrived, not that the WebP
+  // was complete. A truncated stream and a failed revalidation can recover.
+  return !status || status === 200 || status === 304 || status === 408 || status >= 500;
 }
 
 export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
@@ -28,7 +29,37 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
   let failed = false;
   let retries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let recovery: IntersectionObserver | undefined;
+  function stopRecovery() {
+    recovery?.disconnect();
+    recovery = undefined;
+    if (typeof window !== 'undefined') window.removeEventListener('online', resumeCover);
+  }
+  function resumeCover() {
+    if (!recovery || !source.srcset) return;
+    stopRecovery();
+    failed = false;
+    decodeGeneration++;
+    setPhotoReady(false);
+    source.onLoading?.(true);
+    node.setAttribute('srcset', source.srcset.replaceAll('?', `?retry=${++retries}&`));
+    node.src = source.src;
+  }
+  function watchRecovery() {
+    if (typeof IntersectionObserver === 'undefined') return;
+    // One last attempt on a real return or reconnect, never a polling loop.
+    let outside = false;
+    recovery = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) outside = true;
+        else if (outside) resumeCover();
+      }
+    });
+    recovery.observe(node);
+    window.addEventListener('online', resumeCover);
+  }
   function cancelRetry() {
+    stopRecovery();
     clearTimeout(retryTimer);
     retryTimer = undefined;
     retries = 0;
@@ -94,7 +125,7 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
       }
     }
     if (version !== generation || decodeVersion !== decodeGeneration) return;
-    if (node.naturalWidth) cancelRetry();
+    if (node.naturalWidth && !failed && !isHomePhotoSpacer(node)) cancelRetry();
     displayed = node.currentSrc || node.src;
     setPhotoReady(node.naturalWidth > 0);
     source.onLoading?.(false);
@@ -125,7 +156,10 @@ export function vehiclePhoto(node: HTMLImageElement, initial: Source) {
       return;
     }
     const baseDelay = retryDelays[retries];
-    if (baseDelay !== undefined && source.srcset && canRetryCover(node, source)) {
+    const temporary = source.hideUntilLoaded && source.srcset &&
+      source.src.startsWith('/viaturas/') && transientPhotoError(node);
+    if (temporary && retries === retryDelays.length) watchRecovery();
+    if (baseDelay !== undefined && temporary && source.srcset) {
       const delay = baseDelay * (1 + Math.random());
       // WebKit can replay a failed resource without making a new request.
       // Only the browser sees this bounded attempt number. The photo gateway

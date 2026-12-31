@@ -35,7 +35,10 @@ export function featuredAutoplay(node: HTMLElement, initial: Options) {
     node.dataset.presentationPaused = String(paused || !loaded || !entered);
     node.dataset.carouselEntered = String(introDone);
     node.dataset.carouselPaused = String(paused || !loaded || !introDone);
-    if (options.count > 1 && entered && loaded && visible && !document.hidden) {
+    // A touch user can swipe as soon as the card is visible. Give the
+    // adjacent cover a head start without raising its priority above the hero.
+    const touch = !pointer.matches && matchMedia('(pointer: coarse)').matches;
+    if (options.count > 1 && (touch || (entered && loaded)) && visible && !document.hidden) {
       options.prepareNext?.();
     }
     if (options.count > 1 && entered && introDone && loaded && !paused) {

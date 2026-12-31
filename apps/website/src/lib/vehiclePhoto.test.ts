@@ -63,8 +63,8 @@ describe('vehicle photo fallback', () => {
     action.destroy();
   });
 
-  it('keeps the responsive candidates and cancels pending recovery after a cover arrives', () => {
-    const { node, src, srcset, action } = cover(503);
+  it.each([200, 304, 408, 503])('recovers after a failed transfer with HTTP %i', (status) => {
+    const { node, src, srcset, action } = cover(status);
     node.dispatchEvent(new Event('error'));
     expect(node.src).toBe(src);
     expect(node.attributes.get('srcset')).toBe(srcset);
@@ -93,6 +93,41 @@ describe('vehicle photo fallback', () => {
     node.dispatchEvent(new Event('error'));
     expect(vi.getTimerCount()).toBe(0);
     expect(node.src).toBe(catalogPlaceholder);
+    action.destroy();
+  });
+
+  it('only makes one more recovery attempt after leaving and returning to a failed cover', () => {
+    let visible!: (inside: boolean) => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(update: (entries: { isIntersecting: boolean }[]) => void) {
+        visible = (inside) => update([{ isIntersecting: inside }]);
+      }
+      observe() {}
+      disconnect = disconnect;
+    });
+    const { node, src, action } = cover(503);
+    for (let i = 0; i < 3; i++) {
+      node.dispatchEvent(new Event('error'));
+      vi.runAllTimers();
+    }
+    node.naturalWidth = 720;
+    node.dispatchEvent(new Event('load')); // The placeholder is not a successful retry.
+    visible(true);
+    expect(node.src).toBe(catalogPlaceholder);
+    visible(false);
+    visible(true);
+    expect(node.src).toBe(src);
+    expect(node.attributes.get('srcset')).toContain('retry=3&');
+    expect(disconnect).toHaveBeenCalledOnce();
+    node.naturalWidth = 0;
+    node.dispatchEvent(new Event('error'));
+    visible(false);
+    visible(true);
+    window.dispatchEvent(new Event('online'));
+    expect(node.src).toBe(catalogPlaceholder);
+    expect(vi.getTimerCount()).toBe(0);
     action.destroy();
   });
 

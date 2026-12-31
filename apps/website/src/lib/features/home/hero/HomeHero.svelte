@@ -95,21 +95,32 @@
   const firstImage = $derived(items[0] ? publicPhoto(items[0].vehicle, items[0].photoIndex) : '');
   const firstDimensions = $derived(highlightPhotoDimensions(items[0], stockVehicles));
   const requestedDimensions = $derived(highlightPhotoDimensions(requested, stockVehicles));
-  // Only prepare a neighbour after the current photograph has loaded in view.
+  // On touch, start fetching in the direction of the drag before release.
+  // Never speculate on metered/slow networks, but honour deliberate input.
+  let dragOffset = $state(0);
+  let forward = $state(true);
+  let touchBuffer = $state(false);
   let preparedFor = $state<number>();
-  const neighbour = $derived(
-    preparedFor === displayedIndex && items.length > 1 ? items[(displayedIndex + 1) % items.length] : undefined,
-  );
-  const ahead = $derived(neighbour && {
-    source: publicPhoto(neighbour.vehicle, neighbour.photoIndex),
-    dimensions: highlightPhotoDimensions(neighbour, stockVehicles),
-    framing: neighbour.framing,
-  });
+  function neighbour(distance: number) {
+    if (items.length <= distance) return;
+    const step = swiping ? dragOffset < 0 : forward;
+    const item = items[(index + (step ? distance : -distance) + items.length) % items.length];
+    if (!item) return;
+    return {
+      source: publicPhoto(item.vehicle, item.photoIndex),
+      dimensions: highlightPhotoDimensions(item, stockVehicles),
+      framing: item.framing,
+    };
+  }
+  const ahead = $derived(swiping || preparedFor === displayedIndex ? neighbour(1) : undefined);
+  const further = $derived(!swiping && touchBuffer && preparedFor === displayedIndex
+    ? neighbour(2) : undefined);
   function prepareNext() {
     const connection = (navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string };
     }).connection;
     if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return;
+    touchBuffer = matchMedia('(pointer: coarse)').matches;
     preparedFor = displayedIndex;
   }
 
@@ -189,12 +200,9 @@
     if (index >= items.length) index = 0;
     if (displayedIndex >= items.length) displayedIndex = 0;
   });
-  $effect(() => {
-    image;
-    failed = false;
-  });
   function select(next: number, automatic = false) {
     if (items.length) {
+      forward = automatic || next > index;
       index = (next + items.length) % items.length;
       automaticChange = automatic;
       selection += 1;
@@ -340,6 +348,7 @@
         >
           <FeaturedPhoto
             {ahead}
+            {further}
             source={image}
             dimensions={requestedDimensions}
             framing={requested?.framing}
@@ -356,10 +365,15 @@
       <div
         class="hd-photo-stage"
         class:swiping
+        style:--swipe-scale={swiping ? 1 + Math.abs(dragOffset) / 120 : undefined}
+        style:--swipe-offset={swiping ? `${dragOffset}px` : undefined}
         aria-busy={index !== displayedIndex}
         use:photoSwipe={{
           enabled: items.length > 1,
-          drag: (distance) => { swiping = distance !== undefined; },
+          drag: (distance) => {
+            swiping = distance !== undefined;
+            dragOffset = Math.min(7, Math.max(-7, (distance ?? 0) * .075));
+          },
           previous: () => select(index - 1),
           next: () => select(index + 1),
         }}
