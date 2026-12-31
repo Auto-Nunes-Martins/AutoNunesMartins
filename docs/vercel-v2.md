@@ -21,6 +21,14 @@ Os três serviços executam `corepack yarn install --immutable` e usam `corepack
 
 Manter o acesso às variáveis de sistema ativo. Os valores de ligação à base e ao Storage são escolhidos pelo operador. Não são validados contra as contas de produção. Não copiar ficheiros de ambiente reais nem dados de clientes. Não definir manualmente `INTERNAL_BACKEND_URL`, `PUBLIC_BACKEND_URL` ou `PUBLIC_WEBSITE_URL`. Manter desativados os envios, as integrações Facebook e os webhooks reais, sem chaves nem tokens de produção.
 
+## Ligação Prisma no arranque da V2
+
+Apenas o backend da branch `V2` no ambiente Production do projeto `autonunesmartins-dev` com domínio de produção `autonunesmartins-dev.vercel.app` adapta a ligação ao iniciar o cliente Prisma. A regra exige as variáveis de sistema da Vercel para confirmar estes valores. Sem correspondência, continuam a aplicar-se apenas os valores por omissão já existentes.
+
+Para o perfil anterior do pooler partilhado da Supabase na porta 5432, base `postgres`, com `connection_limit=4` e sem opção `pgbouncer`, o cliente passa a usar a porta 6543 com `pgbouncer=true` e `connection_limit=1`. O servidor, credenciais e opções SSL mantêm-se. Esta regra abrange todo o cliente Prisma da V2, pelo que leituras simultâneas na mesma instância podem esperar umas pelas outras. O arranque regista apenas `V2 Prisma configured for transaction pooling (limit 1)` quando a regra se aplica.
+
+A variável do painel, `DIRECT_URL` e as migrações permanecem intactas. Uma porta, modo ou limite diferentes definidos no painel têm precedência no próximo deploy. Para regressar à ligação anterior, reverter apenas o commit desta regra e voltar a publicar a V2. As alterações da fila pública são independentes.
+
 ## Funcionamento
 
 - O website responde em `/`, o CRM em `/crm/` e o Express em `/api/public/*`. O formulário `/api/contact` pertence ao site. As chamadas internas do site e do CRM usam a ligação privada ao serviço Express. O CRM envia o token de autenticação.

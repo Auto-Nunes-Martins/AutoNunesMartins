@@ -1,3 +1,47 @@
+// Deliberately narrow override for the V2 alias only. Never write back to
+// process.env. Prisma CLI, DIRECT_URL, Fly and preview deployments stay as-is.
+export function v2TransactionUrl(raw: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (
+    env.VERCEL !== '1' ||
+    env.VERCEL_ENV !== 'production' ||
+    (env.VERCEL_TARGET_ENV && env.VERCEL_TARGET_ENV !== 'production') ||
+    env.VERCEL_PROJECT_NAME !== 'autonunesmartins-dev' ||
+    env.VERCEL_PROJECT_PRODUCTION_URL !== 'autonunesmartins-dev.vercel.app' ||
+    env.VERCEL_GIT_COMMIT_REF !== 'V2'
+  ) return;
+
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return;
+  }
+  // Accept only the legacy shared session pooler profile. An operator's
+  // explicit mode, new port, limits, or a different provider take precedence.
+  if (
+    !/^postgres(ql)?:$/i.test(url.protocol) ||
+    !/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname) ||
+    url.port !== '5432' ||
+    url.pathname !== '/postgres' ||
+    !url.username ||
+    !url.password ||
+    url.hash ||
+    url.searchParams.has('pgbouncer') ||
+    url.searchParams.has('host') ||
+    url.searchParams.has('port') ||
+    url.searchParams.getAll('connection_limit').length !== 1
+  ) return;
+  // Do not reserialize the password or opaque SSL/query options.
+  const split = raw.indexOf('?');
+  const endpoint = raw.slice(0, split);
+  const fields = raw.slice(split + 1).split('&');
+  const limit = fields.indexOf('connection_limit=4');
+  if (limit === -1 || !endpoint.endsWith(':5432/postgres')) return;
+  fields[limit] = 'connection_limit=1';
+  fields.push('pgbouncer=true');
+  return endpoint.replace(/:5432\/postgres$/, ':6543/postgres') + '?' + fields.join('&');
+}
+
 // Each Vercel worker has its own Prisma pool, including workers from a previous
 // deployment. Do not retain a CPU-sized pool per worker between short bursts.
 export function vercelDatabaseOptions(
