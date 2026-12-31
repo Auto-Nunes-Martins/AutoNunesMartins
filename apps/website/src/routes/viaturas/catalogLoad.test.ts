@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyStock } from '$lib/publicVehicles';
+import { emptyStock, type PublicVehicle } from '$lib/publicVehicles';
 vi.mock('$lib/server/publicVehicles', () => ({ loadPublicStock: vi.fn() }));
 vi.mock('$lib/server/publicBrands', () => ({ loadPublicBrands: vi.fn() }));
 import { loadPublicStock } from '$lib/server/publicVehicles';
@@ -23,7 +23,11 @@ beforeEach(() => {
 });
 describe('catalogue URL restoration', () => {
   it.each([
-    ['preco_max=10000&gad_source=1&gad_campaignid=42&gbraid=example', 'preco_max=10000'],
+    [
+      'preco_max=10000&gad_source=1&gad_campaignid=42&gbraid=example',
+      'preco_max=10000',
+      'preco_max=11000&pageSize=1',
+    ],
     ['utm_source=google&future_tag=x&future_tag=y&extra%5B%5D=1', ''],
     [
       'marca=Audi&fbclid=example&ordem=preco_asc&pagina=2&pageSize=9',
@@ -33,11 +37,12 @@ describe('catalogue URL restoration', () => {
     ['marca=Audi&modelo=A3&modelo=A1', 'marca=Audi&modelo=A3&modelo=A1'],
     ['tag=x&q=BMW&combustivel=DIESEL&tag=y', 'q=BMW&combustivel=DIESEL'],
     ['preco_max=bad&tracking=1&preco_max=10000', 'preco_max=bad&preco_max=10000'],
-  ])('passes only catalogue fields to stock without redirecting %s', async (query, expected) => {
+  ])('passes only catalogue fields to stock without redirecting %s', async (query, ...expected) => {
     vi.mocked(loadPublicStock).mockResolvedValue(emptyStock('ready'));
     await run('?' + query);
-    expect(loadPublicStock).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(loadPublicStock).mock.calls[0]?.[0].toString()).toBe(expected);
+    expect(vi.mocked(loadPublicStock).mock.calls.map(([params]) => params.toString())).toEqual(
+      expected,
+    );
   });
 
   it('keeps campaign parameters on a necessary pagination redirect', async () => {
@@ -117,5 +122,102 @@ describe('catalogue URL restoration', () => {
     expect(result).toMatchObject({ stock, brandDirectory });
     expect(loadPublicBrands).toHaveBeenCalledTimes(1);
     expect(loadPublicBrands).toHaveBeenCalledWith();
+  });
+});
+
+describe('optional price suggestion', () => {
+  const matches = (total = 1, price: string | null = '21500.00') => {
+    const stock = emptyStock('ready');
+    stock.catalog.total = total;
+    stock.catalog.items = [{ brand: 'BMW', model: 'BMW 320d', price } as PublicVehicle];
+    return stock;
+  };
+  beforeEach(() => {
+    vi.mocked(loadPublicStock).mockResolvedValueOnce(emptyStock('ready'));
+  });
+
+  it('returns the original result before the extra request and checks just the first match', async () => {
+    let finish!: (value: ReturnType<typeof matches>) => void;
+    vi.mocked(loadPublicStock).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const query = 'marca=BMW&preco_max=20000&combustivel=DIESEL&ordem=km&pagina=4&pageSize=9';
+    const data = await run('?' + query + '&utm_source=one&utm_source=two');
+    expect(data?.stock.catalog.total).toBe(0);
+    expect(loadPublicStock).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(loadPublicStock).mock.calls.map(([params]) => params.toString())).toEqual([
+      query,
+      'marca=BMW&preco_max=22000&combustivel=DIESEL&ordem=km&pageSize=1',
+    ]);
+    finish(matches(3));
+    const suggestion = await data?.priceSuggestion;
+    expect(suggestion.maximum).toBe(22000);
+    expect(suggestion.label.replaceAll('\u00a0', ' ')).toBe('Ver 3 BMW até 22 000 €');
+  });
+
+  it.each([
+    ['', 1, 'Ver 1 viatura até 22 000,09 €'],
+    ['', 3, 'Ver 3 viaturas até 22 000,09 €'],
+    ['&marca=BMW&modelo=320d', 1, 'Ver 1 BMW 320d até 22 000,09 €'],
+  ] as const)('uses the right subject for %s with %i results', async (filters, total, expected) => {
+    vi.mocked(loadPublicStock).mockResolvedValueOnce(matches(total));
+    const data = await run('?preco_max=20000.09' + filters);
+    const suggestion = await data?.priceSuggestion;
+    expect(suggestion.label.replaceAll('\u00a0', ' ')).toBe(expected);
+  });
+
+  it.each([
+    'marca=BMW',
+    'preco_max=0',
+    'preco_max=-1',
+    'preco_max=9999999999.99',
+    'preco_max=10000&preco_max=15000',
+    'preco_max=20000&marca=BMW&marca=Audi',
+  ])('skips a missing, invalid or unusable limit on %s', async (query) => {
+    expect((await run('?' + query))?.priceSuggestion).toBeUndefined();
+    expect(loadPublicStock).toHaveBeenCalledTimes(1);
+  });
+  it.each(['1000', '2020'])('keeps the year selector independent for ano_min=%s', async (year) => {
+    vi.mocked(loadPublicStock)
+      .mockResolvedValueOnce(emptyStock('ready'))
+      .mockResolvedValueOnce(matches());
+    const data = await run('?preco_max=20000&ano_min=' + year);
+    const queries = vi.mocked(loadPublicStock).mock.calls.map(([params]) => params.toString());
+    expect(queries.slice(0, 2)).toEqual(['preco_max=20000&ano_min=' + year, 'preco_max=20000']);
+    if (year === '1000') {
+      expect(data?.priceSuggestion).toBeUndefined();
+      expect(queries).toHaveLength(2);
+    } else {
+      expect((await data?.priceSuggestion).maximum).toBe(22000);
+      expect(queries.slice(2)).toEqual(['preco_max=22000&ano_min=2020&pageSize=1']);
+    }
+  });
+  it.each([emptyStock('invalid'), matches()])(
+    'skips invalid or nonempty results',
+    async (stock) => {
+      vi.mocked(loadPublicStock).mockReset().mockResolvedValue(stock);
+      expect((await run('?preco_max=20000'))?.priceSuggestion).toBeUndefined();
+      expect(loadPublicStock).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('skips a catalogue known to be empty', async () => {
+    vi.mocked(loadPublicBrands).mockResolvedValueOnce({ status: 'ready', brands: [] });
+    expect((await run('?preco_max=20000'))?.priceSuggestion).toBeUndefined();
+    expect(loadPublicStock).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    emptyStock('unavailable'),
+    emptyStock('invalid'),
+    emptyStock('ready'),
+    matches(1, null),
+    matches(1, '19000.00'),
+    matches(1, '22000.01'),
+  ])('hides an unconfirmed suggestion', async (stock) => {
+    vi.mocked(loadPublicStock).mockResolvedValueOnce(stock);
+    expect(await (await run('?preco_max=20000'))?.priceSuggestion).toBeNull();
+  });
+  it('keeps the original empty result if the optional lookup rejects', async () => {
+    vi.mocked(loadPublicStock).mockRejectedValueOnce(new Error('offline'));
+    const data = await run('?preco_max=20000');
+    expect(data?.stock).toEqual(emptyStock('ready'));
+    expect(await data?.priceSuggestion).toBeNull();
   });
 });

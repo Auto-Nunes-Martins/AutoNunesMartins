@@ -4,16 +4,18 @@
   import { fuelLabels, type PublicCatalog } from '$lib/publicVehicles';
   import { ContactRequestError, submitContact } from '$lib/contactRequest';
   import { appliedCriteria, describeNotice, type Criteria } from './stockNotice';
+  import { catalogUrl } from './catalog';
   import mirror from '$lib/assets/optimized/curvas-v2/retrovisor.webp?url&no-inline';
   import NoticeMake from './NoticeMake.svelte';
   import Select from '../ui/Select.svelte';
 
-  let { params, brands, models, blocked, empty }: {
+  let { params, brands, models, blocked, empty, priceSuggestion }: {
     params: URLSearchParams;
     brands: PublicCatalog['facets']['brands'];
     models: PublicCatalog['facets']['models'];
     blocked: boolean;
     empty: boolean;
+    priceSuggestion?: Promise<{ maximum: number; label: string } | null>;
   } = $props();
 
   // Keep edits local to the applied search, including on Back. Sorting and paging are not preferences.
@@ -262,7 +264,22 @@
     </form>
   {/if}
   {#if empty}
-    <a class="all-stock" href="/viaturas"><ArrowLeft size={15} aria-hidden="true" /> Ver todas as viaturas</a>
+    <div class="stock-links" aria-live="polite">
+      {#if priceSuggestion && !disabled && step === 'start'}
+        {#await priceSuggestion}
+          <span class="checking" aria-hidden="true"></span>
+        {:then suggestion}
+          {#if suggestion}
+            <a class="price-suggestion" href={catalogUrl(params, 'preco_max', String(suggestion.maximum))}>
+              {suggestion.label} <ArrowRight size={17} aria-hidden="true" />
+            </a>
+          {/if}
+        {:catch}
+          <!-- An interrupted stream must leave the original notice usable. -->
+        {/await}
+      {/if}
+      <a class="all-stock" href="/viaturas"><ArrowLeft size={15} aria-hidden="true" /> Ver todas as viaturas</a>
+    </div>
   {/if}
 </section>
 
@@ -380,17 +397,37 @@
     .next .adjust { background: none; border-color: transparent; }
     .empty .intro img { object-position: 68% 50%; }
   }
-  .stock-notice .all-stock {
+  .stock-links {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 0 20px;
+    margin-top: 9px;
+  }
+  .stock-links a {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: 14px;
     min-height: 44px;
-    margin: 9px 0 0;
-    color: var(--muted);
     text-decoration: none;
   }
+  .stock-links .all-stock { margin-right: auto; flex-shrink: 0; color: var(--muted); }
   .all-stock:hover { color: var(--text); }
+  .stock-links .price-suggestion {
+    color: var(--text);
+    font-weight: 590;
+    font-size: 15px;
+    letter-spacing: -.015em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .price-suggestion :global(svg) { flex-shrink: 0; color: var(--red); }
+  .price-suggestion:hover { text-decoration: underline; }
+  @container (max-width: 515px) {
+    .stock-links { flex-direction: column; text-align: center; }
+    .stock-links .checking { height: 44px; }
+    .stock-links .all-stock:not(:first-child) { margin-inline: auto; }
+  }
   .stock-notice > :is(h3,p) { margin: 20px; }
   /* Keep the photograph and the question anchored while the bottom edge moves. */
   form { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content minmax(0, 1fr); }
@@ -484,7 +521,7 @@
     .send-row { grid-template-columns: minmax(0, 1fr) auto; }
   }
   @media (scripting: none) {
-    .stock-notice:not(.empty), .empty .question { display: none; }
+    .stock-notice:not(.empty), .empty .question, .stock-links .checking { display: none; }
     .empty .no-script { display: block; }
     .no-script a { font: inherit; text-decoration: underline; }
   }

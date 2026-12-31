@@ -476,6 +476,7 @@
       {#if results.pages > 1}{@render pagination()}{/if}
       {#if showNotice}
         <StockNotice {params} brands={brandDirectory.brands.length ? brandDirectory.brands : stock.catalog.facets.brands}
+          priceSuggestion={$page.data.priceSuggestion}
           models={stock.catalog.facets.models} blocked={busy || draftQuery !== null} empty={emptySearch} />
       {/if}
     </section>
@@ -826,7 +827,7 @@
     border-radius: 6px;
     background: linear-gradient(115deg, color-mix(in srgb, var(--empty-accent) 6%, transparent), transparent 76%);
   }
-  .results-toolbar.empty-search { position: relative; margin: 0; height: 0; }
+  .results-toolbar.empty-search { position: relative; margin: 0; height: 0; min-height: 0; }
   .empty-search h2 {
     position: absolute;
     top: 0;
