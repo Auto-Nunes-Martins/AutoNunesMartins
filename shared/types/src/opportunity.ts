@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { customerCreateSchema } from './customer.js';
 import { taskCreateFields, validateTaskRecurrence } from './task.js';
 
 export const opportunityFilters = [
   'abertas',
+  'por-responder',
   'minhas',
   'sem-responsavel',
   'atrasadas',
@@ -14,6 +16,7 @@ export type OpportunityEmailStatus = 'PENDING' | 'ACCEPTED' | 'DELIVERED' | 'FAI
 
 export const opportunityListSchema = z.object({
   filter: z.enum(opportunityFilters).default('abertas'),
+  q: z.string().trim().max(100).default(''),
   page: z.coerce.number().int().min(1).max(5000).default(1),
 });
 const id = z.string().min(1).max(100);
@@ -28,6 +31,12 @@ const text = (max: number) =>
 export const opportunityActionSchema = z
   .discriminatedUnion('action', [
     z.object({ action: z.literal('claim'), revision }),
+    z.object({ action: z.literal('customer'), revision, customerId: id.nullable() }),
+    z.object({
+      action: z.literal('create-customer'),
+      revision,
+      customer: customerCreateSchema.pick({ name: true, phone: true, nif: true }),
+    }),
     z.object({ action: z.literal('owner'), revision, ownerId: id.nullable() }),
     z.object({ action: z.literal('stage'), revision, stageId: id }),
     z.object({
@@ -51,6 +60,7 @@ export const opportunityActionSchema = z
 export type OpportunityAction = z.infer<typeof opportunityActionSchema>;
 
 export const opportunityAttachmentInfo = z.object({
+  id: z.string().uuid().optional(),
   filename: z.string().min(1).max(120),
   size: z.number().int().positive(),
 });
@@ -68,6 +78,7 @@ export const opportunityHistoryQuerySchema = z.object({
   vista: z.enum(['conversa', 'atividade']).optional(),
   antes: id.optional(),
   mensagem: id.optional(),
+  conversa: z.string().uuid().optional(),
 });
 export type OpportunityHistoryQuery = z.infer<typeof opportunityHistoryQuerySchema>;
 
@@ -110,6 +121,7 @@ export interface OpportunityStage {
 }
 export interface OpportunitySummary {
   id: string;
+  origin?: 'WEBSITE' | 'EMAIL';
   buyerName: string;
   hasEmail: boolean;
   subject: string;
@@ -118,14 +130,25 @@ export interface OpportunitySummary {
   vehicleLabel: string | null;
   needsReply: boolean;
   overdue: boolean;
+  /** Own and general tasks only. Omitted for private tasks. Null means no open follow-up. */
+  followUp?: { title: string; dueDate: string | null } | null;
   state: OpportunityState;
   lastActivity: string;
 }
+export interface OpportunityWorkload {
+  open: number;
+  reply: number;
+  unassigned: number;
+  late: number;
+}
 export interface OpportunityList {
+  /** Team totals across all pages, independent of the selected queue. Omitted on search. */
+  workload?: OpportunityWorkload;
   items: OpportunitySummary[];
   total: number;
   page: number;
   pageSize: number;
+  mailbox?: MailboxStatus;
 }
 export interface OpportunityMessageReference {
   id: string;
@@ -141,6 +164,8 @@ export interface OpportunityEvent {
   kind:
     | 'WEB'
     | 'CONTACT'
+    | 'CUSTOMER'
+    | 'THREAD'
     | 'OWNER'
     | 'STAGE'
     | 'TASK'
@@ -156,14 +181,24 @@ export interface OpportunityEvent {
   createdAt: string;
   replyTo: OpportunityMessageReference | null;
   attachments: OpportunityAttachmentInfo[];
+  threadRef?: string;
+  unavailable?: boolean;
+  syncPending?: boolean;
+  replyRestricted?: boolean;
 }
 export interface OpportunityDetail extends OpportunitySummary {
   buyerEmail: string | null;
   revision: number;
   vehicle: { id: string; status: string } | null;
   suggestedCustomerId: string | null;
+  customer?: OpportunityCustomer | null;
+  customers?: OpportunityCustomer[];
+  related?: RelatedOpportunity[];
+  threadCount?: number;
+  threads?: { id: string; subject: string; lastActivity: string; needsReply?: boolean }[];
   nextTask: {
-    id: string;
+    /** Present only for tasks visible to this user on the task board. */
+    id?: string;
     title: string;
     status: string;
     dueDate: string | null;
@@ -187,9 +222,80 @@ export interface OpportunityOptions {
   viewerId: string;
   users: OpportunityUser[];
   stages: OpportunityStage[];
-  email: { outgoing: boolean; inboundConfigured: boolean; standMailbox: string | null };
+  email: {
+    outgoing: boolean;
+    inboundConfigured: boolean;
+    standMailbox: string | null;
+    inbox?: boolean;
+  };
 }
 export type OpportunityRouting = Omit<OpportunityRoutingChange, 'stages'> & {
   stages: OpportunityStage[];
   users: OpportunityUser[];
 };
+
+export interface OpportunityCustomer {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+export interface RelatedOpportunity {
+  id: string;
+  subject: string;
+  vehicleLabel: string | null;
+  state: OpportunityState;
+  lastActivity: string;
+}
+
+export interface MailboxStatus {
+  waiting: number;
+  archived: number;
+  checkedAt: string | null;
+  partial: boolean;
+  unavailable: boolean;
+}
+
+export interface InboxThreadSummary {
+  id: string;
+  revision: number;
+  name: string;
+  sender: string;
+  subject: string;
+  messageCount: number;
+  hasFiles: boolean;
+  lastActivity: string;
+  archived: boolean;
+}
+
+export interface InboxThread extends InboxThreadSummary {
+  opportunityId: string | null;
+  suggestions: Pick<
+    OpportunitySummary,
+    'id' | 'buyerName' | 'subject' | 'vehicleLabel' | 'owner' | 'lastActivity'
+  >[];
+  messages: OpportunityEvent[];
+  unavailable: boolean;
+}
+
+export interface InboxPage {
+  items: InboxThreadSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+  mailbox: MailboxStatus;
+  selected: InboxThread | null;
+}
+
+export const inboxQuerySchema = opportunityListSchema.omit({ filter: true }).extend({
+  folder: z.enum(['pending', 'archived']).default('pending'),
+  thread: z.string().uuid().optional(),
+});
+export const inboxDecisionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('link'), revision, opportunityId: z.string().uuid() }),
+  z.object({ action: z.literal('create'), revision, name: text(120), subject: text(120) }),
+  z.object({ action: z.literal('archive'), revision }),
+  z.object({ action: z.literal('restore'), revision }),
+]);
+export type InboxDecision = z.infer<typeof inboxDecisionSchema>;
+export type InboxQuery = z.infer<typeof inboxQuerySchema>;

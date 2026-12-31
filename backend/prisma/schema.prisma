@@ -226,6 +226,7 @@ model VehicleExpense {
 // ─── Customers ───────────────────────────────────────────────────────────
 model Customer {
   reservations VehicleReservation[]
+  opportunities Opportunity[]
   id              String    @id @default(cuid())
   name            String
   phone           String
@@ -644,6 +645,8 @@ enum OpportunityEventKind {
   WEB
   INBOUND_EMAIL
   OUTBOUND_EMAIL
+  CUSTOMER
+  THREAD
   CONTACT
   OWNER
   STAGE
@@ -681,6 +684,8 @@ model OpportunityRouting {
 
 model Opportunity {
   id           String @id @default(uuid())
+  origin       String @default("WEBSITE") @db.VarChar(12)
+  customerId   String?
   buyerName    String @db.VarChar(120)
   buyerEmail   String? @db.VarChar(254)
   subject      String @db.VarChar(120)
@@ -703,9 +708,48 @@ model Opportunity {
   nextTask Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
   sale     Sale? @relation(fields: [saleId], references: [id], onDelete: SetNull)
   events   OpportunityEvent[]
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  threads OpportunityThread[]
 
   @@index([state, needsReply, lastActivity])
   @@index([ownerId, state])
+  @@index([customerId, lastActivity])
+  @@index([buyerEmail, lastActivity])
+}
+
+/// One reference per Resend conversation. Email contents and files stay with the inbox.
+model OpportunityThread {
+  id            String @id @default(uuid())
+  inboxId       String
+  threadId      String
+  opportunityId String?
+  sender        String @db.VarChar(254)
+  name          String @db.VarChar(120)
+  subject       String @db.VarChar(254)
+  messageCount  Int
+  hasFiles      Boolean @default(false)
+  lastInboundId String?
+  lastActivity  DateTime
+  archivedAt    DateTime?
+  revision      Int @default(0)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  messages      OpportunityEvent[]
+
+  @@unique([inboxId, threadId])
+  @@index([inboxId, opportunityId, archivedAt, lastActivity])
+}
+
+/// Bounded mailbox scan. No access keys, message text or attachment URLs.
+model OpportunityMailbox {
+  inboxId       String @id
+  checkedAt     DateTime?
+  cursor        String?
+  highWater     DateTime?
+  scanStartedAt DateTime?
+  lastLookupId  String?
+  leaseUntil    DateTime?
+  leaseId       String?
+  failedAt      DateTime?
 }
 
 model OpportunityEvent {
@@ -719,6 +763,10 @@ model OpportunityEvent {
   source        String? @db.VarChar(300)
   requestKey    String? @unique @db.VarChar(64)
   providerId    String? @unique @db.VarChar(100)
+  inboxId       String?
+  threadRef     String?
+  messageId     String?
+  mailDigest    String? @db.VarChar(64)
   internetId    String? @db.VarChar(500)
   internetReferences String? @db.VarChar(900)
   replyToEventId String?
@@ -731,7 +779,10 @@ model OpportunityEvent {
   actor       User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
   replyTo     OpportunityEvent? @relation("OpportunityEmailReply", fields: [replyToEventId], references: [id], onDelete: SetNull)
   replies     OpportunityEvent[] @relation("OpportunityEmailReply")
+  thread      OpportunityThread? @relation(fields: [threadRef], references: [id], onDelete: Restrict)
 
+  @@unique([threadRef, messageId])
+  @@index([inboxId, threadRef])
   @@index([opportunityId, createdAt, id])
   @@index([replyToEventId])
 }

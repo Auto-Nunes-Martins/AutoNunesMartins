@@ -13,6 +13,21 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+it('requires the complete commercial inbox before changing how website enquiries are delivered', async () => {
+  vi.stubEnv('OPPORTUNITY_RESEND_INBOX_ID', '3819A95A-78FB-42E8-A427-BC5018527562');
+  vi.stubEnv('OPPORTUNITY_RESEND_INBOX_KEY', undefined);
+  vi.stubEnv('OPPORTUNITY_RESEND_INBOX_ADDRESS', 'vendas@example.test');
+  vi.stubEnv('OPPORTUNITY_EMAIL_ENABLED', undefined);
+  const { getEnv } = await import('./env.js');
+  expect(() => getEnv()).toThrow('OPPORTUNITY_RESEND_INBOX_KEY');
+  vi.stubEnv('OPPORTUNITY_RESEND_INBOX_KEY', '  test-only  ');
+  expect(getEnv()).toMatchObject({
+    OPPORTUNITY_RESEND_INBOX_ID: '3819a95a-78fb-42e8-a427-bc5018527562',
+    OPPORTUNITY_RESEND_INBOX_KEY: 'test-only',
+    OPPORTUNITY_EMAIL_ENABLED: 'false',
+  });
+});
+
 it.each([undefined, '', '   '])('boots without a webhook signing secret (%s)', async (secret) => {
   vi.stubEnv('CLERK_WEBHOOK_SECRET', secret);
   const { getEnv } = await import('./env.js');

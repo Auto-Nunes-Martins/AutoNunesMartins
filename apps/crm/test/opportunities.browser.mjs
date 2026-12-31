@@ -55,6 +55,7 @@ test(
       export const base = '/crm';
       export const browser = true;
       const current = {url:new URL(location.href), data:{currentUser:{id:'alice', role:'ADMIN'}}};
+      export const navigating = { to: null };
       export const page = Object.assign(readable(current), current);
       export const invalidateAll = async () => {};
       export const goto = async (href) => location.assign(href);
@@ -333,7 +334,7 @@ test(
           await page.getByRole('link', { name: 'Sem responsável', exact: true }).click();
           await expect(queue.getByText('Inês Fictícia')).toBeVisible();
           await page.getByRole('link', { name: 'Encerradas', exact: true }).click();
-          await expect(queue.getByText('Sem oportunidades neste filtro.')).toBeVisible();
+          await expect(queue.getByText('Ainda não há oportunidades encerradas')).toBeVisible();
           await noOverflow();
           await page.getByRole('link', { name: 'Abertas', exact: true }).click();
           const layoutWidth = await queue.evaluate(
@@ -641,9 +642,9 @@ test(
                     color(name) === 'rgba(0, 0, 0, 0)' &&
                     getComputedStyle(node.querySelector(name)).backgroundImage === 'none',
                 ) &&
-                color('.heading') === panel &&
+                color('.case-file') === panel &&
                 color('.messages article') === 'rgba(0, 0, 0, 0)' &&
-                node.querySelector('.journey').nextElementSibling.matches('.heading')
+                node.querySelector('.case-file').contains(node.querySelector('.journey'))
               );
             }),
           );
@@ -772,15 +773,14 @@ test(
         try {
           await page.goto(origin + '?id=fixture-thread&tema=' + theme);
           const journey = page.getByRole('region', { name: 'Percurso comercial' });
-          const heading = page.locator('.conversation > header');
+          const heading = page.locator('.conversation .dialogue > header');
           await expect(journey).toBeVisible();
           assert.ok(
-            await journey.evaluate(
-              (node) =>
-                node.nextElementSibling.matches('header') &&
-                node.getBoundingClientRect().bottom <=
-                  node.nextElementSibling.getBoundingClientRect().top,
-            ),
+            await journey.evaluate((node) => {
+              const dialogue = document.querySelector('.conversation .dialogue').getBoundingClientRect();
+              const rail = node.getBoundingClientRect();
+              return rail.left >= dialogue.right || rail.top >= dialogue.bottom;
+            }),
           );
           await noPageOverflow();
           if (detailCaptures && width === 1440) {
@@ -845,7 +845,7 @@ test(
           if (await journey.getByRole('button', { name: 'Ver percurso' }).isVisible())
             await journey.getByRole('button', { name: 'Ver percurso' }).click();
           await expect(journey.getByRole('listitem').last()).toContainText('Venda registada');
-          await expect(heading.getByRole('link', { name: 'Ver registo de venda' })).toBeVisible();
+          await expect(page.locator('.case-file').getByRole('link', { name: 'Ver registo de venda' })).toBeVisible();
           await noPageOverflow();
           if (detailCaptures && width === 1280)
             await page.screenshot({
@@ -988,6 +988,11 @@ test(
           const history = page.locator('.history');
           const headers = history.locator('.message-toggle');
           await expect(headers).toHaveCount(3);
+          const showHeaders = page.locator('#corpo-visita-confirmada .metadata');
+          await expect(showHeaders).toHaveAttribute('aria-expanded', 'false');
+          await showHeaders.focus();
+          await page.keyboard.press('Space');
+          await expect(showHeaders).toHaveAttribute('aria-expanded', 'true');
           await expect(page.locator('#corpo-visita-confirmada .envelope')).toContainText(
             'Para Equipa do stand',
           );
@@ -1003,10 +1008,10 @@ test(
             'email-docs-resposta',
             'email-visita-confirmada',
           ]);
-          await expect(page.locator('#corpo-visita-hora .envelope')).toContainText(
+          await expect(page.locator('#corpo-visita-hora .letter > .envelope')).toContainText(
             'Para Inês Fictícia',
           );
-          await expect(page.locator('#corpo-visita-hora .envelope')).toContainText(
+          await expect(page.locator('#corpo-visita-hora .letter > .envelope')).toContainText(
             'Entregue ao servidor destinatário',
           );
           await page.locator('#email-retoma').click();
@@ -1082,6 +1087,7 @@ test(
             'true',
           );
           await expect(page.locator('#email-' + targetDraft)).toBeFocused();
+          await page.locator('#corpo-' + targetDraft + ' .metadata').click();
           await expect(
             page
               .locator('#corpo-' + targetDraft)
@@ -1103,6 +1109,7 @@ test(
           await page.goto(origin + '?id=fixture-thread&parcial');
           await expect(headers).toHaveCount(3);
           await page.locator('#email-visita-hora').click();
+          await page.locator('#corpo-visita-hora .metadata').click();
           await page
             .locator('#corpo-visita-hora')
             .getByRole('link', { name: /Em resposta a Inês Fictícia/ })
@@ -1187,7 +1194,7 @@ test(
             }
           } else {
             assert.equal(initial.overflow, 'auto');
-            assert.equal(initial.height, height - 180);
+            assert.ok(initial.height >= 210 && initial.height <= height - 200);
             assert.ok(initial.scrollHeight > initial.height);
             assert.ok(
               await page.evaluate(() => document.documentElement.scrollHeight < innerHeight + 240),

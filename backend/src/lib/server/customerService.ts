@@ -123,11 +123,24 @@ export async function touchLastContact(id: string): Promise<void> {
   });
 }
 
-export async function getCustomerForDetail(id: string) {
+export async function getCustomerForDetail(id: string, includeOpportunities = false) {
   const c = await getCustomerById(prisma, id);
   if (!c) return null;
+  // Only explicit matches belong on a customer's record. Sharing an email
+  // address does not establish that two enquiries are from the same person.
+  const enquiries = includeOpportunities ? await prisma.opportunity.findMany({
+    where: { customerId: id },
+    select: {
+      id: true, subject: true, vehicleLabel: true, state: true, lastActivity: true,
+      stage: {select: {name:true}}, sale: {select:{cancelledAt:true}},
+    },
+    orderBy: [{lastActivity:'desc'},{id:'desc'}],
+  }) : undefined;
   return {
     ...c,
+    ...(enquiries && {opportunities: enquiries.map(({sale,stage,...item}) => ({
+      ...item, stage:stage.name, state:item.state==='WON' && (!sale || sale.cancelledAt) ? 'VOID' : item.state,
+    }))}),
     sales: c.sales.map((s) => ({
       ...s,
       salePrice: s.salePrice.toString(),

@@ -2,6 +2,7 @@ import type { BudgetQuery, ContactBudgetDatabase } from './contactBudget.js';
 
 export interface ContactNotification {
   opportunityId?: string;
+  inboxThreadId?: string;
   draftKey: string | null;
   id: string;
   name: string;
@@ -11,7 +12,7 @@ export interface ContactNotification {
 export async function readContactNotifications(db: BudgetQuery, userId: string) {
   const rows = await db.query<{
     id: string;
-    metadata: { name: string; subject: string; opportunityId?: string };
+    metadata: { name: string; subject: string; opportunityId?: string; inboxThreadId?: string };
     createdAt: Date;
     unread: number;
     draftKey: string | null;
@@ -23,6 +24,7 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
       count(*) OVER ()::int AS unread
     FROM "ActivityLog" e
     WHERE e."type"='CONTACT_REQUEST_RECEIVED'
+      AND COALESCE(e."metadata"->>'resolved','') <> 'true'
       AND EXISTS (SELECT 1 FROM "User" WHERE "id"=$1 AND "deactivatedAt" IS NULL)
       AND NOT EXISTS (SELECT 1 FROM "ContactNotificationRead" r WHERE r."eventId"=e."id" AND r."userId"=$1 AND r."seenInBell")
     ORDER BY e."createdAt" DESC,e."id" DESC`,
@@ -33,6 +35,7 @@ export async function readContactNotifications(db: BudgetQuery, userId: string) 
     items: rows.map((row) => ({
       id: row.id,
       ...(row.metadata.opportunityId && { opportunityId: row.metadata.opportunityId }),
+      ...(row.metadata.inboxThreadId && { inboxThreadId: row.metadata.inboxThreadId }),
       draftKey: row.draftKey,
       name: row.metadata.name,
       subject: row.metadata.subject,

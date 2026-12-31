@@ -3,6 +3,13 @@ import { Webhook } from 'svix';
 import type { PrismaClient } from '@prisma/client';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import {
+  inboxMailType,
+  inboxMailEvent,
+  syncInboxEvent,
+} from '../../lib/server/opportunityMailbox/webhook.js';
+import { scanMailbox } from '../../lib/server/opportunityMailbox/sync.js';
+import { addressOf, ResendInbox } from '../../lib/server/opportunityMailbox/resend.js';
+import {
   processOpportunityEmailEvent,
   resendEventSchema,
   type OpportunityMailConfig,
@@ -37,13 +44,36 @@ export function createOpportunityWebhook(
         res.sendStatus(400);
         return;
       }
-      const event = resendEventSchema.safeParse(payload);
-      if (!event.success) {
-        res.sendStatus(400);
-        return;
-      }
       try {
-        await processOpportunityEmailEvent(db, config, event.data, request);
+        if (inboxMailType.safeParse(payload).success) {
+          const event = inboxMailEvent.safeParse(payload);
+          if (!event.success) {
+            res.sendStatus(400);
+            return;
+          }
+          if (config.inbox && event.data.data.inbox_id === config.inbox.id) {
+            await syncInboxEvent(db, new ResendInbox(config.inbox, request), event.data);
+          }
+          res.sendStatus(200);
+          return;
+        }
+        const event = resendEventSchema.safeParse(payload);
+        if (!event.success) {
+          res.sendStatus(400);
+          return;
+        }
+        if (event.data.data.inbox_id && event.data.data.inbox_id !== config.inbox?.id) {
+          res.sendStatus(200);
+          return;
+        }
+        if (config.inbox && event.data.type === 'email.received') {
+          // The signed envelope is only a wake-up. The configured inbox itself
+          // is the authority for membership, message ids and conversation ids.
+          if (event.data.data.to.some((to) => addressOf(to)?.email === config.inbox!.address))
+            await scanMailbox(db, new ResendInbox(config.inbox, request), true);
+        } else {
+          await processOpportunityEmailEvent(db, config, event.data, request);
+        }
         res.sendStatus(200);
       } catch {
         // The provider can redeliver the signed event after a transient failure.

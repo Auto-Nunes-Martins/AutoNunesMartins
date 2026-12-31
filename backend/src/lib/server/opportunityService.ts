@@ -3,6 +3,7 @@ import type {
   OpportunityAction,
   OpportunityFilter,
   OpportunityHistoryQuery,
+  OpportunityWorkload,
   OpportunityRoutingChange,
 } from '@anm/types';
 import { opportunityAttachmentInfo } from '@anm/types';
@@ -10,6 +11,10 @@ import { buyerAddress } from './opportunityIntake.js';
 import { insertTask } from './taskService.js';
 import { lockTaskBoard } from './taskBoardOrder.js';
 import { activeAssignee } from './userLifecycle.js';
+import { visibleMail } from './opportunityMailbox/content.js';
+import { outstandingMessages } from './opportunityMailbox/pending.js';
+import type { ResendInbox } from './opportunityMailbox/resend.js';
+import { emitActivity } from '../data/activity.js';
 
 type Actor = { actorId: string; actorName: string };
 
@@ -96,10 +101,19 @@ export async function saleOpportunityMatches(
   const email = buyerAddress(customer.email);
   if ((await uniqueCustomerForEmail(db, email)) !== customerId) return [];
   const matches = await db.opportunity.findMany({
-    where: { vehicleId, buyerEmail: email, state: 'OPEN', saleId: null },
+    where: {
+      vehicleId,
+      buyerEmail: email,
+      state: 'OPEN',
+      saleId: null,
+      OR: [{ customerId: null }, { customerId }],
+    },
     orderBy: [{ lastActivity: 'desc' }, { id: 'asc' }],
     select: {
-      id: true, subject: true, stage: person, lastActivity: true,
+      id: true,
+      subject: true,
+      stage: person,
+      lastActivity: true,
       events: { where: { kind: 'WEB' }, take: 1, select: { id: true } },
     },
   });
@@ -115,12 +129,20 @@ const today = () =>
     }).format() + 'T00:00:00Z',
   );
 
+// A shared sales enquiry can be late even if the viewer cannot read the
+// assigned task. Apply the same rule as the task board, including for admins.
+function visibleTask(task: { assigneeId: string | null }, actorId: string) {
+  return !task.assigneeId || task.assigneeId === actorId;
+}
+
 function summary(
   row: Prisma.OpportunityGetPayload<{ include: typeof summaryRelations }>,
   date: Date,
+  actorId: string,
 ) {
   return {
     id: row.id,
+    origin: row.origin,
     buyerName: row.buyerName,
     hasEmail: !!row.buyerEmail,
     subject: row.subject,
@@ -134,6 +156,12 @@ function summary(
     lastActivity: row.lastActivity,
     state:
       row.state === 'WON' && (!row.sale || row.sale.cancelledAt) ? ('VOID' as const) : row.state,
+    followUp:
+      row.state !== 'OPEN' || !row.nextTask || row.nextTask.status === 'DONE'
+        ? null
+        : visibleTask(row.nextTask, actorId)
+          ? { title: row.nextTask.title, dueDate: row.nextTask.dueDate }
+          : undefined,
     overdue: Boolean(
       row.state === 'OPEN' &&
       row.nextTask?.status !== 'DONE' &&
@@ -148,16 +176,33 @@ export async function listOpportunities(
   actorId: string,
   filter: OpportunityFilter,
   page: number,
+  q = '',
 ) {
   const date = today();
   const where: Prisma.OpportunityWhereInput =
     filter === 'encerradas' ? { state: { not: 'OPEN' } } : { state: 'OPEN' };
   if (filter === 'minhas') where.ownerId = actorId;
+  if (filter === 'por-responder') where.needsReply = true;
+  if (q) {
+    const search = { contains: q, mode: 'insensitive' as const };
+    where.AND = {
+      OR: [
+        { buyerName: search },
+        { buyerEmail: search },
+        { subject: search },
+        { vehicleLabel: search },
+        { vehicle: { licensePlate: search } },
+        { customer: { name: search } },
+      ],
+    };
+  }
   if (filter === 'sem-responsavel')
     where.OR = [{ ownerId: null }, { owner: { deactivatedAt: { not: null } } }];
   if (filter === 'atrasadas') where.nextTask = { dueDate: { lt: date }, status: { not: 'DONE' } };
   const pageSize = 25;
-  const [total, rows] = await db.$transaction(
+  // Keep the drill-down counts and the page in the same snapshot. A single
+  // aggregate avoids three extra list requests and never loads message content.
+  const [total, rows, workload] = await db.$transaction(
     [
       db.opportunity.count({ where }),
       db.opportunity.findMany({
@@ -167,10 +212,30 @@ export async function listOpportunities(
         take: pageSize,
         orderBy: [{ needsReply: 'desc' }, { lastActivity: 'desc' }, { id: 'desc' }],
       }),
+      ...(!q
+        ? [
+            db.$queryRaw<OpportunityWorkload[]>`
+        SELECT count(*)::int AS "open",
+          count(*) FILTER (WHERE o."needsReply")::int AS "reply",
+          count(*) FILTER (WHERE u."id" IS NULL OR u."deactivatedAt" IS NOT NULL)::int AS "unassigned",
+          count(*) FILTER (WHERE t."status" <> 'DONE' AND t."dueDate" < ${date})::int AS "late"
+        FROM "Opportunity" o
+        LEFT JOIN "User" u ON u."id" = o."ownerId"
+        LEFT JOIN "Task" t ON t."id" = o."taskId"
+        WHERE o."state" = 'OPEN'
+      `,
+          ]
+        : []),
     ],
     { isolationLevel: 'RepeatableRead' },
   );
-  return { items: rows.map((row) => summary(row, date)), pageSize, page, total };
+  return {
+    items: rows.map((row) => summary(row, date, actorId)),
+    pageSize,
+    page,
+    total,
+    workload: workload?.[0],
+  };
 }
 
 export async function opportunityDetail(
@@ -178,18 +243,33 @@ export async function opportunityDetail(
   id: string,
   actorId: string,
   history: OpportunityHistoryQuery = {},
+  inbox?: ResendInbox,
 ) {
   const row = await db.opportunity.findUnique({
     where: { id },
     include: {
       ...summaryRelations,
+      customer: { select: { id: true, name: true, phone: true } },
+      threads: {
+        where: { inboxId: inbox?.config.id ?? '' },
+        orderBy: [{ lastActivity: 'desc' }, { id: 'asc' }],
+        select: { id: true, subject: true, lastActivity: true },
+      },
       vehicle: { select: { id: true, status: true } },
     },
   });
   if (!row) throw new OpportunityError(404, 'Oportunidade indisponível.');
-  const { antes: before, mensagem: focus, vista: view } = history;
+  const { antes: before, mensagem: focus, vista: view, conversa: threadRef } = history;
+  if (threadRef && (view !== 'conversa' || !row.threads.some((thread) => thread.id === threadRef)))
+    throw new OpportunityError(404, 'A conversa não pertence a este pedido.');
+  const pending =
+    row.needsReply && row.state === 'OPEN' && inbox && view !== 'atividade'
+      ? await outstandingMessages(db, id)
+      : [];
+  const pendingTarget = pending.find((entry) => !threadRef || entry.threadRef === threadRef);
   const historyScope: Prisma.OpportunityEventWhereInput = {
     opportunityId: id,
+    ...(threadRef && { threadRef }),
     ...(view && { kind: { [view === 'conversa' ? 'in' : 'notIn']: [...correspondenceKinds] } }),
   };
   const anchor = focus ?? before;
@@ -201,49 +281,93 @@ export async function opportunityDetail(
     }));
   if (anchor && !cursor)
     throw new OpportunityError(404, 'A página do histórico já não está disponível.');
-  const [log, suggestedCustomerId, latestReceived, stageEvents, configuredStages] =
-    await Promise.all([
-      db.opportunityEvent.findMany({
-        where: {
-          ...historyScope,
-          ...(cursor && {
-            OR: [
-              { createdAt: { lt: cursor.createdAt } },
-              { createdAt: cursor.createdAt, id: focus ? { lte: cursor.id } : { lt: cursor.id } },
-            ],
-          }),
-        },
-        take: 31,
-        orderBy: newestFirst,
-        select: {
-          id: true,
-          actor: person,
-          senderName: true,
-          kind: true,
-          subject: true,
-          body: true,
-          source: true,
-          emailStatus: true,
-          createdAt: true,
-          replyTo: { select: messageReference },
-          emailAttachments: true,
-        },
-      }),
-      row.state === 'OPEN' && row.vehicle && row.buyerEmail
-        ? uniqueCustomerForEmail(db, row.buyerEmail)
-        : null,
-      db.opportunityEvent.findFirst({
-        where: { opportunityId: id, kind: { in: ['WEB', 'INBOUND_EMAIL'] } },
-        orderBy: newestFirst,
-        select: messageReference,
-      }),
-      db.opportunityEvent.findMany({
-        where: { opportunityId: id, kind: 'STAGE' },
-        distinct: ['source', 'subject'],
-        select: { source: true, subject: true },
-      }),
-      stages(db),
-    ]);
+  const [
+    log,
+    suggestedCustomerId,
+    latestReceived,
+    stageEvents,
+    configuredStages,
+    candidates,
+    related,
+  ] = await Promise.all([
+    db.opportunityEvent.findMany({
+      where: {
+        ...historyScope,
+        ...(cursor && {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: focus ? { lte: cursor.id } : { lt: cursor.id } },
+          ],
+        }),
+      },
+      take: 31,
+      orderBy: newestFirst,
+      select: {
+        id: true,
+        actor: person,
+        senderName: true,
+        kind: true,
+        subject: true,
+        body: true,
+        source: true,
+        emailStatus: true,
+        createdAt: true,
+        replyTo: { select: messageReference },
+        emailAttachments: true,
+        inboxId: true,
+        messageId: true,
+        thread: { select: { id: true, inboxId: true, opportunityId: true, threadId: true } },
+      },
+    }),
+    row.state === 'OPEN' && row.vehicle && row.buyerEmail
+      ? uniqueCustomerForEmail(db, row.buyerEmail)
+      : null,
+    db.opportunityEvent.findFirst({
+      where: {
+        opportunityId: id,
+        ...(pendingTarget
+          ? { id: pendingTarget.id }
+          : threadRef
+            ? { threadRef, kind: { in: ['INBOUND_EMAIL', 'OUTBOUND_EMAIL'] } }
+            : { kind: { in: ['WEB', 'INBOUND_EMAIL'] } }),
+      },
+      orderBy: newestFirst,
+      select: messageReference,
+    }),
+    db.opportunityEvent.findMany({
+      where: { opportunityId: id, kind: 'STAGE' },
+      distinct: ['source', 'subject'],
+      select: { source: true, subject: true },
+    }),
+    stages(db),
+    !row.customerId && row.buyerEmail && row.state === 'OPEN'
+      ? db.customer.findMany({
+          where: { email: { equals: row.buyerEmail, mode: 'insensitive' } },
+          select: { id: true, name: true, phone: true, email: true },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          take: 20,
+        })
+      : [],
+    row.customerId || row.buyerEmail
+      ? db.opportunity.findMany({
+          where: {
+            id: { not: id },
+            ...(row.customerId ? { customerId: row.customerId } : { buyerEmail: row.buyerEmail }),
+          },
+          select: {
+            id: true,
+            lastActivity: true,
+            subject: true,
+            vehicleLabel: true,
+            state: true,
+            sale: { select: { cancelledAt: true } },
+          },
+          orderBy: [{ lastActivity: 'desc' }, { id: 'desc' }],
+          take: 5,
+        })
+      : [],
+  ]);
+  const mail = await visibleMail(log.slice(0, 30), id, row.buyerEmail, inbox);
   const stageIds = new Set(configuredStages.map((stage) => stage.id));
   const stageByName = new Map(configuredStages.map((stage) => [stage.name, stage.id]));
   const reached = new Set([row.stageId]);
@@ -275,38 +399,82 @@ export async function opportunityDetail(
     };
   }
   return {
-    ...summary(row, today()),
+    ...summary(row, today(), actorId),
     buyerEmail: row.buyerEmail,
     revision: row.revision,
     vehicle: row.vehicle,
-    suggestedCustomerId,
-    stageProgress: { reachedIds: [...reached], earlierNames: [...earlierNames] },
-    nextTask: task && {
-      id: task.id,
-      title: task.title,
-      status: task.status,
-      dueDate: task.dueDate,
-      assignee: task.assignee,
-      editable: !task.assigneeId || task.assigneeId === actorId,
+    suggestedCustomerId:
+      row.customerId && row.customerId !== suggestedCustomerId ? null : suggestedCustomerId,
+    customer: row.customer,
+    customers: candidates
+      .filter((c) => c.email && buyerAddress(c.email) === row.buyerEmail)
+      .map(({ id, name, phone }) => ({ id, name, phone })),
+    related: related.map(({ sale, ...other }) => ({
+      ...other,
+      state: other.state === 'WON' && (!sale || sale.cancelledAt) ? 'VOID' : other.state,
+    })),
+    threads: row.threads.map((thread) => ({
+      ...thread,
+      needsReply: pending.some((entry) => entry.threadRef === thread.id),
+    })),
+    threadCount: row.threads.length,
+    stageProgress: {
+      reachedIds: configuredStages
+        .filter((stage) => reached.has(stage.id))
+        .map((stage) => stage.id),
+      earlierNames: [...earlierNames],
     },
+    nextTask:
+      task &&
+      (visibleTask(task, actorId)
+        ? {
+            id: task.id,
+            title: task.title,
+            status: task.status,
+            dueDate: task.dueDate,
+            assignee: task.assignee,
+            editable: true,
+          }
+        : {
+            title: 'Seguimento com a equipa',
+            status: task.status === 'DONE' ? 'DONE' : 'TODO',
+            dueDate: null,
+            assignee: task.assignee,
+            editable: false,
+          }),
     sale: row.sale,
     events: log
       .slice(0, 30)
       .reverse()
-      .map(({ emailAttachments, ...entry }) => ({
-        ...entry,
-        replyTo: reference(entry.replyTo),
-        attachments: Array.isArray(emailAttachments)
-          ? emailAttachments.flatMap((file) => {
-              const parsed = opportunityAttachmentInfo.safeParse(file);
-              return parsed.success ? [parsed.data] : [];
-            })
-          : [],
-        emailStatus:
-          entry.emailStatus === 'PENDING' && Date.now() - entry.createdAt.getTime() > 60_000
-            ? ('UNCERTAIN' as const)
-            : entry.emailStatus,
-      })),
+      .map(
+        ({
+          emailAttachments,
+          thread: _thread,
+          inboxId: _inbox,
+          messageId: _message,
+          ...entry
+        }) => ({
+          ...entry,
+          // A task event is a historical snapshot without a stable task ID.
+          // Keep the action and author, but do not expose another user's
+          // title or deadline through a previous activity page.
+          ...(entry.kind === 'TASK' && entry.actor?.id !== actorId
+            ? { subject: 'Seguimento registado', source: null, body: null }
+            : {}),
+          replyTo: reference(entry.replyTo),
+          attachments: Array.isArray(emailAttachments)
+            ? emailAttachments.flatMap((file) => {
+                const parsed = opportunityAttachmentInfo.safeParse(file);
+                return parsed.success ? [parsed.data] : [];
+              })
+            : [],
+          emailStatus:
+            entry.emailStatus === 'PENDING' && Date.now() - entry.createdAt.getTime() > 60_000
+              ? ('UNCERTAIN' as const)
+              : entry.emailStatus,
+          ...mail.get(entry.id),
+        }),
+      ),
     historyBefore: log.length > 30 ? log[29]!.id : null,
     latestReceived: reference(latestReceived),
   };
@@ -326,6 +494,20 @@ export function requireOpen(item: Opportunity, revision?: number) {
       409,
       'A oportunidade foi alterada entretanto. Atualize e tente novamente.',
     );
+}
+
+// Internal notes, assignments and pipeline changes aren't customer contact.
+// Older threads can be linked later, but must never wind the contact date back.
+export async function registerCustomerContact(
+  tx: Prisma.TransactionClient,
+  customerId: string | null,
+  at: Date | null,
+) {
+  if (!customerId || !at) return;
+  await tx.customer.updateMany({
+    where: { id: customerId, OR: [{ lastContactDate: null }, { lastContactDate: { lt: at } }] },
+    data: { lastContactDate: at },
+  });
 }
 
 async function lockActiveUser(tx: Prisma.TransactionClient, id: string) {
@@ -373,6 +555,75 @@ export async function changeOpportunity(
       kind: 'CONTACT',
     };
     switch (change.action) {
+      case 'customer':
+      case 'create-customer': {
+        if (change.action === 'customer' && !change.customerId) {
+          if (!item.customerId) return;
+          entry.kind = 'CUSTOMER';
+          entry.subject = 'Ligação ao cliente removida';
+          data.customerId = null;
+          break;
+        }
+        if (item.customerId)
+          throw new OpportunityError(409, 'Já existe um cliente associado a esta oportunidade.');
+        if (!item.buyerEmail)
+          throw new OpportunityError(409, 'Não foi possível confirmar o email do cliente.');
+        const latest = await tx.opportunityEvent.findFirst({
+          where: {
+            opportunityId: id,
+            OR: [
+              { kind: { in: ['WEB', 'INBOUND_EMAIL', 'CONTACT'] } },
+              { kind: 'OUTBOUND_EMAIL', emailStatus: { in: ['ACCEPTED', 'DELIVERED'] } },
+            ],
+          },
+          select: { createdAt: true },
+          orderBy: newestFirst,
+        });
+        let customer;
+        if (change.action === 'create-customer') {
+          // Two leads with the same address have different row locks. Serialize
+          // their checks without imposing a unique email on existing customers.
+          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${item.buyerEmail}, 0))`;
+          const exists = await tx.customer.findFirst({
+            where: {
+              OR: [
+                { email: { equals: item.buyerEmail, mode: 'insensitive' } },
+                { nif: change.customer.nif },
+              ],
+            },
+            select: { id: true },
+          });
+          if (exists)
+            throw new OpportunityError(
+              409,
+              'Já existe uma ficha com este email ou NIF. Reveja os clientes antes de criar outra.',
+            );
+          customer = await tx.customer.create({
+            data: {
+              ...change.customer,
+              email: item.buyerEmail,
+              lastContactDate: latest?.createdAt,
+            },
+          });
+          await emitActivity(tx, {
+            actorId: actor.actorId,
+            type: 'CUSTOMER_ADDED',
+            entityType: 'customer',
+            entityId: customer.id,
+            message: 'Cliente adicionado: ' + customer.name,
+          });
+        } else {
+          customer = await tx.customer.findUnique({ where: { id: change.customerId! } });
+          if (!customer?.email || buyerAddress(customer.email) !== item.buyerEmail)
+            throw new OpportunityError(409, 'Confirme o endereço do cliente antes de associar.');
+          await registerCustomerContact(tx, customer.id, latest?.createdAt ?? null);
+        }
+        data.customerId = customer.id;
+        entry.kind = 'CUSTOMER';
+        entry.subject = 'Cliente associado · ' + customer.name;
+        entry.source = customer.id;
+        break;
+      }
       case 'claim':
       case 'owner': {
         if (change.action === 'claim' && item.ownerId && item.ownerId !== actor.actorId) {
@@ -402,6 +653,7 @@ export async function changeOpportunity(
         break;
       }
       case 'contact': {
+        await registerCustomerContact(tx, item.customerId, new Date());
         data.needsReply = false;
         entry.subject = change.channel;
         entry.body = change.body;
@@ -476,6 +728,7 @@ export async function recordOpportunitySale(
     throw new OpportunityError(409, 'A oportunidade pertence a outra viatura.', 'opportunityId');
   if (
     !item.buyerEmail ||
+    (item.customerId && item.customerId !== customerId) ||
     !customerEmail ||
     buyerAddress(customerEmail) !== item.buyerEmail ||
     (await uniqueCustomerForEmail(tx, item.buyerEmail)) !== customerId
@@ -489,6 +742,7 @@ export async function recordOpportunitySale(
     where: { id: item.id },
     data: {
       state: 'WON',
+      customerId,
       saleId,
       needsReply: false,
       closedAt: new Date(),

@@ -53,14 +53,14 @@ router.get('/buyer-search', requireUser, asyncHandler(async (req, res) => {
     return;
   }
   const rows = await prisma.$queryRaw<(SaleBuyerContact & { total: number })[]>(buyerSearchSql(q));
-  res.json({ items: rows.map(({ total, ...contact }) => contact), total: rows[0]?.total ?? 0 });
+  res.json({ items: rows.map(({ total: _total, ...contact }) => contact), total: rows[0]?.total ?? 0 });
 }));
 
 router.get(
   '/:id',
   requireUser,
   asyncHandler(async (req: AuthedRequest, res: Response) => {
-    const result = await getCustomerForDetail(param(req, 'id'));
+    const result = await getCustomerForDetail(param(req, 'id'), req.query.opportunities === '1');
     if (!result) {
       res.status(404).json({ error: 'Customer not found' });
       return;

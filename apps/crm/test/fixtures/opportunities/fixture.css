@@ -1,0 +1,10 @@
+@import '../../../src/app.css';
+@source '../../../src';
+
+:root {
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 68px;
+  --sidebar-w-mobile: 280px;
+  --sidebar-duration: 220ms;
+  --drawer-duration: 260ms;
+}

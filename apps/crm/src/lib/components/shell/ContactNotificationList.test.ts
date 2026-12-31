@@ -24,6 +24,8 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
         { id: 'contact:one', name: '<script>alert(1)</script>', subject: 'Conceição & revisão ç', createdAt: '2026-10-27T12:00:00Z' },
         { id: 'contact:two', name: 'João', draftKey: 'a'.repeat(64), subject: 'Visita', createdAt: '2026-10-27T12:01:00Z' },
         { id: 'contact:three', name: 'Maria', opportunityId: 'fixture-opportunity', subject: 'Visita', createdAt: '2026-10-27T12:02:00Z' },
+        { id: 'contact:mail', name: 'Ana', inboxThreadId: 'pending', subject: 'Proposta', createdAt: '2026-10-27T12:03:00Z' },
+        { id: 'contact:reply', name: 'Rita', inboxThreadId: 'linked', opportunityId: 'existing', subject: 'Retoma', createdAt: '2026-10-27T12:04:00Z' },
       ], onDelete: () => {},
     } });
     process.stdout.write(result.body);
@@ -38,6 +40,11 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
   expect(html).toContain('/crm/tarefas/nova?contacto=' + 'a'.repeat(64));
   expect(html).toContain('/crm/tarefas/nova?aviso=contact%3Aone');
   expect(html).toContain('/crm/oportunidades?id=fixture-opportunity');
+  expect(html).toContain('/crm/oportunidades?caixa=entrada&amp;email=pending');
+  expect(html).toContain('Rever email');
+  expect(html).toContain('/crm/oportunidades?id=existing&amp;conversa=linked#history-title');
+  expect(html).not.toContain('email=linked');
+  expect(html).toContain('Contactos do site e por email');
   expect(html).toContain('para toda a equipa');
   expect(html).not.toContain('mantém o email');
   expect(html).not.toContain('Lida por si');

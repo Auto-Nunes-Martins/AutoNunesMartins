@@ -1,442 +1,969 @@
 <script lang="ts">
-  import { AlertCircle, ChevronRight, Inbox, SlidersHorizontal } from 'lucide-svelte';
+  import {
+    Archive,
+    ArrowLeft,
+    ArrowRight,
+    Check,
+    ChevronLeft,
+    ChevronRight,
+    CircleAlert,
+    RefreshCw,
+    Search,
+    SlidersHorizontal,
+    X,
+  } from 'lucide-svelte';
+  import { tick } from 'svelte';
+  import { navigating, page as currentPage } from '$app/state';
+  import { goto } from '$app/navigation';
+  import type { SubmitFunction } from '@sveltejs/kit';
+  import { enhance } from '$lib/auth/enhance';
   import { crmPath } from '$lib/paths';
-  import Button from '$lib/components/common/Button.svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import StaffAvatar from '$lib/components/common/StaffAvatar.svelte';
+  import { installPressFeedback } from '$lib/interactions/pressFeedback';
+  import ListTitle from '$lib/components/common/ListTitle.svelte';
   import OpportunityConversation from './OpportunityConversation.svelte';
+  import InboxReview from './InboxReview.svelte';
+  import QueueEmpty from './QueueEmpty.svelte';
+  import QueuePriorities from './QueuePriorities.svelte';
+  import QueueRows from './QueueRows.svelte';
+  import { full, linkFor, priorities, tabs, teamWorkload } from './queue';
   import type { OpportunityFilter } from '@anm/types';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
 
-  const filters: { value: OpportunityFilter; label: string }[] = [
-    { value: 'abertas', label: 'Abertas' },
-    { value: 'minhas', label: 'As minhas' },
-    { value: 'sem-responsavel', label: 'Sem responsável' },
-    { value: 'atrasadas', label: 'Em atraso' },
-    { value: 'encerradas', label: 'Encerradas' },
-  ];
-  const dates = new Intl.DateTimeFormat('pt-PT', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Europe/Lisbon',
-  });
-  const href = (filter: OpportunityFilter, page = 1, id?: string) =>
-    crmPath(
-      '/oportunidades?' +
-        new URLSearchParams({
-          filtro: filter,
-          ...(page > 1 && { pagina: String(page) }),
-          ...(id && { id }),
-        }),
-    );
-  const back = $derived(href(data.filter, data.list.page));
-  const detail = $derived(
-    data.selected ? href(data.filter, data.list.page, data.selected.id) : back,
+  const root = crmPath('/oportunidades');
+  const box = $derived(data.inbox);
+  const mailbox = $derived(box?.mailbox ?? data.list.mailbox);
+  const active = $derived(box?.selected?.id ?? data.selected?.id);
+  const reading = $derived(!!active);
+  const folder = $derived(data.archived ? 'arquivo' : 'entrada');
+  const view = $derived(box ?? data.list);
+  const q = $derived(data.q ?? '');
+  const hasMailbox = $derived(!!data.options.email.inbox);
+  const admin = $derived(data.currentUser?.role === 'ADMIN');
+  const pages = $derived(Math.min(5000, Math.ceil(view.total / view.pageSize)));
+  const href = (filter: OpportunityFilter, page = 1, id?: string, search = q) =>
+    linkFor(root, filter, page, search, box ? folder : undefined, id);
+  const back = $derived(href(data.filter, view.page));
+  const select = (id: string) => href(data.filter, view.page, id);
+  // A direct link from a contact notice has no queue parameters. Remember
+  // the previous search while following the linked thread or its history.
+  const direct = $derived(
+    !box && !!active && !q && view.page === 1 && !currentPage.url.searchParams.has('filtro'),
   );
-  const pages = $derived(Math.min(5000, Math.ceil(data.list.total / data.list.pageSize)));
-  let queueScroll: HTMLDivElement | undefined = $state();
-  let previousPage = '';
+  const detail = $derived(
+    active ? (direct ? root + '?id=' + encodeURIComponent(active) : select(active)) : back,
+  );
+  const workload = $derived(teamWorkload(data.list, data.filter, q));
+  const priority = $derived(priorities.find((p) => p.value === data.filter));
+  const count = $derived(
+    view.total +
+      ' ' +
+      (box
+        ? view.total === 1
+          ? 'conversa'
+          : 'conversas'
+        : view.total === 1
+          ? 'oportunidade'
+          : 'oportunidades'),
+  );
+  const position = $derived(view.items.findIndex((r) => r.id === active));
+  // After a reply or claim the current record can leave its filter. Retain
+  // its spot so Next still leads to the following record on this same page.
+  let previousSpot = $state<{ key: string; index: number }>();
+  let lastRequests = $state(root);
+  $effect(() => {
+    if (!box && !direct) lastRequests = back;
+    if (position >= 0) previousSpot = { key: detail, index: position };
+  });
+  const slot = $derived(
+    position >= 0
+      ? position
+      : previousSpot?.key === detail
+        ? Math.min(previousSpot.index, view.items.length)
+        : 0,
+  );
+  const before = $derived(view.items[slot - 1]);
+  const after = $derived(view.items[slot + (position >= 0 ? 1 : 0)]);
+  const pending = $derived(navigating.to?.url.pathname === root && navigating.to?.url.search);
+  let queueScroll = $state<HTMLDivElement>();
+  let lastList = '';
+  let lastRead: string | undefined;
+  let reader = $state<HTMLDivElement>();
+  let syncing = $state(false);
+  let synced = $state(false);
+  const refresh: SubmitFunction = ({ cancel }) => {
+    if (syncing) {
+      cancel();
+      return;
+    }
+    synced = false;
+    syncing = true;
+    return async ({ result, update }) => {
+      try {
+        await update({ reset: false, invalidateAll: result.type === 'success' });
+        synced = result.type === 'success';
+      } finally {
+        syncing = false;
+      }
+    };
+  };
+
+  function press(node: HTMLElement) {
+    // Give the layout a chance to install a global listener first.
+    let dispose: (() => void) | undefined;
+    let mounted = true;
+    void tick().then(() => {
+      if (mounted && !document.documentElement.hasAttribute('data-crm-feedback')) {
+        dispose = installPressFeedback(node);
+      }
+    });
+    return {
+      destroy() {
+        mounted = false;
+        dispose?.();
+      },
+    };
+  }
 
   $effect(() => {
-    const listPage = `${data.filter}/${data.list.page}`;
-    const selected = data.list.items.some((item) => item.id === data.selected?.id);
-    if (!queueScroll?.clientHeight || queueScroll.scrollHeight <= queueScroll.clientHeight) return;
-    if (previousPage !== listPage) {
-      queueScroll.scrollTop = 0;
-      previousPage = listPage;
-    }
-    if (!selected) return;
-    const row = queueScroll.querySelector('[aria-current="page"]')?.getBoundingClientRect();
-    if (!row) return;
-    const pane = queueScroll.getBoundingClientRect();
-    // Reveal a deeply linked selection without moving the document or keyboard focus.
-    if (row.top < pane.top) queueScroll.scrollTop += row.top - pane.top;
-    else if (row.bottom > pane.bottom) queueScroll.scrollTop += row.bottom - pane.bottom;
+    const current = active;
+    const target = back;
+    const pane = queueScroll;
+    const body = reader;
+    const previous = lastRead;
+    const sameList = lastList === target;
+    lastList = target;
+    lastRead = current;
+    let valid = true;
+    void tick().then(() => {
+      if (!valid) return;
+      if (pane && !sameList) pane.scrollTop = 0;
+      const row = pane?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (row && pane?.clientHeight) {
+        const bounds = pane.getBoundingClientRect();
+        const rect = row.getBoundingClientRect();
+        if (rect.top < bounds.top) pane.scrollTop += rect.top - bounds.top;
+        else if (rect.bottom > bounds.bottom) pane.scrollTop += rect.bottom - bounds.bottom;
+      }
+      if (!current && previous && sameList && pane) {
+        const returnTo = Array.from(pane.querySelectorAll<HTMLElement>('[data-record]')).find(
+          (el) => el.dataset.record === previous,
+        );
+        returnTo?.focus({ preventScroll: true });
+        returnTo?.scrollIntoView({ block: 'nearest' });
+      }
+      if (
+        current &&
+        previous !== current &&
+        body &&
+        !location.hash &&
+        (document.activeElement === document.body || pane?.contains(document.activeElement))
+      ) {
+        body.focus({ preventScroll: true });
+      }
+    });
+    return () => {
+      valid = false;
+    };
   });
 </script>
 
 <svelte:head><title>Oportunidades | Auto Nunes Martins</title></svelte:head>
 
-<section class="list-frame workspace" class:reading={!!data.selected}>
-  <header class="page-heading">
-    <PageTitle text="Oportunidades" />
-    {#if data.currentUser?.role === 'ADMIN'}
-      <Button variant="outline" size="lg" href={crmPath('/definicoes/oportunidades')}>
-        <SlidersHorizontal size={16} aria-hidden="true" /> Definições
-      </Button>
-    {/if}
-  </header>
+{#snippet search()}
+  <form role="search" method="GET" action={root} class="search">
+    <input type="hidden" name={box ? 'caixa' : 'filtro'} value={box ? folder : data.filter} />
+    <button type="submit" aria-label="Pesquisar"><Search size={17} aria-hidden="true" /></button>
+    {#key q + folder + !!box}
+      <input
+        type="search"
+        name="q"
+        value={q}
+        maxlength="100"
+        aria-label={box ? 'Pesquisar emails' : 'Pesquisar oportunidades'}
+        title={box
+          ? 'Pesquisar por nome, email ou assunto'
+          : 'Pesquisar por nome, email, assunto, viatura ou matrícula'}
+        placeholder={box ? 'Nome, email ou assunto' : 'Nome, email ou viatura'}
+        enterkeyhint="search"
+        onkeydown={(e) => {
+          if (e.key === 'Escape' && q) {
+            e.preventDefault();
+            void goto(href(data.filter, 1, undefined, ''), { keepFocus: true });
+          }
+        }}
+      />
+    {/key}
+    {#if q}<a
+        href={href(data.filter, 1, undefined, '')}
+        aria-label="Limpar pesquisa"
+        data-sveltekit-keepfocus><X size={15} /></a
+      >{/if}
+  </form>
+{/snippet}
 
+{#snippet tools()}
+  {#if hasMailbox}
+    <form method="POST" use:enhance={refresh} class="refresh">
+      <input type="hidden" name="action" value="refresh" />
+      <button
+        type="submit"
+        class="icon"
+        aria-busy={syncing}
+        disabled={syncing}
+        title={mailbox?.checkedAt
+          ? 'Última verificação · ' + full.format(new Date(mailbox.checkedAt))
+          : 'Atualizar email'}
+        aria-label="Atualizar email"
+      >
+        {#if synced && form?.action === 'refresh' && !mailbox?.unavailable}
+          <Check size={18} aria-hidden="true" />
+        {:else}
+          <RefreshCw size={17} class={syncing ? 'spinning' : ''} aria-hidden="true" />
+        {/if}
+      </button>
+    </form>
+  {/if}
+  {#if admin}
+    <a
+      class="icon settings"
+      aria-label="Definições"
+      title="Definições"
+      href={crmPath('/definicoes/oportunidades')}
+    >
+      <SlidersHorizontal size={17} aria-hidden="true" /><span>Definições</span>
+    </a>
+  {/if}
+{/snippet}
+
+<section class="list-frame workspace" class:reading use:press data-sveltekit-preload-data="off">
   <div class="workspace-layout">
-    <section class="queue" aria-label="Caixa de oportunidades">
-      <nav class="filters" aria-label="Filtrar oportunidades">
-        {#each filters as filter (filter.value)}
-          <a
-            href={href(filter.value)}
-            aria-current={data.filter === filter.value ? 'page' : undefined}
-          >
-            {filter.label}
-          </a>
-        {/each}
-      </nav>
-      <p class="count">
-        {data.list.total}
-        {data.list.total === 1 ? 'oportunidade' : 'oportunidades'}
-      </p>
-      {#if data.list.items.length}
-        <div class="queue-scroll" bind:this={queueScroll}>
-          <ul class="queue-list" aria-label="Pedidos">
-            {#each data.list.items as item (item.id)}
-              <li>
-                <a
-                  class="queue-item"
-                  href={href(data.filter, data.list.page, item.id)}
-                  aria-current={item.id === data.selected?.id ? 'page' : undefined}
-                >
-                  <span class="item-body">
-                    <span class="item-row">
-                      <strong>{item.buyerName}</strong>
-                      <time datetime={item.lastActivity}
-                        >{dates.format(new Date(item.lastActivity))}</time
-                      >
-                    </span>
-                    <span class="subject">{item.subject}</span>
-                    <span class="item-meta">
-                      <span>{item.vehicleLabel ?? 'Sem viatura associada'}</span>
-                      <span class="item-owner">
-                        {#if item.owner}<StaffAvatar
-                            name={item.owner.name}
-                            imageUrl={item.owner.imageUrl}
-                            size={24}
-                          />{/if}
-                        {item.owner?.name ?? 'Sem responsável'}
-                      </span>
-                    </span>
-                    <span class="item-status">
-                      <span class="stage"
-                        >{item.state === 'LOST'
-                          ? 'Perdida'
-                          : item.state === 'WON'
-                            ? 'Ganha'
-                            : item.state === 'VOID'
-                              ? 'Venda sem efeito'
-                              : item.stage.name}</span
-                      >
-                      {#if item.overdue}<span class="attention"
-                          ><AlertCircle size={13} aria-hidden="true" /> Em atraso</span
-                        >{/if}
-                      {#if item.needsReply && item.state === 'OPEN'}<span class="reply"
-                          ><span></span>A responder</span
-                        >{/if}
-                      {#if item.hasEmail === false}<span class="no-contact"
-                          >Sem email disponível</span
-                        >{/if}
-                    </span>
-                  </span>
-                  <ChevronRight class="item-chevron" size={16} aria-hidden="true" />
-                </a>
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {:else}
-        <div class="empty">
-          <Inbox size={25} aria-hidden="true" />
-          <p>Sem oportunidades neste filtro.</p>
-          {#if data.filter !== 'abertas'}<a href={href('abertas')}>Ver oportunidades abertas</a
-            >{/if}
+    {#if reading}<h1 class="sr-only">{box ? 'Emails por associar' : 'Oportunidades'}</h1>{/if}
+    <section class="queue" aria-label="Caixa de oportunidades" aria-busy={!!pending}>
+      {#if box && !reading}
+        <a class="home" href={lastRequests}
+          ><ArrowLeft size={17} aria-hidden="true" /> Voltar aos pedidos</a
+        >
+      {/if}
+      <header class="page-heading" class:requests={!box}>
+        {#if reading}
+          <span class="rail-title">{box ? 'Emails' : 'Oportunidades'}</span>
+        {:else}
+          <ListTitle title={box ? 'Emails por associar' : 'Oportunidades'} />
+        {/if}
+        {#if !box || hasMailbox}{@render search()}{/if}
+        <div class="tools">{@render tools()}</div>
+      </header>
+
+      {#if !reading && !box}
+        <QueuePriorities
+          {root}
+          {workload}
+          filter={data.filter}
+          {mailbox}
+          configured={hasMailbox}
+          search={q}
+        />
+      {:else if !reading && box && hasMailbox}
+        <p class="intro">
+          {data.archived
+            ? 'Conversas retiradas da entrada. Pode repô-las para voltar a tratá-las.'
+            : 'Associe cada conversa a um pedido, crie uma oportunidade ou arquive o que não for comercial.'}
+        </p>
+      {/if}
+
+      {#if hasMailbox && (mailbox?.unavailable || (form?.action === 'refresh' && 'error' in form))}
+        <p class="notice issue" role="alert">
+          <CircleAlert size={16} /> Alguns emails podem estar em falta. Volte a atualizar para os receber.
+        </p>
+      {:else if mailbox?.partial}
+        <p class="notice" role="status">
+          Há mais conversas a carregar. Atualize o email para continuar.
+        </p>
+      {:else if syncing || (synced && form?.action === 'refresh')}
+        <span class="sr-only" role="status"
+          >{syncing ? 'A atualizar o email' : 'Email atualizado.'}</span
+        >
+      {/if}
+      {#if data.outcome === 'archive' && box && !data.archived}
+        <div class="notice" role="status">
+          <Check size={16} /> Conversa arquivada. <a href={root + '?caixa=arquivo'}>Ver arquivo</a>
         </div>
       {/if}
-      {#if data.list.page > 1 || data.list.page < pages}
+
+      <div class="refine" class:filtered={!!priority}>
+        {#if reading}
+          <select
+            aria-label="Ver fila"
+            class="compact-filters"
+            value={box ? folder : data.filter}
+            onchange={(e) => {
+              const value = e.currentTarget.value;
+              // A draft guard can cancel this navigation. Keep the actual filter visible.
+              e.currentTarget.value = box ? folder : data.filter;
+              void goto(
+                value === 'arquivo' || value === 'entrada'
+                  ? linkFor(root, data.filter, 1, box ? q : '', value)
+                  : linkFor(root, value as OpportunityFilter, 1, box ? '' : q),
+              );
+            }}
+          >
+            {#each [...tabs, ...priorities] as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+            <option value="entrada">{box ? 'Entrada' : 'Emails por associar'}</option>
+            {#if hasMailbox}<option value="arquivo">Arquivo</option>{/if}
+          </select>
+        {:else if box && hasMailbox}
+          <nav class="tabs" aria-label="Filtrar emails">
+            <a
+              href={linkFor(root, data.filter, 1, q, 'entrada')}
+              aria-current={!data.archived ? 'page' : undefined}>Entrada</a
+            >
+            <a
+              href={linkFor(root, data.filter, 1, q, 'arquivo')}
+              aria-current={data.archived ? 'page' : undefined}
+            >
+              <Archive size={15} aria-hidden="true" /> Arquivo
+            </a>
+          </nav>
+        {:else if !box}
+          <nav class="tabs" aria-label="Filtrar oportunidades">
+            {#each tabs as tab}
+              <a
+                href={href(tab.value)}
+                aria-current={data.filter === tab.value ? 'page' : undefined}
+                data-sveltekit-keepfocus>{tab.label}</a
+              >
+            {/each}
+          </nav>
+        {/if}
+        {#if !box || hasMailbox}
+          <p class="count" aria-live="polite" aria-atomic="true">
+            {#if priority && !reading && !box}
+              <a href={href('abertas')} aria-label="Retirar filtro"
+                >{priority.label}<X size={14} /></a
+              >
+            {/if}
+            <span>{count}</span>
+          </p>
+        {/if}
+      </div>
+      {#if pending}<span class="sr-only" role="status">A abrir…</span>{/if}
+      <div class="queue-scroll" bind:this={queueScroll}>
+        {#if view.items.length}
+          <QueueRows
+            list={data.list}
+            inbox={box}
+            {active}
+            href={select}
+            outgoing={data.options.email.outgoing}
+          />
+        {:else}
+          <QueueEmpty
+            filter={data.filter}
+            search={q}
+            reset={href(data.filter, 1, undefined, view.page > 1 ? q : '')}
+            inbox={!!box}
+            configured={hasMailbox}
+            unavailable={!!mailbox?.unavailable}
+            waiting={mailbox?.waiting}
+            {admin}
+            archived={!!data.archived}
+            outsidePage={view.page > 1}
+          />
+        {/if}
+      </div>
+      {#if view.page > 1 || view.page < pages}
         <nav class="pagination" aria-label="Páginas de oportunidades">
-          {#if data.list.page > 1}<a href={href(data.filter, data.list.page - 1)}>Anterior</a>{/if}
-          <span>Página {data.list.page} de {Math.max(1, pages)}</span>
-          {#if data.list.page < pages}<a href={href(data.filter, data.list.page + 1)}>Seguinte</a
-            >{/if}
+          {#if view.page > 1}<a href={href(data.filter, view.page - 1)}>Anterior</a>{/if}
+          <span>Página {view.page} de {Math.max(1, pages)}</span>
+          {#if view.page < pages}<a href={href(data.filter, view.page + 1)}>Seguinte</a>{/if}
         </nav>
       {/if}
     </section>
 
-    {#if data.selected}
-      {#key data.selected.id}
-        <OpportunityConversation
-          item={data.selected}
-          options={data.options}
-          {back}
-          {detail}
-          {form}
-          draftId={data.draftId}
-          vehicles={data.vehicles}
-          vehicleQuery={data.vehicleQuery}
-          history={data.history}
-          startReply={data.startReply}
-        />
-      {/key}
+    {#if reading}
+      <div class="reader" bind:this={reader} tabindex="-1">
+        <nav class="stepper" aria-label={box ? 'Percorrer emails' : 'Percorrer pedidos'}>
+          <a
+            class="back"
+            href={direct && lastRequests !== root ? lastRequests : back}
+            aria-label={box ? 'Voltar à lista de emails' : 'Lista de oportunidades'}
+          >
+            <ArrowLeft size={17} aria-hidden="true" />{box
+              ? data.archived
+                ? 'Arquivo'
+                : 'Lista de emails'
+              : 'Pedidos'}
+          </a>
+          {#if view.total > 0}
+            <span class="step-count" title={count}
+              >{position >= 0
+                ? (view.page - 1) * view.pageSize + position + 1 + ' de ' + view.total
+                : 'Fora da fila'}</span
+            >
+            {#if before}
+              <a
+                class="icon"
+                aria-label={box ? 'Email anterior' : 'Pedido anterior'}
+                href={select(before.id)}><ChevronLeft size={18} /></a
+              >
+            {:else if view.page > 1}
+              <a class="icon" aria-label="Página anterior" href={href(data.filter, view.page - 1)}
+                ><ChevronLeft size={18} /></a
+              >
+            {/if}
+            {#if after}
+              <a
+                class="next"
+                aria-label={box ? 'Email seguinte' : 'Pedido seguinte'}
+                href={select(after.id)}>Seguinte<ChevronRight size={17} /></a
+              >
+            {:else if view.page < pages}
+              <a class="next" href={href(data.filter, view.page + 1)}
+                >Página seguinte<ChevronRight size={17} /></a
+              >
+            {/if}
+          {/if}
+        </nav>
+        {#if box?.selected}
+          {#key box.selected.id}
+            <InboxReview item={box.selected} {detail} {form} />
+          {/key}
+        {:else if data.selected}
+          {#key data.selected.id}
+            <OpportunityConversation
+              item={data.selected}
+              options={data.options}
+              {detail}
+              {form}
+              draftId={data.draftId}
+              vehicles={data.vehicles}
+              vehicleQuery={data.vehicleQuery}
+              history={data.history}
+              startReply={data.startReply}
+              activity={data.activity}
+              outcome={data.outcome}
+              inboxWaiting={mailbox?.waiting}
+            />
+          {/key}
+        {/if}
+      </div>
     {/if}
   </div>
 </section>
 
 <style>
   .workspace {
+    color: var(--color-text);
     min-width: 0;
-    padding-block: 32px 48px;
     container: opportunities / inline-size;
+    padding-block: 28px 56px;
   }
-  .page-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 24px;
+  .workspace.reading {
+    padding-block-start: 18px;
+  }
+  .workspace-layout,
+  .queue,
+  .reader,
+  .queue-scroll {
+    min-width: 0;
   }
   .reading .workspace-layout {
     display: grid;
-    grid-template-columns: minmax(276px, 1fr) minmax(0, 2fr);
+    grid-template-columns: clamp(258px, 25.5%, 350px) minmax(0, 1fr);
+    gap: clamp(22px, 2.1vw, 38px);
     align-items: start;
-    gap: clamp(16px, 2vw, 24px);
   }
   .queue {
-    min-width: 0;
-    background: var(--color-bg-elevated);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-panel, 0.85rem);
+    container: queue / inline-size;
   }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 16px 16px 8px;
+  .reader {
+    outline: none;
+    container: reader / inline-size;
   }
-  .filters a {
-    display: grid;
-    place-items: center;
-    min-height: 44px;
-    padding: 6px 12px;
-    border-radius: 0.45rem;
-    color: var(--color-text-muted);
-    font-weight: 600;
-    font-size: 14px;
-  }
-  .filters a[aria-current],
-  .filters a:hover {
-    background: color-mix(in srgb, var(--color-text) 8%, transparent);
-    color: var(--color-text);
-  }
-  .count {
-    margin: 0;
-    padding: 4px 20px 12px;
-    font-size: 14px;
-    color: var(--color-text-muted);
-  }
-  .queue-list {
-    display: grid;
-    gap: 4px;
-    list-style: none;
-    padding: 6px 8px 8px;
-    margin: 0;
-    border-top: 1px solid var(--color-border);
-  }
-  .queue-item {
+  .page-heading,
+  .search,
+  .tools,
+  .tabs,
+  .tabs a,
+  .home,
+  .icon,
+  .stepper,
+  .stepper a,
+  .notice,
+  .count,
+  .count a,
+  .pagination,
+  .pagination a,
+  .refine,
+  .search a,
+  .search button {
     display: flex;
     align-items: center;
-    color: var(--color-text);
+  }
+  .page-heading {
     gap: 12px;
-    padding: 16px 16px 16px 18px;
-    border: 1px solid var(--color-border);
-    border-inline-start: 3px solid transparent;
-    border-radius: var(--radius-card);
-    overflow-wrap: anywhere;
+    margin-bottom: 26px;
+    flex-wrap: wrap;
   }
-  @media (hover: hover) and (pointer: fine) {
-    .queue-item:hover {
-      background: color-mix(in srgb, var(--color-red) 6%, transparent);
-    }
+  .page-heading :global(h1) {
+    margin-inline-end: auto;
   }
-  .queue-item:focus-visible,
-  .filters a:focus-visible {
-    outline: 2px solid var(--color-text-muted);
-    outline-offset: -2px;
+  .tools {
+    gap: 5px;
+    color: var(--color-text-muted);
   }
-  .queue-item[aria-current] {
-    background: color-mix(in srgb, var(--color-red) 9%, transparent);
-    border-inline-start-color: var(--color-red);
+  .icon,
+  .stepper a,
+  .home,
+  .pagination a,
+  .count a {
+    flex: none;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    font-weight: 550;
+    gap: 8px;
+    border-radius: var(--radius-btn);
   }
-  .item-body {
-    display: flex;
-    flex-direction: column;
+  .icon {
+    padding-inline: 10px;
+  }
+  .settings {
+    padding-inline: 12px;
+  }
+  .home {
+    padding-inline: 6px 10px;
+    width: fit-content;
+    margin: -8px 0 6px -6px;
+  }
+  .page-heading .icon:hover,
+  .stepper a:hover,
+  .pagination a:hover,
+  .count a:hover,
+  .home:hover {
+    color: var(--color-text);
+    background: var(--color-interaction-hover);
+  }
+  .search {
+    width: clamp(240px, 31cqi, 370px);
+    position: relative;
+    background: var(--color-bg-1);
+    color: var(--color-text-muted);
+    border-radius: var(--crm-field-radius);
+    border: 1px solid var(--color-border-strong);
+  }
+  .search:focus-within {
+    box-shadow: var(--crm-field-ring);
+    border-color: var(--color-text-muted);
+  }
+  .search button,
+  .search a {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 42px;
+    border-radius: var(--radius-btn);
+  }
+  .search button:hover,
+  .search a:hover {
+    color: var(--color-text);
+  }
+  .search input {
+    display: block;
     min-width: 0;
     flex: 1;
+    padding-right: 10px;
+    font-size: var(--crm-field-text-size);
+    color: var(--color-text);
+    background: none;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    height: 42px;
   }
-  .item-row,
-  .item-status {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 5px 9px;
+  .search input::placeholder {
+    color: var(--color-text-faint);
+    opacity: 1;
   }
-  .item-row {
+  .search:has(a) input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .refine {
     justify-content: space-between;
-  }
-  .item-row strong {
-    font-size: 17px;
-  }
-  .item-row time,
-  .item-meta {
-    font-size: 13px;
-    color: var(--color-text-muted);
-  }
-  .item-meta {
-    display: flex;
+    gap: 4px 12px;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
+    margin: 23px 0 15px;
   }
-  .item-owner {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
+  .refine:empty {
+    display: none;
+  }
+  .tabs {
+    gap: clamp(18px, 2.4cqi, 40px);
+    max-width: 100%;
+  }
+  .tabs a {
+    position: relative;
     gap: 6px;
+    min-height: 44px;
+    color: var(--color-text-muted);
+    font: 650 17px/1.2 var(--font-display);
   }
-  .subject {
-    font-size: 15px;
-    margin: 3px 0 5px;
+  .tabs a[aria-current],
+  .tabs a:hover {
+    color: var(--color-text);
   }
-  .item-status {
-    margin-top: 9px;
+  .tabs a::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background-color: var(--color-red);
+    scale: 0 1;
+    transform-origin: left;
+  }
+  .tabs a[aria-current]::after {
+    scale: 1;
+  }
+  .count,
+  .pagination,
+  .stepper {
     font-size: 13px;
-    font-weight: 650;
-  }
-  .stage {
-    border: 1px solid var(--color-border-strong);
-    border-radius: 2rem;
-    padding: 2px 8px;
-  }
-  .attention,
-  .reply {
-    display: inline-flex;
-    gap: 0.26rem;
-    align-items: center;
-  }
-  .attention {
-    color: var(--color-danger);
-  }
-  .no-contact {
+    font-weight: 500;
+    line-height: 1.35;
     color: var(--color-text-muted);
   }
-  .reply {
-    color: var(--color-info);
+  .count {
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  .reply span {
-    height: 0.38rem;
-    width: 0.38rem;
-    border-radius: 100%;
-    background: currentColor;
-  }
-  .queue-item :global(.item-chevron) {
-    color: var(--color-text-muted);
-    flex: none;
-  }
-  .empty {
-    color: var(--color-text-muted);
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    text-align: center;
-    padding: 24px;
-    gap: 10px;
-    min-height: 200px;
-    border-top: 1px solid var(--color-border);
-    font-size: 16px;
-  }
-  .empty a,
-  .pagination a {
-    text-decoration: underline;
-    text-underline-offset: 0.2rem;
+  .count a {
+    padding-inline: 12px;
+    background: var(--color-bg-2);
+    color: var(--color-text);
   }
   .pagination {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.55rem 1rem;
     justify-content: center;
-    align-items: center;
-    min-height: 3rem;
-    padding: 0.4rem;
-    border-top: 1px solid var(--color-border);
+    gap: 10px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+  }
+  .pagination a {
+    padding-inline: 12px;
+    color: var(--color-text);
+  }
+  .stepper {
+    min-height: 44px;
+    gap: 4px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .stepper a {
+    padding-inline: 10px;
+  }
+  .stepper .back {
+    margin-inline: -10px auto;
+    color: var(--color-text);
+  }
+  .stepper .next {
+    margin-inline-end: -7px;
+    color: var(--color-text);
+    gap: 4px;
+  }
+  .step-count {
+    margin-inline-end: 6px;
+  }
+  .queue-scroll {
+    overflow-anchor: none;
+    padding: 4px;
+    margin: -4px;
+  }
+  .compact-filters {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    padding-left: 9px;
     font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text);
+    background-color: transparent;
+    border-radius: var(--radius-btn);
+    border: 1px solid var(--color-border);
   }
-  @container opportunities (min-width: 760px) {
-    .workspace:not(.reading) .item-body {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
-      align-items: center;
-      gap: 12px 20px;
-    }
-    .workspace:not(.reading) :is(.item-row, .item-meta) {
-      display: grid;
-      gap: 3px;
-    }
-    .workspace:not(.reading) :is(.subject, .item-status) {
-      margin: 0;
+  .intro,
+  .notice {
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .intro {
+    margin: -8px 0 16px;
+    max-width: 66ch;
+  }
+  .notice {
+    margin: 12px 0;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .notice.issue {
+    color: var(--color-warning);
+  }
+  .notice a {
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .reading .page-heading {
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+  .rail-title {
+    margin-inline-end: auto;
+    font: 800 24px/1.12 var(--font-display);
+    letter-spacing: -0.02em;
+    color: var(--color-text);
+  }
+  .reading .settings span {
+    display: none;
+  }
+  .reading .search {
+    order: 4;
+    width: 100%;
+  }
+  .reading .tools {
+    gap: 0;
+  }
+  .reading .refine {
+    margin: 10px 0 12px;
+  }
+  .reading .count {
+    font-size: 12px;
+  }
+  .reading .queue-scroll {
+    max-height: max(210px, calc(100dvh - 327px));
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .reading .queue[aria-busy='true'] .queue-scroll {
+    cursor: progress;
+  }
+  .queue[aria-busy='true'] .refine {
+    position: relative;
+  }
+  .queue[aria-busy='true'] .refine::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--color-red);
+  }
+  :global(.main-area:has(.workspace .reader)),
+  :global(body:has(.workspace .reader)) {
+    overflow-x: clip;
+  }
+  @media (min-width: 768px) and (pointer: fine) {
+    .queue-scroll {
+      max-height: max(215px, calc(100dvh - 322px));
+      overflow: auto;
+      overscroll-behavior-y: contain;
     }
   }
-  @container opportunities (max-width: 799px) {
+  @media (min-width: 768px) {
+    :global(body:has(.qt-bubble)) .workspace {
+      padding-inline-end: clamp(0px, 810px - 50%, 68px);
+    }
+    .reading .queue {
+      position: sticky;
+      top: 16px;
+    }
+  }
+  @container opportunities (max-width:799px) {
     .reading .workspace-layout {
       display: block;
     }
-    .reading .queue,
-    .reading .page-heading {
+    .reading .queue {
       display: none;
+    }
+    .stepper {
+      margin-bottom: 6px;
+    }
+  }
+  @container queue (max-width:769px) {
+    .settings span {
+      display: none;
+    }
+    .tools {
+      gap: 0;
+    }
+    .page-heading {
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+  }
+  @container queue (max-width:630px) {
+    .page-heading {
+      margin-bottom: 15px;
+    }
+    .search {
+      width: 100%;
+      order: 4;
+    }
+    .refine {
+      margin: 14px 0;
+      gap: 6px 12px;
+    }
+    .tabs a {
+      font-size: 16px;
+    }
+    .count {
+      font-size: 12px;
+      gap: 8px;
+    }
+    .refine.filtered .count {
+      width: 100%;
+      justify-content: space-between;
+    }
+    .home {
+      padding-right: 2px;
+      font-size: 13px;
+    }
+  }
+  @container queue (max-width:430px) {
+    .tabs {
+      gap: 16px;
+    }
+    .count {
+      justify-content: space-between;
+    }
+    .count a {
+      font-size: 13px;
+    }
+    .refine:not(.filtered):has(.tabs) .count {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+  }
+  @container queue (max-width:345px) {
+    .page-heading :global(h1),
+    .rail-title {
+      font-size: 22px;
+    }
+
+    .reading .count {
+      font-size: 11px;
+    }
+    .compact-filters {
+      font-size: 13px;
+      flex: 1;
     }
   }
   @media (max-width: 767px) {
     .workspace {
-      padding-block: 18px 24px;
+      padding-block: 14px 24px;
     }
-    .page-heading {
-      margin-bottom: 16px;
+    .workspace.reading {
+      padding-block-start: 5px;
+    }
+    .workspace :global(:is(button, a, input, select, textarea):focus) {
+      scroll-margin-block: 74px 84px;
     }
   }
-  @media (min-width: 768px) and (pointer: fine) {
-    .queue-scroll {
-      max-block-size: max(180px, calc(100dvh - 180px));
-      overflow: auto;
-      overscroll-behavior-y: contain;
-      scrollbar-gutter: stable;
+  @container opportunities (max-width:760px) {
+    /* The compact shell already shows the route title. Keep its only h1 in
+       the accessibility tree and use the first row for the local search. */
+    :global(.main-area:has(.tb-page-title)) .requests :global(h1) {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
+    :global(.main-area:has(.tb-page-title)) .requests .search {
+      order: 0;
+      flex: 1;
+      min-width: 0;
+    }
+    :global(.main-area:has(.tb-page-title)) .requests .search input::placeholder {
+      font-size: 14px;
+    }
+  }
+  @container queue (max-width:330px) {
+    .search input:placeholder-shown {
+      padding-right: 2px;
+    }
+    .search input:placeholder-shown::-webkit-search-cancel-button {
+      display: none;
+    }
+    :global(.main-area:has(.tb-page-title)) .requests .search input::placeholder {
+      font-size: 13px;
+    }
+  }
+  .workspace
+    :global(:is(button, a, input[type='submit'], select, [role='button'], summary):focus-visible) {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
+  .workspace :global([data-crm-press]:not(:disabled, [aria-disabled='true'], [aria-busy='true'])) {
+    box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
+    transition-duration: 45ms;
+  }
+  .workspace :global(.crm-action[data-crm-press]:not(:disabled, [aria-busy='true'])) {
+    box-shadow: inset 0 0 0 100vmax var(--press-tint, var(--color-interaction-active));
   }
   @media (prefers-reduced-motion: no-preference) {
-    .queue-item,
-    .filters a {
-      transition:
-        background-color 140ms,
-        border-color 140ms,
-        color 140ms;
+    .workspace :global(:is(a, button) > svg) {
+      transition: scale 180ms var(--ease-brand);
     }
-    .queue-item :global(.item-chevron) {
-      transition:
-        transform 140ms,
-        color 140ms;
+    .workspace :global([data-crm-press] > svg) {
+      scale: 0.88;
+      transition-duration: 60ms;
     }
-  }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .queue-item:hover :global(.item-chevron) {
-      transform: translateX(2px);
-      color: var(--color-text);
+    .queue[aria-busy='true'] .refine::after {
+      transform-origin: left;
+      animation: loading 1.5s var(--ease-brand) both;
     }
-  }
-  .queue-item:active {
-    background: color-mix(in srgb, var(--color-red) 13%, transparent);
-  }
-  @media (max-width: 385px) {
-    .filters {
-      gap: 0.1rem;
-      padding-inline: 0.5rem;
+    .tabs a::after {
+      transition: scale 0.22s var(--ease-brand);
     }
-    .filters a {
-      padding-inline: 9px;
+    .refresh :global(.spinning) {
+      animation: spin 850ms linear infinite;
+    }
+    .reader,
+    .queue-scroll {
+      animation: arrive 250ms var(--ease-brand);
+    }
+    @keyframes loading {
+      from {
+        scale: 0 1;
+      }
+      to {
+        scale: 0.93 1;
+      }
+    }
+    @keyframes spin {
+      to {
+        rotate: 1turn;
+      }
+    }
+    @keyframes arrive {
+      from {
+        opacity: 0;
+        translate: 0 6px;
+      }
     }
   }
 </style>

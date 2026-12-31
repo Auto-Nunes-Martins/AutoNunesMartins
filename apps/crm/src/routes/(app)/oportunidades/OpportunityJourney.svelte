@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { ArrowLeft, Check, ChevronDown, Flag, X } from 'lucide-svelte';
+  import { Check, ChevronDown, Flag, X } from 'lucide-svelte';
+  import Reveal from './Reveal.svelte';
   import type { OpportunityDetail, OpportunityStage } from '@anm/types';
 
   let {
     item,
     stages,
-    back,
-  }: { item: OpportunityDetail; stages: OpportunityStage[]; back: string } = $props();
+    onStage,
+  }: { item: OpportunityDetail; stages: OpportunityStage[]; onStage: (stage: string) => void } =
+    $props();
   const active = $derived(item.state === 'OPEN');
   const sold = $derived(item.state === 'WON' && !!item.sale && !item.sale.cancelledAt);
   const outcome = $derived(
@@ -69,127 +71,133 @@
                 : 'O registo de venda carece de confirmação.',
     },
   ]);
-  let width = $state(0);
-  const compact = $derived(
-    (width > 0 && width < 520) || stages.length > 4 || stages.some((s) => s.name.length > 26),
-  );
   let expanded = $state(false);
   let inspected = $state<string | null>(null);
   const selected = $derived(steps.find((step) => step.id === inspected));
+  let lastDetail = $state<(typeof steps)[number]>();
+  $effect(() => {
+    if (selected) lastDetail = selected;
+  });
 </script>
 
-<section class="journey" bind:clientWidth={width} aria-label="Percurso comercial">
-  <div class="topline">
-    <span>{active ? 'Etapa atual' : 'Desfecho da oportunidade'}</span>
-    <a class="back" href={back} aria-label="Lista de oportunidades"
-      ><ArrowLeft size={16} />
-      <span>Lista<span class="back-context"> de oportunidades</span></span></a
-    >
-  </div>
+<section class="journey" aria-label="Percurso comercial">
+  <span class="label">{active ? 'Etapa atual' : 'Desfecho da oportunidade'}</span>
   <div class="phase">
     <h3>{active ? item.stage.name : outcome}</h3>
-    {#if compact}<button
-        type="button"
-        class="toggle"
-        aria-expanded={expanded}
-        aria-controls="opportunity-stages"
-        onclick={() => {
-          expanded = !expanded;
-          if (!expanded) inspected = null;
-        }}
-      >
-        {expanded ? 'Recolher' : 'Ver percurso'}
-        <ChevronDown size={17} aria-hidden="true" />
-      </button>{/if}
+    <button
+      type="button"
+      class="toggle"
+      aria-expanded={expanded}
+      aria-controls="opportunity-stages"
+      onclick={() => {
+        expanded = !expanded;
+        if (!expanded) inspected = null;
+      }}
+    >
+      {expanded ? 'Recolher' : 'Ver percurso'}
+      <ChevronDown size={16} aria-hidden="true" />
+    </button>
   </div>
-  <div
-    hidden={compact && !expanded}
-    role="group"
-    aria-label="Etapas comerciais"
-    id="opportunity-stages"
-  >
-    <ol class:compact>
-      {#each steps as step (step.id)}
-        <li
-          aria-current={step.current ? 'step' : undefined}
-          class:current={step.current}
-          class:reached={step.reached}
-          class:sold={sold && step.outcome}
-        >
-          <button
-            type="button"
-            class="step"
-            aria-expanded={inspected === step.id}
-            aria-controls="opportunity-stage-detail"
-            onclick={() => (inspected = inspected === step.id ? null : step.id)}
-            onkeydown={(e) => {
-              if (e.key === 'Escape') inspected = null;
-            }}
+  <Reveal open={expanded} id="opportunity-stages">
+    <div role="group" aria-label="Etapas comerciais">
+      <ol>
+        {#each steps as step (step.id)}
+          <li
+            aria-current={step.current ? 'step' : undefined}
+            class:current={step.current}
+            class:reached={step.reached}
+            class:sold={sold && step.outcome}
           >
-            <span class="marker" aria-hidden="true">
-              {#if step.outcome && !step.reached}{#if active}<Flag size={17} />{:else}<X
-                    size={17}
+            <button
+              type="button"
+              class="step"
+              aria-expanded={inspected === step.id}
+              aria-controls="opportunity-stage-detail"
+              onclick={() => (inspected = inspected === step.id ? null : step.id)}
+              onkeydown={(e) => {
+                if (e.key === 'Escape') inspected = null;
+              }}
+            >
+              <span class="marker" aria-hidden="true">
+                {#if step.outcome && !step.reached}{#if active}<Flag size={17} />{:else}<X
+                      size={17}
+                    />{/if}
+                {:else if step.current && active}<i></i>{:else if step.reached}<Check
+                    size={18}
+                    strokeWidth={2.5}
                   />{/if}
-              {:else if step.current && active}<i></i>{:else if step.reached}<Check
-                  size={18}
-                  strokeWidth={2.5}
-                />{/if}
-            </span>
-            <span>{step.name}<span class="sr-only"> · {step.status}</span></span>
-          </button>
-        </li>
-      {/each}
-    </ol>
-    <div id="opportunity-stage-detail" aria-live="polite">
-      {#if selected}<p><strong>{selected.name}</strong> · {selected.detail}</p>{/if}
+              </span>
+              <span>{step.name}<span class="sr-only"> · {step.status}</span></span>
+            </button>
+          </li>
+        {/each}
+      </ol>
+      <Reveal id="opportunity-stage-detail" open={!!selected}>
+        <p aria-live="polite">
+          <strong>{lastDetail?.name ?? ''}</strong> · {lastDetail?.detail ?? ''}
+        </p>
+        {#if active && lastDetail && !lastDetail.outcome && !lastDetail.current}
+          <button type="button" class="propose" onclick={() => selected && onStage(selected.id)}
+            >Rever mudança para {lastDetail.name}</button
+          >
+        {/if}
+      </Reveal>
+      {#if item.stageProgress?.earlierNames.length}<p>
+          Também registado no histórico · {item.stageProgress.earlierNames.join(' · ')}
+        </p>{/if}
     </div>
-    {#if item.stageProgress?.earlierNames.length}<p>
-        Também registado no histórico · {item.stageProgress.earlierNames.join(' · ')}
-      </p>{/if}
-  </div>
+  </Reveal>
 </section>
 
 <style>
   .journey {
     min-width: 0;
-    padding-block: 0 12px;
   }
-  .topline,
-  .phase {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 12px;
-  }
-  .topline {
+  .label {
+    font-size: 12px;
     color: var(--color-text-muted);
     font-weight: 550;
-    font-size: 15px;
   }
-  .back,
-  .toggle {
+  .phase {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 10px;
+    flex-wrap: wrap;
+  }
+  h3 {
+    font: 700 19px/1.26 var(--font-display);
+    overflow-wrap: anywhere;
+  }
+  .toggle,
+  .propose {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 14px;
+    max-width: 100%;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-radius: var(--radius-btn);
+    margin-inline-start: -8px;
+    color: var(--color-text-muted);
+    text-align: left;
   }
-  .back:hover {
+  .propose {
+    color: var(--color-text);
     text-decoration: underline;
-    text-underline-offset: 0.2em;
+    text-underline-offset: 3px;
+    margin: 0;
   }
-  h3 {
-    font: 720 clamp(28px, 2.4vw, 36px)/1.15 var(--font-display);
-    letter-spacing: -0.02em;
+  .toggle[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
   ol {
-    margin: 18px 0 0;
-    padding: 0;
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
     list-style: none;
+    padding: 0;
+    margin: 6px 0;
   }
   li {
     position: relative;
@@ -198,25 +206,22 @@
   li:not(:last-child)::after {
     content: '';
     position: absolute;
-    inset: 23px 4px auto 42px;
-    border-top: 2px solid var(--color-border-strong);
+    inset: 44px auto -9px 22px;
+    border-left: 2px solid var(--color-border-strong);
     pointer-events: none;
   }
   .step {
-    position: relative;
-    display: grid;
-    align-content: start;
-    justify-items: start;
-    gap: 8px;
     width: 100%;
-    min-height: 78px;
-    height: 100%;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
     text-align: start;
+    padding: 5px 7px;
+    min-height: 54px;
     border-radius: var(--radius-btn);
-    padding: 7px 5px;
-    font: 590 17px/1.3 var(--font-display);
+    font: 600 16px/1.3 var(--font-display);
     color: var(--color-text-muted);
-    box-shadow: none;
     overflow-wrap: anywhere;
   }
   .marker {
@@ -254,71 +259,26 @@
   .step[aria-expanded='true'] {
     background: var(--color-bg-2);
   }
-  .toggle {
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-btn);
-    padding: 6px 12px;
-    font-weight: 600;
-  }
-  .toggle[aria-expanded='true'] :global(svg) {
-    transform: rotate(180deg);
-  }
-  ol.compact {
-    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-    grid-auto-flow: row;
-    gap: 6px 0;
-  }
   p {
     color: var(--color-text-muted);
-    font-size: 15px;
-    margin: 9px 0 0;
+    font-size: 14px;
+    margin-top: 8px;
     line-height: 1.55;
   }
   p strong {
     color: var(--color-text);
   }
-  .back:focus-visible,
-  button:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: -2px;
-  }
-  @media (hover: hover) and (pointer: fine) {
+  @media (hover: hover) {
     button:hover {
-      background: var(--color-interaction-hover);
+      background-color: var(--color-interaction-hover);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
     button {
-      transition: background-color 140ms;
+      transition: background-color 0.14s;
     }
     .toggle :global(svg) {
-      transition: transform 150ms;
-    }
-  }
-  @container detail (max-width:519px) {
-    .back-context {
-      display: none;
-    }
-    .phase {
-      align-items: center;
-    }
-    ol.compact {
-      grid-template-columns: 1fr;
-      gap: 0;
-      margin-top: 12px;
-    }
-    .step {
-      grid-template-columns: 32px minmax(0, 1fr);
-      align-content: center;
-      align-items: center;
-      min-height: 54px;
-      padding: 4px 6px;
-      gap: 12px;
-    }
-    li:not(:last-child)::after {
-      inset: 44px auto -9px 21px;
-      border: 0;
-      border-left: 2px solid var(--color-border-strong);
+      transition: transform 190ms var(--ease-brand);
     }
   }
 </style>

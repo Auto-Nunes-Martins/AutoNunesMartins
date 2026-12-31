@@ -53,7 +53,7 @@ export function createPublicContactRouter(
 ) {
   const router = Router();
   const ready = () =>
-    config.enabled && config.apiKey && config.from && config.to && config.relaySecret && budget;
+    config.enabled && config.relaySecret && budget && (budget.crmOnly || (config.apiKey && config.from && config.to));
   const authorised = (token: string | undefined) => {
     const expected = Buffer.from(config.relaySecret ?? '');
     const actual = Buffer.from(token ?? '');
@@ -91,7 +91,7 @@ export function createPublicContactRouter(
         return;
       }
       const text = `Pedido de contacto — Auto Nunes Martins\n\nNome: ${data.name}\nEmail: ${data.email}\nAssunto: ${data.subject}\nPágina: ${data.page}\n\n${data.message}\n\nUm pedido de visita não constitui um agendamento confirmado. Responda ao cliente para combinar o horário.`;
-      const email = {
+      const email = budget!.crmOnly ? null : {
         from: config.from,
         to: [config.to],
         reply_to: data.email,
@@ -105,7 +105,7 @@ export function createPublicContactRouter(
         reservation = await budget!.reserve(
           req.header('x-contact-client') ?? req.ip ?? 'unknown',
           data.requestId,
-          JSON.stringify(email),
+          JSON.stringify(email ?? [data.name, data.email, data.subject, data.message, data.page]),
           data,
         );
       } catch {
@@ -113,6 +113,10 @@ export function createPublicContactRouter(
         return;
       }
       if (reservation.kind === 'sent') {
+        if (budget!.crmOnly) {
+          cache.clearPrefix('notifications:');
+          cache.clearPrefix('dashboard:');
+        }
         res.status(202).json({ ok: true });
         return;
       }

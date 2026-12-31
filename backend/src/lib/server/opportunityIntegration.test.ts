@@ -343,12 +343,52 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     expect((await invalid.json()).issues[0].path).toEqual(['dueDate']);
     const created = await Promise.all([patch(mainOpportunity, task), patch(mainOpportunity, task)]);
     expect(created.map((r) => r.status).sort()).toEqual([200, 409]);
-    const following = await detail(mainOpportunity);
+    const following = await get<OpportunityDetail>(route + '/' + mainOpportunity, owner.clerkId);
     expect(following).toMatchObject({
       stage: { id: 'contacto' },
       overdue: true,
       nextTask: { title: task.title, assignee: { id: owner.id } },
     });
+    const backlog = await get<OpportunityList>(route + '?filter=abertas&page=1');
+    const [unanswered, late, unassigned] = await Promise.all(
+      ['por-responder', 'atrasadas', 'sem-responsavel'].map((filter) =>
+        get<OpportunityList>(route + '?filter=' + filter),
+      ),
+    );
+    expect(backlog.workload).toEqual({
+      open: backlog.total,
+      reply: unanswered!.total,
+      late: late!.total,
+      unassigned: unassigned!.total,
+    });
+    expect(late!.workload).toEqual(backlog.workload);
+    const notAssigned = owner.clerkId === alice ? bruno : alice;
+    const myLate = await get<OpportunityList>(route + '?filter=atrasadas', owner.clerkId);
+    expect(myLate.items.find((entry) => entry.id === mainOpportunity)).toMatchObject({
+      followUp: { title: task.title, dueDate: new Date(task.dueDate).toISOString() },
+      overdue: true,
+      needsReply: true,
+    });
+    const colleagueList = await get<OpportunityList>(route + '?filter=atrasadas', notAssigned);
+    const colleagueRow = colleagueList.items.find((entry) => entry.id === mainOpportunity);
+    expect(colleagueRow?.overdue).toBe(true);
+    expect(colleagueRow).not.toHaveProperty('followUp');
+    const colleague = await get<OpportunityDetail>(route + '/' + mainOpportunity, notAssigned);
+    expect(colleague.nextTask).toMatchObject({ editable: false, dueDate: null });
+    expect(colleague.nextTask).not.toHaveProperty('id');
+    expect(colleague.nextTask?.title).not.toBe(task.title);
+    const privateActivity = await get<OpportunityDetail>(
+      route + '/' + mainOpportunity + '?vista=atividade',
+      bruno,
+    );
+    expect(privateActivity.events.find((event) => event.kind === 'TASK')).toMatchObject({
+      subject: 'Seguimento registado',
+      source: null,
+    });
+    expect((await get<OpportunityList>(route + '?filter=abertas&page=99')).workload).toEqual(
+      backlog.workload,
+    );
+    expect((await get<OpportunityList>(route + '?q=BMW')).workload).toBeUndefined();
     const taskId = following.nextTask!.id;
     expect(await prisma.task.findUnique({ where: { id: taskId } })).toMatchObject({
       vehicleId: listing,
@@ -376,7 +416,7 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     expect(completed.status, await completed.clone().text()).toBe(200);
     const { spawnedTaskId } = await completed.json();
     expect(spawnedTaskId).toBeTruthy();
-    const next = await detail(mainOpportunity);
+    const next = await get<OpportunityDetail>(route + '/' + mainOpportunity, owner.clerkId);
     expect(next.nextTask?.id).toBe(spawnedTaskId);
     expect(next.events.filter(({ kind }) => kind === 'TASK')).toHaveLength(2);
     expect(
@@ -760,7 +800,12 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
         .status,
     ).toBe(200);
     const advanced = await get<OpportunityDetail>(route + '/' + item!.id + '?vista=conversa');
-    expect(advanced.stageProgress.reachedIds.sort()).toEqual([initial.stage.id, target.id].sort());
+    // Keep the result intact for the later check after closing this lead.
+    expect(advanced.stageProgress.reachedIds).toEqual(
+      stages
+        .filter((stage) => stage.id === initial.stage.id || stage.id === target.id)
+        .map((stage) => stage.id),
+    );
     expect(advanced.stageProgress.reachedIds).not.toContain(stages[1]!.id);
     expect(
       (
@@ -833,7 +878,10 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
       customerId: buyerId,
       vehicleId: listing,
     });
-    expect(await get('/api/sales/' + id)).toMatchObject({ origin: 'WEBSITE', opportunity: { id: mainOpportunity } });
+    expect(await get('/api/sales/' + id)).toMatchObject({
+      origin: 'WEBSITE',
+      opportunity: { id: mainOpportunity },
+    });
     expect(await get('/api/sales?origin=WEBSITE')).toMatchObject({ total: 1, items: [{ id }] });
     expect((await get<{ items: unknown[] }>(matchPath(buyerId))).items).toEqual([]);
     // The same listing and buyer can start a distinct request after closure.
@@ -870,56 +918,117 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     });
     expect(standalone.status, await standalone.clone().text()).toBe(201);
     expect(await get('/api/sales/' + (await standalone.json()).id)).toMatchObject({
-      opportunity: null, origin: 'UNKNOWN',
+      opportunity: null,
+      origin: 'UNKNOWN',
     });
   });
 
   it('records a declared source without an email and can associate a verified conversation after the sale', async () => {
-    const visitor = await prisma.customer.create({ data: {
-      name: 'Cliente presencial', phone: '900000000', nif: '501' + suffix.slice(0, 6).replace(/[^0-9]/g, '8'),
-    } });
-    const display = await prisma.vehicle.create({ data: {
-      brand: 'Marca ' + suffix, model: 'Montra', year: 2020, fuel: 'DIESEL',
-      purchasePrice: 10000, acquisitionDate: new Date(), status: 'AVAILABLE',
-    } });
+    const visitor = await prisma.customer.create({
+      data: {
+        name: 'Cliente presencial',
+        phone: '900000000',
+        nif: '501' + suffix.slice(0, 6).replace(/[^0-9]/g, '8'),
+      },
+    });
+    const display = await prisma.vehicle.create({
+      data: {
+        brand: 'Marca ' + suffix,
+        model: 'Montra',
+        year: 2020,
+        fuel: 'DIESEL',
+        purchasePrice: 10000,
+        acquisitionDate: new Date(),
+        status: 'AVAILABLE',
+      },
+    });
     const visit = await call('/api/sales', 'POST', {
-      customerId: visitor.id, vehicleId: display.id, salePrice: '14000', saleDate: '2026-12-10', origin: 'WEBSITE',
+      customerId: visitor.id,
+      vehicleId: display.id,
+      salePrice: '14000',
+      saleDate: '2026-12-10',
+      origin: 'WEBSITE',
     });
     expect(visit.status, await visit.clone().text()).toBe(201);
     const visitId = (await visit.json()).id;
-    expect(await get('/api/sales/' + visitId)).toMatchObject({ origin: 'WEBSITE', opportunity: null });
-    const body = { customerId: buyerId, vehicleId: listing, salePrice: '15000', saleDate: '2026-12-10', origin: 'WALK_IN' };
-    expect((await call('/api/sales', 'POST', { ...body, origin: 'arbitrary text' })).status).toBe(400);
-    const documents=[{name:'Garantia.pdf',data:Buffer.from('%PDF-1.7 fixture').toString('base64'),warranty:true}];
-    expect((await call('/api/sales','POST',{...body,documents:[{...documents[0],data:'YmFk'}]})).status).toBe(400);
-    const created = await call('/api/sales', 'POST', {...body,documents});
+    expect(await get('/api/sales/' + visitId)).toMatchObject({
+      origin: 'WEBSITE',
+      opportunity: null,
+    });
+    const body = {
+      customerId: buyerId,
+      vehicleId: listing,
+      salePrice: '15000',
+      saleDate: '2026-12-10',
+      origin: 'WALK_IN',
+    };
+    expect((await call('/api/sales', 'POST', { ...body, origin: 'arbitrary text' })).status).toBe(
+      400,
+    );
+    const documents = [
+      {
+        name: 'Garantia.pdf',
+        data: Buffer.from('%PDF-1.7 fixture').toString('base64'),
+        warranty: true,
+      },
+    ];
+    expect(
+      (
+        await call('/api/sales', 'POST', {
+          ...body,
+          documents: [{ ...documents[0], data: 'YmFk' }],
+        })
+      ).status,
+    ).toBe(400);
+    const created = await call('/api/sales', 'POST', { ...body, documents });
     expect(created.status, await created.clone().text()).toBe(201);
     const { id } = await created.json();
-    const archive=await get<{id:string;name:string;warranty:boolean}[]>('/api/sales/files/sale/'+id);
-    expect(archive).toEqual([{id:expect.any(String),name:'Garantia.pdf',warranty:true}]);
-    expect(await get('/api/sales/files/vehicle/'+listing)).toEqual(archive);
-    const downloaded=await call('/api/sales/files/download/'+archive[0]!.id);
+    const archive = await get<{ id: string; name: string; warranty: boolean }[]>(
+      '/api/sales/files/sale/' + id,
+    );
+    expect(archive).toEqual([{ id: expect.any(String), name: 'Garantia.pdf', warranty: true }]);
+    expect(await get('/api/sales/files/vehicle/' + listing)).toEqual(archive);
+    const downloaded = await call('/api/sales/files/download/' + archive[0]!.id);
     expect(await downloaded.text()).toBe('%PDF-1.7 fixture');
     const path = '/api/sales/' + id;
     expect(await get(path)).toMatchObject({ origin: 'WALK_IN', opportunity: null });
     expect(await get('/api/sales?origin=WALK_IN')).toMatchObject({ total: 1, items: [{ id }] });
     const matches = await get<{ items: { id: string; websiteEnquiry: boolean }[] }>(
-      route + '/sale-matches?' + new URLSearchParams({ vehicleId: listing, customerId: buyerId, saleId: id }),
+      route +
+        '/sale-matches?' +
+        new URLSearchParams({ vehicleId: listing, customerId: buyerId, saleId: id }),
     );
     expect(matches.items).toHaveLength(1);
     const candidate = matches.items[0]!;
     expect(candidate.websiteEnquiry).toBe(true);
-    const change = { origin: 'STANDVIRTUAL', opportunityId: candidate.id, expectedOrigin: 'WALK_IN', expectedOpportunityId: null };
-    expect((await call(path + '/attribution', 'PATCH', { ...change, opportunityId: mainOpportunity })).status).toBe(409);
+    const change = {
+      origin: 'STANDVIRTUAL',
+      opportunityId: candidate.id,
+      expectedOrigin: 'WALK_IN',
+      expectedOpportunityId: null,
+    };
+    expect(
+      (await call(path + '/attribution', 'PATCH', { ...change, opportunityId: mainOpportunity }))
+        .status,
+    ).toBe(409);
     expect(await get(path)).toMatchObject({ origin: 'WALK_IN', opportunity: null });
     expect((await call(path + '/attribution', 'PATCH', change)).status).toBe(200);
-    expect(await get(path)).toMatchObject({ origin: 'STANDVIRTUAL', opportunity: { id: candidate.id } });
+    expect(await get(path)).toMatchObject({
+      origin: 'STANDVIRTUAL',
+      opportunity: { id: candidate.id },
+    });
     expect(await detail(candidate.id)).toMatchObject({ state: 'WON', sale: { id } });
     expect((await call(path + '/attribution', 'PATCH', change)).status).toBe(409);
-    expect(await get('/api/sales?origin=STANDVIRTUAL')).toMatchObject({ total: 1, totals: { count: 1 } });
+    expect(await get('/api/sales?origin=STANDVIRTUAL')).toMatchObject({
+      total: 1,
+      totals: { count: 1 },
+    });
     expect(await get('/api/sales?websiteContact=1')).toMatchObject({ total: 1, items: [{ id }] });
     expect(await get('/api/sales?origin=WEBSITE&websiteContact=1')).toMatchObject({ total: 0 });
-    expect(await get('/api/sales?origin=WEBSITE')).toMatchObject({ total: 1, items: [{ id: visitId }] });
+    expect(await get('/api/sales?origin=WEBSITE')).toMatchObject({
+      total: 1,
+      items: [{ id: visitId }],
+    });
     expect(await get('/api/sales?origin=WALK_IN')).toMatchObject({ total: 0 });
   });
 });

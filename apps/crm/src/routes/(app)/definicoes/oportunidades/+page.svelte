@@ -239,7 +239,15 @@
     </section>
   </fieldset>
   <section class="mail" aria-labelledby="commercial-email">
-    <div><h2 id="commercial-email">Email comercial</h2>{#if data.email.standMailbox}<p>{data.email.standMailbox}</p>{/if}</div>
+    <div class="mail-source">
+      <h2 id="commercial-email">Email comercial</h2>
+      {#if data.email.standMailbox}<p>{data.email.standMailbox}</p>{/if}
+      {#if data.email.inbox}
+        <p>As novas conversas do Resend Inboxes entram em <a href={crmPath('/oportunidades?caixa=entrada')}>Por associar</a>. As respostas conhecidas ficam no pedido.</p>
+      {:else}
+        <p>Para receber emails diretos, ligue uma caixa comercial do Resend Inboxes na configuração do servidor.</p>
+      {/if}
+    </div>
     <dl>
       <div><dt>Envio pelo CRM</dt><dd class:ready={data.email.outgoing}>{data.email.outgoing ? 'Configurado' : 'Por configurar'}</dd></div>
       <div><dt>Receção de respostas</dt><dd class:ready={data.email.inboundConfigured}>{data.email.inboundConfigured ? 'Credenciais configuradas' : 'Por configurar'}</dd></div>
@@ -361,6 +369,8 @@
   .row-buttons button:disabled,.add:disabled {opacity:.33}
   .add {margin-top:10px; margin-bottom:-5px;color:var(--color-text)}
   .mail {gap:20px;justify-content:space-between;flex-wrap:wrap}
+  .mail-source {flex:1 1 270px;overflow-wrap:anywhere}
+  .mail-source a {text-decoration:underline;text-underline-offset:3px}
   .mail h2 {font-size:19px}
   .mail p,.mail dd {margin-top:5px}
   dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;width:calc(50% - 9px);min-width:min(100%,345px)}

@@ -14,6 +14,7 @@ import { requireUser, type AuthedRequest } from '../middleware/clerk.js';
 import { daysInStock } from '../lib/domain/stockAging.js';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { ResendInbox } from '../lib/server/opportunityMailbox/resend.js';
 
 const router = Router();
 
@@ -170,6 +171,13 @@ router.get(
       return;
     }
     const actorId = req.user.id;
+    if (res.locals.opportunityInbox) {
+      // The next poll will show new notices even if a slow inbox finishes late.
+      // Keep stock, tasks and existing alerts available during an email outage.
+      void import('../lib/server/opportunityMailbox/sync.js')
+        .then(({ scanMailbox }) => scanMailbox(prisma, new ResendInbox(res.locals.opportunityInbox)))
+        .catch(() => {});
+    }
     const context = z
       .string()
       .regex(/^c[a-z0-9]{24}$/)

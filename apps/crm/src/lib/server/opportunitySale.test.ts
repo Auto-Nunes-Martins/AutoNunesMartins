@@ -35,7 +35,7 @@ const event = (url: string, fields: Record<string, string> = {}) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.vehicle.mockResolvedValue({ id: 'car', status: 'AVAILABLE' });
+  mocks.vehicle.mockResolvedValue({ id: 'car', status: 'AVAILABLE', photos: [] });
   mocks.opportunity.mockResolvedValue({
     id,
     state: 'OPEN',
@@ -55,6 +55,7 @@ it('preselects the matching customer even when outside the initial customer page
     customers: [{ id: 'client', name: 'Cliente fictício' }],
   });
   expect(mocks.customer).toHaveBeenCalledWith(expect.anything(), 'client');
+  expect(mocks.opportunity).toHaveBeenCalledWith(expect.anything(), id, { vista: 'atividade' });
 });
 
 it('uses the ordinary sale flow with no linked opportunity when opened from inventory', async () => {

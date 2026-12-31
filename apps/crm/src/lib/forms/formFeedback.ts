@@ -51,8 +51,25 @@ export function refreshFormFeedback(form: HTMLFormElement) {
   notify(form);
 }
 
-export function hasUnsavedForms() {
-  return [...forms].some(([form, state]) => form.isConnected && snapshot(form) !== state.baseline);
+// A folded composer can retain an in-memory draft after its form unmounts.
+type LocalCheck = (destination?: URL) => boolean;
+const localChecks = new Set<LocalCheck>();
+export function watchLocalChanges(check: LocalCheck) {
+  const prevent = (event: BeforeUnloadEvent) => {
+    if (!check()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  };
+  localChecks.add(check);
+  window.addEventListener('beforeunload', prevent);
+  return () => {
+    localChecks.delete(check);
+    window.removeEventListener('beforeunload', prevent);
+  };
+}
+export function hasUnsavedForms(destination?: URL) {
+  return [...localChecks].some((check) => check(destination)) ||
+    [...forms].some(([form, state]) => form.isConnected && snapshot(form) !== state.baseline);
 }
 
 export function isFormDirty(form: HTMLFormElement) {

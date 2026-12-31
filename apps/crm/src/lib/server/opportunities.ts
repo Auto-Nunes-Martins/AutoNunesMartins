@@ -8,14 +8,31 @@ import type {
   OpportunityOptions,
   OpportunityRouting,
   OpportunitySaleMatch,
+  InboxPage,
+  InboxQuery,
 } from '@anm/types';
 
 type Event = Pick<RequestEvent, 'locals' | 'fetch'>;
 const path = '/api/opportunities';
 
 export const opportunitiesApi = {
-  list: (event: Event, filter: OpportunityFilter, page: number) =>
-    apiJson<OpportunityList>(event, `${path}?filter=${filter}&page=${page}`),
+  list: (event: Event, filter: OpportunityFilter, page: number, q = '') =>
+    apiJson<OpportunityList>(
+      event,
+      `${path}?filter=${filter}&page=${page}` + (q ? '&q=' + encodeURIComponent(q) : ''),
+    ),
+  inbox: (event: Event, query: InboxQuery) =>
+    apiJson<InboxPage>(
+      event,
+      path +
+        '/inbox?' +
+        new URLSearchParams({
+          page: String(query.page),
+          folder: query.folder,
+          q: query.q,
+          ...(query.thread && { thread: query.thread }),
+        }),
+    ),
   options: (event: Event) => apiJson<OpportunityOptions>(event, path + '/options'),
   get: (event: Event, id: string, history: OpportunityHistoryQuery = {}) =>
     apiJson<OpportunityDetail>(
@@ -34,6 +51,8 @@ export const opportunitiesApi = {
   saleMatches: (event: Event, vehicleId: string, customerId: string, saleId?: string) =>
     apiJson<{ items: OpportunitySaleMatch[] }>(
       event,
-      path + '/sale-matches?' + new URLSearchParams({ vehicleId, customerId, ...(saleId && { saleId }) }),
+      path +
+        '/sale-matches?' +
+        new URLSearchParams({ vehicleId, customerId, ...(saleId && { saleId }) }),
     ),
 };

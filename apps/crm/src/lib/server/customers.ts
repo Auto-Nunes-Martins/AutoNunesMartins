@@ -1,4 +1,4 @@
-import type { CustomerCreate, SaleBuyerContact } from '@anm/types';
+import type { CustomerCreate, RelatedOpportunity, SaleBuyerContact } from '@anm/types';
 import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
@@ -56,6 +56,7 @@ export interface CustomerDetailResponse {
   createdAt: string;
   updatedAt: string;
   sales: CustomerDetailSale[];
+  opportunities?: (RelatedOpportunity & { stage: string })[];
 }
 
 export interface CustomerListParams {
@@ -88,8 +89,8 @@ export const customersApi = {
       `/api/customers${toQuery(params as Record<string, unknown>)}`,
     );
   },
-  get(event: Ev, id: string): Promise<CustomerDetailResponse> {
-    return apiJson<CustomerDetailResponse>(event, `/api/customers/${id}`);
+  get(event: Ev, id: string, withOpportunities = false): Promise<CustomerDetailResponse> {
+    return apiJson<CustomerDetailResponse>(event, `/api/customers/${id}` + (withOpportunities ? '?opportunities=1' : ''));
   },
   create(event: Ev, body: CustomerCreate): Promise<{ id: string }> {
     return apiJson(event, '/api/customers', { method: 'POST', body: JSON.stringify(body) });

@@ -4,6 +4,7 @@
   import { crmPath } from '$lib/paths';
   interface Item {
     opportunityId?: string;
+    inboxThreadId?: string;
     draftKey?: string | null;
     id: string;
     name: string;
@@ -35,7 +36,7 @@
   }
 </script>
 
-<section class="contacts" aria-label="Contactos do site">
+<section class="contacts" aria-label={items.some((item) => item.inboxThreadId) ? 'Contactos do site e por email' : 'Contactos do site'}>
   <ul>
     {#each items as item (item.id)}
       {@const instant = new Date(item.createdAt)}
@@ -65,9 +66,12 @@
             <div class="primary swipe-copy">
               <a draggable="false" onclick={onNavigate}
                 href={item.opportunityId
-                  ? crmPath('/oportunidades?id=' + encodeURIComponent(item.opportunityId))
+                  ? crmPath('/oportunidades?id=' + encodeURIComponent(item.opportunityId) +
+                    (item.inboxThreadId ? '&conversa=' + encodeURIComponent(item.inboxThreadId) + '#history-title' : ''))
+                  : item.inboxThreadId
+                    ? crmPath('/oportunidades?caixa=entrada&email=' + encodeURIComponent(item.inboxThreadId))
                   : crmPath('/tarefas/nova?' + (item.draftKey ? 'contacto=' + encodeURIComponent(item.draftKey) : 'aviso=' + encodeURIComponent(item.id)))}>
-                {item.opportunityId ? 'Abrir oportunidade' : 'Criar tarefa'}
+                {item.opportunityId ? 'Abrir oportunidade' : item.inboxThreadId ? 'Rever email' : 'Criar tarefa'}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
               <button type="button" class="seen swipe-fade" inert={open} disabled={!!deletingId}

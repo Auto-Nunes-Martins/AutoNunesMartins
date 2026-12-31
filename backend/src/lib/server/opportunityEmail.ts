@@ -4,6 +4,8 @@ import type { OpportunityEmailDraft } from '@anm/types';
 import { descriptionText, RICH_DESCRIPTION_PREFIX } from '@anm/types';
 import { z } from 'zod';
 import { buyerAddress } from './opportunityIntake.js';
+import type { InboxConfig } from './opportunityMailbox/resend.js';
+import { refreshReplyFlag } from './opportunityMailbox/pending.js';
 import {
   correspondenceKinds,
   lockOpportunity,
@@ -12,6 +14,7 @@ import {
 } from './opportunityService.js';
 
 export interface OpportunityMailConfig {
+  inbox?: InboxConfig;
   enabled: boolean;
   sendKey?: string;
   receivingKey?: string;
@@ -22,13 +25,21 @@ export interface OpportunityMailConfig {
   webhookSecret?: string;
 }
 
-export const mailCapabilities = (config: OpportunityMailConfig) => ({
-  outgoing: Boolean(config.enabled && config.sendKey && config.from && config.standMailbox),
-  inboundConfigured: Boolean(
-    config.inboundDomain && config.receivingKey && config.replySecret && config.webhookSecret,
-  ),
-  standMailbox: config.standMailbox ?? null,
-});
+export const mailCapabilities = (config: OpportunityMailConfig) =>
+  config.inbox
+    ? {
+        inbox: true,
+        outgoing: config.enabled,
+        inboundConfigured: true,
+        standMailbox: config.inbox.address,
+      }
+    : {
+        outgoing: Boolean(config.enabled && config.sendKey && config.from && config.standMailbox),
+        inboundConfigured: Boolean(
+          config.inboundDomain && config.receivingKey && config.replySecret && config.webhookSecret,
+        ),
+        standMailbox: config.standMailbox ?? null,
+      };
 
 const resendId = z.string().uuid();
 const api = 'https://api.resend.com/emails';
@@ -123,7 +134,7 @@ function matchReplyAddress(config: OpportunityMailConfig, recipients: string[]) 
   return matching.size === 1 ? [...matching][0] : undefined;
 }
 
-async function clearReplyFlag(
+export async function clearReplyFlag(
   tx: Prisma.TransactionClient,
   opportunityId: string,
   since: Date,
@@ -330,6 +341,7 @@ export const resendEventSchema = z.object({
   created_at: z.string().datetime({ offset: true }),
   data: z.object({
     email_id: resendId,
+    inbox_id: z.string().uuid().optional(),
     to: z.array(z.string().max(320)).max(100).default([]),
     from: z.string().max(320).optional(),
     subject: z.string().optional(),
@@ -347,32 +359,74 @@ const outboundEvents = new Map<string, OpportunityEmailStatus>([
   ['email.suppressed', 'FAILED'],
 ]);
 
-async function trackOutbound(db: PrismaClient, event: ResendEvent) {
+async function trackOutbound(db: PrismaClient, event: ResendEvent, inbox?: InboxConfig) {
   const status = outboundEvents.get(event.type);
   if (!status) return;
   const data = event.data;
   const tagged = resendId.safeParse(data.tags?.crm_opportunity_message);
+  const recipient = data.to.length === 1 ? emailSender(data.to[0])?.email : null;
+  const from = emailSender(data.from)?.email;
+  // Only legacy sends support the CRM tag. Inboxes sends require the exact
+  // provider ID returned by the draft or reply endpoint.
   const known = await db.opportunityEvent.findFirst({
     where: {
       kind: 'OUTBOUND_EMAIL',
-      OR: [{ providerId: data.email_id }, ...(tagged.success ? [{ id: tagged.data }] : [])],
+      OR: [
+        { providerId: data.email_id },
+        ...(tagged.success ? [{ id: tagged.data, inboxId: null }] : []),
+      ],
     },
     select: { id: true, opportunityId: true },
   });
-  if (!known) return;
+  if (!known) {
+    // A delivery or bounce can precede the HTTP send acknowledgement. A
+    // pending send to this address only warrants a retry, never a match.
+    if (
+      inbox &&
+      recipient &&
+      (from === inbox.address || (!data.from && data.inbox_id === inbox.id))
+    ) {
+      const inFlight = await db.opportunityEvent.findFirst({
+        where: {
+          inboxId: inbox.id,
+          kind: 'OUTBOUND_EMAIL',
+          opportunity: { buyerEmail: recipient },
+          OR: [
+            { providerId: data.email_id },
+            {
+              emailStatus: 'PENDING',
+              providerId: null,
+              createdAt: { gt: new Date(Date.now() - 60000) },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      if (inFlight) throw new Error('Pending inbox acknowledgement');
+    }
+    return;
+  }
 
   await db.$transaction(async (tx) => {
     const item = await lockOpportunity(tx, known.opportunityId);
     const entry = await tx.opportunityEvent.findUniqueOrThrow({ where: { id: known.id } });
     if (
-      !data.to.some((email) => buyerAddress(email) === item.buyerEmail) ||
+      (entry.inboxId &&
+        (entry.inboxId !== inbox?.id ||
+          !recipient ||
+          recipient !== item.buyerEmail ||
+          (data.from && from !== inbox.address))) ||
+      (!entry.inboxId && !data.to.some((email) => buyerAddress(email) === item.buyerEmail)) ||
       (entry.providerId && entry.providerId !== data.email_id)
     )
       return;
     const occurred = new Date(event.created_at);
     const messageId = internetId.safeParse(data.message_id);
     if (
-      (entry.statusAt && entry.statusAt >= occurred) ||
+      (entry.statusAt &&
+        (entry.statusAt > occurred ||
+          (entry.statusAt.getTime() === occurred.getTime() &&
+            (entry.emailStatus !== 'ACCEPTED' || status === 'ACCEPTED')))) ||
       (status === 'ACCEPTED' && ['DELIVERED', 'FAILED'].includes(entry.emailStatus ?? ''))
     ) {
       if (!entry.internetId && messageId.success)
@@ -391,7 +445,14 @@ async function trackOutbound(db: PrismaClient, event: ResendEvent) {
         internetId: !entry.internetId && messageId.success ? messageId.data : undefined,
       },
     });
-    if (status !== 'FAILED')
+    if (entry.inboxId) {
+      await refreshReplyFlag(tx, item.id);
+      if (status === 'FAILED' && item.state === 'OPEN')
+        await tx.opportunity.updateMany({
+          where: { id: item.id, needsReply: true, lastActivity: { lt: occurred } },
+          data: { lastActivity: occurred },
+        });
+    } else if (status !== 'FAILED')
       await clearReplyFlag(tx, item.id, entry.createdAt, entry.replyToEventId);
     else if (
       item.state === 'OPEN' &&
@@ -441,7 +502,8 @@ export async function processOpportunityEmailEvent(
   event: ResendEvent,
   request: typeof fetch = fetch,
 ) {
-  if (event.type !== 'email.received') return trackOutbound(db, event);
+  if (event.type !== 'email.received') return trackOutbound(db, event, config.inbox);
+  if (config.inbox) return;
   if (!mailCapabilities(config).inboundConfigured) return;
   const data = event.data;
   const id = matchReplyAddress(config, data.to);

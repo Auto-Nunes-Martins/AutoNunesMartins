@@ -73,7 +73,7 @@
       void protectAndLeave();
       return;
     }
-    if (hasUnsavedForms()) {
+    if (hasUnsavedForms(navigation.to?.url)) {
       destination = deferDeparture(navigation);
       automaticFailure = false;
       open = true;

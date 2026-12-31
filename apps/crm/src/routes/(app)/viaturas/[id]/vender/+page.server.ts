@@ -20,7 +20,10 @@ export const load: PageServerLoad = async (event) => {
     }
     // Pre-load customers for the picker. Cap at 200 — fine for a small dealership.
     const opportunityId = event.url.searchParams.get('oportunidade');
-    const opportunity = opportunityId ? await opportunitiesApi.get(event, opportunityId) : null;
+    // The sale only needs the commercial context. Do not fetch the mailbox here.
+    const opportunity = opportunityId
+      ? await opportunitiesApi.get(event, opportunityId, { vista: 'atividade' })
+      : null;
     if (opportunity && (opportunity.state !== 'OPEN' || opportunity.vehicle?.id !== vehicle.id))
       throw redirect(303, crmPath('/oportunidades?id=' + opportunity.id));
     const customers = await customersApi.list(event, {

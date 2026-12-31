@@ -17,6 +17,7 @@ export type ContactReservation =
   | { kind: 'limited'; retryAfter: number }
   | { kind: 'conflict' };
 export interface ContactBudgetStore {
+  readonly crmOnly?: boolean;
   reserve(
     visitor: string, requestId: string, payload: string, enquiry?: ContactEmailData,
   ): Promise<ContactReservation>;
@@ -45,12 +46,15 @@ export function createContactBudgetStore(
   secret: string,
   limits: ContactLimits,
   recordEnquiry?: (tx: BudgetQuery, key: string, payloadHash: string, enquiry: ContactEmailData) => Promise<void>,
+  crmOnly = false,
 ): ContactBudgetStore {
+  if (crmOnly && !recordEnquiry) throw new Error('CRM intake requires a durable opportunity recorder.');
   const digest = (scope: string, value: string) =>
     createHmac('sha256', secret)
       .update(scope + ':' + value)
       .digest('hex');
   return {
+    crmOnly,
     reserve(visitor, requestId, payload, enquiry) {
       const key = digest('request', requestId);
       const payloadHash = digest('payload', payload);
@@ -176,6 +180,14 @@ export function createContactBudgetStore(
           ],
         );
         if (enquiry && recordEnquiry) await recordEnquiry(tx, key, payloadHash, enquiry);
+        if (crmOnly) {
+          if (!enquiry) throw new Error('Missing enquiry.');
+          // Receipt and notification are committed together. Forwarding to the
+          // connected inbox would create a duplicate lead with the stand as buyer.
+          await tx.query(`UPDATE "ContactSendAttempt" SET "status"='sent',
+            "leaseUntil"=clock_timestamp() WHERE "key"=$1`, [key]);
+          return { kind: 'sent' };
+        }
         return { kind: 'send', key, token };
       });
     },

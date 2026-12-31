@@ -20,6 +20,43 @@ type OpportunityMessage = Pick<ContactEmailData, 'name' | 'subject'> & {
   page?: string;
 };
 
+/** Use the same assignment rules for forms and for a confirmed inbox enquiry. */
+export async function initialAssignment(tx: BudgetQuery, historical = false) {
+  const [routing] = await tx.query<{
+    mode: string;
+    sellers: string[];
+    paused: string[];
+    lastSellerId: string | null;
+  }>(`SELECT * FROM "OpportunityRouting" WHERE "id"='team' FOR UPDATE`);
+  if (!routing) throw new Error('Opportunity routing was not initialized');
+  const [stage] = await tx.query<{ id: string }>(
+    'SELECT "id" FROM "OpportunityStage" ORDER BY "position", "id" LIMIT 1',
+  );
+  if (!stage) throw new Error('Opportunity stages were not initialized');
+
+  let ownerId: string | null = null;
+  if (!historical && routing.mode !== 'manual') {
+    const active = await tx.query<{ id: string }>(
+      'SELECT "id" FROM "User" WHERE "id"=ANY($1::text[]) AND "deactivatedAt" IS NULL FOR SHARE',
+      [routing.sellers],
+    );
+    const eligible = new Set(
+      active.map(({ id }) => id).filter((id) => !routing.paused.includes(id)),
+    );
+    const next =
+      routing.mode === 'rotation' ? routing.sellers.indexOf(routing.lastSellerId ?? '') + 1 : 0;
+    ownerId =
+      [...routing.sellers.slice(next), ...routing.sellers.slice(0, next)].find((seller) =>
+        eligible.has(seller),
+      ) ?? null;
+    if (routing.mode === 'rotation' && ownerId)
+      await tx.query(`UPDATE "OpportunityRouting" SET "lastSellerId"=$1 WHERE "id"='team'`, [
+        ownerId,
+      ]);
+  }
+  return { ownerId, stage };
+}
+
 /** The caller serializes receipts with the contact budget lock, even during recovery. */
 export async function persistOpportunityMessage(
   tx: BudgetQuery,
@@ -46,8 +83,8 @@ export async function persistOpportunityMessage(
     : [];
   const [open] =
     vehicle && buyerEmail
-      ? await tx.query<{ id: string }>(
-          `SELECT "id" FROM "Opportunity" WHERE "vehicleId"=$1 AND "buyerEmail"=$2 AND "state"='OPEN'
+      ? await tx.query<{ id: string; customerId: string | null }>(
+          `SELECT "id","customerId" FROM "Opportunity" WHERE "vehicleId"=$1 AND "buyerEmail"=$2 AND "state"='OPEN'
          FOR UPDATE`,
           [vehicle.id, buyerEmail],
         )
@@ -64,38 +101,7 @@ export async function persistOpportunityMessage(
       [id, createdAt],
     );
   } else {
-    const [routing] = await tx.query<{
-      mode: string;
-      sellers: string[];
-      paused: string[];
-      lastSellerId: string | null;
-    }>(`SELECT * FROM "OpportunityRouting" WHERE "id"='team' FOR UPDATE`);
-    if (!routing) throw new Error('Opportunity routing was not initialized');
-    const [stage] = await tx.query<{ id: string }>(
-      'SELECT "id" FROM "OpportunityStage" ORDER BY "position", "id" LIMIT 1',
-    );
-    if (!stage) throw new Error('Opportunity stages were not initialized');
-
-    let ownerId: string | null = null;
-    if (!historical && routing.mode !== 'manual') {
-      const active = await tx.query<{ id: string }>(
-        'SELECT "id" FROM "User" WHERE "id"=ANY($1::text[]) AND "deactivatedAt" IS NULL FOR SHARE',
-        [routing.sellers],
-      );
-      const eligible = new Set(
-        active.map(({ id }) => id).filter((id) => !routing.paused.includes(id)),
-      );
-      const next =
-        routing.mode === 'rotation' ? routing.sellers.indexOf(routing.lastSellerId ?? '') + 1 : 0;
-      ownerId =
-        [...routing.sellers.slice(next), ...routing.sellers.slice(0, next)].find((seller) =>
-          eligible.has(seller),
-        ) ?? null;
-      if (routing.mode === 'rotation' && ownerId)
-        await tx.query(`UPDATE "OpportunityRouting" SET "lastSellerId"=$1 WHERE "id"='team'`, [
-          ownerId,
-        ]);
-    }
+    const { ownerId, stage } = await initialAssignment(tx, Boolean(historical));
     await tx.query(
       `INSERT INTO "Opportunity" ("id","buyerName","buyerEmail","subject","vehicleId","vehicleLabel","ownerId","stageId","createdAt","lastActivity","needsReply")
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::timestamp,CURRENT_TIMESTAMP),COALESCE($9::timestamp,CURRENT_TIMESTAMP),$10)`,
@@ -127,6 +133,13 @@ export async function persistOpportunityMessage(
       createdAt,
     ],
   );
+  if (open?.customerId && !historical) {
+    await tx.query(
+      `UPDATE "Customer" SET "lastContactDate"=GREATEST("lastContactDate",CURRENT_TIMESTAMP)
+         WHERE "id"=$1`,
+      [open.customerId],
+    );
+  }
   return { id, created: !open, inserted: true };
 }
 

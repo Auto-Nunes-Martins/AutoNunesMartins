@@ -3,7 +3,10 @@
   import {
     Calendar,
     Car,
+    ChevronDown,
+    ChevronRight,
     FileText,
+    Inbox,
     Mail,
     MapPin,
     Pencil,
@@ -17,6 +20,7 @@
   import SpecRow from '$lib/components/brand/SpecRow.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
+  import Reveal from '../../oportunidades/Reveal.svelte';
   import { formatDate, formatEUR } from '$lib/utils/format';
   import type { PageData } from './$types';
 
@@ -26,6 +30,8 @@
 
   let { data }: Props = $props();
   const c = $derived(data.customer);
+  const enquiries = $derived(c.opportunities ?? []);
+  let expanded = $state(false);
 
   const totalSpent = $derived(
     c.sales.reduce((sum, s) => sum + (s.cancelledAt ? 0 : Number(s.salePrice)), 0),
@@ -35,6 +41,19 @@
 <svelte:head>
   <title>{c.name} · Clientes · Auto Nunes Martins</title>
 </svelte:head>
+
+{#snippet enquiry(row: (typeof enquiries)[number])}
+  <a class="crm-list-card row-link enquiry" href={crmPath('/oportunidades?id=' + encodeURIComponent(row.id))}>
+    <span>
+      <strong class="crm-list-title">{row.vehicleLabel ?? row.subject}</strong>
+      {#if row.vehicleLabel}<span>{row.subject}</span>{/if}
+      <span>{row.state === 'OPEN' ? row.stage : row.state === 'LOST' ? 'Perdida' :
+        row.state === 'WON' ? 'Venda registada' : 'Venda sem efeito'}</span>
+    </span>
+    <time datetime={row.lastActivity}>{formatDate(row.lastActivity)}</time>
+    <ChevronRight size={16} aria-hidden="true" />
+  </a>
+{/snippet}
 
 <section class="pt-8 pb-12 space-y-6">
   <!-- Header -->
@@ -93,6 +112,26 @@
     </div>
 
     <div class="lg:col-span-7 space-y-6">
+      {#if enquiries.length}
+        <Panel>
+          <PanelHeader icon={Inbox} title="Oportunidades" meta={String(enquiries.length)} />
+          <div class="crm-list-stack">
+            {#each enquiries.slice(0, 3) as row (row.id)}{@render enquiry(row)}{/each}
+          </div>
+          {#if enquiries.length > 3}
+            <button type="button" class="earlier" aria-expanded={expanded} aria-controls="earlier-leads"
+              onclick={() => expanded = !expanded}>
+              {expanded ? 'Recolher' : 'Ver pedidos anteriores'}
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            <Reveal open={expanded} id="earlier-leads">
+              <div class="crm-list-stack">
+                {#each enquiries.slice(3) as row (row.id)}{@render enquiry(row)}{/each}
+              </div>
+            </Reveal>
+          {/if}
+        </Panel>
+      {/if}
       <Panel>
         <PanelHeader
           icon={Car}
@@ -166,3 +205,19 @@
     </div>
   </div>
 </section>
+
+<style>
+  .enquiry, .earlier {
+    display:flex; align-items:center; gap:10px;
+    color:var(--color-text-muted); font-size:13px;
+  }
+  .enquiry > span { flex:1; display:grid; gap:3px; overflow-wrap:anywhere; min-width:0; }
+  .enquiry strong { color:var(--color-text); white-space:normal; }
+  .enquiry time { font-variant-numeric:tabular-nums; }
+  .enquiry :global(svg) { flex-shrink:0; }
+  .earlier { min-height:44px; margin-inline:16px; font-weight:600; }
+  .earlier[aria-expanded="true"] :global(svg) { transform:rotate(180deg); }
+  @media (prefers-reduced-motion:no-preference) {
+    .earlier :global(svg) { transition:transform 220ms var(--ease-brand); }
+  }
+</style>

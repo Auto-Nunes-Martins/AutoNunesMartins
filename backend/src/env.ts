@@ -23,6 +23,9 @@ const envSchema = z.object({
   CONTACT_FROM_EMAIL: z.string().email().optional(),
   CONTACT_TO_EMAIL: z.string().email().optional(),
   OPPORTUNITY_EMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
+  OPPORTUNITY_RESEND_INBOX_ID: z.string().trim().uuid().toLowerCase().optional(),
+  OPPORTUNITY_RESEND_INBOX_KEY: z.string().trim().min(1).optional(),
+  OPPORTUNITY_RESEND_INBOX_ADDRESS: z.string().trim().email().max(254).optional(),
   OPPORTUNITY_RESEND_RECEIVING_KEY: z.string().min(1).optional(),
   OPPORTUNITY_REPLY_DOMAIN: z.string().max(180).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i).optional(),
   OPPORTUNITY_REPLY_SECRET: z.string().min(32).optional(),
@@ -65,6 +68,9 @@ export function getEnv(): Env {
         'or SUPABASE_SERVICE_ROLE_KEY (legacy JWT) in your .env',
     );
   }
+  const inbox = [parsed.data.OPPORTUNITY_RESEND_INBOX_ID, parsed.data.OPPORTUNITY_RESEND_INBOX_KEY, parsed.data.OPPORTUNITY_RESEND_INBOX_ADDRESS];
+  if (inbox.some(Boolean) && !inbox.every(Boolean))
+    throw new Error('Configure OPPORTUNITY_RESEND_INBOX_ID, OPPORTUNITY_RESEND_INBOX_KEY and OPPORTUNITY_RESEND_INBOX_ADDRESS together.');
   cached = parsed.data;
   return cached;
 }

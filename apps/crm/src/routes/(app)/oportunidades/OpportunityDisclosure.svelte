@@ -114,8 +114,8 @@
     transform: rotate(180deg);
   }
   @media (hover: hover) and (pointer: fine) {
-    button:active,
-    button[aria-expanded='true']:active {
+    button:active:hover,
+    button[aria-expanded='true']:active:hover {
       background: color-mix(in srgb, var(--color-text) 15%, var(--disclosure-surface));
     }
   }
@@ -138,8 +138,8 @@
     button.quiet[aria-expanded='true']:hover {
       background: color-mix(in srgb, currentColor 6%, var(--color-bg-1));
     }
-    button.quiet:active,
-    button.quiet[aria-expanded='true']:active {
+    button.quiet:active:hover,
+    button.quiet[aria-expanded='true']:active:hover {
       background: color-mix(in srgb, currentColor 11%, transparent);
     }
   }

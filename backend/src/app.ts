@@ -3,7 +3,7 @@ import { asyncHandler } from './middleware/asyncHandler.js';
 import { createContactBudgetStore } from './lib/server/contactBudget.js';
 import reviewsRouter, { publicReviewsRouter } from './routes/website/reviews.js';
 import { contactBudgetDatabase } from './lib/server/contactBudgetDatabase.js';
-import { recordWebOpportunity } from './lib/server/opportunityIntake.js';
+import { buyerAddress, recordWebOpportunity } from './lib/server/opportunityIntake.js';
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import { createPublicContactRouter } from './routes/public/publicContact.js';
@@ -44,6 +44,11 @@ import { createOpportunityWebhook } from './routes/webhooks/opportunityEmail.js'
 
 const env = getEnv();
 const opportunityMail = {
+  inbox: env.OPPORTUNITY_RESEND_INBOX_ID ? {
+    id: env.OPPORTUNITY_RESEND_INBOX_ID,
+    address: buyerAddress(env.OPPORTUNITY_RESEND_INBOX_ADDRESS!),
+    key: env.OPPORTUNITY_RESEND_INBOX_KEY!,
+  } : undefined,
   enabled: env.OPPORTUNITY_EMAIL_ENABLED === 'true',
   sendKey: env.RESEND_API_KEY,
   from: env.CONTACT_FROM_EMAIL,
@@ -85,7 +90,7 @@ app.use(
     createContactBudgetStore(contactBudgetDatabase(prisma), env.CONTACT_RELAY_SECRET ?? '', {
       daily: env.CONTACT_DAILY_LIMIT,
       monthly: env.CONTACT_MONTHLY_LIMIT,
-    }, recordWebOpportunity),
+    }, recordWebOpportunity, Boolean(opportunityMail.inbox)),
   ),
 );
 app.use('/api/public/contact', contactErrorHandler);
@@ -104,6 +109,7 @@ app.use(
 );
 const jsonBody = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/api\/opportunities\/[^/]+\/email\/?$/.test(req.path)) return next();
   if (req.method === 'POST' && (/^\/api\/vehicles\/[^/]+\/photos\/?$/.test(req.path) || /^\/api\/sales(?:\/files\/sale\/[^/]+)?\/?$/.test(req.path))) next();
   else jsonBody(req, res, next);
 });
@@ -140,7 +146,10 @@ app.use('/api/settings', settingsRouter);
 app.use('/api/homepage-highlights', homepageHighlightsRouter);
 app.use('/api/vehicle-campaigns', vehicleCampaignsRouter);
 app.use('/api/reviews', reviewsRouter);
-app.use('/api/notifications', notificationsRouter);
+app.use('/api/notifications', (req, res, next) => {
+  if (req.method === 'GET') res.locals.opportunityInbox = opportunityMail.inbox;
+  next();
+}, notificationsRouter);
 app.use('/api/activity', activityRouter);
 app.use('/api/search', searchRouter);
 
