@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Experimentar o CRM · Auto Nunes Martins</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --width: 390px;
+        --red: #ff525b;
+      }
+      body {
+        margin: 0;
+        color: #f5f6f7;
+        background: #111419;
+        font:
+          15px/1.45 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      main {
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(50px, 10vw, 170px);
+        padding: 24px;
+        background:
+          radial-gradient(ellipse at 68% 46%, #30353d 0, transparent 58%),
+          linear-gradient(112deg, #0d1014, #171b21);
+      }
+      aside {
+        flex: 0 0 306px;
+      }
+      img {
+        width: 128px;
+        display: block;
+        margin-bottom: clamp(18px, 5vh, 50px);
+      }
+      h1 {
+        font-size: clamp(34px, 3vw, 48px);
+        font-weight: 680;
+        line-height: 1.04;
+        letter-spacing: -0.05em;
+        margin: 0 0 15px;
+      }
+      p {
+        margin: 0;
+        color: #bbc1cc;
+        max-width: 31ch;
+      }
+      fieldset {
+        padding: 0;
+        margin: clamp(18px, 3.8vh, 38px) 0 0;
+        border: 0;
+        min-width: 0;
+      }
+      legend {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: #d4d7dd;
+        margin-bottom: 9px;
+        padding: 0;
+      }
+      section {
+        display: flex;
+        gap: 3px;
+        padding: 4px;
+        background: #282c32;
+        border-radius: 10px;
+      }
+      button,
+      a {
+        font: inherit;
+        font-weight: 550;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        border: none;
+      }
+      button {
+        color: #c6cbd3;
+        border-radius: 7px;
+        flex: 1;
+        padding: 0 7px;
+        font-size: 14px;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      #desktop {
+        flex: 0 0 108px;
+      }
+      button[aria-pressed='true'] {
+        color: white;
+        background: #454b55;
+        box-shadow: inset 0 -2px var(--red);
+      }
+      button:hover {
+        color: white;
+        background: #393f47;
+      }
+      button:active {
+        background: #565d69;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+      }
+      a {
+        gap: 9px;
+        text-decoration: none;
+        margin-top: 18px;
+        border-radius: 2px;
+      }
+      a:hover {
+        text-decoration: underline;
+        text-underline-offset: 5px;
+      }
+      a svg {
+        color: var(--red);
+      }
+      small {
+        display: block;
+        color: #aab1bb;
+        font-size: 13px;
+      }
+      small:before {
+        content: '';
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #76d3ad;
+        margin-right: 8px;
+        vertical-align: 2px;
+      }
+      figure {
+        margin: 0;
+        max-width: 100%;
+        width: var(--width);
+        flex: none;
+        border-radius: 19px;
+        overflow: hidden;
+        background: #15191f;
+        outline: 6px solid #07090c;
+        box-shadow:
+          0 0 0 7px #53575c,
+          0 30px 65px #0007;
+      }
+      iframe {
+        width: 100%;
+        height: clamp(520px, calc(100dvh - 60px), 890px);
+        display: block;
+        border: 0;
+        background: #101316;
+      }
+      @media (min-width: 950px) {
+        .wide main {
+          display: block;
+          padding: 0;
+        }
+        .wide aside {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 22px;
+          min-height: 78px;
+        }
+        .wide fieldset,
+        .wide img,
+        .wide a {
+          margin: 0;
+        }
+        .wide fieldset section {
+          gap: 4px;
+        }
+        .wide legend,
+        .wide h1,
+        .wide p,
+        .wide small {
+          position: absolute;
+          clip-path: inset(100%);
+          height: 1px;
+          width: 1px;
+          overflow: hidden;
+        }
+        .wide img {
+          width: 97px;
+        }
+        .wide button {
+          padding-inline: 12px;
+          flex: auto;
+        }
+        .wide #desktop {
+          flex: 0 0 108px;
+        }
+        @media (max-width: 1100px) {
+          .wide img {
+            display: none;
+          }
+          .wide aside {
+            gap: 16px;
+          }
+        }
+        .wide figure {
+          width: 100%;
+          border-radius: 0;
+          box-shadow: none;
+          outline: 0;
+        }
+        .wide iframe {
+          height: calc(100dvh - 78px);
+        }
+      }
+      @media (max-width: 949px) {
+        main {
+          flex-direction: column;
+          gap: 20px;
+          padding: 15px 8px;
+        }
+        aside {
+          flex: auto;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          align-items: center;
+          gap: 10px;
+          max-width: 100%;
+        }
+        fieldset,
+        a {
+          margin: 0;
+        }
+        img,
+        h1,
+        p,
+        small,
+        legend,
+        #desktop {
+          display: none;
+        }
+        button {
+          padding-inline: 10px;
+        }
+        figure {
+          max-width: calc(100vw - 20px);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button {
+          transition:
+            background 0.16s ease,
+            color 0.16s ease;
+        }
+        button:active {
+          transition-duration: 45ms;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <aside>
+        <img src="/logo-transparent-white-v3.png" alt="Auto Nunes Martins" />
+        <h1>O dia no stand</h1>
+        <p>Explore o CRM com os dados de demonstração. As alterações ficam neste computador.</p>
+        <fieldset>
+          <legend>Perspetiva</legend>
+          <section id="roles" aria-label="Perspetiva">
+            <button data-role="gestao" aria-pressed="true">Gestão</button>
+            <button data-role="comercial" aria-pressed="false">Comercial</button>
+          </section>
+        </fieldset>
+        <fieldset>
+          <legend>Largura do ecrã em píxeis</legend>
+          <section id="sizes" aria-label="Largura">
+            <button data-size="320" aria-pressed="false">320</button>
+            <button data-size="390" aria-pressed="true">390</button>
+            <button data-size="430" aria-pressed="false">430</button>
+            <button id="desktop" data-size="wide" aria-pressed="false">Computador</button>
+          </section>
+        </fieldset>
+        <a href="/dashboard" target="_blank" rel="noopener"
+          >Abrir sem moldura
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M5 19 19 5M6 5h13v13" /></svg
+        ></a>
+        <small role="status">Demonstração local</small>
+      </aside>
+      <figure>
+        <iframe
+          title="CRM Auto Nunes Martins"
+          referrerpolicy="same-origin"
+          src="/dashboard"
+        ></iframe>
+      </figure>
+    </main>
+    <script>
+      const frame = document.querySelector('iframe');
+      const state = document.querySelector('small');
+      const direct = document.querySelector('a');
+      function select(button) {
+        for (const sibling of button.parentElement.children)
+          sibling.setAttribute('aria-pressed', String(sibling === button));
+      }
+      for (const button of document.querySelectorAll('[data-size]')) {
+        button.onclick = () => {
+          const size = button.dataset.size;
+          if (size !== 'wide') document.documentElement.style.setProperty('--width', size + 'px');
+          document.body.classList.toggle('wide', size === 'wide');
+          select(button);
+        };
+      }
+      function sync() {
+        const role = document.cookie.split('; ').includes('stand_profile=1')
+          ? 'comercial'
+          : 'gestao';
+        const button = document.querySelector('[data-role="' + role + '"]');
+        select(button);
+        state.textContent =
+          'Demonstração local · ' + (role === 'gestao' ? 'Laura Matos' : 'Duarte Ramos');
+      }
+      for (const button of document.querySelectorAll('[data-role]')) {
+        button.onclick = () => {
+          if (button.getAttribute('aria-pressed') === 'true') return;
+          frame.src = '/__stand/' + button.dataset.role;
+          state.textContent = 'A mudar de perspetiva…';
+        };
+      }
+      frame.onload = sync;
+      direct.addEventListener('click', () => {
+        const url = new URL(frame.contentWindow.location.href);
+        if (url.origin === location.origin && !url.pathname.startsWith('/__stand'))
+          direct.href = url.href;
+      });
+      sync();
+    </script>
+  </body>
+</html>
