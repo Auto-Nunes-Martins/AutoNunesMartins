@@ -12,7 +12,7 @@ it('invalidates real PostgreSQL row versions on insert, edit, sale and deletion 
     const revision = async (scope: 'vehicles' | 'sales' | 'customers') => {
       const query = crmListRevisionQuery(scope);
       const result = await db.query<{ revision: string }>(query.text, query.values);
-      return result.rows[0].revision;
+      return result.rows[0]!.revision;
     };
     const cache = validatedReadCache(() => revision('vehicles'));
     const loader = vi.fn(
@@ -23,10 +23,12 @@ it('invalidates real PostgreSQL row versions on insert, edit, sale and deletion 
     expect(await cache.read('actor', loader)).toEqual([{ value: 'available' }]);
     await cache.read('actor', loader);
     expect(loader).toHaveBeenCalledTimes(2);
+    const contactVehicles = await revision('customers');
     const oldSales = await revision('sales');
     await db.exec(`UPDATE "Vehicle" SET value='sold' WHERE id='fake-car'`);
     expect(await cache.read('actor', loader)).toEqual([{ value: 'sold' }]);
     expect(await revision('sales')).not.toBe(oldSales);
+    expect(await revision('customers')).not.toBe(contactVehicles);
     const oldCustomers = await revision('customers');
     await db.exec(`INSERT INTO "Sale" VALUES ('fake-sale')`);
     expect(await revision('customers')).not.toBe(oldCustomers);
@@ -39,8 +41,10 @@ it('invalidates real PostgreSQL row versions on insert, edit, sale and deletion 
       'OpportunityEvent',
     ]) {
       const before = await revision('sales');
+      const directory = await revision('customers');
       await db.exec(`INSERT INTO "${table}" VALUES ('fake-related-row')`);
       expect(await revision('sales')).not.toBe(before);
+      if (table === 'Opportunity') expect(await revision('customers')).not.toBe(directory);
     }
     await db.exec(`DELETE FROM "Vehicle" WHERE id='fake-car'`);
     expect(await cache.read('actor', loader)).toEqual([]);

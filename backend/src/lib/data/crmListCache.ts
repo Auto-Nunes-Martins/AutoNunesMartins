@@ -16,7 +16,7 @@ const dependencies = {
     'Opportunity',
     'OpportunityEvent',
   ],
-  customers: ['Customer', 'Sale'],
+  customers: ['Customer', 'Sale', 'Vehicle', 'Opportunity'],
 } as const;
 
 export function crmListRevisionQuery(scope: Scope) {

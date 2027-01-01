@@ -22,6 +22,8 @@ const router = Router();
 
 const listQuerySchema = z.object({
   q: z.string().optional(),
+  context: z.literal('1').optional(),
+  scope: z.enum(['requests', 'delivery']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(500).default(25),
   sortBy: z.enum(['name', 'createdAt', 'lastContactDate']).default('createdAt'),
@@ -38,23 +40,34 @@ router.get(
       return;
     }
     const result = await readCrmList('customers', req.user, parsed.data, () =>
-      listCustomers(prisma, parsed.data),
+      prisma.$transaction((tx) => listCustomers(tx, parsed.data), {
+        isolationLevel: 'RepeatableRead',
+      }),
     );
     res.set('Cache-Control', 'private, no-store');
     res.json(result);
   }),
 );
 
-router.get('/buyer-search', requireUser, asyncHandler(async (req, res) => {
-  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  res.set('Cache-Control', 'private, no-store');
-  if (!q || q.length > 120) {
-    res.json({ items: [], total: 0 });
-    return;
-  }
-  const rows = await prisma.$queryRaw<(SaleBuyerContact & { total: number })[]>(buyerSearchSql(q));
-  res.json({ items: rows.map(({ total: _total, ...contact }) => contact), total: rows[0]?.total ?? 0 });
-}));
+router.get(
+  '/buyer-search',
+  requireUser,
+  asyncHandler(async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    res.set('Cache-Control', 'private, no-store');
+    if (!q || q.length > 120) {
+      res.json({ items: [], total: 0 });
+      return;
+    }
+    const rows = await prisma.$queryRaw<(SaleBuyerContact & { total: number })[]>(
+      buyerSearchSql(q),
+    );
+    res.json({
+      items: rows.map(({ total: _total, ...contact }) => contact),
+      total: rows[0]?.total ?? 0,
+    });
+  }),
+);
 
 router.get(
   '/:id',
