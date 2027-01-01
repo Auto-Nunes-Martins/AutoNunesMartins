@@ -98,7 +98,8 @@ export async function createTask(data: TaskCreate, actor: ActorContext): Promise
       throw new TaskValidationError('Escolha um responsável ativo.');
     }
     const draft = data.contactKey ? await consumeContactTaskDraft(tx, data.contactKey) : null;
-    if (data.contactKey && !draft) throw new TaskValidationError('Este pedido já foi utilizado ou expirou.');
+    if (data.contactKey && !draft)
+      throw new TaskValidationError('Este pedido já foi utilizado ou expirou.');
     return insertTask(tx, data, actor, draft?.vehicle?.id);
   });
   cache.clearPrefix('search:');
@@ -106,31 +107,36 @@ export async function createTask(data: TaskCreate, actor: ActorContext): Promise
 }
 
 /** Caller holds the board lock. Keep position, activity and defaults identical for every entry point. */
-export async function insertTask(tx: Prisma.TransactionClient, data: TaskCreate, actor: ActorContext, vehicleId?: string) {
-    const task = await tx.task.create({
-      data: {
-        ...(vehicleId && { vehicleId }),
-        title: data.title,
-        description: data.description ?? null,
-        status: data.status ?? 'TODO',
-        completedAt: data.status === 'DONE' ? new Date() : null,
-        priority: data.priority ?? 'MEDIUM',
-        assigneeId: data.assigneeId || null,
-        startDate: data.startDate ?? null,
-        dueDate: data.dueDate ?? null,
-        reminderDate: data.reminderDate ?? null,
-        recurrence: data.recurrence ?? 'NONE',
-        boardPosition: await appendTaskPosition(tx, data.status ?? 'TODO'),
-      },
-    });
-    await emitActivity(tx, {
-      actorId: actor.actorId,
-      type: 'TASK_CREATED',
-      entityType: 'task',
-      entityId: task.id,
-      message: `Tarefa criada: ${task.title}`,
-    });
-    return task;
+export async function insertTask(
+  tx: Prisma.TransactionClient,
+  data: TaskCreate,
+  actor: ActorContext,
+  vehicleId?: string,
+) {
+  const task = await tx.task.create({
+    data: {
+      ...(vehicleId && { vehicleId }),
+      title: data.title,
+      description: data.description ?? null,
+      status: data.status ?? 'TODO',
+      completedAt: data.status === 'DONE' ? new Date() : null,
+      priority: data.priority ?? 'MEDIUM',
+      assigneeId: data.assigneeId || null,
+      startDate: data.startDate ?? null,
+      dueDate: data.dueDate ?? null,
+      reminderDate: data.reminderDate ?? null,
+      recurrence: data.recurrence ?? 'NONE',
+      boardPosition: await appendTaskPosition(tx, data.status ?? 'TODO'),
+    },
+  });
+  await emitActivity(tx, {
+    actorId: actor.actorId,
+    type: 'TASK_CREATED',
+    entityType: 'task',
+    entityId: task.id,
+    message: `Tarefa criada: ${task.title}`,
+  });
+  return task;
 }
 
 export async function updateTask(
@@ -199,7 +205,7 @@ export async function updateTask(
  * scheduled" on. When `dueDate <= now`, the same task naturally becomes
  * visible — no separate resurrection job needed.
  */
-async function applyTaskStatus(
+export async function applyTaskStatus(
   tx: Prisma.TransactionClient,
   existing: Task,
   nextStatus: TaskStatus,
@@ -220,7 +226,7 @@ async function applyTaskStatus(
   // ever lands back in DONE.
   const flippedToDone = nextStatus === 'DONE';
   const completion = flippedToDone ? new Date() : null;
-  const completedAt = existing.status === 'DONE' ? null : completion ?? existing.completedAt;
+  const completedAt = existing.status === 'DONE' ? null : (completion ?? existing.completedAt);
 
   const updated = await tx.task.update({
     where: { id },

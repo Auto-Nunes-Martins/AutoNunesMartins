@@ -648,6 +648,7 @@ enum OpportunityEventKind {
   CUSTOMER
   THREAD
   CONTACT
+  NOTE
   OWNER
   STAGE
   TASK

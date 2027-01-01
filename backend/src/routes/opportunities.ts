@@ -61,9 +61,9 @@ export function createOpportunityRouter(
     asyncHandler(async (req: AuthedRequest, res) => {
       const data = opportunityListSchema.safeParse(req.query);
       if (!data.success) throw new OpportunityError(400, 'Filtro inválido.');
-      const { filter, page, q } = data.data;
+      const { filter, page, q, order, owner } = data.data;
       const [list, mailbox] = await Promise.all([
-        listOpportunities(prisma, req.user!.id, filter, page, q),
+        listOpportunities(prisma, req.user!.id, filter, page, q, order, owner),
         mail.inbox ? mailboxStatus(prisma, mail.inbox.id) : undefined,
       ]);
       res.json({ ...list, mailbox });
@@ -221,7 +221,9 @@ export function createOpportunityRouter(
         actorId: req.user!.id,
         actorName: req.user!.name,
       });
-      if (['task', 'customer', 'create-customer', 'contact'].includes(data.data.action)) {
+      if (
+        ['task', 'follow-up', 'customer', 'create-customer', 'contact'].includes(data.data.action)
+      ) {
         if (data.data.action !== 'task') cache.clearPrefix('customers:');
         cache.clearPrefix('dashboard:');
         cache.clearPrefix('notifications:');

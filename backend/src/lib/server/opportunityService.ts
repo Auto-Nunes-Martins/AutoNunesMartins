@@ -1,4 +1,4 @@
-import type { Opportunity, Prisma, PrismaClient } from '@prisma/client';
+import { type Opportunity, Prisma, type PrismaClient } from '@prisma/client';
 import type {
   OpportunityAction,
   OpportunityFilter,
@@ -8,8 +8,10 @@ import type {
 } from '@anm/types';
 import { opportunityAttachmentInfo } from '@anm/types';
 import { buyerAddress } from './opportunityIntake.js';
-import { insertTask } from './taskService.js';
-import { lockTaskBoard } from './taskBoardOrder.js';
+import { signedThumbnails } from '../data/storage.js';
+import { vehiclePrincipalPath } from '../../../../shared/vehiclePhotoPrincipal.mjs';
+import { insertTask, applyTaskStatus } from './taskService.js';
+import { lockTaskBoard, appendTaskPosition } from './taskBoardOrder.js';
 import { activeAssignee } from './userLifecycle.js';
 import { visibleMail } from './opportunityMailbox/content.js';
 import { outstandingMessages } from './opportunityMailbox/pending.js';
@@ -53,6 +55,7 @@ const summaryRelations = {
       status: true,
       title: true,
       dueDate: true,
+      boardVersion: true,
       assigneeId: true,
       assignee: person,
     },
@@ -160,8 +163,16 @@ function summary(
       row.state !== 'OPEN' || !row.nextTask || row.nextTask.status === 'DONE'
         ? null
         : visibleTask(row.nextTask, actorId)
-          ? { title: row.nextTask.title, dueDate: row.nextTask.dueDate }
+          ? { id: row.nextTask.id, title: row.nextTask.title, dueDate: row.nextTask.dueDate }
           : undefined,
+    dueToday: Boolean(
+      row.state === 'OPEN' &&
+      row.nextTask?.dueDate &&
+      row.nextTask.status !== 'DONE' &&
+      visibleTask(row.nextTask, actorId) &&
+      row.nextTask.dueDate >= date &&
+      row.nextTask.dueDate.getTime() < date.getTime() + 86400000,
+    ),
     overdue: Boolean(
       row.state === 'OPEN' &&
       row.nextTask?.status !== 'DONE' &&
@@ -171,73 +182,147 @@ function summary(
   };
 }
 
+// Rank all matching ids in the same snapshot as the page and counters.
+// A private deadline must not be inferable from a record's position.
+function queuePage(
+  actorId: string,
+  filter: OpportunityFilter,
+  q: string,
+  order: string,
+  owner: string | undefined,
+  date: Date,
+  page: number,
+  size: number,
+) {
+  const where: Prisma.Sql[] = [];
+  if (filter !== 'todas')
+    where.push(
+      filter === 'encerradas' ? Prisma.sql`o.state <> 'OPEN'` : Prisma.sql`o.state = 'OPEN'`,
+    );
+  if (filter === 'minhas' || owner)
+    where.push(Prisma.sql`o."ownerId"=${filter === 'minhas' ? actorId : owner}`);
+  if (filter === 'por-responder') where.push(Prisma.sql`o."needsReply"`);
+  if (filter === 'sem-responsavel')
+    where.push(Prisma.sql`(u.id IS NULL OR u."deactivatedAt" IS NOT NULL)`);
+  const late = Prisma.sql`t.status <> 'DONE' AND t."dueDate" < ${date}::timestamp`;
+  const visible = Prisma.sql`(t."assigneeId" IS NULL OR t."assigneeId"=${actorId})`;
+  const today = Prisma.sql`t.status <> 'DONE' AND ${visible} AND t."dueDate" >= ${date}::timestamp AND t."dueDate" < ${date}::timestamp + interval '1 day'`;
+  if (filter === 'atrasadas') where.push(late);
+  if (filter === 'hoje') where.push(today);
+  if (q) {
+    const search = Prisma.sql`lower(${q})`;
+    where.push(Prisma.sql`(strpos(lower(o."buyerName"),${search})>0 OR strpos(lower(o."buyerEmail"),${search})>0
+   OR strpos(lower(o.subject),${search})>0 OR strpos(lower(o."vehicleLabel"),${search})>0
+   OR strpos(lower(v."licensePlate"),${search})>0 OR strpos(lower(c.name),${search})>0
+   OR strpos(c.phone,${q})>0)`);
+  }
+  const ranking =
+    order === 'recent' || filter === 'encerradas'
+      ? Prisma.empty
+      : Prisma.sql`
+   CASE WHEN o.state <> 'OPEN' THEN 6
+        WHEN ${visible} AND ${late} THEN 0
+        WHEN ${today} THEN 1
+        WHEN o."needsReply" THEN 2
+        WHEN t.id IS NULL OR t.status='DONE' THEN 3
+        ELSE 4 END,
+   CASE WHEN o.state='OPEN' AND ${visible} AND t.status <> 'DONE' AND t."dueDate" < ${date}::timestamp + interval '1 day' THEN t."dueDate" END,
+   CASE WHEN o.state='OPEN' AND o."needsReply" THEN o."lastActivity" END ASC,`;
+  return Prisma.sql`WITH ranked AS (
+   SELECT o.id, row_number() OVER (ORDER BY ${ranking} o."lastActivity" DESC, o.id DESC) AS pos
+   FROM "Opportunity" o LEFT JOIN "Task" t ON t.id=o."taskId"
+   LEFT JOIN "User" u ON u.id=o."ownerId"
+   ${q ? Prisma.sql`LEFT JOIN "Vehicle" v ON v.id=o."vehicleId" LEFT JOIN "Customer" c ON c.id=o."customerId"` : Prisma.empty}
+   ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}
+ ) SELECT count(*)::int AS total,
+    coalesce(array_agg(id ORDER BY pos) FILTER(WHERE pos > ${(page - 1) * size} AND pos <= ${page * size}), ARRAY[]::text[]) AS ids FROM ranked`;
+}
+const stockFields = {
+  id: true,
+  photos: true,
+  webPublished: true,
+  status: true,
+  licensePlate: true,
+  salePrice: true,
+  mileage: true,
+  year: true,
+} as const;
+type Stock = Prisma.VehicleGetPayload<{ select: typeof stockFields }>;
+async function photosFor(rows: { vehicle: Stock | null }[]) {
+  const paths = rows.flatMap(({ vehicle }) =>
+    vehicle ? [vehiclePrincipalPath(vehicle)].filter((p): p is string => !!p) : [],
+  );
+  if (!paths.length) return new Map<string, string | null>();
+  try {
+    return (await signedThumbnails([...new Set(paths)])).thumbnails;
+  } catch {
+    return new Map<string, string | null>();
+  }
+}
+function stockInfo(car: Stock | null, photos: Map<string, string | null>) {
+  if (!car) return;
+  return {
+    id: car.id,
+    status: car.status,
+    plate: car.licensePlate,
+    price: car.salePrice?.toString() ?? null,
+    year: car.year,
+    mileage: car.mileage,
+    photo: photos.get(vehiclePrincipalPath(car) ?? '') ?? null,
+  };
+}
 export async function listOpportunities(
   db: PrismaClient,
   actorId: string,
   filter: OpportunityFilter,
   page: number,
   q = '',
+  order: 'priority' | 'recent' = 'priority',
+  owner?: string,
+  pageSize = 25,
 ) {
   const date = today();
-  const where: Prisma.OpportunityWhereInput =
-    filter === 'encerradas' ? { state: { not: 'OPEN' } } : { state: 'OPEN' };
-  if (filter === 'minhas') where.ownerId = actorId;
-  if (filter === 'por-responder') where.needsReply = true;
-  if (q) {
-    const search = { contains: q, mode: 'insensitive' as const };
-    where.AND = {
-      OR: [
-        { buyerName: search },
-        { buyerEmail: search },
-        { subject: search },
-        { vehicleLabel: search },
-        { vehicle: { licensePlate: search } },
-        { customer: { name: search } },
-      ],
-    };
-  }
-  if (filter === 'sem-responsavel')
-    where.OR = [{ ownerId: null }, { owner: { deactivatedAt: { not: null } } }];
-  if (filter === 'atrasadas') where.nextTask = { dueDate: { lt: date }, status: { not: 'DONE' } };
-  const pageSize = 25;
-  // Keep the drill-down counts and the page in the same snapshot. A single
-  // aggregate avoids three extra list requests and never loads message content.
-  const [total, rows, workload] = await db.$transaction(
-    [
-      db.opportunity.count({ where }),
-      db.opportunity.findMany({
-        where,
-        include: summaryRelations,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: [{ needsReply: 'desc' }, { lastActivity: 'desc' }, { id: 'desc' }],
-      }),
-      ...(!q
-        ? [
-            db.$queryRaw<OpportunityWorkload[]>`
-        SELECT count(*)::int AS "open",
-          count(*) FILTER (WHERE o."needsReply")::int AS "reply",
-          count(*) FILTER (WHERE u."id" IS NULL OR u."deactivatedAt" IS NOT NULL)::int AS "unassigned",
-          count(*) FILTER (WHERE t."status" <> 'DONE' AND t."dueDate" < ${date})::int AS "late"
-        FROM "Opportunity" o
-        LEFT JOIN "User" u ON u."id" = o."ownerId"
-        LEFT JOIN "Task" t ON t."id" = o."taskId"
-        WHERE o."state" = 'OPEN'
-      `,
-          ]
-        : []),
-    ],
+  const { total, rows, workload } = await db.$transaction(
+    async (tx) => {
+      const [result] = await tx.$queryRaw<{ total: number; ids: string[] }[]>(
+        queuePage(actorId, filter, q, order, owner, date, page, pageSize),
+      );
+      const ids = result?.ids ?? [];
+      const pageRows = await tx.opportunity.findMany({
+        where: { id: { in: ids } },
+        include: { ...summaryRelations, vehicle: { select: stockFields } },
+      });
+      const rows = pageRows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      const workload = q
+        ? undefined
+        : (
+            await tx.$queryRaw<OpportunityWorkload[]>`
+   SELECT count(*)::int AS "open",
+      count(*) FILTER (WHERE o."needsReply")::int AS "reply",
+      count(*) FILTER (WHERE u."id" IS NULL OR u."deactivatedAt" IS NOT NULL)::int AS "unassigned",
+      count(*) FILTER (WHERE t."status" <> 'DONE' AND t."dueDate" < ${date})::int AS "late"
+    FROM "Opportunity" o
+    LEFT JOIN "User" u ON u."id" = o."ownerId"
+    LEFT JOIN "Task" t ON t."id" = o."taskId"
+    WHERE o."state" = 'OPEN'
+   `
+          )[0];
+      return { total: result?.total ?? 0, rows, workload };
+    },
     { isolationLevel: 'RepeatableRead' },
   );
+  const photos = await photosFor(rows);
   return {
-    items: rows.map((row) => summary(row, date, actorId)),
-    pageSize,
-    page,
+    items: rows.map((row) => ({
+      ...summary(row, date, actorId),
+      stock: stockInfo(row.vehicle, photos),
+    })),
     total,
-    workload: workload?.[0],
+    page,
+    pageSize,
+    workload,
   };
 }
-
 export async function opportunityDetail(
   db: PrismaClient,
   id: string,
@@ -255,7 +340,7 @@ export async function opportunityDetail(
         orderBy: [{ lastActivity: 'desc' }, { id: 'asc' }],
         select: { id: true, subject: true, lastActivity: true },
       },
-      vehicle: { select: { id: true, status: true } },
+      vehicle: { select: stockFields },
     },
   });
   if (!row) throw new OpportunityError(404, 'Oportunidade indisponível.');
@@ -402,7 +487,8 @@ export async function opportunityDetail(
     ...summary(row, today(), actorId),
     buyerEmail: row.buyerEmail,
     revision: row.revision,
-    vehicle: row.vehicle,
+    vehicle: row.vehicle ? { id: row.vehicle.id, status: row.vehicle.status } : null,
+    stock: stockInfo(row.vehicle, await photosFor([row])),
     suggestedCustomerId:
       row.customerId && row.customerId !== suggestedCustomerId ? null : suggestedCustomerId,
     customer: row.customer,
@@ -434,6 +520,7 @@ export async function opportunityDetail(
             dueDate: task.dueDate,
             assignee: task.assignee,
             editable: true,
+            version: task.boardVersion,
           }
         : {
             title: 'Seguimento com a equipa',
@@ -526,7 +613,7 @@ export async function changeOpportunity(
   return db.$transaction(async (tx) => {
     // Keep the vehicle before the opportunity, as in sales. Task deletion can
     // clear the opportunity's task reference while already holding the board lock.
-    if (change.action === 'task') {
+    if (change.action === 'task' || change.action === 'follow-up') {
       const current = await tx.opportunity.findUnique({
         where: { id },
         select: { vehicleId: true },
@@ -652,11 +739,81 @@ export async function changeOpportunity(
         entry.source = `stage:${item.stageId}|${stage.id}`;
         break;
       }
+      case 'note': {
+        entry.kind = 'NOTE';
+        entry.subject = 'Nota interna';
+        entry.body = change.body;
+        // Internal notes should not reset the waiting time on an unanswered enquiry.
+        delete data.lastActivity;
+        break;
+      }
       case 'contact': {
         await registerCustomerContact(tx, item.customerId, new Date());
         data.needsReply = false;
         entry.subject = change.channel;
         entry.body = change.body;
+        break;
+      }
+      case 'follow-up': {
+        const task =
+          item.taskId === change.taskId
+            ? await tx.task.findUnique({ where: { id: change.taskId } })
+            : null;
+        if (
+          !task ||
+          !visibleTask(task, actor.actorId) ||
+          task.status === 'DONE' ||
+          task.boardVersion !== change.version
+        )
+          throw new OpportunityError(
+            409,
+            'O seguimento mudou. Atualize o pedido antes de continuar.',
+          );
+        entry.kind = 'TASK';
+        if (change.operation === 'complete') {
+          const result = await applyTaskStatus(
+            tx,
+            task,
+            'DONE',
+            actor,
+            await appendTaskPosition(tx, 'DONE'),
+          );
+          // Recurrence already moved the link and advanced the opportunity revision.
+          if (result.spawnedTaskId) delete data.revision;
+          entry.subject = 'Concluído · ' + task.title;
+        } else {
+          const deadline = change.deadline ? new Date(change.deadline + 'T00:00:00Z') : null;
+          if (
+            !deadline ||
+            deadline < today() ||
+            (task.dueDate && deadline <= task.dueDate) ||
+            (task.startDate && deadline < task.startDate)
+          )
+            throw new OpportunityError(
+              400,
+              'Escolha uma data posterior ao prazo atual e igual ou posterior a hoje.',
+            );
+          const shift = task.dueDate ? deadline.getTime() - task.dueDate.getTime() : 0;
+          await tx.task.update({
+            where: { id: task.id },
+            data: {
+              dueDate: deadline,
+              boardVersion: { increment: 1 },
+              ...(task.reminderDate && shift
+                ? { reminderDate: new Date(task.reminderDate.getTime() + shift) }
+                : {}),
+            },
+          });
+          await emitActivity(tx, {
+            actorId: actor.actorId,
+            type: 'TASK_STATUS_CHANGED',
+            entityType: 'task',
+            entityId: task.id,
+            message: 'Seguimento adiado: ' + task.title,
+          });
+          entry.subject = 'Adiado · ' + task.title;
+          entry.source = change.deadline;
+        }
         break;
       }
       case 'task': {

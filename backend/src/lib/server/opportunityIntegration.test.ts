@@ -44,6 +44,7 @@ vi.mock('@clerk/express', () => ({
 }));
 
 import { prisma } from '../../db.js';
+import dashboard from '../../routes/dashboard/dashboard.js';
 import { createOpportunityRouter } from '../../routes/opportunities.js';
 import { createPublicContactRouter } from '../../routes/public/publicContact.js';
 import { createOpportunityWebhook } from '../../routes/webhooks/opportunityEmail.js';
@@ -215,6 +216,7 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
         contact,
       ),
     );
+    app.use('/api/dashboard', dashboard);
     app.use(route, createOpportunityRouter(mail, transport));
     app.use('/api/tasks', tasks);
     app.use('/api/sales', sales);
@@ -1030,5 +1032,98 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
       items: [{ id: visitId }],
     });
     expect(await get('/api/sales?origin=WALK_IN')).toMatchObject({ total: 0 });
+  });
+  it('ranks an old actionable commitment before pagination, keeps dates private and handles one concurrent resolution', async () => {
+    const actor = await prisma.user.findUniqueOrThrow({ where: { clerkId: alice } });
+    const task = await prisma.task.create({
+      data: {
+        title: 'Rever proposta antes da visita',
+        assigneeId: actor.id,
+        dueDate: new Date('2020-06-02'),
+      },
+    });
+    const group = 'fila-' + randomUUID();
+    const base = { buyerName: group, subject: 'Visita', stageId: 'contacto', ownerId: actor.id };
+    const request = await prisma.opportunity.create({
+      data: { ...base, needsReply: false, lastActivity: new Date('2020-06-01'), taskId: task.id },
+    });
+    await prisma.opportunity.createMany({
+      data: Array.from({ length: 28 }, () => ({ ...base, lastActivity: new Date('2026-03-10') })),
+    });
+    const path = route + '?q=' + group;
+    const list = await get<OpportunityList>(path);
+    expect(list.total).toBe(29);
+    expect(list.items[0]?.id).toBe(request.id);
+    expect(
+      (await get<OpportunityList>(path + '&order=recent')).items.map((r) => r.id),
+    ).not.toContain(request.id);
+    const more = await get<OpportunityList>(path + '&page=2');
+    expect(new Set([...list.items, ...more.items].map((r) => r.id)).size).toBe(29);
+    expect((await get<OpportunityList>(path + '&owner=' + actor.id)).total).toBe(29);
+    const workday = '/api/dashboard/workday';
+    const personalResponse = await call(workday, 'GET', undefined, bruno);
+    expect(personalResponse.status).toBe(200);
+    expect(personalResponse.headers.get('cache-control')).toContain('no-store');
+    const personal = (await personalResponse.json()) as { requests: OpportunityList['items'] };
+    expect(personal).not.toHaveProperty('deliveries');
+    expect(personal.requests.map((r) => r.id)).not.toContain(request.id);
+    const overview = await get<{ requests: OpportunityList['items']; deliveries: unknown[] }>(
+      workday,
+    );
+    expect(overview.requests[0]?.followUp?.id).toBe(task.id);
+    expect(overview.deliveries).toBeInstanceOf(Array);
+    await prisma.appSetting.create({
+      data: {
+        key: 'crm.roleAccess.MANAGER',
+        value: {
+          dashboard: 'off',
+          createVehicle: false,
+          editCatalog: false,
+          socialPublishing: false,
+        },
+      },
+    });
+    expect((await call(workday, 'GET', undefined, bruno)).status).toBe(403);
+    const pending = list.items[1]!;
+    const original = await detail(pending.id);
+    expect(
+      (
+        await patch(pending.id, {
+          action: 'note',
+          revision: original.revision,
+          body: 'Ver condições antes de ligar',
+        })
+      ).status,
+    ).toBe(200);
+    expect(await detail(pending.id)).toMatchObject({
+      needsReply: true,
+      lastActivity: original.lastActivity,
+    });
+    expect(
+      (await get<OpportunityDetail>(route + '/' + pending.id + '?vista=atividade')).events[0],
+    ).toMatchObject({ kind: 'NOTE' });
+    const action = {
+      action: 'follow-up',
+      revision: 0,
+      version: 0,
+      taskId: task.id,
+      operation: 'postpone',
+      deadline: '2099-01-02',
+    };
+    expect((await patch(request.id, action, bruno)).status).toBe(409);
+    expect((await patch(request.id, { ...action, deadline: '2020-06-03' })).status).toBe(400);
+    expect((await patch(request.id, action)).status).toBe(200);
+    expect((await detail(request.id)).nextTask).toMatchObject({
+      dueDate: '2099-01-02T00:00:00.000Z',
+      version: 1,
+    });
+    const complete = { ...action, revision: 1, version: 1, operation: 'complete' };
+    expect((await patch(request.id, { ...complete, version: 0 })).status).toBe(409);
+    const replies = await Promise.all([patch(request.id, complete), patch(request.id, complete)]);
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await detail(request.id)).nextTask?.status).toBe('DONE');
+    expect(
+      await prisma.opportunityEvent.count({ where: { opportunityId: request.id, kind: 'TASK' } }),
+    ).toBe(2);
   });
 });

@@ -9,12 +9,16 @@ export const opportunityFilters = [
   'sem-responsavel',
   'atrasadas',
   'encerradas',
+  'hoje',
+  'todas',
 ] as const;
 export type OpportunityFilter = (typeof opportunityFilters)[number];
 export type OpportunityState = 'OPEN' | 'LOST' | 'WON' | 'VOID';
 export type OpportunityEmailStatus = 'PENDING' | 'ACCEPTED' | 'DELIVERED' | 'FAILED' | 'UNCERTAIN';
 
 export const opportunityListSchema = z.object({
+  order: z.enum(['priority', 'recent']).default('priority'),
+  owner: z.string().max(100).optional(),
   filter: z.enum(opportunityFilters).default('abertas'),
   q: z.string().trim().max(100).default(''),
   page: z.coerce.number().int().min(1).max(5000).default(1),
@@ -30,7 +34,16 @@ const text = (max: number) =>
     .refine((value) => !value.includes('\0'));
 export const opportunityActionSchema = z
   .discriminatedUnion('action', [
+    z.object({ action: z.literal('note'), revision, body: text(5000) }),
     z.object({ action: z.literal('claim'), revision }),
+    z.object({
+      action: z.literal('follow-up'),
+      revision,
+      taskId: id,
+      version: z.number().int().nonnegative(),
+      operation: z.enum(['complete', 'postpone']),
+      deadline: z.string().date().optional(),
+    }),
     z.object({ action: z.literal('customer'), revision, customerId: id.nullable() }),
     z.object({
       action: z.literal('create-customer'),
@@ -128,10 +141,20 @@ export interface OpportunitySummary {
   owner: (OpportunityUser & { imageUrl: string | null }) | null;
   stage: OpportunityStage;
   vehicleLabel: string | null;
+  stock?: {
+    id: string;
+    status: string;
+    plate: string | null;
+    price: string | null;
+    photo: string | null;
+    mileage: number | null;
+    year: number;
+  };
+  dueToday?: boolean;
   needsReply: boolean;
   overdue: boolean;
   /** Own and general tasks only. Omitted for private tasks. Null means no open follow-up. */
-  followUp?: { title: string; dueDate: string | null } | null;
+  followUp?: { id?: string; title: string; dueDate: string | null } | null;
   state: OpportunityState;
   lastActivity: string;
 }
@@ -164,6 +187,7 @@ export interface OpportunityEvent {
   kind:
     | 'WEB'
     | 'CONTACT'
+    | 'NOTE'
     | 'CUSTOMER'
     | 'THREAD'
     | 'OWNER'
@@ -203,6 +227,7 @@ export interface OpportunityDetail extends OpportunitySummary {
     status: string;
     dueDate: string | null;
     assignee: OpportunityUser | null;
+    version?: number;
     editable: boolean;
   } | null;
   sale: { id: string; cancelledAt: string | null } | null;
