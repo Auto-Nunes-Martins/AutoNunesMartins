@@ -21,16 +21,20 @@
   const shadeId = $props.id();
   const trend = $derived(salesChartGeometry(kpis.sparklines.faturacao));
   const maxSales = $derived(Math.max(1, ...kpis.sparklines.vendas));
-  const marginChange = $derived(
-    margin != null && kpis.margemMedia.previous != null
-      ? Math.round((margin - kpis.margemMedia.previous) * 10) / 10
-      : null,
-  );
+  const calendar = new Intl.DateTimeFormat('pt-PT',{month:'short',timeZone:'UTC'})
+  const start = $derived(new Date(month+'-01T00:00:00Z'))
+  const last = $derived(new Date(start.getTime()-86400000))
+  const previous = $derived('1–'+last.getUTCDate()+' '+calendar.format(last))
+  const elapsed=$derived.by(()=>{
+    const today = new Date()
+    if(today.toISOString().slice(0,7)!==month)return calendar.format(start)
+    return (today.getUTCDate()===1?'1':'1–'+today.getUTCDate())+' '+calendar.format(start)
+  })
 </script>
 
 <section class="snapshot" aria-label="Este mês e stock atual" class:nostock={stock === undefined}>
   <a href={salesLink}>
-    <span>Vendas <small>este mês</small></span>
+    <span>Vendas <small>· {elapsed}</small></span>
     <div class="amount">
       <strong>{formatInt(kpis.vendasMes.count)}</strong>
       <div class="mini-sales" aria-hidden="true">
@@ -44,11 +48,11 @@
         )}</span
       >
     </div>
-    <small class="context">Mês anterior · {formatInt(kpis.vendasMes.previousCount)}</small>
+    <small class="context">{previous} · {formatInt(kpis.vendasMes.previousCount)}</small>
     <ArrowUpRight size={16} aria-hidden="true" />
   </a>
   <a class="revenue" href={salesLink}>
-    <span>Faturação <small>este mês</small></span>
+    <span>Faturação <small>· {elapsed}</small></span>
     <div class="amount" class:long={amount.length > 11}>
       <strong>{amount}</strong>
       {#if trend.points.length > 1}
@@ -87,21 +91,17 @@
         >
       {/if}
     </div>
-    <small class="context">Mês anterior · {chartMoney(Number(kpis.faturacaoMes.previous))}</small>
+    <small class="context">{previous} · {chartMoney(Number(kpis.faturacaoMes.previous))}</small>
     <ArrowUpRight size={16} aria-hidden="true" />
   </a>
   <button onclick={() => goTo('financas')} aria-controls="financas" title="Ver finanças deste mês">
-    <span>Margem <small>este mês</small></span>
+    <span>Margem <small>· {elapsed}</small></span>
     <div class="amount margin">
       <strong>{margin === null ? '—' : percentage.format(margin) + '%'}</strong>
-      {#if marginChange != null && marginChange !== 0}
-        <span class="delta" class:down={marginChange < 0}
-          >{marginChange > 0 ? '+' : ''}{percentage.format(marginChange)} p.p.</span
-        >
-      {/if}
+
     </div>
     <small class="context"
-      >Mês anterior · {kpis.margemMedia.previous == null
+      >{previous} · {kpis.margemMedia.previous == null
         ? '—'
         : percentage.format(kpis.margemMedia.previous) + '%'}</small
     >
@@ -267,15 +267,7 @@
     gap: 10px;
     flex-wrap: wrap;
   }
-  .delta {
-    font: 500 12px/1.3 var(--font-sans);
-    color: var(--color-success);
-  }
-  .delta.down {
-    color: var(--color-danger);
-  }
   @container snapshot (width < 940px) {
-    .delta,
     .mini-sales {
       display: none;
     }

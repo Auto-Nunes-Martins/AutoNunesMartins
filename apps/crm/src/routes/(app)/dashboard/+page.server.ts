@@ -31,7 +31,11 @@ export const load: PageServerLoad = async (event) => {
       return { highlights:[] as DashboardHighlight[], highlightsUnavailable:true };
     });
   // Both determine the layout. Start them together and render the overview in one pass.
-  const [dashboard, publication] = await Promise.all([overview, showcase]);
+  const priorities=dashboardApi.workday(event).catch(err=>{
+    rethrowAuthError(err);
+    return null;
+  })
+  const [dashboard, publication,workday] = await Promise.all([overview, showcase,priorities]);
   const preference = event.cookies?.get(layoutCookie(currentUser?.id ?? clerkUserId));
-  return { dashboard, ...publication, initialLayout: resolveLayout(preference).id };
+  return { dayStart:Date.now(), dashboard, workday,...publication, initialLayout: resolveLayout(preference).id };
 };

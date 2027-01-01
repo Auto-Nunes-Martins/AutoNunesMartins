@@ -30,15 +30,16 @@
   --color-red-deep: #a8030d;
 
   /* ───────── Surfaces (dark default) ───────── */
-  --color-bg-0: #0a0a0b;
-  --color-bg-1: #131316;
-  --color-bg-2: #1b1c20;
-  --color-bg-3: #25262b;
+  --color-bg-0: #0e1013;
+  --color-shell: #14171b;
+  --color-bg-1: #181b20;
+  --color-bg-2: #21252b;
+  --color-bg-3: #2b3038;
   --color-bg-elevated: var(--color-bg-1);
   --color-border: rgba(255, 255, 255, 0.12);
   --color-border-strong: rgba(255, 255, 255, 0.22);
   --color-text: #f4f4f2;
-  --color-text-muted: #a8a8a4;
+  --color-text-muted: #aeb5bd;
   --color-text-faint: #96979b;
 
   /* ───────── Semantic ───────── */
@@ -77,21 +78,20 @@
 /* ───────── Light theme override ───────── */
 [data-theme='light'] {
   color-scheme: light;
-  /* Mineral paper: reduce large-area luminance, retaining dark, readable ink.
-     Navigation, working surfaces and floating layers each have their own depth. */
-  --color-bg-0: #dce2de;
-  --color-bg-1: #e9ede8;
-  --color-bg-2: #e1e7e2;
-  --color-bg-3: #d2dcd5;
-  --color-bg-elevated: #eef1ec;
-  --color-shell: #d2dbd5;
-  --color-control: #e3e9e3;
+  /* Light surfaces in the internal workspace. */
+  --color-bg-0: #f7f8fa;
+  --color-bg-1: #ffffff;
+  --color-bg-2: #edf0f3;
+  --color-bg-3: #e2e7ec;
+  --color-bg-elevated: #fff;
+  --color-shell: #fff;
+  --color-control: #ffffff;
   --color-control-border: #74857b;
-  --color-border: #bec9c1;
-  --color-border-strong: #899b8f;
-  --color-text: #252d2d;
-  --color-text-muted: #4e5d56;
-  --color-text-faint: #53625a;
+  --color-border: #d7dce0;
+  --color-border-strong: #9098a1;
+  --color-text: #192029;
+  --color-text-muted: #535d68;
+  --color-text-faint: #626c76;
 
   /* White labels retain strong contrast; hover deepens instead of flashing. */
   --color-red: #ba2532;
@@ -594,42 +594,18 @@ textarea:not(:disabled) {
   }
 }
 
-/*
-  ─── Brand DNA: ambient red glow backdrop ───────────────────────────────
-  Matches the prototype's `.app::after` exactly: two soft red radial
-  gradients pinned to opposite corners of the full viewport. Anchored to
-  the viewport (position: fixed, inset: 0) so the glow doesn't move when
-  the page scrolls, and lives BEHIND the main content (the sibling
-  `.relative z-10` block puts content above it).
-*/
-.header-ambient {
-  position: fixed !important;
-  inset: 0 !important;
+.header-ambient {position:fixed!important; inset:0!important}
+.header-ambient::before {content:'';position:absolute;inset:0;pointer-events:none}
+.app-wedge {width:3px}
+[data-theme='light'] .app-wedge {opacity:.85}
+:where(main,nav,header,aside) :where(a,button,summary,[role='button'],[role='tab']):focus-visible {
+  outline:2px solid var(--color-info); outline-offset:2px;
 }
-.header-ambient.dashboard-ambient {
-  --ambient-lower-opacity: 0.1;
+@media (max-width:767px){
+  html{scroll-padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  html[data-keyboard]{scroll-padding-bottom:24px}
+  html[data-keyboard] :is(input,textarea,[contenteditable=true]){scroll-margin-block:80px 26px}
 }
-.header-ambient::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(800px 500px at 20% 0%, rgba(227, 6, 19, 0.1), transparent 60%),
-    radial-gradient(700px 400px at 90% 100%, rgba(227, 6, 19, var(--ambient-lower-opacity, 0.08)), transparent 70%);
-}
-/* Use the light theme's brand red for both ambient corners. */
-[data-theme='light'] .header-ambient::before {
-  background:
-    radial-gradient(900px 650px at 25% 0%, color-mix(in srgb, var(--color-red) 13%, transparent), transparent 70%),
-    radial-gradient(760px 540px at 90% 100%, color-mix(in srgb, var(--color-red) 11%, transparent), transparent 70%);
-}
-
-[data-theme='light'] .app-wedge {
-  background: var(--color-red);
-  opacity: 0.35;
-}
-
 /* Preserve the current reading position while the editor applies a confirmed save. */
 html:has(.vehicle-edit-page[data-edit-tone='saving'], .vehicle-edit-page[data-edit-tone='success']) {
   overflow-anchor: none;

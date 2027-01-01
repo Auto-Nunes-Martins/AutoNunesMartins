@@ -44,7 +44,6 @@
     const query = params.toString();
     return $page.url.pathname + (query ? '?' + query : '') + fragment;
   }
-
 </script>
 
 <nav class="pagination" class:touch={touchLayout} aria-label={label}>
@@ -57,8 +56,8 @@
           class="crm-secondary page-control"
           href={currentPage > 1 ? buildHref(currentPage - 1) : undefined}
           aria-label="Página anterior"
-          aria-disabled={currentPage <= 1}
-        ><ChevronLeft size={15} aria-hidden="true" /></a>
+          aria-disabled={currentPage <= 1}><ChevronLeft size={15} aria-hidden="true" /></a
+        >
         {#each pages as number, index (number)}
           {#if number - (pages[index - 1] ?? number) > 1}
             <span class="page-gap" aria-hidden="true">…</span>
@@ -69,17 +68,16 @@
             class:neighbour={number !== currentPage && number > 1 && number < totalPages}
             href={buildHref(number)}
             aria-current={number === currentPage ? 'page' : undefined}
-            aria-label={'Página ' + number}
-          >{number}</a>
+            aria-label={'Página ' + number}>{number}</a
+          >
         {/each}
         <a
           class="crm-secondary page-control"
           href={currentPage < totalPages ? buildHref(currentPage + 1) : undefined}
           aria-label="Página seguinte"
-          aria-disabled={currentPage >= totalPages}
-        ><ChevronRight size={15} aria-hidden="true" /></a>
+          aria-disabled={currentPage >= totalPages}><ChevronRight size={15} aria-hidden="true" /></a
+        >
       </div>
-
     </div>
   {/if}
 </nav>
@@ -115,7 +113,10 @@
     padding-inline: 5px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-btn);
-    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease;
   }
   .page-control[href] {
     cursor: pointer;
@@ -187,6 +188,47 @@
   @media (prefers-reduced-motion: reduce) {
     .page-control {
       transition: none;
+    }
+  }
+
+  .page-links a.page-control {
+    isolation: isolate;
+    position: relative;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    min-height: 44px;
+  }
+  .page-control::before {
+    content: '';
+    position: absolute;
+    inset: 3px 0;
+    z-index: -1;
+    background: currentColor;
+    opacity: 0;
+    border-radius: var(--radius-btn);
+  }
+  .page-links a[aria-current] {
+    color: var(--color-red-soft);
+  }
+  .page-control[aria-current]::before {
+    opacity: 0.12;
+  }
+  .page-control[href]:is(:hover, :focus-visible)::before {
+    opacity: 0.1;
+  }
+  .page-links a:global([data-crm-press])::before {
+    opacity: 0.23;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .page-control::before {
+      transition:
+        opacity 140ms,
+        scale 0.2s var(--ease-brand);
+    }
+    .page-control:global([data-crm-press])::before {
+      scale: 0.82;
+      transition-duration: 70ms;
     }
   }
 </style>

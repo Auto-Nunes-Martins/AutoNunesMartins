@@ -15,6 +15,7 @@
   import GlobalSearch from '$lib/components/shell/GlobalSearch.svelte';
   import type { SearchHit } from './searchNavigation';
   import { mobileDrawer } from '$lib/stores/sidebar';
+  import {CarFront} from 'lucide-svelte';
   import { quickTask } from '$lib/stores/quickTask';
 
   interface Props {
@@ -48,27 +49,27 @@
 
   const resolvedCrumbs = $derived.by<string[]>(() => {
     if (crumbs) return crumbs;
-    if (route === '/dashboard') return ['Painel', 'Dashboard'];
-    if (route.startsWith('/viaturas')) return ['Painel', 'Viaturas'];
-    if (route.startsWith('/clientes')) return ['Painel', 'Clientes'];
-    if (route.startsWith('/tarefas')) return ['Painel', 'Tarefas'];
-    if (route.startsWith('/oportunidades')) return ['Painel', 'Oportunidades'];
-    if (route.startsWith('/vendas')) return ['Painel', 'Vendas'];
-    if (route.startsWith('/financeiro')) return ['Painel', 'Financeiro'];
-    if (route.startsWith('/atividade')) return ['Painel', 'Atividade'];
-    if (route.startsWith('/guia')) return ['Painel', 'Guia de Fluxo'];
-    if (route.startsWith('/site/reviews')) return ['Painel', 'Site público', 'Reviews'];
-    if (route === '/site/campanhas') return ['Painel', 'Site público', 'Campanhas'];
+    if (route === '/dashboard') return ['Hoje'];
+    if (route.startsWith('/viaturas')) return ['Viaturas'];
+    if (route.startsWith('/clientes')) return ['Clientes'];
+    if (route.startsWith('/tarefas')) return ['Tarefas'];
+    if (route.startsWith('/oportunidades')) return ['Oportunidades'];
+    if (route.startsWith('/vendas')) return ['Vendas'];
+    if (route.startsWith('/financeiro')) return ['Financeiro'];
+    if (route.startsWith('/atividade')) return ['Atividade'];
+    if (route.startsWith('/guia')) return ['Guia de Fluxo'];
+    if (route.startsWith('/site/reviews')) return ['Site público', 'Reviews'];
+    if (route === '/site/campanhas') return ['Site público', 'Campanhas'];
     if (route.startsWith('/site'))
-      return ['Painel', 'Site público', 'Destaques da homepage'];
-    if (route.startsWith('/equipa')) return ['Painel', 'Equipa e acessos'];
-    if (route.startsWith('/definicoes')) return ['Painel', 'Definições'];
-    return ['Painel'];
+      return ['Site público', 'Destaques da homepage'];
+    if (route.startsWith('/equipa')) return ['Equipa e acessos'];
+    if (route.startsWith('/definicoes')) return ['Definições'];
+    return ['Hoje'];
   });
 
   // The active leaf crumb doubles as the mobile page title since the full
   // breadcrumb trail is hidden below md (path is implied by hamburger nav).
-  const pageTitle = $derived(resolvedCrumbs[resolvedCrumbs.length - 1] ?? 'Painel');
+  const pageTitle = $derived(resolvedCrumbs[resolvedCrumbs.length - 1] ?? 'Hoje');
 
   // Mobile search-expansion state. When true, the search takes over the
   // entire topbar row and the other action buttons are hidden.
@@ -208,6 +209,9 @@
     const viewport = window.visualViewport;
     const syncViewport = () => {
       if (!viewport || viewport.scale !== 1) return;
+      const keyboard = mobile.matches && innerHeight - viewport.height > 125 &&
+        !!document.activeElement?.matches('input,textarea,[contenteditable=true]');
+      document.documentElement.toggleAttribute('data-keyboard',keyboard);
       header.style.setProperty('--tb-visible-height', `${viewport.height}px`);
       header.style.setProperty('--tb-visible-top', `${Math.max(0, viewport.offsetTop)}px`);
     };
@@ -217,6 +221,8 @@
       restoreSearchScroll();
     };
     viewport?.addEventListener('resize', resizeViewport);
+    document.addEventListener('focusin',syncViewport);
+    document.addEventListener('focusout',syncViewport);
     viewport?.addEventListener('scroll', syncViewport);
     const key = (event: KeyboardEvent) => {
       if (
@@ -258,6 +264,9 @@
       window.removeEventListener('crm:reveal', reveal);
       mobile.removeEventListener('change', onScroll);
       viewport?.removeEventListener('resize', resizeViewport);
+      document.removeEventListener('focusin',syncViewport);
+      document.removeEventListener('focusout',syncViewport);
+      document.documentElement.removeAttribute('data-keyboard');
       viewport?.removeEventListener('scroll', syncViewport);
     };
   });
@@ -323,7 +332,7 @@
           <span
             data-location-label class="text-[15px] text-[var(--color-text)] font-semibold truncate"
           >
-            {pageTitle}
+            {pageTitle === 'Oportunidades' ? 'Pedidos' : pageTitle}
           </span>
         </div>
       {/if}
@@ -364,7 +373,7 @@
             style="border-radius: var(--radius-btn);"
             aria-label="Adicionar viatura"
           >
-            <BrandPlus class="h-4 w-4" />
+            <CarFront size={21}/><BrandPlus class="w-3 h-3" />
           </a>
         {/if}
       </div>

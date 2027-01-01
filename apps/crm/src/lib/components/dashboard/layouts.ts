@@ -16,7 +16,7 @@ export interface ShowcaseControls {
 /** Only names from this list can affect the SSR layout. Each composition keeps one
  * copy of the live modules so rapid changes don't lose task writes or filters. */
 export const layouts = [
-  {id: 'original', name: 'Original', hint: 'Visão geral do stand', blocks:['day','operations','business']},
+  {id: 'original', name: 'Hoje', hint: 'Pedidos, entregas e resultados', blocks:['day','operations','business']},
   {id: 'panorama', name: 'Panorama', hint: 'Montra panorâmica', blocks:['day','business','operations']},
   {id: 'cockpit', name: 'Cockpit', hint: 'Consola de operações', blocks:['operations','day','business']},
   {id: 'agenda', name: 'Agenda', hint: 'Prazos e tarefas da semana', blocks:['day','operations','business']},

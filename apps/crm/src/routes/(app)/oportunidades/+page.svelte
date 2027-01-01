@@ -14,7 +14,7 @@
   } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { navigating, page as currentPage } from '$app/state';
-  import { goto } from '$app/navigation';
+  import { goto, onNavigate } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$lib/auth/enhance';
   import { crmPath } from '$lib/paths';
@@ -23,7 +23,6 @@
   import OpportunityConversation from './OpportunityConversation.svelte';
   import InboxReview from './InboxReview.svelte';
   import QueueEmpty from './QueueEmpty.svelte';
-  import QueuePriorities from './QueuePriorities.svelte';
   import QueueRows from './QueueRows.svelte';
   import { full, linkFor, priorities, tabs, teamWorkload } from './queue';
   import type { OpportunityFilter } from '@anm/types';
@@ -42,8 +41,38 @@
   const hasMailbox = $derived(!!data.options.email.inbox);
   const admin = $derived(data.currentUser?.role === 'ADMIN');
   const pages = $derived(Math.min(5000, Math.ceil(view.total / view.pageSize)));
+  let refining = $state(false);
+  let refineButton = $state<HTMLButtonElement>();
+  const picked = $derived(
+    data.owner ? data.options.users.find((user) => user.id === data.owner)?.name : undefined,
+  );
+  const extras = (owner?: string, order?: string) =>
+    (owner ? '&responsavel=' + encodeURIComponent(owner) : '') +
+    (order === 'recent' ? '&ordem=recentes' : '');
+  function navigate(filter: OpportunityFilter, owner?: string, order = data.order) {
+    return linkFor(root, filter, 1, q) + extras(owner, order);
+  }
+  function toggleFilters() {
+    refining = !refining;
+    if (refining)
+      void tick().then(() =>
+        document
+          .querySelector<HTMLInputElement>('.refinements input[type=search]')
+          ?.focus({ preventScroll: true }),
+      );
+    else refineButton?.focus({ preventScroll: true });
+  }
+  let successor = $state<{ id: string; url: string; name: string }>();
+  function rememberNext() {
+    successor =
+      after && active && 'buyerName' in after
+        ? { id: active, url: select(after.id), name: after.buyerName }
+        : undefined;
+  }
+  const continueTo = $derived(active && successor?.id === active ? successor : undefined);
   const href = (filter: OpportunityFilter, page = 1, id?: string, search = q) =>
-    linkFor(root, filter, page, search, box ? folder : undefined, id);
+    linkFor(root, filter, page, search, box ? folder : undefined, id) +
+    (box ? '' : extras(filter === 'minhas' ? undefined : data.owner, data.order));
   const back = $derived(href(data.filter, view.page));
   const select = (id: string) => href(data.filter, view.page, id);
   // A direct link from a contact notice has no queue parameters. Remember
@@ -87,6 +116,61 @@
   const after = $derived(view.items[slot + (position >= 0 ? 1 : 0)]);
   const pending = $derived(navigating.to?.url.pathname === root && navigating.to?.url.search);
   let queueScroll = $state<HTMLDivElement>();
+  // Match only the current buyer and car, keeping the fixed shell in place.
+  onNavigate((nav) => {
+    const from = nav.from?.url,
+      to = nav.to?.url;
+    if (
+      !from ||
+      !to ||
+      from.pathname !== root ||
+      to.pathname !== root ||
+      !document.startViewTransition ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+    const leaving = from.searchParams.get('id');
+    const id = leaving ?? to.searchParams.get('id');
+    if (!id || (leaving && to.searchParams.has('id'))) return;
+    const mark = () => {
+      const block = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.workspace [data-record],.workspace [data-request]',
+        ),
+      ).find(
+        (el) =>
+          el.dataset.request === id ||
+          (!document.querySelector('[data-request]') && el.dataset.record === id),
+      );
+      if (!block) return [];
+      const elements = Array.from(
+        block.querySelectorAll<HTMLElement>(
+          '.picture img,.person strong,.buyer h2,.stock-check img',
+        ),
+      );
+      for (const el of elements)
+        el.style.viewTransitionName = el.tagName === 'IMG' ? 'request-car' : 'request-buyer';
+      return elements;
+    };
+    const before = mark();
+    if (!before.length) return;
+    return new Promise<void>((resolve) => {
+      let elements = before;
+      const animation = document.startViewTransition(async () => {
+        resolve();
+        await nav.complete;
+        await tick();
+        for (const el of before) el.style.removeProperty('view-transition-name');
+        elements = mark();
+      });
+      void animation.finished
+        .finally(() => {
+          resolve();
+          for (const el of elements) el.style.removeProperty('view-transition-name');
+        })
+        .catch(() => {});
+    });
+  });
   let lastList = '';
   let lastRead: string | undefined;
   let reader = $state<HTMLDivElement>();
@@ -173,6 +257,8 @@
 
 {#snippet search()}
   <form role="search" method="GET" action={root} class="search">
+    {#if !box && data.owner}<input type="hidden" name="responsavel" value={data.owner} />{/if}
+    {#if !box && data.order === 'recent'}<input type="hidden" name="ordem" value="recentes" />{/if}
     <input type="hidden" name={box ? 'caixa' : 'filtro'} value={box ? folder : data.filter} />
     <button type="submit" aria-label="Pesquisar"><Search size={17} aria-hidden="true" /></button>
     {#key q + folder + !!box}
@@ -246,26 +332,126 @@
           ><ArrowLeft size={17} aria-hidden="true" /> Voltar aos pedidos</a
         >
       {/if}
-      <header class="page-heading" class:requests={!box}>
-        {#if reading}
-          <span class="rail-title">{box ? 'Emails' : 'Oportunidades'}</span>
-        {:else}
-          <ListTitle title={box ? 'Emails por associar' : 'Oportunidades'} />
+      {#if !box && !reading}
+        <header class="work-head">
+          <ListTitle title="Oportunidades" />
+          <div class="work-tools">
+            {#if hasMailbox}<a href={root + '?caixa=entrada'}
+                >Emails por associar{#if mailbox?.waiting}
+                  · {mailbox.waiting}{/if}</a
+              >{/if}
+            {@render tools()}
+          </div>
+        </header>
+        <div class="work-strip">
+          <nav class="tabs" aria-label="Filtrar oportunidades">
+            <a
+              href={navigate('abertas', data.owner, 'priority')}
+              aria-current={data.filter === 'abertas' && data.order !== 'recent'
+                ? 'page'
+                : undefined}>Prioridade</a
+            >
+            <a
+              href={navigate('abertas', data.owner, 'recent')}
+              aria-current={data.filter === 'abertas' && data.order === 'recent'
+                ? 'page'
+                : undefined}>Recentes</a
+            >
+            <a
+              href={navigate('minhas')}
+              aria-current={data.filter === 'minhas' ? 'page' : undefined}>Meus</a
+            >
+            <a
+              href={navigate('todas', data.owner, 'recent')}
+              aria-current={data.filter === 'todas' ? 'page' : undefined}>Todos</a
+            >
+          </nav>
+          <span class="work-total">{count}</span>
+          <button
+            class="refine-toggle"
+            class:engaged={refining || !!q || !!picked}
+            bind:this={refineButton}
+            onclick={toggleFilters}
+            aria-expanded={refining}
+            aria-controls="refinements"
+            aria-label="Pesquisar e filtrar oportunidades"
+          >
+            <SlidersHorizontal size={17} /><span>Procurar e filtrar</span>
+          </button>
+        </div>
+        <div class="refinements" id="refinements" inert={!refining} class:opened={refining}>
+          <div>
+            <div class="filter-line">
+              {@render search()}
+              <select
+                aria-label="Responsável"
+                value={data.owner || ''}
+                onchange={(e) =>
+                  void goto(
+                    navigate(
+                      data.filter === 'minhas' ? 'abertas' : data.filter,
+                      e.currentTarget.value,
+                    ),
+                  )}
+              >
+                <option value="">Toda a equipa</option>
+                {#each data.options.users as user}<option value={user.id}>{user.name}</option
+                  >{/each}
+              </select>
+              <select
+                aria-label="Ver fila"
+                value={data.filter}
+                onchange={(e) =>
+                  void goto(
+                    navigate(
+                      e.currentTarget.value as OpportunityFilter,
+                      e.currentTarget.value === 'minhas' ? undefined : data.owner,
+                    ),
+                  )}
+              >
+                {#each [...tabs, ...priorities, { value: 'hoje', label: 'Para hoje' }, { value: 'todas', label: 'Todas' }] as opt}
+                  <option value={opt.value}
+                    >{opt.label}{#if 'key' in opt && workload}
+                      ({workload[opt.key]}){/if}</option
+                  >
+                {/each}
+              </select>
+              {#if !hasMailbox}<a href={root + '?caixa=entrada'}>Emails por associar</a>{/if}
+              {#if admin}<a class="config-link" href={crmPath('/definicoes/oportunidades')}
+                  >Definições</a
+                >{/if}
+            </div>
+          </div>
+        </div>
+        {#if q || picked || !['abertas', 'todas', 'minhas'].includes(data.filter)}
+          <div class="applied">
+            <span
+              >{[
+                picked,
+                priority?.label ||
+                  ({ hoje: 'Hoje', encerradas: 'Encerradas' } as Record<string, string>)[
+                    data.filter
+                  ],
+                q ? '“' + q + '”' : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')} · {count}</span
+            >
+            <a href={root} aria-label="Limpar filtros">Limpar <X size={15} /></a>
+          </div>
         {/if}
-        {#if !box || hasMailbox}{@render search()}{/if}
-        <div class="tools">{@render tools()}</div>
-      </header>
-
-      {#if !reading && !box}
-        <QueuePriorities
-          {root}
-          {workload}
-          filter={data.filter}
-          {mailbox}
-          configured={hasMailbox}
-          search={q}
-        />
-      {:else if !reading && box && hasMailbox}
+      {:else}
+        <header class="page-heading" class:requests={!box}>
+          {#if reading}
+            <span class="rail-title">{box ? 'Emails' : 'Oportunidades'}</span>
+          {:else}
+            <ListTitle title={box ? 'Emails por associar' : 'Oportunidades'} />
+          {/if}
+          {#if !box || hasMailbox}{@render search()}{/if}
+          <div class="tools">{@render tools()}</div>
+        </header>
+      {/if}
+      {#if !reading && box && hasMailbox}
         <p class="intro">
           {data.archived
             ? 'Conversas retiradas da entrada. Pode repô-las para voltar a tratá-las.'
@@ -292,69 +478,72 @@
         </div>
       {/if}
 
-      <div class="refine" class:filtered={!!priority}>
-        {#if reading}
-          <select
-            aria-label="Ver fila"
-            class="compact-filters"
-            value={box ? folder : data.filter}
-            onchange={(e) => {
-              const value = e.currentTarget.value;
-              // A draft guard can cancel this navigation. Keep the actual filter visible.
-              e.currentTarget.value = box ? folder : data.filter;
-              void goto(
-                value === 'arquivo' || value === 'entrada'
-                  ? linkFor(root, data.filter, 1, box ? q : '', value)
-                  : linkFor(root, value as OpportunityFilter, 1, box ? '' : q),
-              );
-            }}
-          >
-            {#each [...tabs, ...priorities] as option}
-              <option value={option.value}>{option.label}</option>
-            {/each}
-            <option value="entrada">{box ? 'Entrada' : 'Emails por associar'}</option>
-            {#if hasMailbox}<option value="arquivo">Arquivo</option>{/if}
-          </select>
-        {:else if box && hasMailbox}
-          <nav class="tabs" aria-label="Filtrar emails">
-            <a
-              href={linkFor(root, data.filter, 1, q, 'entrada')}
-              aria-current={!data.archived ? 'page' : undefined}>Entrada</a
+      {#if reading || box}
+        <div class="refine" class:filtered={!!priority}>
+          {#if reading}
+            <select
+              aria-label="Ver fila"
+              class="compact-filters"
+              value={box ? folder : data.filter}
+              onchange={(e) => {
+                const value = e.currentTarget.value;
+                // A draft guard can cancel this navigation. Keep the actual filter visible.
+                e.currentTarget.value = box ? folder : data.filter;
+                void goto(
+                  value === 'arquivo' || value === 'entrada'
+                    ? linkFor(root, data.filter, 1, box ? q : '', value)
+                    : linkFor(root, value as OpportunityFilter, 1, box ? '' : q),
+                );
+              }}
             >
-            <a
-              href={linkFor(root, data.filter, 1, q, 'arquivo')}
-              aria-current={data.archived ? 'page' : undefined}
-            >
-              <Archive size={15} aria-hidden="true" /> Arquivo
-            </a>
-          </nav>
-        {:else if !box}
-          <nav class="tabs" aria-label="Filtrar oportunidades">
-            {#each tabs as tab}
+              {#each [...tabs, ...priorities] as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+              <option value="entrada">{box ? 'Entrada' : 'Emails por associar'}</option>
+              {#if hasMailbox}<option value="arquivo">Arquivo</option>{/if}
+            </select>
+          {:else if box && hasMailbox}
+            <nav class="tabs" aria-label="Filtrar emails">
               <a
-                href={href(tab.value)}
-                aria-current={data.filter === tab.value ? 'page' : undefined}
-                data-sveltekit-keepfocus>{tab.label}</a
+                href={linkFor(root, data.filter, 1, q, 'entrada')}
+                aria-current={!data.archived ? 'page' : undefined}>Entrada</a
               >
-            {/each}
-          </nav>
-        {/if}
-        {#if !box || hasMailbox}
-          <p class="count" aria-live="polite" aria-atomic="true">
-            {#if priority && !reading && !box}
-              <a href={href('abertas')} aria-label="Retirar filtro"
-                >{priority.label}<X size={14} /></a
+              <a
+                href={linkFor(root, data.filter, 1, q, 'arquivo')}
+                aria-current={data.archived ? 'page' : undefined}
               >
-            {/if}
-            <span>{count}</span>
-          </p>
-        {/if}
-      </div>
+                <Archive size={15} aria-hidden="true" /> Arquivo
+              </a>
+            </nav>
+          {:else if !box}
+            <nav class="tabs" aria-label="Filtrar oportunidades">
+              {#each tabs as tab}
+                <a
+                  href={href(tab.value)}
+                  aria-current={data.filter === tab.value ? 'page' : undefined}
+                  data-sveltekit-keepfocus>{tab.label}</a
+                >
+              {/each}
+            </nav>
+          {/if}
+          {#if !box || hasMailbox}
+            <p class="count" aria-live="polite" aria-atomic="true">
+              {#if priority && !reading && !box}
+                <a href={href('abertas')} aria-label="Retirar filtro"
+                  >{priority.label}<X size={14} /></a
+                >
+              {/if}
+              <span>{count}</span>
+            </p>
+          {/if}
+        </div>
+      {/if}
       {#if pending}<span class="sr-only" role="status">A abrir…</span>{/if}
       <div class="queue-scroll" bind:this={queueScroll}>
         {#if view.items.length}
           <QueueRows
             list={data.list}
+            prioritised={data.order !== 'recent' && data.filter !== 'encerradas'}
             inbox={box}
             {active}
             href={select}
@@ -436,6 +625,8 @@
           {#key data.selected.id}
             <OpportunityConversation
               item={data.selected}
+              {rememberNext}
+              {continueTo}
               options={data.options}
               {detail}
               {form}
@@ -965,5 +1156,183 @@
         translate: 0 6px;
       }
     }
+  }
+
+  .work-head,
+  .work-tools,
+  .work-strip,
+  .refine-toggle,
+  .applied,
+  .applied a,
+  .filter-line {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .work-head,
+  .applied {
+    justify-content: space-between;
+  }
+  .work-tools,
+  .work-total,
+  .applied,
+  .filter-line a,
+  .refine-toggle {
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--color-text-muted);
+  }
+  .work-tools a,
+  .filter-line a,
+  .refine-toggle,
+  .applied a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .work-head {
+    margin-bottom: 20px;
+  }
+  .work-strip {
+    border-bottom: 1px solid var(--color-border);
+    justify-content: space-between;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+  .work-strip .tabs {
+    gap: 26px;
+    margin-right: auto;
+  }
+  .work-strip .tabs a {
+    min-height: 46px;
+    font-size: 15px;
+    letter-spacing: -0.012em;
+  }
+  .work-total {
+    margin-right: 16px;
+  }
+  .refine-toggle {
+    gap: 9px;
+    justify-content: center;
+    min-width: 44px;
+  }
+  .refine-toggle.engaged,
+  .refine-toggle:hover,
+  .filter-line a:hover,
+  .applied a:hover {
+    color: var(--color-text);
+  }
+  .refinements {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .refinements.opened {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .refinements > div {
+    overflow: clip;
+    min-height: 0;
+  }
+  .filter-line {
+    padding: 5px 2px 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .filter-line .search {
+    flex: 1;
+    min-width: 220px;
+    order: 0;
+  }
+  .filter-line select {
+    background: var(--color-bg-1);
+    border: 1px solid var(--color-border);
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-btn);
+    max-width: 100%;
+    font-size: 14px;
+  }
+  .config-link {
+    display: none !important;
+  }
+  .applied {
+    overflow-wrap: anywhere;
+  }
+  .work-strip :is(a, button):focus-visible,
+  .refinements :is(a, select):focus-visible {
+    outline: 2px solid var(--color-info);
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .refinements {
+      transition:
+        grid-template-rows 0.3s var(--ease-brand),
+        opacity 0.2s;
+    }
+  }
+  @media (min-width: 768px) {
+    .workspace:not(.reading) .queue-scroll {
+      max-height: none;
+      overflow: visible;
+    }
+    .workspace:not(.reading) {
+      max-width: 1330px;
+      margin: auto;
+    }
+  }
+  @container queue (max-width:740px) {
+    .work-total,
+    .refine-toggle span {
+      display: none;
+    }
+    .work-strip .tabs {
+      gap: clamp(10px, 4cqi, 20px);
+    }
+    .work-strip .tabs a {
+      font-size: clamp(12px, 4cqi, 15px);
+    }
+    .work-strip {
+      margin-bottom: 6px;
+    }
+    .filter-line .search {
+      flex-basis: 100%;
+    }
+    .filter-line select {
+      width: calc(50% - 5px);
+    }
+  }
+  @media (max-width: 767px) {
+    .workspace:not(.reading) {
+      padding-top: 2px;
+    }
+    .work-head {
+      margin-bottom: 0;
+    }
+    .work-head :global(h1) {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    .work-tools:not(:has(> a:not(.settings))) {
+      display: none;
+    }
+    .work-tools :global(.settings) {
+      display: none;
+    }
+    .config-link {
+      display: flex !important;
+    }
+    .work-tools {
+      margin-left: auto;
+    }
+  }
+  :global(::view-transition-group(request-car)),
+  :global(::view-transition-group(request-buyer)) {
+    animation-duration: 0.29s;
+    animation-timing-function: var(--ease-brand);
   }
 </style>

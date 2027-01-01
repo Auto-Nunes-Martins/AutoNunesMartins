@@ -195,7 +195,13 @@ export interface DashboardHighlight {
 
 type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;
 
+export interface Workday {
+ requests:import('@anm/types').OpportunitySummary[];
+ open:number;
+ deliveries?:{id:string;deliveryDate:string|null;vehicle:string;customer:string;documents:string[]|null;remaining:number|null;lender:number|null}[]
+}
 export const dashboardApi = {
+ workday(event: Ev) {return apiJson<Workday>(event,'/api/dashboard/workday')},
   personal(event: Ev) {
     return apiJson<{ salesCount: number; todayTasks: TodayTaskRow[]; recentActivity: RecentActivityRow[] }>(event, '/api/dashboard/personal');
   },

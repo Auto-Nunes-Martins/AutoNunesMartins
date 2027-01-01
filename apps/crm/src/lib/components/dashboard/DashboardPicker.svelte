@@ -90,7 +90,7 @@
     aria-label={'Escolher dashboard · '+ active.name} title={'Escolher dashboard · ' + active.name}
     onclick={() => open ? close() : show()} onkeydown={(e) => {if(!open)keydown(e)}} bind:this={trigger}>
     <PanelsTopLeft size={17} strokeWidth={1.7} aria-hidden="true"/>
-    <span>{#key value}<b>{active.name}</b>{/key}</span>
+    <span>{#key value}<b>{value==='original'?'Vista':active.name}</b>{/key}</span>
     <ChevronDown size={14} aria-hidden="true"/>
   </button>
   <div {id} class="choices" class:open bind:this={menu} role="menu" aria-label="Versões da dashboard" aria-hidden={!open} inert={!open}>

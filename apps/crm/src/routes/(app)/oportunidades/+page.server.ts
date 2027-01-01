@@ -30,13 +30,15 @@ export const load: PageServerLoad = async (event) => {
   }
   event.setHeaders({ 'cache-control': 'private, no-store' });
   const parsed = opportunityListSchema.safeParse({
+    owner: params.get('responsavel') || undefined,
+    order: params.get('ordem') === 'recentes' ? 'recent' : 'priority',
     filter: params.get('filtro') ?? undefined,
     page: params.get('pagina') ?? undefined,
     q: params.get('q')?.slice(0, 100),
   });
-  const { filter, page, q } = parsed.success
+  const { filter, page, q, order, owner } = parsed.success
     ? parsed.data
-    : { filter: 'abertas' as const, page: 1, q: '' };
+    : { filter: 'abertas' as const, page: 1, q: '', order: 'priority' as const, owner: undefined };
   const id = params.get('id');
   const folder = params.get('caixa') === 'arquivo' ? 'archived' : 'pending';
   const inMailbox = ['entrada', 'arquivo'].includes(params.get('caixa') ?? '');
@@ -57,7 +59,7 @@ export const load: PageServerLoad = async (event) => {
   try {
     const [options, listing, inbox, selected, activity] = await Promise.all([
       opportunitiesApi.options(event),
-      !inMailbox ? opportunitiesApi.list(event, filter, page, q) : null,
+      !inMailbox ? opportunitiesApi.list(event, filter, page, q, order, owner) : null,
       inMailbox && inboxQuery.success ? opportunitiesApi.inbox(event, inboxQuery.data) : null,
       !inMailbox && id ? opportunitiesApi.get(event, id, history) : null,
       !inMailbox && id && logs
@@ -93,6 +95,8 @@ export const load: PageServerLoad = async (event) => {
       options,
       selected,
       filter,
+      owner,
+      order,
       vehicleQuery,
       vehicles,
       draftId: randomUUID(),
@@ -208,6 +212,10 @@ export const actions: Actions = {
             customer: { name: fields.name?.trim(), phone: fields.phone, nif: fields.nif },
           }),
           action,
+          ...(action === 'follow-up' && {
+            version: data.version === '' ? undefined : Number(data.version),
+            deadline: data.deadline || undefined,
+          }),
           revision: Number(data.revision),
           ownerId: data.ownerId || null,
           customerId: data.customerId || null,

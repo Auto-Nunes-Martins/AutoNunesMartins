@@ -21,7 +21,6 @@ const excluded = [
   '[contenteditable="true"]',
   '.drawer-backdrop',
   '.crm-panel-close',
-  '.bn-quick-add',
   '.qt-bubble',
   '.cl-rootBox',
 ].join(',');

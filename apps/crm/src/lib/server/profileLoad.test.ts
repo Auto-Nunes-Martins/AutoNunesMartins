@@ -53,6 +53,7 @@ describe('Vercel CRM entry', () => {
       '/api/tasks/stats',
       '/api/dashboard',
       '/api/homepage-highlights/showcase',
+      '/api/dashboard/workday',
     ]);
   });
 

@@ -16,10 +16,10 @@ type Event = Pick<RequestEvent, 'locals' | 'fetch'>;
 const path = '/api/opportunities';
 
 export const opportunitiesApi = {
-  list: (event: Event, filter: OpportunityFilter, page: number, q = '') =>
+  list: (event: Event, filter: OpportunityFilter, page: number, q = '', order='priority', owner='') =>
     apiJson<OpportunityList>(
       event,
-      `${path}?filter=${filter}&page=${page}` + (q ? '&q=' + encodeURIComponent(q) : ''),
+      `${path}?filter=${filter}&page=${page}` + (q ? '&q=' + encodeURIComponent(q) : '') + (order==='recent'?'&order=recent':'') + (owner?'&owner='+encodeURIComponent(owner):''),
     ),
   inbox: (event: Event, query: InboxQuery) =>
     apiJson<InboxPage>(

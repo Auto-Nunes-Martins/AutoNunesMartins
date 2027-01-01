@@ -23,6 +23,7 @@
   import MonthlySnapshot from '$lib/components/dashboard/MonthlySnapshot.svelte';
   import ReceiptSummary from '$lib/components/dashboard/ReceiptSummary.svelte';
   import OpportunitySummary from '$lib/components/dashboard/OpportunitySummary.svelte';
+  import Workday from '$lib/components/dashboard/Workday.svelte';
   import DashboardWelcome from '$lib/components/dashboard/DashboardWelcome.svelte';
   import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
@@ -51,8 +52,16 @@
   const report = $derived(
     data.dashboard.kind === 'ok' ? performanceFor(data.dashboard.payload, period) : null,
   );
+  let localClock=$state(untrack(()=>data.dayStart))
+  $effect(()=>{
+    const timer=setInterval(()=>localClock=Date.now(),60000)
+    return ()=>clearInterval(timer)
+  })
+  const hour=$derived(Number(new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',hour:'numeric',hourCycle:'h23'}).format(localClock)))
+  const name=$derived(data.currentUser?.name?.trim().split(/\s+/)[0])
+  const greeting=$derived(hour<6||hour>=20?'Boa noite':hour<13?'Bom dia':'Boa tarde')
   const shortcuts = [
-    ['dia', 'Hoje', CalendarCheck],
+    ['dia', 'Agenda', CalendarCheck],
     ['stock', 'Stock', CarFront],
     ['resumo', 'Desempenho', ChartNoAxesCombined],
     ['financas', 'Finanças', Wallet],
@@ -297,7 +306,12 @@
 
 <section class="dashboard" data-view={view} data-station={cockpit?station:undefined} class:unavailable={data.dashboard.kind==='error'} class:personal-view={data.dashboard.kind === 'personal'} bind:this={dashboard} use:drawOnArrival={view} use:trackPosition use:light>
   <header class="intro" class:docked={docked && data.dashboard.kind === 'ok' && !cockpit}>
-    <DashboardWelcome {view} />
+    {#if view==='original'}
+      <div class="dateline welcome">
+       <p>{new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',weekday:'long',day:'numeric',month:'long'}).format(localClock)}</p>
+       <h1>{greeting}{#if name && !name.includes('@')}, {name}{/if}</h1>
+      </div>
+    {:else}<DashboardWelcome {view} />{/if}
     {#if data.dashboard.kind === 'ok' && !cockpit}
       <button
         class="home"
@@ -355,7 +369,13 @@
     {#if data.dashboard.kind === 'ok'}<SmartAlertsBanner alerts={data.dashboard.payload.alerts} />{/if}
   {/snippet}
   <div class="opening" class:paired={cockpit || (view === 'pulso' && data.dashboard.kind === 'ok')}>
+    {#if view==='original'}
+      {#if data.dashboard.kind!=='error'}
+        <Workday day={data.workday} tasks={data.dashboard.payload.todayTasks} changes={data.dashboard.payload.recentActivity} personal={data.dashboard.kind==='personal'} refresh={refreshOverview} {refreshing}/>
+      {/if}
+    {:else}
     <FeaturedVehicleHero unavailable={data.highlightsUnavailable} {refreshing} onRefresh={refreshOverview} canManage={!!data.access?.editCatalog} highlights={data.highlights} {view} ages={data.dashboard.kind==='ok'?data.dashboard.payload.stockAged:[]} />
+    {/if}
     {#if cockpit && data.dashboard.kind === 'ok'}
       {#if !compact}<section id="stock" tabindex="-1" aria-label="Stock">{@render inventory(data.dashboard.payload)}</section>{/if}
       <Telemetry data={data.dashboard.payload} {jump}/>
@@ -849,5 +869,23 @@
   }
   @media (prefers-reduced-motion:no-preference) {
     .dashboard:not([data-view="original"]) nav button[aria-current] :global(svg) {color:var(--color-red-soft);}
+  }
+  .dashboard[data-view="original"] .opening{background:none;border:0;overflow:visible}
+  .dashboard[data-view="original"] .opening :global(.snapshot),.personal{margin-top:24px;border-top:1px solid var(--dash-line)}
+  .dateline{font:700 clamp(18px,2.1cqi,30px)/1.07 var(--font-display);letter-spacing:-.02em}
+  .dateline p{color:var(--color-text-muted);font:500 13px/1.35 var(--font-sans);letter-spacing:0;margin-bottom:4px}
+  .dateline p::first-letter{text-transform:uppercase}
+  .dateline h1{font-size:clamp(24px,2.6cqi,40px);overflow-wrap:anywhere}
+  @container dashboard (width < 700px){.dateline p{font-size:12px}}
+  .dashboard[data-view="original"] nav{box-shadow:none;background:none;padding:0}
+  .dashboard[data-view="original"] .choices :global(button:is(.trigger,.btn)){border-color:transparent;background:none}
+  .dashboard[data-view="original"] .choices :global(button:is(.trigger,.btn):hover){background:var(--color-interaction-hover)}
+  @media(max-width:767px){.dashboard[data-view="original"]{padding-top:14px}}
+  @container dashboard (width < 700px){
+    .dashboard[data-view="original"] .intro{display:contents}
+    .dashboard[data-view="original"] .choices{grid-area:1/1;justify-self:end;z-index:4}
+    .dateline{grid-area:1/1;align-self:center;padding-right:98px;font-size:17px}
+    .dashboard[data-view="original"] .intro nav{grid-row:3;border-block:1px solid var(--dash-line)}
+    .dashboard[data-view="original"] .opening{grid-row:2}
   }
 </style>

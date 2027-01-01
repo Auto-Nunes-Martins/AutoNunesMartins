@@ -17,6 +17,8 @@
   import BrandLogout from '$lib/components/brand/icons/BrandLogout.svelte';
   import { SignOutButton, useClerkContext } from 'svelte-clerk';
   import Wordmark from '$lib/components/brand/Wordmark.svelte';
+  import { quickTask } from '$lib/stores/quickTask';
+  import { ListPlus } from 'lucide-svelte';
   import { sidebar, mobileDrawer } from '$lib/stores/sidebar';
   import { navHint } from '$lib/actions/navHint';
 
@@ -180,7 +182,7 @@
     {
       heading: 'Operação',
       items: [
-        ...($page.data?.access?.dashboard === 'off' ? [] : [{ href: crmPath('/dashboard'), label: 'Dashboard', icon: BrandDash }]),
+        ...($page.data?.access?.dashboard === 'off' ? [] : [{ href: crmPath('/dashboard'), label: 'Hoje', icon: BrandDash }]),
         {
           href: crmPath('/viaturas'),
           label: 'Viaturas',
@@ -203,14 +205,11 @@
       ],
     },
     {
-      heading: 'Finanças',
-      items: [{ href: crmPath('/financeiro'), label: 'Financeiro', icon: BrandChart }],
-    },
-    {
-      heading: 'Histórico',
-      // Keep the lucide Activity icon here — it's the same one used in the
-      // activity log feed which the user wants preserved.
-      items: [{ href: crmPath('/atividade'), label: 'Atividade', icon: Activity }],
+      heading: 'Gestão',
+      items: [
+        { href: crmPath('/financeiro'), label: 'Financeiro', icon: BrandChart },
+        { href: crmPath('/atividade'), label: 'Atividade', icon: Activity },
+      ],
     },
     {
       heading: 'Recursos',
@@ -326,7 +325,7 @@
     -->
     <div class="brand-block">
       <a
-        href={crmPath('/dashboard')}
+        href={crmPath($page.data?.access?.dashboard==='off'?'/viaturas':'/dashboard')}
         class="brand-link"
         aria-label="Ir para o painel"
         title="Ir para o painel"
@@ -390,6 +389,9 @@
           {/each}
         </div>
       {/each}
+      {#if mobileOpen}
+        <button type="button" class="drawer-task" onclick={()=>{mobileDrawer.dismiss();quickTask.open()}}><ListPlus size={19}/>Nova tarefa rápida</button>
+      {/if}
     </nav>
 
     <!-- User footer -->
@@ -430,7 +432,7 @@
     left: 0;
     bottom: 0;
     width: var(--sidebar-w, 240px);
-    background: linear-gradient(180deg, var(--color-bg-0) 0%, #0c0c0e 100%);
+    background: var(--color-shell,var(--color-bg-1));
     border-right: 1px solid var(--color-border);
     z-index: 5;
     overflow: hidden; /* clip the inner expanded box when collapsed */
@@ -440,7 +442,7 @@
     width: var(--sidebar-w-collapsed, 68px);
   }
   :global([data-theme='light']) .sidebar {
-    background: linear-gradient(180deg, var(--color-shell), var(--color-bg-0));
+    background: var(--color-shell);
   }
 
   /*
@@ -986,18 +988,10 @@
     .sidebar-toggle:active {
       background: var(--color-interaction-active);
     }
-    .sidebar {
-      --edge: rgb(0 0 0 / 34%);
-      --ambient: rgb(0 0 0 / 32%);
-      box-shadow: 3px 0 8px -4px var(--edge), 12px 0 30px -12px var(--ambient);
-    }
-    .sidebar.collapsed {
-      box-shadow: 2px 0 6px -4px var(--edge), 6px 0 16px -10px var(--ambient);
-    }
-    :global([data-theme='light']) .sidebar {
-      --edge: rgb(37 45 45 / 16%);
-      --ambient: rgb(37 45 45 / 14%);
-    }
+    .nav-item{min-height:42px}
+    .nav-item-active :global(svg){color:var(--color-red-soft)}
+    .nav-item .nav-mark{background:var(--color-interaction-hover);inset:0 10px;border-radius:6px}
+    .nav-item .nav-mark::before{height:20px;top:calc(50% - 10px);width:3px}
   }
 
   /* Hide scrollbars but keep scroll behaviour */
@@ -1005,4 +999,6 @@
     width: 0;
     height: 0;
   }
+  .drawer-task{display:flex;align-items:center;gap:12px;padding:12px;min-height:48px;font-weight:600;color:var(--color-text)}
+  .drawer-task:is(:hover,:focus-visible,:global([data-crm-press])){background:var(--color-interaction-hover)}
 </style>

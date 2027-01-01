@@ -5,8 +5,7 @@
     ArrowUp,
     Globe,
     Mail,
-    AlarmClock,
-    ListChecks,
+    NotebookPen,
     Reply,
     CalendarClock,
     CarFront,
@@ -24,6 +23,8 @@
     SlidersHorizontal,
     UserRound,
   } from 'lucide-svelte';
+  import CallNumber from '$lib/components/common/CallNumber.svelte';
+  import { formatEUR } from '$lib/utils/format';
   import { stageLabel } from './queue';
   import { crmPath } from '$lib/paths';
   import { goto, invalidateAll } from '$app/navigation';
@@ -52,6 +53,8 @@
 
   let {
     item,
+    rememberNext,
+    continueTo,
     options,
     detail,
     draftId,
@@ -65,6 +68,8 @@
     form,
   }: {
     item: OpportunityDetail;
+    rememberNext?: () => void;
+    continueTo?: { url: string; name: string };
     options: OpportunityOptions;
     detail: string;
     draftId: string;
@@ -82,6 +87,19 @@
     form: ActionData;
   } = $props();
 
+  let postponing = $state(false);
+  let resolution = $state<HTMLElement>();
+  let noting = $state(false);
+  let internalNote = $state('');
+  const earliest = $derived.by(() => {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' }).format(
+      new Date(),
+    );
+    const due = item.nextTask?.dueDate?.slice(0, 10);
+    return due && due >= today
+      ? new Date(Date.parse(due) + 86400000).toISOString().slice(0, 10)
+      : today;
+  });
   let saving = $state('');
   let composing = $state(false);
   let managing = $state(false);
@@ -187,7 +205,9 @@
     ),
   );
   const hasDraft = $derived(written.length > 0);
-  const otherChanges = $derived(hasDraft || customerEdited || !!contactNote?.trim());
+  const otherChanges = $derived(
+    hasDraft || !!internalNote.trim() || customerEdited || !!contactNote?.trim(),
+  );
   const canDiscard = $derived(written.some(([key]) => key === draftKey));
   const resting = $derived(written.filter(([key]) => !composing || key !== draftKey));
   const conversationLink = $derived(
@@ -314,6 +334,7 @@
         cancel();
         return;
       }
+      if (action === 'follow-up') rememberNext?.();
       saving = action;
       const sentDraft = draftKey;
       const emailId = action === 'email' ? formData.get('draftId') : null;
@@ -334,6 +355,18 @@
             reset: result.type === 'success' && !awaitingConfirmation,
             invalidateAll: result.type === 'success',
           });
+          if (action === 'follow-up' || action === 'note') {
+            if (result.type === 'success') {
+              if (action === 'follow-up') postponing = false;
+              else {
+                noting = false;
+                internalNote = '';
+              }
+            }
+            await tick();
+            resolution?.focus({ preventScroll: true });
+            resolution?.scrollIntoView({ block: 'nearest' });
+          }
           if (action === 'stage' && result.type === 'success') stageChoice = undefined;
           if (action === 'contact' && result.type === 'success') contactNote = undefined;
           if (action === 'email' && result.type === 'failure') {
@@ -654,7 +687,7 @@
   </div>
 {/snippet}
 
-<section class="conversation" aria-label="Ficha da oportunidade" id="pedido">
+<section class="conversation" data-request={item.id} aria-label="Ficha da oportunidade" id="pedido">
   <div class="dialogue">
     <header class="heading">
       <div class="summary">
@@ -691,15 +724,156 @@
         >
       </div>
       <div class="glance">
-        {#if item.vehicleLabel}<strong>{item.vehicleLabel}</strong>{/if}
+        {#if !item.stock && item.vehicleLabel}<strong>{item.vehicleLabel}</strong>{/if}
         <span>{stageLabel(item)}</span>
         {#if item.owner}<span>{item.owner.name}</span>{:else if open}<span>Sem responsável</span
           >{/if}
       </div>
+      {#if latest?.body && !latest.unavailable}
+        <a class="quote" href="#history-title" aria-label="Ler a conversa completa">
+          <span>{latest.body}</span><ArrowDown size={16} />
+        </a>
+      {/if}
+      {#if item.stock}
+        {@const car = item.stock}
+        <a class="stock-check" href={crmPath('/viaturas/' + car.id)}>
+          {#if car.photo}<img src={car.photo} width="128" height="85" alt="" />{/if}
+          <span>
+            <strong>{item.vehicleLabel}</strong>
+            <span
+              >{[
+                car.plate,
+                car.year,
+                car.mileage != null ? car.mileage.toLocaleString('pt-PT') + ' km' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}</span
+            >
+            <span class="availability" class:free={car.status === 'AVAILABLE'}
+              >{(
+                {
+                  AVAILABLE: 'Disponível',
+                  RESERVED: 'Reservada',
+                  DOCS_PENDING: 'Documentação pendente',
+                  SOLD: 'Vendida',
+                  DELIVERED: 'Entregue',
+                  DRAFT: 'Rascunho',
+                  RETURNED: 'Devolvida',
+                } as Record<string, string>
+              )[car.status] || 'Verificar estado'}{#if car.price != null}
+                <b>{formatEUR(car.price)}</b>{/if}</span
+            >
+          </span>
+        </a>
+      {/if}
+
+      {#if task}
+        <div class="task-summary" class:urgent={item.overdue} bind:this={taskSummary} tabindex="-1">
+          <div class="commitment">
+            <strong>{task.title}</strong>
+            <span>
+              {#if task.status === 'DONE'}Concluída
+              {:else if item.overdue}<span class="overdue">Em atraso</span
+                >{:else if item.dueToday}Hoje{/if}
+              {#if task.dueDate && !item.dueToday}{item.overdue ? ' · ' : 'Até '}{calendar.format(
+                  new Date(task.dueDate),
+                )}{/if}
+              {#if task.assignee}
+                · {task.assignee.name}{/if}
+            </span>
+          </div>
+          {#if item.customer?.phone && open && task.status !== 'DONE'}
+            <CallNumber
+              phone={item.customer.phone}
+              primary={/ligar|telefon|chamada/i.test(task.title)}
+            />
+          {/if}
+          {#if open && task.editable && task.id && task.version != null && task.status !== 'DONE'}
+            <form
+              method="POST"
+              class="resolve"
+              use:enhance={pending('follow-up')}
+              aria-busy={saving === 'follow-up'}
+            >
+              {@render actionFields('follow-up')}
+              <input type="hidden" name="version" value={task.version} />
+              <input type="hidden" name="taskId" value={task.id} />
+              <div class="decisions">
+                <button
+                  type="submit"
+                  name="operation"
+                  value="complete"
+                  disabled={!!saving || postponing}
+                  class="record"
+                  formnovalidate
+                >
+                  <Check size={17} /> Concluir
+                </button>
+                <button
+                  type="button"
+                  class="defer"
+                  disabled={!!saving}
+                  aria-expanded={postponing}
+                  onclick={() => (postponing = !postponing)}
+                  ><CalendarClock size={16} />Adiar</button
+                >
+                {#if taskHref}<a class="linked-task" href={taskHref}>Abrir tarefa</a>{/if}
+              </div>
+              <div class="deadline" inert={!postponing} class:open={postponing}>
+                <div>
+                  <div class="date-line">
+                    <label
+                      >Novo prazo<input
+                        type="date"
+                        name="deadline"
+                        required
+                        disabled={!postponing}
+                        min={earliest}
+                        value={earliest}
+                      /></label
+                    >
+                    <button
+                      type="submit"
+                      class="finish"
+                      name="operation"
+                      value="postpone"
+                      disabled={!!saving || !postponing}>Guardar prazo</button
+                    >
+                    <span>O lembrete associado acompanha a mudança de prazo.</span>
+                  </div>
+                </div>
+              </div>
+            </form>
+          {/if}
+        </div>
+      {/if}
+      {#if item.customer?.phone && (!open || !task || task.status === 'DONE')}
+        <CallNumber phone={item.customer.phone} />
+      {/if}
+      {#if form?.action === 'follow-up' || form?.action === 'note'}
+        <div class="resolution" tabindex="-1" bind:this={resolution}>
+          {#if formError}<p role="alert">{formError}</p>
+          {:else if 'saved' in form && form.saved}
+            <p role="status">
+              {form.action === 'note'
+                ? 'Nota guardada no acompanhamento.'
+                : task?.status === 'DONE'
+                  ? 'Tarefa concluída.'
+                  : 'Seguimento atualizado.'}
+            </p>
+            {#if form.action === 'follow-up' && continueTo}<a href={continueTo.url}
+                >Seguinte · {continueTo.name} <ArrowUpRight size={15} /></a
+              >
+            {:else if form.action === 'note'}<a href={detail + '&registos=recentes#registos'}
+                >Ver nota</a
+              >{/if}
+          {/if}
+        </div>
+      {/if}
       {#if open || taskHref}
         <div class="action-bar">
           <div class="headline-actions">
-            {#if taskHref}
+            {#if taskHref && (!open || task?.status === 'DONE' || task?.version == null)}
               <Button
                 class="linked-task"
                 href={taskHref}
@@ -800,23 +974,33 @@
                   {@render actionFeedback('contact')}
                 </form>
               </OpportunityDisclosure>
+              <OpportunityDisclosure
+                icon={NotebookPen}
+                label="Nota interna"
+                shortLabel="Nota"
+                quiet
+                bind:expanded={noting}
+              >
+                <form method="POST" use:enhance={pending('note')}>
+                  {@render actionFields('note')}
+                  <label
+                    >Nota para a equipa<textarea
+                      required
+                      maxlength="5000"
+                      rows="3"
+                      name="body"
+                      bind:value={internalNote}
+                      readonly={!!saving}
+                    ></textarea></label
+                  >
+                  <p class="hint">Fica no acompanhamento e mantém o estado da resposta.</p>
+                  <Button type="submit" variant="outline" disabled={!!saving}
+                    >{@render saveLabel(Check, 'Guardar nota', 'note')}</Button
+                  >
+                </form>
+              </OpportunityDisclosure>
             </div>
           {/if}
-        </div>
-      {/if}
-      {#if task}
-        <div class="task-summary" bind:this={taskSummary} tabindex="-1">
-          {#if item.overdue}<AlarmClock size={16} aria-hidden="true" />{:else}<ListChecks
-              size={16}
-              aria-hidden="true"
-            />{/if}<strong>{task.title}</strong>
-          {#if task.status === 'DONE'}<span>Concluída</span>
-          {:else if item.overdue}<span class="overdue">Em atraso</span>{/if}
-          {#if task.dueDate}<span
-              >{item.overdue ? 'Prazo' : 'Até'} {calendar.format(new Date(task.dueDate))}</span
-            >{/if}
-          {#if task.assignee}<span>{task.assignee.name}</span>{/if}
-          {#if !taskHref && task.id}<span>Tarefa de outro responsável</span>{/if}
         </div>
       {/if}
       {#if outcome === 'create' || outcome === 'link'}
@@ -1474,6 +1658,7 @@
     display: contents;
   }
   .manual > :global(.disclosure-body) {
+    order: 3;
     flex-basis: 100%;
     min-width: 0;
   }
@@ -1957,6 +2142,281 @@
     }
     .action-bar :global(.crm-action > svg) {
       display: none;
+    }
+  }
+
+  .heading .summary h2 {
+    font-size: clamp(26px, 6.45cqi, 40px);
+    letter-spacing: -0.032em;
+  }
+  .stock-check {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 12px 0;
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: 13px;
+    border-block: 1px solid var(--color-border);
+    padding: 14px 0;
+  }
+  .stock-check img {
+    flex: none;
+    width: clamp(90px, 31cqi, 146px);
+    aspect-ratio: 1.51;
+    height: auto;
+    object-fit: cover;
+    border-radius: 6px;
+  }
+  .stock-check > span {
+    display: grid;
+    gap: 4px;
+    line-height: 1.4;
+    min-width: 0;
+  }
+  .stock-check strong {
+    font: 700 clamp(17px, 3.8cqi, 23px)/1.14 var(--font-display);
+    letter-spacing: -0.02em;
+    color: var(--color-text);
+  }
+  .stock-check .availability {
+    display: flex;
+    align-items: center;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+    font-weight: 600;
+    color: var(--color-warning);
+  }
+  .stock-check .free {
+    color: var(--color-success);
+  }
+  .stock-check b {
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .stock-check:hover strong,
+  .linked-task:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .decisions,
+  .decisions > *,
+  .date-line,
+  .resolution a,
+  .date-line button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+  }
+  .quote {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+    padding-left: 13px;
+    border-left: 2px solid var(--color-border-strong);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.44;
+    overflow-wrap: anywhere;
+  }
+  .quote :global(svg) {
+    color: var(--color-text-muted);
+    flex: none;
+  }
+  .quote:hover :global(svg) {
+    color: var(--color-red-soft);
+  }
+  .quote span {
+    display: -webkit-box;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .resolve .record {
+    color: var(--color-text);
+    background: var(--color-bg-3);
+  }
+  .resolve .record:not(:disabled):hover {
+    background: var(--color-interaction-hover);
+  }
+  .resolve .record:disabled {
+    opacity: 0.55;
+  }
+  @container detail (max-width:470px) {
+    .heading .stock-check {
+      margin-block: 10px;
+      padding-block: 10px;
+    }
+    .heading .task-summary {
+      margin: 8px 0;
+      gap: 7px;
+      padding-block: 10px;
+    }
+    .heading .quote {
+      font-size: 14px;
+    }
+  }
+
+  .heading .task-summary {
+    display: grid;
+    border: 0;
+    border-radius: 6px;
+    padding: 14px clamp(10px, 3cqi, 18px);
+    margin: 14px 0;
+    gap: 12px;
+  }
+  .commitment {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .commitment strong {
+    font: 700 19px/1.2 var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .commitment .overdue {
+    color: var(--color-danger);
+  }
+  .resolve {
+    min-width: 0;
+  }
+  .decisions,
+  .date-line {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .decisions > *,
+  .date-line button,
+  .date-line input {
+    border-radius: var(--radius-btn);
+    font-weight: 620;
+    font-size: 13px;
+    justify-content: center;
+    padding: 0 12px;
+  }
+  .resolve .finish {
+    background: var(--color-red);
+    color: white;
+    min-width: 100px;
+  }
+  .resolve .finish:hover {
+    background: var(--color-red-deep);
+  }
+  .decisions .defer {
+    background: var(--color-bg-3);
+    color: var(--color-text);
+  }
+  .defer:hover {
+    background: var(--color-interaction-hover);
+  }
+  .decisions .linked-task {
+    margin-left: auto;
+    padding-inline: 5px;
+  }
+  .deadline {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .deadline.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .deadline > div {
+    overflow: clip;
+    min-height: 0;
+  }
+  .date-line {
+    padding: 10px 2px 3px;
+    align-items: end;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .date-line label {
+    display: grid;
+    gap: 5px;
+    flex: 1;
+  }
+  .date-line input {
+    width: 100%;
+    background: var(--color-bg-0);
+    min-height: 44px;
+    color: var(--color-text);
+    font-size: 16px;
+  }
+  .resolution {
+    font-size: 14px;
+    margin: 6px 0;
+    color: var(--color-success);
+  }
+  .resolution [role='alert'] {
+    color: var(--color-danger);
+  }
+  .resolution a {
+    width: fit-content;
+    color: var(--color-text);
+    font-weight: 650;
+  }
+  .heading .action-bar {
+    margin-top: 8px;
+  }
+  .conversation .case-file {
+    border: 0;
+    background: transparent;
+    padding-inline: 0;
+  }
+  @container reader (min-width:760px) {
+    .conversation .case-file {
+      border-left: 1px solid var(--color-border);
+      padding-left: 20px;
+      border-radius: 0;
+    }
+  }
+  @container detail (max-width:390px) {
+    .decisions > * {
+      padding-inline: 7px;
+      font-size: 12px;
+    }
+    .resolve .finish {
+      min-width: 88px;
+    }
+    .stock-check {
+      font-size: 12px;
+      gap: 10px;
+    }
+    .decisions .linked-task {
+      margin: 0;
+    }
+    .date-line button {
+      padding: 0 8px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .deadline {
+      transition:
+        grid-template-rows 0.3s var(--ease-brand),
+        opacity 0.18s;
+    }
+    .resolve button {
+      transition:
+        background 0.15s,
+        filter 0.1s;
+    }
+    .resolve button:global([data-crm-press]) {
+      filter: brightness(0.77);
+    }
+  }
+
+  @container detail (max-width:405px) {
+    .heading .action-bar :global(.crm-action) {
+      font-size: 13px;
+      padding: 0 6px;
+    }
+    .manual > :global(button) {
+      min-height: 44px;
     }
   }
 </style>

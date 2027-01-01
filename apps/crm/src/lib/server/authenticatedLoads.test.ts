@@ -19,7 +19,7 @@ vi.mock('$lib/server/sales', () => ({
   salesApi: { get: mocks.sale, resolutionContext: mocks.resolutionContext },
 }));
 vi.mock('$lib/server/dashboard', () => ({
-  dashboardApi: { get: mocks.dashboard, highlights: mocks.highlights },
+  dashboardApi: { get: mocks.dashboard, highlights: mocks.highlights, workday:async()=>({requests:[],open:0}) },
 }));
 import { ApiError } from './api';
 import { load as vehiclesLoad } from './listPages/vehicles';
