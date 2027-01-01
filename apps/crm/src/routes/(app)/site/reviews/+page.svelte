@@ -4,5 +4,5 @@
   let { data }: { data: PageData } = $props();
 </script>
 
-<svelte:head><title>Reviews · Site público · Auto Nunes Martins</title></svelte:head>
+<svelte:head><title>Avaliações · Site público · Auto Nunes Martins</title></svelte:head>
 <ReviewsEditor initialItems={data.items} />

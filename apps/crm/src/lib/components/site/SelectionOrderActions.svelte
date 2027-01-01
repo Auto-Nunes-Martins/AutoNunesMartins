@@ -18,4 +18,6 @@
   button:disabled { opacity: 0.35; cursor: not-allowed; }
   button:not(:disabled):hover { color: var(--color-text); border-color: var(--color-border-strong); }
   @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+  @media(max-width:767px){.row-actions button{width:44px;height:44px}.row-actions{gap:0}}
+  @media(prefers-reduced-motion:no-preference){button :global(svg){transition:scale .16s}button:global([data-crm-press]) :global(svg){scale:.86}}
 </style>

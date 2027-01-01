@@ -22,12 +22,16 @@
   let query = $state('');
   let view = $state('Ativos');
   let permissionsOpen = $state(false);
-  const permissions = [
+  const permissions = $derived([
     ['Clientes, vendas e tarefas', true],
     ['Consulta de stock e financeiro', true],
+    ['Adicionar viaturas',data.policy?.createVehicle],
+    ['Editar catálogo',data.policy?.editCatalog],
+    ['Publicar nas redes sociais',data.policy?.socialPublishing],
+    ['Hoje · agenda pessoal',data.policy ? data.policy.dashboard==='personal':undefined],
     ['Definições gerais do stand', false],
     ['Equipa, perfis e desempenho', false],
-  ] as const;
+  ] as const);
   let selected = $state<string | null>(null);
   let saving = $state(false);
   let removing = $state(false);
@@ -85,7 +89,7 @@
           bind:this={search}
           type="search"
           aria-label="Pesquisar na equipa"
-          placeholder="Pesquisar na equipa"
+          placeholder="Pesquisar"
           bind:value={query}
         />
         {#if query}<button
@@ -141,7 +145,7 @@
           <tbody
             >{#each permissions as [name, manager]}<tr
                 ><th scope="row">{name}</th><td><Check size={16} aria-label="Permitido" /></td><td
-                  >{#if manager}<Check size={16} aria-label="Permitido" />{:else}<span
+                  >{#if manager===undefined}Por confirmar{:else if manager}<Check size={16} aria-label="Permitido" />{:else}<span
                       aria-label="Reservado">—</span
                     >{/if}</td
                 ></tr
@@ -159,7 +163,7 @@
     >
     {#if filtered.length}
       <div class="head grid-row" aria-hidden="true">
-        <span>Nome e email</span><span>Perfil</span><span class="since">No CRM desde</span>
+        <span>Nome e email · Últimos 30 dias</span><span>Perfil</span><span class="since">No CRM desde</span>
         <span class="stats"><span>Vendas</span><span>Viaturas</span><span>Tarefas</span></span>
       </div>
       <div class="roster">
@@ -224,6 +228,10 @@
               >
                 <div class="details">
                   <section class="access">
+                    <a class="work-link" href={crmPath('/atividade?actorId='+encodeURIComponent(person.id))}>Ver atividade</a>
+                    {#if !person.deactivatedAt}
+                      <a class="work-link" href={crmPath('/oportunidades?filtro=abertas&responsavel='+encodeURIComponent(person.id))}>Pedidos a cargo</a>
+                    {/if}
                     <h2>
                       {editable ? 'Alterar perfil' : own ? 'A sua conta' : 'Perfil desativado'}
                     </h2>
@@ -965,5 +973,14 @@
     .person :global(.chevron) {
       transition: none;
     }
+  }
+  .work-link{display:inline-flex;align-items:center;margin-right:15px;min-height:44px;color:var(--color-red);font:590 14px var(--font-sans)}
+  .work-link:hover{text-decoration:underline;text-underline-offset:3px}
+  .roster .person:not(:hover,:focus-visible,[aria-expanded=true]){background:none}
+  .roster{background:none;border:0}
+  .roster article{border-bottom:1px solid var(--color-border)}
+  @media(max-width:767px){
+    .roster .person{min-height:88px;padding:12px 0}
+    .person .role{font-weight:550}
   }
 </style>

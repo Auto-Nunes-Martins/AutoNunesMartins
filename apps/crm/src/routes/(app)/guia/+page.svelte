@@ -18,37 +18,37 @@
     {
       title: 'Financiamento',
       icon: Landmark,
-      summary: 'Confirma o pagamento e guarda o comprovativo.',
+      summary: 'Confirme o pagamento e guarde o comprovativo.',
       checks: [
-        'Se houver financiamento, confirma a aprovação e as condições.',
-        'Guarda o comprovativo de aprovação e confirma que o pagamento foi recebido.',
+        'Se houver financiamento, confirme a aprovação e as condições.',
+        'Guarde o comprovativo de aprovação e confirme que o pagamento foi recebido.',
       ],
     },
     {
       title: 'IMT e importação',
       icon: Stamp,
-      summary: 'Verifica os documentos de importação, quando aplicável.',
+      summary: 'Verifique os documentos de importação, quando aplicável.',
       checks: [
-        'Confirma o estado da DAV e do ISV, quando aplicáveis.',
-        'Identifica nas notas da viatura os comprovativos que já tens e o que falta reunir.',
+        'Confirme o estado da DAV e do ISV, quando aplicáveis.',
+        'Identifique nas notas da viatura os comprovativos que já tem e o que falta reunir.',
       ],
     },
     {
       title: 'Registo automóvel',
       icon: FileCheck,
-      summary: 'Acompanha o registo em nome do cliente.',
+      summary: 'Acompanhe o registo em nome do cliente.',
       checks: [
-        'Reúne os documentos necessários e acompanha o pedido.',
-        'Confirma a emissão do certificado de matrícula em nome do cliente.',
+        'Reúna os documentos necessários e acompanhe o pedido.',
+        'Confirme a emissão do certificado de matrícula em nome do cliente.',
       ],
     },
     {
       title: 'Documentação final',
       icon: FileText,
-      summary: 'Reúne o que tens de entregar ao cliente.',
+      summary: 'Reúna o que tem de entregar ao cliente.',
       checks: [
-        'Confirma que tens a fatura, o contrato, os documentos da viatura e a garantia aplicável.',
-        'Entrega as chaves e os documentos e guarda o comprovativo de entrega.',
+        'Confirme que tem a fatura, o contrato, os documentos da viatura e a garantia aplicável.',
+        'Entregue as chaves e os documentos e guarde o comprovativo de entrega.',
       ],
     },
   ];
@@ -67,12 +67,17 @@
     </Button>
   </header>
 
+  <nav class="shortcuts" aria-label="Acompanhar vendas">
+    <a href={crmPath('/vendas?deliveryStatus=PENDING')}>Marcar entregas <ArrowRight size={16}/></a>
+    <a href={crmPath('/vendas?deliveryStatus=SCHEDULED')}>Preparar entregas <ArrowRight size={16}/></a>
+    <a href={crmPath('/viaturas?status=DOCS_PENDING')}>Documentos em falta <ArrowRight size={16}/></a>
+  </nav>
   <div class="guide-layout">
     <section aria-labelledby="guide-stages">
       <div class="section-heading">
         <h2 id="guide-stages">Documentação a acompanhar</h2>
         <p>
-          Revê cada tema conforme se aplica à venda. Mantém assinalado apenas o que falta
+          Reveja cada tema conforme se aplica à venda. Mantenha assinalado apenas o que falta
           regularizar.
         </p>
       </div>
@@ -104,22 +109,26 @@
         <PanelHeader icon={ClipboardCheck} title="Registar no CRM" level={2} />
         <ol class="guide-instructions">
           <li>
-            <strong>Abre a ficha da viatura</strong>
+            <strong>Abra a ficha da viatura</strong>
             <p>
-              Em <b>Documentos pendentes</b>, seleciona <b>Atualizar</b> para abrir o editor em
+              Em <b>Documentos pendentes</b>, selecione <b>Atualizar</b> para abrir o editor em
               <b>Documentação e notas</b>.
             </p>
           </li>
           <li>
-            <strong>Atualiza o que falta</strong>
+            <strong>Atualize o que falta</strong>
             <p>
-              Deixa assinaladas só as pendências por regularizar, acrescenta o contexto necessário
-              nas notas e guarda as alterações.
+              Deixe assinaladas só as pendências por regularizar, acrescente o contexto necessário
+              nas notas e guarde as alterações.
             </p>
           </li>
           <li>
-            <strong>Confirma a entrega na venda</strong>
-            <p>Na venda, abre <b>Entrega</b>, seleciona o estado <b>Entregue</b> e guarda.</p>
+            <strong>Confira o saldo</strong>
+            <p>Consulte os recebimentos. Confira o sinal, o valor da retoma e as partes do cliente e da financeira. Um saldo por confirmar requer a verificação dos registos.</p>
+          </li>
+          <li>
+            <strong>Confirme a entrega na venda</strong>
+            <p>Na venda, abra <b>Alterar entrega</b>, selecione <b>Entregue</b>, confira a data e guarde.</p>
           </li>
         </ol>
       </Panel>
@@ -355,4 +364,7 @@
       padding: 22px 20px;
     }
   }
+ .shortcuts{display:flex;gap:0 28px;flex-wrap:wrap;margin-block:6px 12px}
+ .shortcuts a{display:inline-flex;align-items:center;min-height:44px;gap:8px;font:600 14px/1.4 var(--font-sans)}
+ .shortcuts a:hover{color:var(--color-red)}
 </style>

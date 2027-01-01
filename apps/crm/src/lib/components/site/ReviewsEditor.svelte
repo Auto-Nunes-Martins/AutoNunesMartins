@@ -189,7 +189,7 @@
     if (saving) return;
     const parsed = reviewInputSchema.safeParse({ authorName: name, rating, text });
     if (!parsed.success) {
-      error = 'Preencha o nome, escolha as estrelas e escreva a review (até 5000 caracteres).';
+      error = 'Preencha o nome, escolha as estrelas e escreva a avaliação (até 5000 caracteres).';
       return;
     }
     saving = true;
@@ -223,10 +223,10 @@
       savedReviewId = saved.id;
       closing = true;
       open = false;
-      message = 'Review guardada. Já está disponível na secção do site público.';
+      message = 'Avaliação guardada. Já está disponível na secção do site público.';
       siteSavedFeedback({
         kind: 'review',
-        title: wasEditing ? 'Review atualizada' : 'Review adicionada',
+        title: wasEditing ? 'Avaliação atualizada' : 'Avaliação adicionada',
         label: saved.authorName,
         rating: saved.rating,
         excerpt: saved.text,
@@ -255,10 +255,10 @@
       await request('/' + id, 'DELETE');
       items = items.filter((item) => item.id !== id);
       confirmDelete = null;
-      message = 'Review removida do site público.';
+      message = 'Avaliação removida do site público.';
       siteSavedFeedback({
         kind: 'review',
-        title: 'Review removida',
+        title: 'Avaliação removida',
         label: removed?.authorName ?? 'Review',
         detail: 'Retirada do site público.',
       });
@@ -274,14 +274,11 @@
 <div class="reviews-manager">
   <div class="intro">
     <div>
-      <h2>Vozes que dão confiança.</h2>
-      <p>
-        Escolha as reviews Google que quer partilhar. Copie o texto, acrescente o autor e dê-lhe
-        lugar na montra.
-      </p>
+      <h2>Avaliações de clientes</h2>
+      <p>Adicione o nome, a classificação e o texto original da avaliação.</p>
     </div>
     <button class="add primary" disabled={open || saving || closing} onclick={() => edit()}
-      ><Plus size={17} /> Adicionar review</button
+      ><Plus size={17} /> Adicionar avaliação</button
     >
   </div>
   <p class="source-note">
@@ -298,7 +295,7 @@
       bind:this={editorForm}
       use:formFeedback={{ onstatechange: (state) => (dirty = state.dirty) }}
       onsubmit={save}
-      aria-label={editingId ? 'Editar review' : 'Adicionar review'}
+      aria-label={editingId ? 'Editar avaliação' : 'Adicionar avaliação'}
     >
       <div class="editor-heading">
         <PanelHeader icon={MessageSquareText} title={editingId ? 'Editar avaliação' : 'Nova avaliação'} level={2} wrapTitle>
@@ -441,7 +438,7 @@
               >
             </div>
           </div>
-          <label class="sr-only" for="review-text">Texto da review</label>
+          <label class="sr-only" for="review-text">Texto da avaliação</label>
           <textarea
             data-inline-edit
             name="text"
@@ -449,7 +446,7 @@
             bind:value={text}
             maxlength="5000"
             rows="5"
-            placeholder="Cole aqui o texto da review…"
+            placeholder="Cole aqui o texto da avaliação…"
             required
           ></textarea>
           <div class="card-bottom">
@@ -466,7 +463,7 @@
         </p>
       </fieldset>
       <div class="editor-actions editor-action-strip" data-state={saveState}>
-        <p class="editor-action-status" role="status">{closing ? 'Review guardada' : saving ? 'A guardar…' : error ? 'Rever alterações' : dirty ? 'Alterações por guardar' : editingId ? 'Sem alterações por guardar' : 'Nova avaliação'}</p>
+        <p class="editor-action-status" role="status">{closing ? 'Avaliação guardada' : saving ? 'A guardar…' : error ? 'Rever alterações' : dirty ? 'Alterações por guardar' : editingId ? 'Sem alterações por guardar' : 'Nova avaliação'}</p>
         <div class="editor-action-buttons">
         <button
           type="button"
@@ -480,7 +477,7 @@
         ><button class="primary" type="submit" disabled={saving || closing}
           >{#if saving}<LoaderCircle size={16} class="spin" />A guardar…{:else}<Check
               size={16}
-            />{closing ? 'Guardada' : 'Guardar review'}{/if}</button
+            />{closing ? 'Guardada' : 'Guardar avaliação'}{/if}</button
         >
         </div>
       </div>
@@ -494,15 +491,15 @@
       <div class="empty-stars">★★★★★</div>
       <h3>As próximas palavras são dos seus clientes.</h3>
       <p>
-        Adicione a primeira review para a mostrar no site. Enquanto não houver reviews, a secção
+        Adicione a primeira avaliação para a mostrar no site. Enquanto não houver avaliações, a secção
         «Quem veio, conta» fica oculta.
       </p>
-      <button class="primary" onclick={() => edit()}><Plus size={17} />Adicionar review</button>
+      <button class="primary" onclick={() => edit()}><Plus size={17} />Adicionar avaliação</button>
     </div>
   {:else if items.length}
     <div class="collection-heading">
       <h3>Na montra <span>{items.length}</span></h3>
-      <p>As reviews mais recentes aparecem primeiro.</p>
+      <p>As avaliações mais recentes aparecem primeiro.</p>
     </div>
     <div class="cards">
       {#each items as review (review.id)}
@@ -541,7 +538,7 @@
             >
           </div>
           {#if confirmDelete === review.id}<div class="delete-confirm" role="alert">
-              <p>Remover esta review e a fotografia do site?</p>
+              <p>Remover esta avaliação e a fotografia do site?</p>
               <button disabled={deleting} onclick={() => (confirmDelete = null)}>Cancelar</button
               ><button disabled={deleting} onclick={() => remove(review.id)}
                 >{deleting ? 'A remover…' : 'Remover review'}</button
@@ -1199,5 +1196,10 @@
     outline: none;
     box-shadow: none;
     border-bottom-width: 2px;
+  }
+  @media(max-width:767px){
+    .intro h2{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+    .intro p,.source-note{font-size:13px;line-height:1.45}
+    .intro{gap:10px}
   }
 </style>

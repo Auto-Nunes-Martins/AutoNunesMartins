@@ -238,9 +238,9 @@
   <Panel><p class="initial-status" role="status">Algumas miniaturas não ficaram disponíveis. Pode voltar a tentar junto de cada fotografia.</p></Panel>
 {/if}
 
-<div class="editor-grid" class:preparing bind:this={editorGrid}>
+<div class="editor-grid" class:vacant={!items.length&&!dirty&&!message&&!contextMessage} class:preparing bind:this={editorGrid}>
   <Panel>
-    <PanelHeader icon={Star} title="Carrossel da homepage" meta={`${items.length} / 5`} />
+    <PanelHeader icon={Star} title="Em destaque" meta={`${items.length} / 5`} />
     <div class="intro">
       Organize os destaques e enquadre a fotografia principal de cada viatura.
       {#if contextMessage}<p class="context-message" role="status">{contextMessage}</p>{/if}
@@ -377,7 +377,7 @@
         {@render preview(vehicle.photoPaths[0], '', vehicle.coverFraming, 50)}
       </div>
     {/snippet}
-    {#snippet detail(vehicle)}{vehicle.year} · {vehicle.photoPaths.length} fotografias{/snippet}
+    {#snippet detail(vehicle)}{vehicle.year} · {vehicle.photoPaths.length} {vehicle.photoPaths.length===1?'fotografia':'fotografias'}{/snippet}
   </VehicleCatalogue>
 </div>
 
@@ -402,8 +402,7 @@
     gap: 24px;
     align-items: start;
   }
-  .intro,
-  .hint {
+  .intro {
     font-size: 12px;
     line-height: 1.65;
     color: var(--color-text-muted);
@@ -573,4 +572,20 @@
     }
     .framing-panel { margin: 0 16px 16px; }
   }
+  .vehicle-info strong{overflow-wrap:anywhere;line-height:1.35}
+  @media(max-width:600px){
+   .selected-row{display:grid;grid-template-columns:16px 92px minmax(0,1fr);padding:14px 10px;gap:6px 8px;align-items:start}
+   .selected-row .position{padding-top:5px}
+   .selected-row .photo-controls{grid-row:1/3;grid-column:2}
+   .selected-row .vehicle-info{grid-column:3;grid-row:1}
+   .selected-row :global(.row-actions){grid-column:3;grid-row:2;align-self:end}
+   .frame-photo{min-height:44px}
+  }
+  @media(max-width:323px){
+   .selected-row{grid-template-columns:15px 86px minmax(0,1fr);padding-inline:6px}
+   .selected-row .photo-controls,.selected-row .cover{width:86px}
+   .frame-photo{padding-inline:6px}
+  }
+  .editor-grid.vacant{grid-template-columns:minmax(0,1fr)}
+  .editor-grid.vacant > :global(.panel-surface:first-child){display:none}
 </style>

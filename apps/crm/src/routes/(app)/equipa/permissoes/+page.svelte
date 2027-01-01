@@ -57,12 +57,12 @@
       {/each}
       <label
         ><span
-          ><strong>Dashboard</strong><small
-            >A vista pessoal inclui a montra, vendas do próprio, tarefas e atividade.</small
+          ><strong>Hoje</strong><small
+            >A vista pessoal inclui os pedidos, vendas, tarefas e atividade da pessoa.</small
           ></span
         >
         <select name="dashboard" value={item.access.dashboard}
-          ><option value="personal">Pessoal</option><option value="off">Sem dashboard</option
+          ><option value="personal">Pessoal</option><option value="off">Sem acesso a Hoje</option
           ></select
         >
       </label>
@@ -199,4 +199,8 @@
   footer span {
     margin-right: auto;
   }
+  .toggle input:is(:focus-visible,:hover) + i{border-color:var(--color-text)}
+  .toggle input:active+i::after{scale:.82}
+  @media(prefers-reduced-motion:no-preference){.toggle i::after{transition:transform .16s,scale .1s}}
+  @media(max-width:767px){.policy{padding-top:12px;gap:12px}form{background:transparent;border:0;padding:0}form small{font-size:13px;line-height:1.45}label{padding-block:14px}}
 </style>

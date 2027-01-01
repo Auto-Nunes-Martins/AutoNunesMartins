@@ -88,6 +88,22 @@
     return /^\d{1,10}(\.\d{1,2})?$/.test(cleaned) ? Math.round(Number(cleaned) * 100) : NaN;
   }
 
+  // Don't rewrite the amount or interrupt entry at the decimal separator.
+  function priceNotice(draft: Draft) {
+    const vehicle = vehicleById.get(draft.id);
+    if (!vehicle || (!draft.price && !draft.discount) || !draftChanged(draft)) return '';
+    const raw = draft.price || draft.discount;
+    if (/[.,]$/.test(raw)) return '';
+    const amount = cents(raw);
+    const limit = cents(vehicle.price);
+    if (amount > 0 && amount < limit) return '';
+    const price = formatEUR(vehicle.price);
+    if (draft.price && amount === limit) return 'O preço é igual ao preço base. Para terminar a campanha, remova a viatura da seleção e guarde.';
+    const field = draft.price ? 'O preço de desconto' : 'A diferença';
+    return field + ' deve ser superior a zero e inferior a ' + price + '.';
+  }
+  const invalidPrice = $derived(drafts.some(draft => !!priceNotice(draft)));
+
   function draftChanged(draft: Draft) {
     return !draft.saved || !!draft.applyRequested ||
       cents(draft.price) !== cents(draft.saved.price) ||
@@ -255,9 +271,9 @@
   <div class="heading">
     <div>
       <h2 id="campaign-heading">Campanhas</h2>
-      <p>Até quatro viaturas. O desconto compara sempre com o preço base.</p>
+      <p>{drafts.length?'Até quatro viaturas. O desconto compara sempre com o preço base.':'Escolha uma viatura para definir o preço e a duração da campanha.'}</p>
     </div>
-    {#if data.editor}
+    {#if data.editor && drafts.length}
       <a
         class="mobile-link"
         href="#campaign-catalog-title"
@@ -274,12 +290,12 @@
       Não foi possível carregar as campanhas. Atualize a página para tentar novamente.
     </p>
   {:else}
-    <div class="layout">
+    <div class="layout" class:empty-selection={!drafts.length&&!changed&&!feedback}>
       <section class="campaigns" aria-labelledby="campaign-selected-title">
         <Panel>
           <PanelHeader
             icon={Tag}
-            title="Viaturas em campanha"
+            title="Em campanha"
             focusTarget="campaign-selected-title"
           >
             {#snippet actions()}
@@ -294,7 +310,7 @@
             method="POST"
             novalidate
             use:enhance={({ formData, cancel }) => {
-              if (busy || !changed) return cancel();
+              if (busy || !changed || invalidPrice) return cancel();
               const newDrafts = drafts.filter((draft) => !draft.saved);
               // Replace the list when expired rows still occupy saved slots.
               const adding =
@@ -345,10 +361,11 @@
                 {@const applied =
                   !!draft.saved && (draft.saved.applied || draft.saved.referencePrice !== null)}
                 {@const saving = savingAmount(draft, vehicle)}
+                {@const notice = priceNotice(draft)}
                 <div class="campaign-row" animate:flip={{ ...reorderMotion(), duration: reordering ? reorderMotion().duration : 0 }}>
                   <span class="campaign-position" aria-label={`Posição ${index + 1} no site`}>{String(index + 1).padStart(2, '0')}</span>
                 <article class="campaign-card" class:applied data-campaign-vehicle={draft.id}>
-                  <PromotionRibbon label={saving ? `−${ribbonPrice.format(saving)}` : 'SALE'} ariaLabel={saving ? `${formatEUR(saving)} de desconto` : 'Campanha sem desconto definido'} scale={0.78} />
+                  {#if !notice}<PromotionRibbon label={saving ?  `−${ribbonPrice.format(saving)}` : 'Oferta'} ariaLabel={saving ? `${formatEUR(saving)} de desconto` : 'Campanha sem desconto definido'} scale={0.68} />{/if}
                   <div class="card-content">
                     <div class="campaign-meta">{#if applied && draft.saved}<CampaignRemaining endsAt={draft.saved.endsAt} />{:else}<span class="state">{draft.saved ? 'Não publicada' : 'Por guardar'}</span>{/if}</div>
                     <div class="card-heading">
@@ -369,7 +386,7 @@
                         <h4
                           id={`campaign-${draft.id}`}
                           tabindex="-1"
-                          aria-describedby={draft.error ? `error-${draft.id}` : undefined}
+                          aria-describedby={notice ? `notice-${draft.id}` : draft.error ? `error-${draft.id}` : undefined}
                         >
                           {vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Viatura indisponível'}
                         </h4>
@@ -390,12 +407,14 @@
                         >
                         <label class="promotion-field">
                           <span>Preço de desconto</span>
-                          <NumericInput unit="€" value={draft.price} min={0} required placeholder="0,00"
+                          <NumericInput unit="€" aria-invalid={notice && draft.price ? 'true' : undefined}
+                            aria-describedby={notice && draft.price ? `notice-${draft.id}` : undefined} value={draft.price} min={0} required placeholder="0,00"
                             onvalue={(value) => updatePrice(draft, value)} />
                         </label>
                         <label>
                           <span>Diferença</span>
-                          <NumericInput unit="€" value={draft.discount} min={0} placeholder="0,00"
+                          <NumericInput unit="€" aria-invalid={notice && !draft.price ? 'true' : undefined}
+                            aria-describedby={notice && !draft.price ? `notice-${draft.id}` : undefined} value={draft.discount} min={0} placeholder="0,00"
                             onvalue={(value) => updateDiscount(draft, vehicle, value)} />
                         </label>
                         <label>
@@ -403,6 +422,9 @@
                           <NumericInput unit="dias" min={1} max={365} value={draft.days ?? ''} required
                             onvalue={(value) => { draft.days = value ? Number(value) : undefined; edit(draft); }} />
                         </label>
+                        <div class="price-notice" class:visible={!!notice} aria-live="polite">
+                          <div><p class="error" id={`notice-${draft.id}`}>{notice}</p></div>
+                        </div>
                       </fieldset>
                       {#if draft.saved && !applied && !draftChanged(draft)}
                         <p class="context">Este preço ainda não está aplicado no site.</p>
@@ -429,7 +451,7 @@
               {/each}
             </div>
             <div class="actions">
-              <button class="primary" type="submit" disabled={busy || !changed}
+              <button class="primary" type="submit" disabled={busy || !changed || invalidPrice}
                 >{busy ? 'A guardar…' : 'Guardar campanhas'}</button
               >
               {#if validation}<p role="alert" class="editor-notice status-surface" data-tone="danger">{validation}</p>{/if}
@@ -448,7 +470,7 @@
         onAdd={add}
         bind:query
         searchLabel="Pesquisar no catálogo"
-        placeholder="Marca, modelo, ano ou matrícula"
+        placeholder="Procurar viatura"
         empty={query ? 'Nenhuma viatura corresponde à pesquisa.' : 'Nenhuma viatura elegível.'}
         focusTarget="campaign-catalog-title"
         fixedHeight
@@ -537,7 +559,7 @@
   .campaign-position {
     align-self: center;
     text-align: center;
-    color: var(--color-red);
+    color: var(--color-red-soft);
     font-family: var(--font-mono, monospace);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
@@ -634,7 +656,7 @@
     --color-control-border: var(--color-border-strong);
     display: grid;
     align-items: end;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(105px,.62fr);
     gap: 9px;
     min-width: 0;
     margin: 3px 0 0;
@@ -678,6 +700,11 @@
   .feedback:empty {
     position: absolute;
   }
+  .price-notice {grid-column:1/-1;display:grid;grid-template-rows:0fr;opacity:0;margin-block-start:-10px}
+  .price-notice>div{min-height:0;overflow:clip}
+  .price-notice.visible {grid-template-rows:1fr;opacity:1;margin-block-start:0}
+  .price-notice .error {font:550 14px/1.45 var(--font-sans);color:var(--color-danger);margin:0}
+  @media(prefers-reduced-motion:no-preference){.price-notice{transition:grid-template-rows .22s var(--ease-brand),margin .22s var(--ease-brand),opacity .16s}}
   .error {
     color: var(--color-danger);
   }
@@ -703,6 +730,9 @@
   .mobile-link {
     display: none;
   }
+  .campaign-meta{min-height:40px;padding-inline-end:82px;display:flex;align-items:flex-start}
+  .card-heading .vehicle-info{overflow-wrap:anywhere}
+  .card-heading h4{line-height:1.26;text-wrap:pretty}
   @container (max-width: 670px) {
     .layout {
       grid-template-columns: 1fr;
@@ -723,12 +753,28 @@
     h4 { font-size: 16px; }
     .price-context { margin-top: 10px; }
   }
-  @media (max-width: 370px) {
-    .fields {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .promotion-field {
-      grid-column: 1 / -1;
-    }
+  @container (max-width:560px){
+    .fields{grid-template-columns: minmax(0,1fr) minmax(0,1fr)}
+    .fields label:last-of-type {grid-column:1/-1;grid-template-columns:1fr minmax(106px,50%);align-items:center}
+    .fields label:not(:last-of-type) :global(.crm-number-control.with-unit input){padding-inline-end:2.1em!important}
+    .card-heading :global(.row-actions){flex:none}
+  }
+  @container (max-width:425px){
+    .fields{grid-template-columns:minmax(0,1fr)}
+    .fields label:last-of-type{grid-template-columns:1fr minmax(120px,50%)}
+    .campaign-meta{padding-right:76px}
+    .card-heading{padding-top:8px}
+    .price-context strong{font-size:15px;overflow-wrap:normal}
+    .card-photo{max-width:88px}
+    .card-heading{align-items:flex-start}
+    .card-heading .frame-photo{min-height:44px}
+    .card-heading .vehicle-info{min-width:116px!important}
+  }
+  .empty-selection{grid-template-columns:minmax(0,1fr)}
+  .empty-selection .campaigns{display:none}
+  @media(max-width:767px){
+   .heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+   .heading{gap:0;margin-bottom:12px}
+   .heading p{margin:0;font:470 14px/1.45 var(--font-sans)}
   }
 </style>

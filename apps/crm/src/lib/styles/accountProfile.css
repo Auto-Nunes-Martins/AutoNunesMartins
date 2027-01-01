@@ -203,11 +203,11 @@
   background:none;
   cursor:pointer;
   color:var(--color-text-muted);
-  transition:color 130ms ease-out,opacity 100ms ease-out;
+  transition:color 130ms ease-out,background-color 130ms ease-out,opacity 100ms ease-out;
 }
 .account-panel .account-text-action {
   box-shadow:none;
-  transition:color 130ms ease-out,opacity 100ms ease-out;
+  transition:color 130ms ease-out,background-color 130ms ease-out,opacity 100ms ease-out;
 }
 .account-link:disabled,.account-link[aria-busy=true] {cursor:wait;opacity:.65}
 .account-link>span,.account-form .account-upload {
@@ -217,15 +217,16 @@
   content:"";
   position:absolute;
   inset:auto 0 -3px;
-  height:1px;
+  height:1.5px;
   border-radius:2px;
   background:currentColor;
   clip-path:inset(0 100% 0 0);
   transition:clip-path 150ms var(--ease-brand);
 }
 .account-form .account-upload::after {inset:auto 7px 10px}
-.account-panel :is(.account-link,.account-upload,.account-text-action):active:not(:disabled) {
-  opacity:.72;
+:root:not([data-crm-feedback]) .account-panel :is(.account-link,.account-upload,.account-text-action):active:hover:not(:disabled),
+.account-panel :is(.account-link,.account-upload,.account-text-action)[data-crm-press]:not(:disabled) {
+  opacity:.76;
   transition-duration:65ms;
 }
 .account-profile .account-link:focus-visible {outline:2px solid var(--color-text);outline-offset:1px;color:var(--color-text)}
@@ -318,11 +319,13 @@
 .account-link[aria-busy=true] svg {animation:account-spin .9s linear infinite}
 @keyframes account-spin {to{transform:rotate(360deg)}}
 @media (hover:hover) {
-  .account-link:hover:not(:disabled), .account-panel .account-text-action:hover,.account-form .account-upload:hover {color:var(--color-text)}
+  .account-panel :is(.account-link,.account-text-action,.account-upload):hover:not(:disabled,[aria-busy=true]) {
+   color:var(--color-text)
+  }
   .account-link:not(:disabled,[aria-busy=true]):hover>span::after,
   .account-form .account-upload:hover::after {clip-path:inset(0)}
   .account-options button:hover:not(:disabled) svg{transform:translate(1px,-1px)}
-  .account-link.account-remove-picture:hover:not(:disabled){color:var(--color-danger)}
+  .account-panel .account-link.account-remove-picture:hover:not(:disabled,[aria-busy=true]){color:var(--color-danger)}
 }
 @container account (max-width:820px) {
   .account-pair {grid-template-columns:1fr}
@@ -346,4 +349,10 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .account-profile *, .account-profile .account-link svg, .account-profile *::after {animation:none!important; transition:none!important}
+}
+.account-panel .account-link[data-crm-press] > span::after{
+  clip-path:inset(0 8%);transition-duration:55ms
+}
+@media (prefers-reduced-motion:reduce) {
+ .account-panel .account-link>span::after,.account-panel .account-upload::after{transition:none}
 }

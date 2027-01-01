@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { RoleEnum, type Role } from '@anm/types';
+import { RoleEnum, type RoleAccess, type Role } from '@anm/types';
 import { apiJson, ApiError, apiErrorMessage } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,7 +19,13 @@ type Member = {
 export const load: PageServerLoad = async (event) => {
   await event.parent();
   try {
-    return await apiJson<{ items: Member[] }>(event, '/api/team');
+    const [team,policy]=await Promise.all([
+      apiJson<{items: Member[]}>(event,'/api/team'),
+      apiJson<{items: {role:Role;access:RoleAccess}[]}>(event,'/api/team/policies')
+        .then(result=>result.items.find(p=>p.role==='MANAGER')?.access??null)
+        .catch((err)=>{if(err instanceof ApiError && (err.status===401||err.status===403)) throw err;return null})
+    ])
+    return {...team,policy};
   } catch (err) {
     if (err instanceof ApiError) error(err.status, apiErrorMessage(err.status));
     throw err;

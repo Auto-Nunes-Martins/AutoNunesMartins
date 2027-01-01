@@ -6,7 +6,7 @@
   import { enhance } from '$lib/auth/enhance';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { navigating, page } from '$app/stores';
-  import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-svelte';
+  import { Check, Pencil, Trash2, Wallet, X } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
   import ListHeading from '$lib/components/common/ListHeading.svelte';
@@ -98,14 +98,14 @@
   <title>Financeiro · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="list-frame pt-8 pb-12 space-y-6">
-  <ListHeading title="Financeiro" exportUrl={crmPath('/financeiro/despesas/export')} query={$page.url.search} date={today}>
+<section class="list-frame registry finance pb-12">
+  <ListHeading title="Financeiro" exportUrl={crmPath('/financeiro/despesas/export')} query={$page.url.search} >
     <Button onclick={addExpense}>
-      <Plus size={17} aria-hidden="true" /><span class="action-text">Nova despesa</span>
+      <span class="expense-label">Nova despesa</span>
     </Button>
   </ListHeading>
 
-  <ListFilterBar
+  <ListFilterBar compact
     label="Pesquisar despesas por descrição"
     placeholder="Pesquisar despesas…"
     value={filters.q ?? ''}
@@ -165,13 +165,20 @@
     </div>
   </ListFilterBar>
 
+  {#if !('_error' in exp)}
+    <div class="expense-overview">
+      <div>
+        <p>{hasFilters?'Despesas selecionadas':'Despesas operacionais'}</p>
+        <small>{filters.dateFrom&&filters.dateTo?formatDate(filters.dateFrom)+' a '+formatDate(filters.dateTo):filters.dateFrom?'Desde '+formatDate(filters.dateFrom):filters.dateTo?'Até '+formatDate(filters.dateTo):'Todo o histórico'}</small>
+        <strong>{formatEUR(exp.totalSum)}</strong>
+      </div>
+      <span>{exp.total}{exp.total===1?' registo':' registos'}</span>
+    </div>
+  {/if}
+
   <Panel id="despesas" class="expense-layout scroll-mt-20" busy={updating}>
     {#snippet header()}
-      <ListCount
-        title="Despesas operacionais"
-        label={'_error' in exp ? undefined : exp.total + (exp.total === 1 ? ' registo' : ' registos')}
-        {updating}
-      />
+      {#if updating}<ListCount title="Despesas" {updating}/>{/if}
     {/snippet}
 
     {#if showAdd}
@@ -580,5 +587,21 @@
       padding: 0;
       clip-path: none;
     }
+  }
+  .expense-overview{display:flex;align-items:end;justify-content:space-between;padding:18px 0 14px;border-bottom:1px solid var(--color-border)}
+ .expense-label{font-size:13px;white-space:nowrap}.expense-overview small{color:var(--color-text-muted);font:500 13px/1.45 var(--font-sans)}
+ .expense-overview p,.expense-overview span{color:var(--color-text-muted);font:500 14px/1.45 var(--font-sans)}
+ .expense-overview strong{display:block;font:690 clamp(27px,4vw,36px)/1.3 var(--font-display);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+ .expense-overview span{padding-bottom:4px;white-space:nowrap;font-size:13px}
+ @media(max-width:767px){
+ .finance .expense-table tbody tr:not(:has(form)){border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:transparent;padding-inline:0}
+ }
+  @media(max-width:540px){
+    .finance.registry :global(.list-heading){grid-area:2/1/3/-1;justify-self:end}
+    .finance.registry :global(.panel-surface:has(.filter-bar)){grid-column:1/-1}
+    .finance .expense-overview{grid-area:2/1/3/-1;padding-right:118px;display:grid;align-content:start;gap:4px;padding-top:6px;min-height:84px;pointer-events:none}
+    .expense-overview small{display:block;margin:4px 0}
+    .expense-overview strong{font-size:clamp(23px,6.6vw,27px);overflow-wrap:anywhere;white-space:nowrap;width:max-content;max-width:calc(100vw - 45px)}
+    .expense-overview span{padding:0}
   }
 </style>

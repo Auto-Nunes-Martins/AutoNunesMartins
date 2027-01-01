@@ -17,7 +17,7 @@
     PencilLine,
     Receipt,
     Trash2,
-    User as UserIcon,
+
     UserCog,
     UserPlus,
     Wallet,
@@ -26,7 +26,7 @@
   import DatePresets from '$lib/components/common/DatePresets.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+
   import Pagination from '$lib/components/common/Pagination.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
   import { formatDate, formatDateLong } from '$lib/utils/format';
@@ -39,19 +39,12 @@
 
   let { data }: Props = $props();
 
-  function relativeTime(iso: string): string {
-    const ms = Date.now() - new Date(iso).getTime();
-    const sec = Math.floor(ms / 1000);
-    if (sec < 60) return 'agora';
-    const min = Math.floor(sec / 60);
-    if (min < 60) return `${min}min`;
-    const hr = Math.floor(min / 60);
-    if (hr < 24) return `${hr}h`;
-    const day = Math.floor(hr / 24);
-    if (day < 7) return `${day}d`;
-    return formatDate(iso);
+  function humanEvent(message:string){
+    const status:Record<string,string>={PENDING:'Por marcar',SCHEDULED:'Agendada',DELIVERED:'Entregue',TODO:'A fazer',IN_PROGRESS:'Em curso',DONE:'Concluída'}
+    return message.replace(/^Entrega actualizada/,'Entrega atualizada').replace(/→ (PENDING|SCHEDULED|DELIVERED|TODO|IN_PROGRESS|DONE)$/,(_,key)=>'→ '+status[key])
   }
-
+  const clock = new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',hour:'2-digit',minute:'2-digit'})
+  const dateOnly = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon'})
   // ─── Filter state ──────────────────────────────────────────────────────
   // Initial values come from the URL (so filters are deep-linkable + the
   // back button restores them). Changes are debounced into the URL via goto.
@@ -107,15 +100,13 @@
 
   // Group rows by date header (today / yesterday / specific date) for scannability.
   function dateBucket(iso: string): string {
-    const d = new Date(iso);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-    if (sameDay(d, today)) return 'Hoje';
-    if (sameDay(d, yesterday)) return 'Ontem';
-    return formatDateLong(d);
+    const d=dateOnly.format(new Date(iso))
+    const today=dateOnly.format(new Date())
+    if(d===today)return 'Hoje'
+    const yesterday=new Date(today+'T12:00:00Z')
+    yesterday.setUTCDate(yesterday.getUTCDate()-1)
+    if(d===dateOnly.format(yesterday))return 'Ontem'
+    return formatDateLong(new Date(d+'T12:00:00Z'))
   }
 
   // Build groups [{bucket, rows[]}] from the flat items list, preserving order.
@@ -159,10 +150,10 @@
   <title>Atividade · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="list-frame pt-8 pb-12 space-y-6">
+<section class="list-frame registry journal pb-12">
   <ListHeading title="Atividade" detail={data.result.total + (data.result.total === 1 ? ' evento' : ' eventos')} />
 
-  <ListFilterBar
+  <ListFilterBar compact
     label="Pesquisar atividade"
     placeholder="Pesquisar por viatura, cliente ou ação…"
     searchId="actv-q"
@@ -242,122 +233,40 @@
 
   <!-- Activity list -->
   <Panel>
-    <PanelHeader icon={Activity} title="Eventos" />
+    <div class="streams" role="group" aria-label="Atividade por assunto">
+      {#each [{value:'',label:'Tudo'},...entities.filter(e=>['vehicle','sale','task'].includes(e.value))] as choice}
+        <button type="button" aria-pressed={choice.value===entityType} onclick={()=>{entityType=choice.value;applyFilters()}}>{choice.label}</button>
+      {/each}
+    </div>
 
     {#if data.result.items.length === 0}
       <EmptyState
         icon={Activity}
         title="Sem eventos"
         description={hasAnyFilter
-          ? 'Nenhum evento corresponde aos filtros activos.'
+          ? 'Nenhum evento corresponde aos filtros ativos.'
           : 'O registo de atividade está vazio.'}
       />
     {:else}
       {#each groups as group (group.bucket)}
-        <!-- Date header -->
-        <div
-          class="px-5 py-2.5 crm-field-caption bg-[var(--color-bg-2)] border-y border-[var(--color-border)] flex items-center gap-2"
-        >
-          <span class="h-1 w-1 rounded-full bg-[var(--color-red)]"></span>
-          {group.bucket}
-          <span class="text-[var(--color-text-faint)]">·</span>
-          <span class="num-value text-[10px]">{group.rows.length}</span>
-        </div>
-        <ul class="crm-list-stack space-y-1.5">
+        <h2>{group.bucket} <span>{group.rows.length}</span></h2>
+        <ul class="crm-list-stack">
           {#each group.rows as item (item.id)}
             {@const s = styleFor(item.type, item.semanticAction)}
             {@const Icon = s.icon}
             {@const href = hrefFor(item)}
             {@const actorLabel = item.actor?.name ?? 'Sistema'}
+            {#snippet eventText()}
+              <time datetime={item.createdAt}>{clock.format(new Date(item.createdAt))}</time>
+              <div>
+                <strong>{humanEvent(item.message)}</strong>
+                {#if activityContextText(item)}<p>{activityContextText(item)}</p>{/if}
+                <p class="by"><Icon size={14} aria-hidden="true"/>{actorLabel}<span class="sr-only"> · {s.label}</span></p>
+              </div>
+            {/snippet}
             <li>
-              {#if href}
-                <a
-                  {href}
-                  class="crm-list-card row-link grid items-center gap-3 md:gap-4 grid-cols-[36px_1.5px_minmax(0,1fr)_auto] md:grid-cols-[36px_1.5px_minmax(0,1fr)_auto_auto] group"
-                >
-                  <span
-                    class="inline-flex items-center justify-center h-9 w-9 rounded-full"
-                    style="background: color-mix(in oklab, {s.color} 12%, transparent);"
-                  >
-                    <Icon class="h-4 w-4" style="color: {s.color};" />
-                  </span>
-                  <span class="block h-7 w-[1.5px]" style="background: {s.color}; opacity: 0.55;"
-                  ></span>
-                  <div class="min-w-0">
-                    <div
-                      class="text-[14px] text-[var(--color-text)] break-words group-hover:text-[var(--color-red)] transition-colors"
-                    >
-                      {item.message}{#if activityContextText(item)}<span
-                          class="block text-[12px] font-normal text-[var(--color-text-muted)] mt-1"
-                          title={activityContextText(item) ?? undefined}
-                          >{activityContextText(item)}</span
-                        >{/if}
-                    </div>
-                    <div
-                      class="text-xs text-[var(--color-text-muted)] mt-0.5"
-                    >
-                      {s.label}
-                      <span class="block md:hidden mt-1 normal-case tracking-normal"
-                        >Por {actorLabel}</span
-                      >
-                    </div>
-                  </div>
-                  <span
-                    class="hidden md:flex text-xs text-[var(--color-text-muted)] items-center gap-1.5"
-                    title={`Por ${actorLabel}`}
-                  >
-                    <UserIcon class="h-3 w-3 opacity-70" />
-                    {actorLabel}
-                  </span>
-                  <span
-                    class="num-value text-[11px] text-[var(--color-text-faint)] text-right min-w-[60px]"
-                  >
-                    {relativeTime(item.createdAt)}
-                  </span>
-                </a>
-              {:else}
-                <div
-                  class="crm-list-card grid items-center gap-3 md:gap-4 grid-cols-[36px_1.5px_minmax(0,1fr)_auto] md:grid-cols-[36px_1.5px_minmax(0,1fr)_auto_auto]"
-                >
-                  <span
-                    class="inline-flex items-center justify-center h-9 w-9 rounded-full"
-                    style="background: color-mix(in oklab, {s.color} 12%, transparent);"
-                  >
-                    <Icon class="h-4 w-4" style="color: {s.color};" />
-                  </span>
-                  <span class="block h-7 w-[1.5px]" style="background: {s.color}; opacity: 0.55;"
-                  ></span>
-                  <div class="min-w-0">
-                    <div class="text-[14px] text-[var(--color-text)] break-words">
-                      {item.message}{#if activityContextText(item)}<span
-                          class="block text-[12px] font-normal text-[var(--color-text-muted)] mt-1"
-                          title={activityContextText(item) ?? undefined}
-                          >{activityContextText(item)}</span
-                        >{/if}
-                    </div>
-                    <div
-                      class="text-xs text-[var(--color-text-muted)] mt-0.5"
-                    >
-                      {s.label}
-                      <span class="block md:hidden mt-1 normal-case tracking-normal"
-                        >Por {actorLabel}</span
-                      >
-                    </div>
-                  </div>
-                  <span
-                    class="hidden md:flex text-xs text-[var(--color-text-muted)] items-center gap-1.5"
-                    title={`Por ${actorLabel}`}
-                  >
-                    <UserIcon class="h-3 w-3 opacity-70" />
-                    {actorLabel}
-                  </span>
-                  <span
-                    class="num-value text-[11px] text-[var(--color-text-faint)] text-right min-w-[60px]"
-                  >
-                    {relativeTime(item.createdAt)}
-                  </span>
-                </div>
-              {/if}
+              {#if href}<a {href} class="event row-link">{@render eventText()}</a>
+              {:else}<div class="event">{@render eventText()}</div>{/if}
             </li>
           {/each}
         </ul>
@@ -372,3 +281,17 @@
     {/if}
   </Panel>
 </section>
+<style>
+  .streams{display:flex;align-items:center;gap:clamp(14px,4vw,32px);border-bottom:1px solid var(--color-border)}
+  .streams button{min-height:44px;font:600 14px var(--font-sans);color:var(--color-text-muted)}
+  .streams button[aria-pressed=true]{color:var(--color-text);box-shadow:inset 0 -2px var(--color-red)}
+  .streams button:hover{color:var(--color-text)}
+  h2{display:flex;gap:12px;align-items:baseline;font:640 21px/1.3 var(--font-sans);letter-spacing:-.025em;margin-top:22px}
+  .event{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:14px 0;border-bottom:1px solid var(--color-border);overflow-wrap:anywhere}
+  a.event:is(:focus-visible,:hover,:global([data-crm-press])){background:var(--color-interaction-hover);outline-offset:-2px}
+  .event time{font:550 14px/1.55 var(--font-sans);color:var(--color-text-muted);font-variant-numeric:tabular-nums}
+  strong{font:570 15px/1.4 var(--font-sans)}
+  p,h2 span{font:470 13px/1.45 var(--font-sans);color:var(--color-text-muted);margin-top:4px}
+  .by{display:flex;gap:7px;align-items:center}
+  @media(min-width:1120px){.event>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:0 20px}.event p{grid-column:1}.event .by{grid-area:1/2;margin:0}}
+</style>

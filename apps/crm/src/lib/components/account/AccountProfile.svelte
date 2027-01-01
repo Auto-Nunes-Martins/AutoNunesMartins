@@ -492,7 +492,7 @@
   {/if}
 {/snippet}
 
-<section id="perfil" class="account-profile" aria-labelledby="profile-title">
+<section id="perfil" tabindex="-1" class="account-profile" aria-labelledby="profile-title">
   <h2 id="profile-title">O seu perfil</h2>
   {#if !ctx.isLoaded}
     <span class="sr-only" role="status">A carregar a sua conta…</span>
@@ -523,7 +523,7 @@
               <p id="photo-guidance">{preview ? 'Pré-visualização · por guardar' : 'JPEG, PNG ou WebP, até 5 MB.'}</p>
             </div>
           </div>
-          <fieldset disabled={locked}>
+          <fieldset disabled={locked||!settings}>
             <div class="account-actions">
               <label class="account-upload" for="account-avatar-file">{user.hasImage || preview ? 'Escolher outra fotografia' : 'Escolher fotografia'}</label>
               <input id="account-avatar-file" class="sr-only" type="file" name="avatar" aria-describedby="photo-guidance" accept="image/jpeg,image/png,image/webp" onchange={chooseAvatar} />
@@ -572,7 +572,7 @@
         </form>
       </section>
       <div class="account-access-stack">
-      <section class="account-panel account-access" aria-label="Acesso e segurança">
+      <section id="acesso" tabindex="-1" class="account-panel account-access" aria-label="Acesso e segurança">
         <form bind:this={emailForm} class="account-form" onsubmit={verifyingEmail ? confirmEmail : addEmail} oninput={() => editFeedback('email')} novalidate>
           <div class="account-section-head">
             <h3>Email</h3>
@@ -677,7 +677,7 @@
         </div>
       </section>
 
-    <section class="account-panel account-sessions" aria-labelledby="account-sessions-title">
+    <section id="sessoes" tabindex="-1" class="account-panel account-sessions" aria-labelledby="account-sessions-title">
       <form bind:this={securityForm} class="account-form" onsubmit={e => e.preventDefault()}>
         <div class="account-section-head">
           <h3 id="account-sessions-title">Sessões ativas</h3>

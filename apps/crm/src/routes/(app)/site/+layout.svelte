@@ -27,14 +27,14 @@
   </header>
   <nav bind:this={tabs} aria-label="Secções do site público">
     <a href={crmPath('/site/destaques')} aria-current={!reviews && !campaigns ? 'page' : undefined}
-      ><Star size={17} aria-hidden="true" />Destaques da homepage</a
+      ><Star size={17} aria-hidden="true" />Destaques</a
     >
     <a href={crmPath('/site/campanhas')} aria-current={campaigns ? 'page' : undefined}
       ><Tag size={17} aria-hidden="true" />Campanhas</a
     >
     {#if $page.data.currentUser?.role === 'ADMIN'}
     <a href={crmPath('/site/reviews')} aria-current={reviews ? 'page' : undefined}
-      ><MessageSquare size={17} aria-hidden="true" />Reviews</a
+      ><MessageSquare size={17} aria-hidden="true" />Avaliações</a
     >
     {/if}
   </nav>
@@ -83,17 +83,20 @@
     outline-offset: 3px;
     border-radius: 3px;
   }
-  @media (max-width: 600px) {
-    nav {
-      gap: 18px;
+  @media (max-width: 767px) {
+    header{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+    .site-workspace{padding-top:0}
+    nav {justify-content:space-between;margin-bottom:16px;
+      gap: 8px;
       flex-wrap: nowrap;
       overflow-x: auto;
       overscroll-behavior-x: contain;
       scrollbar-width: thin;
     }
     nav a {
-      font-size: 12px;
-      gap: 7px;
+      padding:0;
+      font-size:clamp(12.5px,3.55vw,14px);
+      gap:4px;
       flex: 0 0 auto;
       white-space: nowrap;
       margin-bottom: 0;
@@ -102,4 +105,5 @@
       outline-offset: -2px;
     }
   }
+  @media(max-width:400px){nav a :global(svg){display:none}}
 </style>

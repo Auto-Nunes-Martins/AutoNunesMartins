@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import { Moon, Sun, ArrowUpRight, RotateCcw } from 'lucide-svelte';
   import AccountProfile from '$lib/components/account/AccountProfile.svelte';
@@ -10,6 +11,8 @@
   let { data }: { data: PageData } = $props();
   const admin = $derived(data.currentUser?.role === 'ADMIN');
   let retrying = $state(false);
+  let ready = $state(false);
+  onMount(() => { ready = true; });
   let remembered = $state<boolean>();
   let appliedTheme = $state<'light'|'dark'>();
   function choose(value: 'light'|'dark') {
@@ -33,6 +36,9 @@
   <title>Preferências e perfil · Auto Nunes Martins</title>
 </svelte:head>
 
+<nav class="direct" aria-label="Ir para a conta">
+  <a href="#perfil">Perfil</a><a href="#acesso">Acesso e segurança</a><a href="#sessoes">Sessões</a>
+</nav>
 <section class="preferences" aria-labelledby="preferences-title">
   <header>
     <h2 id="preferences-title">Preferências</h2>
@@ -46,9 +52,9 @@
         <h3 id="theme-title">Tema</h3>
         <p id="theme-note">A escolha fica guardada neste navegador.</p>
       </div>
-      <div class="choose-theme" role="group" aria-labelledby="theme-title" aria-describedby="theme-note" class:dark={$theme === 'dark'}>
-        <button type="button" aria-pressed={$theme === 'light'} onclick={() => choose('light')}><Sun size={17} aria-hidden="true"/>Claro</button>
-        <button type="button" aria-pressed={$theme === 'dark'} onclick={() => choose('dark')}><Moon size={17} aria-hidden="true"/>Escuro</button>
+      <div class="choose-theme" role="group" aria-labelledby="theme-title" aria-describedby="theme-note">
+        <button type="button" disabled={!ready} aria-pressed={$theme === 'light'} onclick={() => choose('light')}><Sun size={17} aria-hidden="true"/>Claro</button>
+        <button type="button" disabled={!ready} aria-pressed={$theme === 'dark'} onclick={() => choose('dark')}><Moon size={17} aria-hidden="true"/>Escuro</button>
       </div>
       {#if remembered === false && appliedTheme === $theme}
         <p class="storage" role="status">O tema está aplicado. Este navegador não permitiu guardar a escolha.</p>
@@ -115,11 +121,12 @@
     border-radius:var(--radius-btn);
     transition:transform 205ms var(--ease-brand);
   }
-  .choose-theme.dark::before{transform:translateX(100%)}
+  :global(html[data-theme="dark"]) .choose-theme::before{transform:translateX(100%)}
   .choose-theme button{justify-content:center;min-height:38px;gap:8px;
     border-radius:var(--radius-btn);font:600 14px/1 var(--font-sans);
     box-shadow:none;color:var(--color-text-muted);transition:color 130ms ease}
   .choose-theme button[aria-pressed='true']{color:var(--color-text)}
+  @media(prefers-reduced-motion:reduce){.choose-theme::before,.choose-theme button{transition:none}}
   .choose-theme button:focus-visible{outline-offset:0}
   .appearance button:disabled{opacity:.6}
   .storage{flex-basis:100%;color:var(--color-warning)}
@@ -138,4 +145,9 @@
     header a{font-size:12px;min-height:44px;margin-block:-8px;}
     .unavailable button{min-height:44px;margin-block:0}
   }
+  .direct{display:flex;align-items:center;gap:clamp(10px,4vw,25px);flex-wrap:wrap;margin-bottom:12px}
+  .direct a{display:inline-flex;align-items:center;min-height:44px;font:550 14px/1.3 var(--font-sans);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--color-border-strong)}
+  .direct a:is(:hover,:focus-visible){color:var(--color-red);text-decoration-color:currentColor}
+  @media(max-width:350px){.direct a{font-size:13px}}
+  :global(.settings-area :is(#acesso,#perfil,#sessoes)){scroll-margin-top:94px}
 </style>

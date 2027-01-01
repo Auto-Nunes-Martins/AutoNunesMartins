@@ -250,19 +250,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    padding: 20px;
+    padding: clamp(14px, 1.65vw, 22px);
     border-radius: var(--radius-card);
   }
   .account-danger-zone h2 {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 650;
+    color:var(--status-foreground);
     margin: 0 0 6px;
   }
   .account-danger-zone p {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.7;
     max-width: 75ch;
     margin: 0;
