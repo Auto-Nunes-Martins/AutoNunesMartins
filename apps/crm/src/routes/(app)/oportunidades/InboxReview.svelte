@@ -62,9 +62,11 @@
   let pendingDecision = $state('');
   let resolveDecision: ((answer: boolean) => void) | undefined;
   let completed = $state(false);
+  let disposed = false;
   onMount(() => {
     const stop = watchLocalChanges(() => !completed && (writing || !!busy));
     return () => {
+      disposed = true;
       stop();
       resolveDecision?.(false);
     };
@@ -109,6 +111,8 @@
     busy = decision;
     return async ({ result, update }) => {
       try {
+        // A late triage redirect must not take over a different conversation.
+        if (disposed) return;
         completed = result.type === 'redirect' || result.type === 'success';
         await update({ reset: false });
         if (result.type === 'failure') {

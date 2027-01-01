@@ -3,6 +3,7 @@
   import { crmPath } from '$lib/paths';
   import { untrack } from 'svelte';
   import { enhance } from '$lib/auth/enhance';
+  import { formFeedback, markFormSaved } from '$lib/forms/formFeedback';
   import { toast } from 'svelte-sonner';
   import { ArrowRightLeft, Check, Tag } from 'lucide-svelte';
   import PageTitle from '$lib/components/brand/PageTitle.svelte';
@@ -90,7 +91,8 @@
   <form
     method="POST"
     action="?/publish"
-    use:enhance={({ cancel }) => {
+    use:formFeedback
+    use:enhance={({ cancel, formElement }) => {
       if (!salePriceInput || Number(salePriceInput) <= 0) {
         toast.error('Indica o preço de venda.');
         cancel();
@@ -105,6 +107,7 @@
       return async ({ result, update }) => {
         try {
           if (result.type === 'redirect') {
+            markFormSaved(formElement);
             toast.success('Viatura disponível para venda no stock.');
           } else if (result.type === 'failure') {
             toast.error(

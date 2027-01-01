@@ -28,7 +28,7 @@
   import { stageLabel } from './queue';
   import { crmPath } from '$lib/paths';
   import { goto, invalidateAll } from '$app/navigation';
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { enhance } from '$lib/auth/enhance';
   import type { SubmitFunction } from '@sveltejs/kit';
   import Button from '$lib/components/common/Button.svelte';
@@ -329,9 +329,14 @@
                 : undefined,
   );
 
+  // Kit associates form results with a pathname. Two different requests here
+  // share that path, so also check the lifetime of this keyed conversation.
+  let disposed = false;
+  onDestroy(() => (disposed = true));
+
   function pending(action: string): SubmitFunction {
     return ({ cancel, formData }) => {
-      if (saving || (action === 'email' && (fileError || draft?.checking))) {
+      if (disposed || saving || (action === 'email' && (fileError || draft?.checking))) {
         cancel();
         return;
       }
@@ -346,16 +351,22 @@
       }
       return async ({ result, update }) => {
         try {
+          if (disposed) return;
           const restoreFocus = !!emailId && !!document.activeElement?.closest('#responder');
           const status =
             action === 'email' && result.type === 'success'
               ? (result.data as { emailStatus?: OpportunityEmailStatus })?.emailStatus
               : undefined;
           const awaitingConfirmation = status === 'PENDING' || status === 'UNCERTAIN';
+          // Check again after refreshing the data, before applying feedback or
+          // moving focus. A different request may have opened during the fetch.
+          if (result.type === 'success') await invalidateAll();
+          if (disposed) return;
           await update({
             reset: result.type === 'success' && !awaitingConfirmation,
-            invalidateAll: result.type === 'success',
+            invalidateAll: false,
           });
+          if (disposed) return;
           if (action === 'follow-up' || action === 'note') {
             if (result.type === 'success') {
               if (action === 'follow-up') postponing = false;

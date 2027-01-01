@@ -311,6 +311,55 @@ async function shot(page, width, where) {
   }
 }
 
+test('late inbox redirect does not replace the next opportunity', { timeout: 110000 }, async () => {
+  demo.reset();
+  const context = await openSession(390, 'reduce');
+  const page = await context.newPage();
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  let release;
+  const paused = new Promise((resolve) => (release = resolve));
+  await page.route('**/*', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await paused;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        type: 'redirect',
+        status: 303,
+        location: '/oportunidades?caixa=entrada&feito=archive',
+      }),
+    });
+  });
+  try {
+    const thread = origin + '/oportunidades?caixa=entrada&email=' + inboxId;
+    await page.goto(thread, { waitUntil: 'domcontentloaded', timeout: 80000 });
+    await page.waitForSelector('#svelte-announcer', { state: 'attached', timeout: 30000 });
+    const post = page.waitForRequest((req) => req.method() === 'POST');
+    const response = page.waitForResponse((res) => res.request().method() === 'POST');
+    await button('Arquivar').tap();
+    expect((await post).url()).toBe(thread);
+    await page.evaluate(() => {
+      const a = document.createElement('a');
+      a.href = '/oportunidades?id=bmw';
+      document.body.append(a);
+      a.click();
+      a.remove();
+    });
+    await button('Sair sem guardar').tap();
+    const next = page.locator('.conversation[data-request=bmw]');
+    await expect(next).toBeVisible();
+    release();
+    await (await response).finished();
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(origin + '/oportunidades?id=bmw');
+    await expect(next).toBeVisible();
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
 for (const width of [1440, 390]) {
   test(
     'real shell preserves selection, drafts and separate threads at ' + width + 'px',

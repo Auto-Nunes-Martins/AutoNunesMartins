@@ -84,6 +84,419 @@ function workflow(name, width, theme, steps) {
   );
 }
 
+// A document load always starts with a fresh draft. Exercise the Kit router
+// without visiting a list between two records, as with a multi-step Back.
+async function followRecord(p, href) {
+  await p.evaluate((href) => {
+    const link = document.createElement('a');
+    link.href = href;
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }, href);
+}
+
+async function switchRecord(p, href, decision) {
+  const shell = await p.locator('main').elementHandle();
+  const previous = p.url();
+  await followRecord(p, href);
+  if (decision) {
+    await p.getByRole('button', { name: decision, exact: true }).click();
+    await expect(p.getByText('Sair desta página?', { exact: true })).toBeHidden();
+  }
+  await expect(p).toHaveURL(decision === 'Ficar na página' ? previous : origin + href);
+  expect(await shell.evaluate((el) => el === document.querySelector('main'))).toBe(true);
+}
+
+const peugeot = '/viaturas/vehicle000000';
+const mazda = '/viaturas/vehicle000002';
+const requestId = 'cc940d54-0234-4572-8857-000000000000';
+const firstRequest = '/oportunidades?id=' + requestId;
+const otherRequest = '/oportunidades?id=cc940d54-0234-4572-8857-000000000012';
+const saleFromRequest = peugeot + '/vender?oportunidade=' + requestId;
+
+for (const width of [390, 1280]) {
+  workflow(
+    'Identidade da edição e da venda ao trocar de viatura a ' + width,
+    width,
+    width === 390 ? 'dark' : 'light',
+    async ({ p, go, shot }) => {
+      const field = (name) => p.locator('main [name="' + name + '"]');
+      const price = field('salePrice');
+      const balance = p.locator('.settlement-total');
+      const documents = () =>
+        field('documents').evaluate((input) => Array.from(input.files, (file) => file.name));
+      async function expectCar(first) {
+        const photo = origin + '/__stand/demo/' + (first ? 0 : 2) + '.webp';
+        await expect(field('vehicleId')).toHaveValue(first ? 'vehicle000000' : 'vehicle000002');
+        await expect(p.locator('main .vehicle-name')).toContainText(first ? 'Peugeot' : 'Mazda');
+        await expect(price).toHaveValue(first ? /22\s*950/ : /23\s*900/);
+        await expect(p.locator('main img[src*="/__stand/"]').first()).toHaveAttribute('src', photo);
+        await expect(
+          p.locator('main img[src*="/__stand/"]:not([src="' + photo + '"])'),
+        ).toHaveCount(0);
+      }
+
+      await go(peugeot + '/editar');
+      await expectCar(true);
+      await price.fill('21999');
+      await switchRecord(p, mazda + '/editar', 'Ficar na página');
+      await expect(price).toHaveValue(/21\s*999/);
+      await switchRecord(p, mazda + '/editar', 'Sair sem guardar');
+      await expectCar(false);
+      await expect(field('licensePlate')).toHaveValue('XX-12-ZZ');
+      await expect(field('pendingDocFlags.docs')).toBeChecked();
+      await expect(field('description')).toHaveValue('');
+      await expect(p.locator('#vehicle-edit-actions .primary')).toBeDisabled();
+      await switchRecord(p, peugeot + '/editar');
+      await expectCar(true);
+      await expect(field('licensePlate')).toHaveValue('XX-10-ZZ');
+      await expect(field('pendingDocFlags.docs')).not.toBeChecked();
+
+      await switchRecord(p, saleFromRequest);
+      await expectCar(true);
+      await expect(field('customerId')).toHaveValue('customer000000');
+      await expect(field('opportunityId')).not.toHaveValue('');
+      await p.getByLabel('Anexar documentos da venda', { exact: true }).setInputFiles({
+        name: 'proposta.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.7 teste'),
+      });
+      await price.fill('21234,39');
+      await p.getByLabel('Cliente entrega carro como retoma', { exact: true }).check();
+      await field('tradeIn.allowanceValue').fill('1900');
+      await switchRecord(p, mazda + '/vender', 'Ficar na página');
+      await expect(balance).toContainText(/19\s*334,39/);
+      await expect(field('customerId')).toHaveValue('customer000000');
+      expect(await documents()).toEqual(['proposta.pdf']);
+      await switchRecord(p, mazda + '/vender', 'Sair sem guardar');
+      await expectCar(false);
+      await expect(field('customerId')).toHaveValue('');
+      await expect(field('hasTradeIn')).toHaveValue('false');
+      await expect(field('tradeIn.allowanceValue')).toHaveCount(0);
+      await expect(field('reviewedVehicleNotes')).toHaveCount(0);
+      expect(await documents()).toEqual([]);
+      await expect(balance).toContainText(/23\s*900,00/);
+      await shot('venda-mazda');
+      await switchRecord(p, saleFromRequest);
+      await expectCar(true);
+      await expect(field('customerId')).toHaveValue('customer000000');
+      await expect(balance).toContainText(/22\s*950,00/);
+      await expect(field('reviewedVehicleNotes')).not.toBeChecked();
+      expect(await documents()).toEqual([]);
+      await switchRecord(p, peugeot + '/vender');
+      await expect(field('customerId')).toHaveValue('');
+      await switchRecord(p, saleFromRequest);
+      await expect(field('customerId')).toHaveValue('customer000000');
+    },
+  );
+}
+
+workflow(
+  'Identidade do cliente, tarefa e recebimento na navegação interna',
+  390,
+  'dark',
+  async ({ p, go }) => {
+    await go('/tarefas');
+    const unassigned = await p
+      .locator('.task-card')
+      .filter({ hasText: 'Pedir a segunda chave' })
+      .locator('a[href$="/editar"]')
+      .first()
+      .getAttribute('href');
+    expect(unassigned).toMatch(/^\/tarefas\/[^/]+\/editar$/);
+    for (const [a, b] of [
+      ['/clientes/customer000000/editar', '/clientes/customer000001/editar'],
+      ['/tarefas/task000000/editar', unassigned],
+    ]) {
+      const values = () =>
+        p
+          .locator('main form[action="?/submit"]')
+          .evaluate((el) => Object.fromEntries(new FormData(el)));
+      await go(b);
+      const second = await values();
+      await go(a);
+      const first = await values();
+      if (first.nif) expect(first.nif).not.toBe(second.nif);
+      else {
+        expect(first.dueDate).not.toBe(second.dueDate);
+        expect(first.assigneeId).not.toBe(second.assigneeId);
+      }
+      await switchRecord(p, b);
+      await expect.poll(values).toEqual(second);
+      await switchRecord(p, a);
+      await expect.poll(values).toEqual(first);
+    }
+    await go('/vendas/sale000029');
+    await p.locator('.add-receipt').tap();
+    await p.locator('select[name=payer]').selectOption('LENDER');
+    await p.locator('[name=amount]:visible').fill('2121');
+    await switchRecord(p, '/vendas/sale000030');
+    await expect(p.locator('.balance-link')).toContainText(/25\s*440,00/);
+    await expect(p.locator('select[name=payer]')).toHaveCount(0);
+    await switchRecord(p, '/vendas/sale000029');
+    await expect(p.locator('.balance-link')).toContainText(/21\s*350,00/);
+    await expect(p.locator('select[name=payer]')).toHaveCount(0);
+  },
+);
+
+workflow('Identidade do rascunho ao completar outra ficha', 1280, 'light', async ({ p, go }) => {
+  const clio = '/viaturas/vehicle000028/publicar';
+  await go(clio);
+  // The sample fleet starts with a single draft. Prepare a second one via
+  // the same guarded creation action, without making either car available.
+  const response = await p.request.post(origin + '/viaturas/nova?/submit', {
+    headers: { origin, accept: 'application/json', 'x-sveltekit-action': 'true' },
+    form: {
+      creationRequestKey: 'c17ea656-b6d6-4b9c-b7ce-d52b98990399',
+      brand: 'Mazda',
+      model: '3 Ensaio',
+      licensePlate: 'XX-97-ZZ',
+      year: '2018',
+      fuel: 'DIESEL',
+      purchasePrice: '8050',
+      acquisitionDate: '2026-10-19',
+      description: 'Verificar as duas chaves e o manual.',
+      status: 'DRAFT',
+    },
+    maxRedirects: 0,
+  });
+  const result = await response.json();
+  expect(result.type).toBe('redirect');
+  const id = new URL(result.location, origin).searchParams.get('viatura');
+  expect(id).toMatch(/^c[a-z0-9]{24}$/);
+  const second = '/viaturas/' + id + '/publicar';
+  const description = p.locator('main [name=description]');
+  const price = p.locator('main [name=salePrice]');
+  await switchRecord(p, second);
+  await expect(description).toHaveValue(/duas chaves/);
+  await price.fill('12500');
+  await switchRecord(p, clio, 'Ficar na página');
+  await expect(price).toHaveValue(/12\s*500/);
+  await switchRecord(p, clio, 'Sair sem guardar');
+  await expect(description).toHaveValue('');
+  await expect(price).toHaveValue('');
+  await switchRecord(p, second);
+  await expect(description).toHaveValue(/duas chaves/);
+  await expect(price).toHaveValue('');
+});
+
+workflow(
+  'Gravar depois de trocar de viatura, voltar e rever o saldo e o IMT',
+  390,
+  'light',
+  async ({ p, go, button, shot }) => {
+    const bmw = '/viaturas/vehicle000003';
+    const edit = bmw + '/editar';
+    const price = p.locator('main [name=salePrice]');
+    const imt = p.locator('main [name="pendingDocFlags.imt"]');
+    await go(bmw);
+    const openEdit = () =>
+      p
+        .locator('main a[href="' + edit + '"]')
+        .first()
+        .tap();
+    await openEdit();
+    await expect(imt).toBeVisible();
+    await switchRecord(p, peugeot + '/editar');
+    await expect(price).toHaveValue(/22\s*950/);
+    await switchRecord(p, edit);
+    const alternate = /32\s*945,18/.test(await price.inputValue());
+    const amount = alternate ? '32947.83' : '32945.18';
+    const displayed = alternate ? /32\s*947,83/ : /32\s*945,18/;
+    await price.fill(amount.replace('.', ','));
+    await imt.check();
+    const response = p.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/editar/save'),
+    );
+    await p.locator('#vehicle-edit-actions .primary').tap();
+    const saved = await response;
+    expect(saved.url()).toBe(origin + edit + '/save');
+    expect(saved.request().postDataJSON()).toMatchObject({
+      data: { licensePlate: 'XX-13-ZZ', salePrice: amount, pendingDocFlags: { imt: true } },
+      photos: ['demo/3.webp'],
+    });
+    expect(saved.ok()).toBe(true);
+    await expect(p.locator('#vehicle-edit-actions')).toContainText('Alterações guardadas');
+    await p.goBack();
+    await expect(p).toHaveURL(origin + peugeot + '/editar');
+    await expect(price).toHaveValue(/22\s*950/);
+    await expect(imt).not.toBeChecked();
+    await p.evaluate(() => history.go(-2));
+    await expect(p).toHaveURL(origin + bmw);
+    await expect(p.locator('.vehicle-detail')).toContainText(displayed);
+    await expect(p.locator('a.pending')).toContainText('IMT');
+    await openEdit();
+    await expect(price).toHaveValue(displayed);
+    await expect(imt).toBeChecked();
+    await p.goBack();
+    await p
+      .locator('main a[href="' + bmw + '/vender"]')
+      .first()
+      .tap();
+    await expect(p.locator('.settlement-total')).toContainText(displayed);
+    await p.locator('.customer-search input').fill('Inês Moura');
+    await p.locator('.customer-option').filter({ hasText: 'Inês Moura' }).first().tap();
+    await p.route('**/vender?/**', (route) => route.abort());
+    await button('Registar venda').tap();
+    await expect(p.locator('dialog[open]')).toContainText('IMT');
+    await shot('documentos-apos-edicao');
+    await button('Voltar').tap();
+    await expect(p).toHaveURL(origin + bmw + '/vender');
+  },
+);
+
+for (const [width, payment] of [
+  [390, true],
+  [1280, true],
+  [320, false],
+]) {
+  workflow(
+    'Anterior com resposta pendente protege ' +
+      (payment ? 'o recebimento' : 'o pedido') +
+      ' a ' +
+      width,
+    width,
+    width === 390 ? 'dark' : 'light',
+    async ({ p, go, button }) => {
+      const first = payment ? '/vendas/sale000029' : otherRequest;
+      const second = payment ? '/vendas/sale000030' : firstRequest;
+      const requests = [];
+      // Intercept all writes, even when exercising a regression on the test stand.
+      await p.route('**/*', (route) => {
+        const request = route.request();
+        if (request.method() !== 'POST') return route.fallback();
+        requests.push(request.url());
+        return route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          body: JSON.stringify({ type: 'failure', status: 422, data: '[{"error":1},"Ensaio"]' }),
+        });
+      });
+      await go(first);
+      await switchRecord(p, second);
+      const amount = p.locator('[name=amount]:visible');
+      if (payment) {
+        await p.locator('.add-receipt').click();
+        await amount.fill('2121');
+        // Compare positions in the fully opened editor, not halfway through its slide.
+        await amount.evaluate(async (field) => {
+          const editor = field.closest('.editor');
+          await Promise.all(
+            editor.getAnimations().map((motion) => motion.finished.catch(() => {})),
+          );
+        });
+      }
+      const save = button(payment ? 'Guardar recebimento' : 'Concluir');
+      await save.evaluate((el) => {
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        el.focus({ preventScroll: true });
+      });
+      await expect(save).toBeInViewport();
+      const box = await save.boundingBox();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      let release;
+      const paused = new Promise((resolve) => (release = resolve));
+      const target = new URL(first, origin);
+      const firstData = (url) =>
+        url.pathname === target.pathname + '/__data.json' &&
+        url.searchParams.get('id') === target.searchParams.get('id');
+      await p.route(
+        firstData,
+        async (route) => {
+          await paused;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      try {
+        const loading = p.waitForRequest((request) => firstData(new URL(request.url())));
+        await p.evaluate(() => history.back());
+        await loading;
+        await expect(p).toHaveURL(origin + first);
+        await expect(p.locator('main')).toHaveAttribute('inert', '');
+        await p.keyboard.press('Enter');
+        if (width < 768) await p.touchscreen.tap(x, y);
+        else await p.mouse.click(x, y);
+        await save.evaluate((el) => el.form.requestSubmit(el));
+        await p.evaluate(() => history.forward());
+        await expect(p).toHaveURL(origin + second);
+        await expect(save).toBeFocused();
+        await expect(save).toBeInViewport();
+        await expect
+          .poll(async () => Math.abs((await save.boundingBox()).y - box.y))
+          .toBeLessThan(2);
+        if (payment) await expect(amount).toHaveValue(/2\s*121/);
+        else await expect(p.locator('.resolve [name=taskId]')).toHaveValue('task000000');
+      } finally {
+        release();
+      }
+      expect(requests).toEqual([]);
+      // The exact same control must work again on the retained record.
+      const posted = p.waitForResponse((response) => response.request().method() === 'POST');
+      await p.keyboard.press('Enter');
+      const sent = await posted;
+      const expected = origin + second + (payment ? '?/receipt' : '');
+      expect(requests).toEqual([expected]);
+      const payload = new URLSearchParams(sent.request().postData());
+      if (payment) expect(payload.get('amount')).toBe('2121');
+      else expect(payload.get('taskId')).toBe('task000000');
+    },
+  );
+}
+
+workflow(
+  'A resposta tardia de uma ação não acompanha o próximo pedido',
+  390,
+  'dark',
+  async ({ p, go, button }) => {
+    await p.route('**/*', (route) =>
+      route.request().method() === 'POST' ? route.abort() : route.fallback(),
+    );
+    await go(firstRequest);
+    for (const outcome of [
+      { type: 'success', status: 200, data: '[{"action":1,"saved":2},"follow-up",true]' },
+      {
+        type: 'failure',
+        status: 409,
+        data: '[{"action":1,"error":2},"follow-up","Falha no primeiro pedido"]',
+      },
+    ]) {
+      if (p.url() !== origin + firstRequest) await switchRecord(p, firstRequest);
+      let release;
+      const paused = new Promise((resolve) => (release = resolve));
+      const posted = p.waitForRequest((request) => request.method() === 'POST');
+      const reply = p.waitForResponse((response) => response.request().method() === 'POST');
+      await p.route(
+        (url) => url.href === origin + firstRequest,
+        async (route) => {
+          await paused;
+          await route.fulfill({
+            status: outcome.status,
+            contentType: 'application/json',
+            body: JSON.stringify(outcome),
+          });
+        },
+        { times: 1 },
+      );
+      try {
+        await button('Concluir').tap();
+        const sent = await posted;
+        expect(sent.url()).toBe(origin + firstRequest);
+        expect(new URLSearchParams(sent.postData()).get('taskId')).toBe('task000000');
+        await switchRecord(p, otherRequest);
+        await expect(p.locator('.resolve [name=taskId]')).toHaveValue('task000012');
+      } finally {
+        release();
+      }
+      await (await reply).finished();
+      await p.waitForLoadState('networkidle');
+      await expect(p.locator('.resolution')).toHaveCount(0);
+      await expect(p).toHaveURL(origin + otherRequest);
+    }
+  },
+);
 workflow(
   'Percorrer pedidos, retomar a mesma linha e preservar a identidade',
   320,

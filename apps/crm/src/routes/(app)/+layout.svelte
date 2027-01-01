@@ -6,7 +6,7 @@
   import { scrollY } from 'svelte/reactivity/window';
   import UnsavedChangesGuard from '$lib/components/common/UnsavedChangesGuard.svelte';
   import { usesFullCrmWidth } from '$lib/layout/layoutWidth';
-  import { page } from '$app/stores';
+  import { navigating, page } from '$app/state';
   import CrmBrandHead from '$lib/components/brand/CrmBrandHead.svelte';
   import RedWedge from '$lib/components/brand/RedWedge.svelte';
   import Sidebar from '$lib/components/shell/Sidebar.svelte';
@@ -22,7 +22,75 @@
   }
 
   let { children, data }: Props = $props();
-  const comfortableWidth = $derived(!usesFullCrmWidth(crmRoute($page.url.pathname)));
+  const comfortableWidth = $derived(!usesFullCrmWidth(crmRoute(page.url.pathname)));
+  // Kit reuses a page when only the route parameters change. These forms own
+  // a draft (including files and a saved baseline) for one record. Recreate it
+  // on a committed switch, never on refresh, a hash jump or a cancelled exit.
+  const editorIdentity = $derived.by(() => {
+    switch (page.route.id) {
+      case '/(app)/viaturas/[id]/vender':
+        return page.params.id + ':' + (page.url.searchParams.get('oportunidade') ?? '');
+      case '/(app)/viaturas/[id]/editar':
+      case '/(app)/viaturas/[id]/publicar':
+      case '/(app)/clientes/[id]/editar':
+      case '/(app)/tarefas/[id]/editar':
+        return page.params.id;
+      default:
+        return null;
+    }
+  });
+
+  // Only selection parameters change the subject of a form. Filters, message
+  // pagination and anchors on the same record stay interactive.
+  function sameRecord(url: URL) {
+    if (url.pathname !== page.url.pathname) return false;
+    const same = (name: string) => url.searchParams.get(name) === page.url.searchParams.get(name);
+    switch (page.route.id) {
+      case '/(app)/oportunidades':
+        return same('id') && same('email');
+      case '/(app)/viaturas/nova':
+        return same('viatura');
+      case '/(app)/viaturas/[id]/vender':
+        return same('oportunidade');
+      default:
+        return true;
+    }
+  }
+
+  // Back/Forward changes the native base URL before Kit commits the next page.
+  // Until then a relative POST (e.g. ?/receipt) would target the wrong record.
+  const historyPending = $derived(
+    navigating.type === 'popstate' && !!navigating.to && !sameRecord(navigating.to.url),
+  );
+  function guardSubmission(event: SubmitEvent) {
+    // Capture also covers modal dialogs and requestSubmit(), which bypass inert.
+    if (!historyPending && sameRecord(new URL(location.href))) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  // Reversing a pending traversal can leave the same form mounted while Kit
+  // restores the top of the page. Return to the exact reading position without
+  // taking focus from a control the user chose in the meantime.
+  let interrupted: { control: HTMLElement | null; href: string; top: number } | undefined;
+  $effect.pre(() => {
+    if (!historyPending || interrupted) return;
+    const active = document.activeElement;
+    interrupted = {
+      control: active instanceof HTMLElement && active.closest('main') ? active : null,
+      href: page.url.href,
+      top: window.scrollY,
+    };
+  });
+  $effect(() => {
+    if (navigating.to || !interrupted) return;
+    const { control, href, top } = interrupted;
+    interrupted = undefined;
+    if (page.error || page.url.href !== href || document.activeElement !== document.body) return;
+    window.scrollTo({ top, behavior: 'instant' });
+    if (control?.isConnected) control.focus({ preventScroll: true });
+  });
+
   const mobileViewport = new MediaQuery('(max-width: 767px)');
   // Keep the page's ambient background visible through the fixed mobile bar
   // without letting the form text scroll behind its controls.
@@ -43,10 +111,10 @@
 
   // Auto-close the drawer when navigation occurs — prevents the drawer
   // staying open on the next page after tapping a nav link.
-  let lastPath = $state($page.url.pathname);
+  let lastPath = $state(page.url.pathname);
   $effect(() => {
-    if ($page.url.pathname !== lastPath) {
-      lastPath = $page.url.pathname;
+    if (page.url.pathname !== lastPath) {
+      lastPath = page.url.pathname;
       mobileDrawer.close();
     }
   });
@@ -90,16 +158,21 @@
 <div class="main-area relative">
   <div
     class="header-ambient absolute inset-0 pointer-events-none"
-    class:dashboard-ambient={crmRoute($page.url.pathname) === '/dashboard'}
+    class:dashboard-ambient={crmRoute(page.url.pathname) === '/dashboard'}
   ></div>
   <div class="relative z-10">
     <Topbar userKey={data.currentUser?.id ?? data.clerkUserId} />
     <main
+      inert={historyPending}
+      aria-busy={historyPending || undefined}
+      onsubmitcapture={guardSubmission}
       class:comfortable-width={comfortableWidth}
       style:clip-path={contentClip}
       class="main-content px-6 pb-12 pr-[24px]"
     >
-      {@render children?.()}
+      {#key editorIdentity}
+        {@render children?.()}
+      {/key}
     </main>
   </div>
 </div>
@@ -136,6 +209,13 @@
   .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 12px; }
   @media (max-width: 767px) {
     .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 69px; }
+  }
+  .main-content[inert] {
+    opacity: .56;
+    transition: opacity 120ms ease 150ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .main-content[inert] { transition-duration: 0s; }
   }
   .main-content.comfortable-width {
     /* Same 1720px content cap as the public site, plus the existing side padding. */
