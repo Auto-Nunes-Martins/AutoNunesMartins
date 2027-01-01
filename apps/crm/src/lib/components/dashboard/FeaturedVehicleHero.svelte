@@ -30,11 +30,9 @@
   import type { DashboardHighlight,StockAgedRow } from '$lib/server/dashboard';
   import { formatEUR, formatKm } from '$lib/utils/format';
   import type { LayoutId } from './layouts';
-  let { highlights, unavailable=false,refreshing=false,onRefresh,ages=[],canManage = false, view = 'original' }: { highlights: DashboardHighlight[];unavailable?:boolean;refreshing?:boolean;onRefresh?:()=>void;ages?:StockAgedRow[]; canManage?: boolean; view?: LayoutId } =
+  let { highlights, selectedId=$bindable(), unavailable=false,refreshing=false,onRefresh,ages=[],canManage = false, view = 'original' }: { highlights: DashboardHighlight[];selectedId?:string;unavailable?:boolean;refreshing?:boolean;onRefresh?:()=>void;ages?:StockAgedRow[]; canManage?: boolean; view?: LayoutId } =
     $props();
   let backdrops = $state<Record<string, string>>({});
-  // Remember the vehicle, not its position in a refreshed list of highlights.
-  let selectedId=$state<string>();
   const index=$derived(Math.max(0,highlights.findIndex(r=>r.id===selectedId)));
   const detailsId=$props.id();
   let exploring=$state(false);

@@ -14,7 +14,7 @@
   } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { navigating, page as currentPage } from '$app/state';
-  import { goto, onNavigate } from '$app/navigation';
+  import { afterNavigate, goto, onNavigate } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$lib/auth/enhance';
   import { crmPath } from '$lib/paths';
@@ -116,10 +116,46 @@
   const after = $derived(view.items[slot + (position >= 0 ? 1 : 0)]);
   const pending = $derived(navigating.to?.url.pathname === root && navigating.to?.url.search);
   let queueScroll = $state<HTMLDivElement>();
+  let currentTransition: ViewTransition | undefined;
+  let queueAnchor: { list:string; id:string; top:number; pageY:number } | undefined;
+  const rowFor = (id: string) => Array.from(
+    document.querySelectorAll<HTMLElement>('.workspace [data-record]'),
+  ).find(el => el.dataset.record === id);
+
+  // SvelteKit resets scroll after rendering the destination. Restore the row
+  // at this point, before taking the incoming view-transition snapshot.
+  afterNavigate(({from,to}) => {
+    if (from?.url.pathname !== root || to?.url.pathname !== root || to.url.searchParams.has('id')) return;
+    const previous = from.url.searchParams.get('id');
+    if (!previous) return;
+    const anchor = queueAnchor?.list === back ? queueAnchor : undefined;
+    queueAnchor = undefined;
+    const row = rowFor(previous);
+    if (!row) {
+      if (anchor) window.scrollTo({top:anchor.pageY,behavior:'instant'});
+      return;
+    }
+    // The fallback slide-in must not shift the stored viewport coordinate.
+    for (const animation of row.closest('.queue-scroll')?.getAnimations() ?? []) {
+      if ('animationName' in animation && String(animation.animationName).includes('arrive')) animation.finish();
+    }
+    const bounds = row.getBoundingClientRect();
+    const top = anchor?.id === previous
+      ? anchor.top
+      : Math.max(80, (innerHeight - bounds.height) / 2);
+    row.focus({preventScroll:true});
+    if (anchor?.id === previous || bounds.top < 68 || bounds.bottom > innerHeight - 80)
+      window.scrollBy({top:bounds.top-top,behavior:'instant'});
+  });
   // Match only the current buyer and car, keeping the fixed shell in place.
   onNavigate((nav) => {
     const from = nav.from?.url,
       to = nav.to?.url;
+    if (from?.pathname === root && to?.pathname === root && !from.searchParams.has('id')) {
+      const id = to.searchParams.get('id');
+      const row = id ? rowFor(id) : undefined;
+      if (id && row) queueAnchor = {list:back,id,top:row.getBoundingClientRect().top,pageY:window.scrollY};
+    }
     if (
       !from ||
       !to ||
@@ -145,28 +181,81 @@
       if (!block) return [];
       const elements = Array.from(
         block.querySelectorAll<HTMLElement>(
-          '.picture img,.person strong,.buyer h2,.stock-check img',
+          '.picture:has(img),.person strong,.buyer h2,.stock-check img',
         ),
       );
-      for (const el of elements)
-        el.style.viewTransitionName = el.tagName === 'IMG' ? 'request-car' : 'request-buyer';
+      for (const el of elements) {
+        el.style.viewTransitionName = el.matches('img,.picture') ? 'request-car' : 'request-buyer';
+      }
+      if (!elements.length) return [];
+      // Only remove nearby text in the path of the photograph or buyer.
+      // These small snapshots stay independent of the two page masks.
+      const copy = block.querySelectorAll<HTMLElement>(
+        '.step,.person>span,.who,.direction,.activity,.shortcut,.picture:not(:has(img)),.buyer-email,.quote,.stock-check>span,.buyer>.field-label,.glance,.won',
+      );
+      for (const [i,el] of Array.from(copy).entries()) {
+        el.style.viewTransitionName = (block.dataset.request ? 'detail-copy-' : 'row-copy-') + i;
+        el.style.setProperty('view-transition-class', 'request-copy');
+        elements.push(el);
+      }
+      // A scrolled row can travel across other records. Limit the delay
+      // to rows on that path, leaving the rest of the queue visible.
+      if (block.dataset.record) {
+        const {top} = block.getBoundingClientRect();
+        const header = innerWidth >= 1100 ? 205 : 144;
+        const upper = Math.min(header,top);
+        const lower = Math.max(header + 85,top);
+        for (const [i, adjacent] of Array.from(document.querySelectorAll<HTMLElement>('.workspace .work .queue-item,.workspace .work .group')).entries()) {
+          if (adjacent === block) continue;
+          const box = adjacent.getBoundingClientRect();
+          if (box.top >= lower || box.bottom <= upper) continue;
+          adjacent.style.viewTransitionName = 'nearby-row-' + i;
+          adjacent.style.setProperty('view-transition-class', 'request-copy');
+          elements.push(adjacent);
+        }
+      }
+      const rail = block.dataset.request && document.querySelector<HTMLElement>('.workspace.reading .queue');
+      if (rail && rail.offsetWidth) {
+        rail.style.viewTransitionName = 'request-rail';
+        rail.style.setProperty('view-transition-class', 'request-copy');
+        elements.push(rail);
+      }
       return elements;
+    };
+    currentTransition?.skipTransition();
+    const cleanup = (elements: HTMLElement[]) => {
+      for (const el of elements) {
+        el.style.removeProperty('view-transition-name');
+        el.style.removeProperty('view-transition-class');
+      }
     };
     const before = mark();
     if (!before.length) return;
     return new Promise<void>((resolve) => {
       let elements = before;
+      document.documentElement.dataset.requestTransition = '';
       const animation = document.startViewTransition(async () => {
         resolve();
         await nav.complete;
         await tick();
-        for (const el of before) el.style.removeProperty('view-transition-name');
+        // The fallback entry animation starts with an invisible reader.
+        // Capture the settled reader since the view transition owns this change.
+        for (const node of document.querySelectorAll('.workspace .reader, .workspace .queue-scroll')) {
+          for (const running of node.getAnimations()) {
+            if ('animationName' in running && String(running.animationName).includes('arrive')) running.finish();
+          }
+        }
+        cleanup(before);
         elements = mark();
       });
+      currentTransition = animation;
       void animation.finished
         .finally(() => {
           resolve();
-          for (const el of elements) el.style.removeProperty('view-transition-name');
+          if (currentTransition !== animation) return;
+          cleanup(elements);
+          currentTransition = undefined;
+          delete document.documentElement.dataset.requestTransition;
         })
         .catch(() => {});
     });
@@ -229,13 +318,6 @@
         const rect = row.getBoundingClientRect();
         if (rect.top < bounds.top) pane.scrollTop += rect.top - bounds.top;
         else if (rect.bottom > bounds.bottom) pane.scrollTop += rect.bottom - bounds.bottom;
-      }
-      if (!current && previous && sameList && pane) {
-        const returnTo = Array.from(pane.querySelectorAll<HTMLElement>('[data-record]')).find(
-          (el) => el.dataset.record === previous,
-        );
-        returnTo?.focus({ preventScroll: true });
-        returnTo?.scrollIntoView({ block: 'nearest' });
       }
       if (
         current &&
@@ -359,11 +441,11 @@
             >
             <a
               href={navigate('minhas')}
-              aria-current={data.filter === 'minhas' ? 'page' : undefined}>Meus</a
+              aria-current={data.filter === 'minhas' ? 'page' : undefined}><span class="mobile-label">Meus</span><span class="wide-label">A meu cargo</span></a
             >
             <a
               href={navigate('todas', data.owner, 'recent')}
-              aria-current={data.filter === 'todas' ? 'page' : undefined}>Todos</a
+              aria-current={data.filter === 'todas' ? 'page' : undefined}><span class="mobile-label">Todos</span><span class="wide-label">Todas</span></a
             >
           </nav>
           <span class="work-total">{count}</span>
@@ -587,7 +669,9 @@
                 : 'Lista de emails'
               : 'Pedidos'}
           </a>
-          {#if view.total > 0}
+          {#if data.selected?.state==='WON'&&data.selected.sale&&!data.selected.sale.cancelledAt}
+            <a class="sale-link" href={crmPath('/vendas/'+data.selected.sale.id)}>Ver venda <ChevronRight size={17}/></a>
+          {:else if view.total > 0}
             <span class="step-count" title={count}
               >{position >= 0
                 ? (view.page - 1) * view.pageSize + position + 1 + ' de ' + view.total
@@ -608,11 +692,11 @@
               <a
                 class="next"
                 aria-label={box ? 'Email seguinte' : 'Pedido seguinte'}
-                href={select(after.id)}>Seguinte<ChevronRight size={17} /></a
+                href={select(after.id)}><span>Seguinte</span><ChevronRight size={17} /></a
               >
             {:else if view.page < pages}
-              <a class="next" href={href(data.filter, view.page + 1)}
-                >Página seguinte<ChevronRight size={17} /></a
+              <a class="next" aria-label="Página seguinte" href={href(data.filter, view.page + 1)}
+                ><span>Página seguinte</span><ChevronRight size={17} /></a
               >
             {/if}
           {/if}
@@ -865,6 +949,11 @@
     margin-inline-end: -7px;
     color: var(--color-text);
     gap: 4px;
+  }
+  @media(max-width:389px) {
+    .stepper .next span {display:none}
+    .stepper .next {min-width:44px;justify-content:center}
+    .stepper{gap:0}
   }
   .step-count {
     margin-inline-end: 6px;
@@ -1193,6 +1282,11 @@
   .work-head {
     margin-bottom: 20px;
   }
+  .wide-label {display:none}
+  @media(min-width:768px){
+    .mobile-label {display:none}
+    .wide-label {display:inline}
+  }
   .work-strip {
     border-bottom: 1px solid var(--color-border);
     justify-content: space-between;
@@ -1330,9 +1424,56 @@
       margin-left: auto;
     }
   }
+  /* Keep the shell still. Let the outgoing text leave before revealing
+     the next controls so labels cannot read as a single overprinted row. */
+  :global(html[data-request-transition]) .queue-scroll, :global(html[data-request-transition]) .reader {animation:none}
+  :global(html[data-request-transition] .topbar){view-transition-name:request-top}
+  :global(html[data-request-transition] .bottom-nav){view-transition-name:request-nav}
+  :global(html[data-request-transition] .sidebar){view-transition-name:request-side}
+  /* Two disjoint, feathered masks advance together. Unlike a cross-fade,
+     no position can show two layers of text, even during the first frames. */
+  :global(html[data-request-transition]::view-transition-old(root)),
+  :global(html[data-request-transition]::view-transition-new(root)) {
+    animation: move-mask .29s cubic-bezier(.27,.2,.26,1) both;
+    mask-size:100% 300%;
+    mask-repeat:no-repeat;
+    mix-blend-mode:normal;
+  }
+  :global(html[data-request-transition]::view-transition-old(root)) {
+    mask-image:linear-gradient(transparent 51%,black 58%);
+  }
+  :global(html[data-request-transition]::view-transition-new(root)) {
+    mask-image:linear-gradient(black 42%,transparent 49%);
+  }
+  @keyframes move-mask {from{mask-position:0 100%}to{mask-position:0 0}}
+  :global(html[data-request-transition]::view-transition-old(.request-copy)){
+    animation:clear-path .29s linear both;
+  }
+  :global(html[data-request-transition]::view-transition-new(.request-copy)){
+    animation:settle-label .29s ease-out both;
+  }
+  @keyframes clear-path{from{opacity:1}14%,100%{opacity:0}}
+  @keyframes settle-label{0%,60%{opacity:0;translate:0 3px}100%{opacity:1;translate:0 0}}
+  :global(::view-transition-group(request-car)),:global(::view-transition-group(request-buyer)){
+    background:var(--color-bg-0);
+    border-radius:6px;
+    box-shadow:0 0 0 4px var(--color-bg-0);
+  }
+  :global(::view-transition-old(request-buyer)),
+  :global(::view-transition-old(request-car)){animation:none;opacity:0}
+  :global(::view-transition-new(request-buyer)),
+  :global(::view-transition-new(request-car)){
+    animation:none;
+    mix-blend-mode:normal;
+    height:100%;
+    object-position:left center;
+    object-fit:contain;
+  }
+  :global(::view-transition-new(request-car)){object-fit:cover;border-radius:6px}
   :global(::view-transition-group(request-car)),
   :global(::view-transition-group(request-buyer)) {
     animation-duration: 0.29s;
-    animation-timing-function: var(--ease-brand);
+    animation-timing-function: cubic-bezier(.36,.1,.18,1);
   }
+  .stepper .sale-link{display:inline-flex;align-items:center;color:var(--color-red);margin-left:auto;min-height:44px;font-weight:600}
 </style>

@@ -33,6 +33,7 @@
     closeReply,
     standalone = false,
     recentOnly = false,
+    previewed,
   }: {
     entries: OpportunityEvent[];
     buyer: string;
@@ -47,6 +48,7 @@
     closeReply: () => void;
     standalone?: boolean;
     recentOnly?: boolean;
+    previewed?: string;
   } = $props();
 
   // The API returns each page oldest first, including its stable ordering for equal timestamps.
@@ -150,7 +152,7 @@
       createdAt: entry.createdAt,
     };
   }
-  async function showMessage(id: string) {
+  export async function showMessage(id: string) {
     if (!entries.some((e) => e.id === id)) return;
     if (!visible.some((e) => e.id === id)) allVisible = true;
     opened[id] = true;
@@ -188,7 +190,7 @@
       {@const sender = reference(entry)}
       {@const outgoing = entry.kind === 'OUTBOUND_EMAIL'}
       {@const writing = !!composer && replyId === entry.id}
-      {@const expanded = writing || (opened[entry.id] ?? entry.id === latest)}
+      {@const expanded = writing || (opened[entry.id] ?? (entry.id === latest && entry.id !== previewed))}
       {@const body = entry.body ?? ''}
       {@const long = body.length > 1200 || body.split('\n').length > 16}
       {@const parent = entry.replyTo}

@@ -210,6 +210,7 @@
     gap: 3px;
     overflow-wrap: anywhere;
   }
+  .person strong{width:fit-content;max-width:100%}
   .person strong,
   .sender b {
     font: 700 20px/1.12 var(--font-display);

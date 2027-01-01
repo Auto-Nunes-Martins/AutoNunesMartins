@@ -58,6 +58,8 @@
     return ()=>clearInterval(timer)
   })
   const hour=$derived(Number(new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',hour:'numeric',hourCycle:'h23'}).format(localClock)))
+  // Preserve the selected vehicle when returning from the daily overview.
+  let selectedHighlight = $state<string>();
   const name=$derived(data.currentUser?.name?.trim().split(/\s+/)[0])
   const greeting=$derived(hour<6||hour>=20?'Boa noite':hour<13?'Bom dia':'Boa tarde')
   const shortcuts = [
@@ -374,7 +376,7 @@
         <Workday day={data.workday} tasks={data.dashboard.payload.todayTasks} changes={data.dashboard.payload.recentActivity} personal={data.dashboard.kind==='personal'} refresh={refreshOverview} {refreshing}/>
       {/if}
     {:else}
-    <FeaturedVehicleHero unavailable={data.highlightsUnavailable} {refreshing} onRefresh={refreshOverview} canManage={!!data.access?.editCatalog} highlights={data.highlights} {view} ages={data.dashboard.kind==='ok'?data.dashboard.payload.stockAged:[]} />
+    <FeaturedVehicleHero bind:selectedId={selectedHighlight} unavailable={data.highlightsUnavailable} {refreshing} onRefresh={refreshOverview} canManage={!!data.access?.editCatalog} highlights={data.highlights} {view} ages={data.dashboard.kind==='ok'?data.dashboard.payload.stockAged:[]} />
     {/if}
     {#if cockpit && data.dashboard.kind === 'ok'}
       {#if !compact}<section id="stock" tabindex="-1" aria-label="Stock">{@render inventory(data.dashboard.payload)}</section>{/if}
