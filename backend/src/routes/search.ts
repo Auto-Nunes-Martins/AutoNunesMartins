@@ -31,6 +31,7 @@ interface SearchPayload {
   vehicles: SearchHit[];
   customers: SearchHit[];
   tasks: SearchHit[];
+  opportunities: SearchHit[];
   invoices: SearchHit[];
   total: number;
 }
@@ -65,7 +66,7 @@ router.get(
         res.json({ thumbnails: [] });
         return;
       }
-      res.json({ q, vehicles: [], customers: [], tasks: [], invoices: [], total: 0 } satisfies SearchPayload);
+      res.json({ q, vehicles: [], customers: [], tasks: [], opportunities: [], invoices: [], total: 0 } satisfies SearchPayload);
       return;
     }
 
@@ -76,7 +77,7 @@ router.get(
     const { covers, ...payload } = await cache.wrap<SearchPayload & {
       covers: { id: string; path: string }[];
     }>(cacheKey, SEARCH_TTL_MS, async () => {
-      const [invoices, vehicles, customers, tasks] = await Promise.all([
+      const [invoices, vehicles, customers, tasks, opportunities] = await Promise.all([
         prisma.saleInvoice.findMany({
           where: { numberKey: { contains: needle.toUpperCase().replace(/\s+/g, ' ') } },
           select: { officialNumber: true, saleId: true, sale: { select: { vehicle: {
@@ -153,6 +154,18 @@ router.get(
           take: limit,
           select: { id: true, title: true, status: true, priority: true },
         }),
+        prisma.opportunity.findMany({
+          where: {state:'OPEN', OR:[
+            {buyerName:{contains:needle,mode:'insensitive'}},
+            {buyerEmail:{contains:needle,mode:'insensitive'}},
+            {subject:{contains:needle,mode:'insensitive'}},
+            {vehicleLabel:{contains:needle,mode:'insensitive'}},
+            {vehicle:{licensePlate:{contains:needle,mode:'insensitive'}}},
+            {customer:{phone:{contains:needle}}}
+          ]},
+          select:{id:true,buyerName:true,subject:true,vehicleLabel:true,needsReply:true},
+          take:limit,orderBy:[{needsReply:'desc'},{lastActivity:'desc'},{id:'desc'}],
+        }),
       ]);
 
       const covers = vehicles.flatMap(v => {
@@ -188,10 +201,15 @@ router.get(
         vehicles: vHits,
         customers: cHits,
         tasks: tHits,
+        opportunities:opportunities.map(o=>({
+          id:o.id, primary:o.buyerName,
+          secondary:[o.needsReply?'Por responder':null,o.vehicleLabel,o.subject].filter(Boolean).join(' · '),
+          href:'/oportunidades?id='+encodeURIComponent(o.id)
+        })),
         invoices: invoices.map(row => ({ id: row.saleId, primary: row.officialNumber!,
           secondary: [row.sale.vehicle.brand, row.sale.vehicle.model, row.sale.vehicle.licensePlate].filter(Boolean).join(' '),
           href: '/vendas/' + row.saleId })),
-        total: vHits.length + cHits.length + tHits.length + invoices.length,
+        total: vHits.length + cHits.length + tHits.length + opportunities.length + invoices.length,
       };
     });
 

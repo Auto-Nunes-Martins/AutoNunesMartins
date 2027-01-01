@@ -7,7 +7,7 @@ it('invalidates real PostgreSQL row versions on insert, edit, sale and deletion 
   const db = new PGlite();
   try {
     await db.exec(
-      'CREATE TABLE "Vehicle" (id text primary key, value text); CREATE TABLE "Sale" (id text primary key); CREATE TABLE "Customer" (id text primary key); CREATE TABLE "VehicleExpense" (id text primary key); CREATE TABLE "TradeIn" (id text primary key);',
+      'CREATE TABLE "Vehicle" (id text primary key, value text); CREATE TABLE "Sale" (id text primary key); CREATE TABLE "Customer" (id text primary key); CREATE TABLE "VehicleExpense" (id text primary key); CREATE TABLE "TradeIn" (id text primary key); CREATE TABLE "SaleReceipt" (id text primary key); CREATE TABLE "SaleInvoice" ("saleId" text primary key); CREATE TABLE "Opportunity" (id text primary key); CREATE TABLE "OpportunityEvent" (id text primary key);',
     );
     const revision = async (scope: 'vehicles' | 'sales' | 'customers') => {
       const query = crmListRevisionQuery(scope);
@@ -30,7 +30,7 @@ it('invalidates real PostgreSQL row versions on insert, edit, sale and deletion 
     const oldCustomers = await revision('customers');
     await db.exec(`INSERT INTO "Sale" VALUES ('fake-sale')`);
     expect(await revision('customers')).not.toBe(oldCustomers);
-    for (const table of ['VehicleExpense', 'TradeIn']) {
+    for (const table of ['VehicleExpense', 'TradeIn', 'SaleReceipt','SaleInvoice','Opportunity','OpportunityEvent']) {
       const before = await revision('sales');
       await db.exec(`INSERT INTO "${table}" VALUES ('fake-related-row')`);
       expect(await revision('sales')).not.toBe(before);

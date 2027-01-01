@@ -5,7 +5,7 @@ import { validatedReadCache } from './validatedReadCache.js';
 type Scope = 'vehicles' | 'sales' | 'customers';
 const dependencies = {
   vehicles: ['Vehicle'],
-  sales: ['Sale', 'Vehicle', 'Customer', 'VehicleExpense', 'TradeIn'],
+  sales: ['Sale', 'Vehicle', 'Customer', 'VehicleExpense', 'TradeIn', 'SaleReceipt', 'SaleInvoice', 'Opportunity', 'OpportunityEvent'],
   customers: ['Customer', 'Sale'],
 } as const;
 
@@ -14,7 +14,7 @@ export function crmListRevisionQuery(scope: Scope) {
   // Row versions detect inserts, edits and deletes committed by any session/process.
   const versions = dependencies[scope].map(
     (table) => Prisma.sql`
-    SELECT ${table} || ':' || "id" || ':' || xmin::text AS version FROM ${Prisma.raw(`"${table}"`)}
+    SELECT ${table} || ':' || ${Prisma.raw(table === 'SaleInvoice' ? '"saleId"' : '"id"')} || ':' || xmin::text AS version FROM ${Prisma.raw(`"${table}"`)}
   `,
   );
   return Prisma.sql`SELECT md5(COALESCE(string_agg(version, ',' ORDER BY version), '')) AS revision

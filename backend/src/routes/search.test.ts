@@ -5,11 +5,12 @@ import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { AuthedRequest } from '../middleware/clerk.js';
 
-const mocks = vi.hoisted(() => ({ tasks: vi.fn(), vehicles: vi.fn(), customers: vi.fn(), thumbnails: vi.fn() }));
+const mocks = vi.hoisted(() => ({ opportunities:vi.fn(), tasks: vi.fn(), vehicles: vi.fn(), customers: vi.fn(), thumbnails: vi.fn() }));
 vi.mock('../lib/data/storage.js', () => ({ signedThumbnails: mocks.thumbnails }));
 vi.mock('../db.js', () => ({
   prisma: {
     saleInvoice: { findMany: vi.fn().mockResolvedValue([]) },
+    opportunity: {findMany:mocks.opportunities},
     task: { findMany: mocks.tasks },
     vehicle: { findMany: mocks.vehicles },
     customer: { findMany: mocks.customers },
@@ -94,12 +95,19 @@ beforeEach(() => {
   );
   mocks.vehicles.mockResolvedValue([]);
   mocks.customers.mockResolvedValue([]);
+  mocks.opportunities.mockResolvedValue([]);
 });
 const search = (actor: string, query = 'revisão') =>
   fetch(`${base}?q=${encodeURIComponent(query)}`, {
     headers: { 'x-fixture-user': actor },
   }).then((response) => response.json());
 
+it('links the matching enquiry without sending phone, mail or task data',async()=>{
+  mocks.opportunities.mockResolvedValue([{id:'request-id',buyerName:'Rui',needsReply:true,subject:'Ensaio',buyerEmail:'hidden',vehicleLabel:'Clio'}])
+  const result=await search('alice','Ensaio')
+  expect(result.opportunities).toEqual([{id:'request-id',primary:'Rui',secondary:'Por responder · Clio · Ensaio',href:'/oportunidades?id=request-id'}])
+  expect(mocks.opportunities.mock.calls[0]?.[0].where.state).toBe('OPEN')
+})
 it('returns only own and general tasks, including title/description matches and every status', async () => {
   const alice = await search('alice');
   expect(alice.tasks.map((task: Task) => task.id)).toEqual(['a', 'general', 'description']);

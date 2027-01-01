@@ -117,6 +117,8 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   const saved = (await getSaleById(id))!;
   expect(saved.receipts[0]).toMatchObject({recordedByName:'Admin',recordedByImageUrl:'/admin.png'});
   expect(saved).toMatchObject({receiptsReviewed:true,financeExpected:'12000.00',receipts:[{id:reservationId,kind:'DEPOSIT',amount:'1000.00'}]});
+  expect((await listSales({followUp:'1'})).items.find(item=>item.id===id)?.progress)
+    .toMatchObject({remaining:1500000,customer:300000,lender:1200000});
   expect(receiptBalance(saved.salePrice,saved.tradeIn!.allowanceValue,saved.financeExpected,saved.receipts))
     .toMatchObject({paid:100000,remaining:1500000,customerRemaining:300000,lenderRemaining:1200000});
   await expect(updateVehicle('A',{salePrice:'16000'},actor)).rejects.toMatchObject({status:409,field:'salePrice'});
@@ -151,6 +153,8 @@ it('distinguishes an empty opening account from sales created without receipt in
   const baseline = saleCreateSchema.parse({vehicleId:'A',customerId:'customerA',salePrice:'3210.09',saleDate:'2025-12-15'});
   const old = await createSale(baseline,actor);
   const fresh = await createSale({...baseline,vehicleId:'X',receivables:{payments:[],financeExpected:null}},actor);
+  expect((await listSales({followUp:'1'})).items.find(item=>item.id===old.id)?.progress)
+    .toMatchObject({remaining:null,lender:null,customer:null});
   expect(await getSaleById(old.id)).toMatchObject({receiptsReviewed:false,receipts:[],financeExpected:null});
   const saved = (await getSaleById(fresh.id))!;
   expect(saved).toMatchObject({receiptsReviewed:true,receipts:[],financeExpected:null});

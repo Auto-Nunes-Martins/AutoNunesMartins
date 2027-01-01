@@ -1,3 +1,4 @@
+import { taskDay } from './taskDay.js';
 import { readPolicy } from '../../middleware/roleAccess.js';
 import { campaignKey } from '../data/campaignPricing.js';
 import { highlightsKey } from './homepageHighlights.js';
@@ -97,6 +98,7 @@ export interface StockAgedRow {
 }
 
 export interface TodayTaskRow {
+  opportunity?:{id:string;state:string}|null;
   id: string;
   title: string;
   priority: string;
@@ -192,17 +194,6 @@ const MONTHS_PT = [
   'Dez',
 ];
 const MS_PER_DAY = 86_400_000;
-
-function startOfToday(): Date {
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return t;
-}
-function endOfToday(): Date {
-  const t = new Date();
-  t.setHours(23, 59, 59, 999);
-  return t;
-}
 
 function pctDelta(current: number, previous: number): number | null {
   if (previous === 0) return current === 0 ? 0 : null;
@@ -553,8 +544,7 @@ async function loadStockAged(now: Date): Promise<StockAgedRow[]> {
 }
 
 export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
-  const todayStart = startOfToday();
-  const todayEnd = endOfToday();
+  const { start: todayStart, end: todayEnd } = taskDay();
   // Surface anything the user can act on today:
   //   - In progress (always, regardless of dates)
   //   - To do with due today, overdue, or a reminder today
@@ -576,9 +566,10 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     },
     // Over-fetch then sort in-memory: status enum doesn't have a natural order
     // suitable for "in-progress first" in Prisma; doing it client-side is cheap.
-    orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }],
+    orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }, {id:'asc'}],
     take: 30,
     include: {
+      opportunity:{select:{id:true,state:true}},
       assignee: { select: { id: true, name: true } },
       vehicle: { select: { brand: true, model: true } },
     },
@@ -604,13 +595,14 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     // Then by due date (overdue / earliest first)
     const da = a.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
     const db = b.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    return da - db;
+    return da - db || a.id.localeCompare(b.id);
   });
   const top = rows.slice(0, 8);
 
   return top.map((t) => ({
     id: t.id,
     title: t.title,
+    opportunity:t.opportunity,
     priority: t.priority,
     status: t.status,
     dueDate: t.dueDate?.toISOString() ?? null,

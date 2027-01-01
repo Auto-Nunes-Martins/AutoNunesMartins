@@ -1,3 +1,4 @@
+import { taskDay } from './taskDay.js';
 import { type Opportunity, Prisma, type PrismaClient } from '@prisma/client';
 import type {
   OpportunityAction,
@@ -122,15 +123,7 @@ export async function saleOpportunityMatches(
   });
   return matches.map(({ events, ...match }) => ({ ...match, websiteEnquiry: events.length > 0 }));
 }
-const today = () =>
-  new Date(
-    new Intl.DateTimeFormat('sv-SE', {
-      timeZone: 'Europe/Lisbon',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format() + 'T00:00:00Z',
-  );
+const today = () => taskDay().start;
 
 // A shared sales enquiry can be late even if the viewer cannot read the
 // assigned task. Apply the same rule as the task board, including for admins.

@@ -1,4 +1,4 @@
-import { receiptBalance, pendingDocFlagsSchema } from '@anm/types';
+import { progressFields, saleProgress } from './saleProgress.js';
 import type { PrismaClient } from '@prisma/client';
 import { listOpportunities } from './opportunityService.js';
 
@@ -6,15 +6,9 @@ async function upcomingDeliveries(db: PrismaClient) {
   const sales = await db.sale.findMany({
     where: { cancelledAt: null, deliveryStatus: { not: 'DELIVERED' }, vehicleId: { not: null } },
     select: {
-      id: true,
-      deliveryDate: true,
-      salePrice: true,
-      financeExpected: true,
-      receiptsReviewed: true,
+      ...progressFields,
       customer: { select: { name: true } },
-      vehicle: { select: { brand: true, model: true, pendingDocFlags: true } },
-      tradeIn: { select: { allowanceValue: true } },
-      receipts: { where: { voidedAt: null }, select: { amount: true, payer: true } },
+      vehicle: { select: { ...progressFields.vehicle.select, brand: true, model: true } },
     },
     orderBy: [
       { deliveryDate: { sort: 'asc', nulls: 'last' } },
@@ -24,33 +18,15 @@ async function upcomingDeliveries(db: PrismaClient) {
     take: 4,
   });
   return sales.map((row) => {
-    const flags = pendingDocFlagsSchema.safeParse(row.vehicle.pendingDocFlags);
-    const documents = flags.success
-      ? Object.entries(flags.data)
-          .filter(([, v]) => v)
-          .map(([k]) => k)
-      : null;
-    const reviewed =
-      row.receiptsReviewed && row.receipts.every((r) => ['CUSTOMER', 'LENDER'].includes(r.payer));
-    const balance = reviewed
-      ? receiptBalance(
-          row.salePrice.toFixed(2),
-          row.tradeIn?.allowanceValue.toFixed(2) ?? '0',
-          row.financeExpected?.toFixed(2) ?? null,
-          row.receipts.map((r) => ({
-            amount: r.amount.toFixed(2),
-            payer: r.payer as 'CUSTOMER' | 'LENDER',
-          })),
-        )
-      : null;
+    const progress = saleProgress(row);
     return {
       id: row.id,
       customer: row.customer.name,
       vehicle: row.vehicle.brand + ' ' + row.vehicle.model,
       deliveryDate: row.deliveryDate,
-      documents,
-      remaining: balance?.remaining ?? null,
-      lender: balance?.lenderRemaining ?? null,
+      documents: progress.documents,
+      remaining: progress.remaining,
+      lender: progress.lender,
     };
   });
 }

@@ -1,3 +1,4 @@
+import { taskDay } from '../server/taskDay.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Priority, TaskStatus } from '@anm/types';
 
@@ -31,10 +32,7 @@ export function taskAttentionWhere(
   attention: 'due' | 'reminders',
   now = new Date(),
 ): Prisma.TaskWhereInput {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(now);
-  end.setHours(23, 59, 59, 999);
+  const { start, end } = taskDay(now);
   return {
     status: { not: 'DONE' },
     ...(attention === 'due'
@@ -78,7 +76,11 @@ export function buildTaskWhere(filter: ListTasksParams): Prisma.TaskWhereInput {
   if (!filter.showScheduled && !filter.attention) {
     clauses.push({
       NOT: {
-        AND: [{ status: 'TODO' }, { recurrence: { not: 'NONE' } }, { dueDate: { gt: new Date() } }],
+        AND: [
+          { status: 'TODO' },
+          { recurrence: { not: 'NONE' } },
+          { dueDate: { gt: taskDay().end } },
+        ],
       },
     });
   }
@@ -98,6 +100,8 @@ export async function listAllTasks(tx: TxClient, params: ListTasksParams = {}) {
         ? [{ boardPosition: 'asc' }, { id: 'asc' }]
         : [{ priority: 'desc' }, { dueDate: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
     include: {
+      opportunity: { select: { id: true, buyerName: true, state: true } },
+      documentSale: { select: { id: true, cancelledAt: true } },
       vehicle: { select: { id: true, brand: true, model: true } },
       assignee: { select: { id: true, name: true, email: true, imageUrl: true } },
     },
@@ -112,6 +116,8 @@ export async function getTaskByIdForActor(tx: TxClient, id: string, actorId: str
       ...taskVisibilityWhere(actorId),
     },
     include: {
+      opportunity: { select: { id: true, buyerName: true, state: true } },
+      documentSale: { select: { id: true, cancelledAt: true } },
       vehicle: { select: { id: true, brand: true, model: true } },
       assignee: { select: { id: true, name: true, email: true, imageUrl: true } },
     },
