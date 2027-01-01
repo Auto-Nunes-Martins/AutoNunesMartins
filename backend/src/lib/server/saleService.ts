@@ -1,4 +1,10 @@
-import { progressFields, saleProgress } from './saleProgress.js';
+import {
+  progressFields,
+  saleProgress,
+  balanceGroup,
+  collectionsFor,
+  type BalanceFilter,
+} from './saleProgress.js';
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import { pendingSaleDocuments, saleOriginLabels, receiptBalance, openingBalanceError, type SaleAttribution, type SaleOrigin, type SaleDocumentTaskDates } from '@anm/types';
@@ -17,6 +23,7 @@ import { userLifecycleAvailable } from './userLifecycleSchema.js';
 
 export interface ListSalesParams {
   followUp?: '1';
+  balance?: BalanceFilter;
   origin?: SaleOrigin;
   websiteContact?: '1';
   state?: 'ACTIVE' | 'CANCELLED';
@@ -72,6 +79,8 @@ export interface SaleListTotals {
 }
 
 export interface ListSalesResult {
+  /** All active results matching the ordinary filters, before the balance filter and pagination. */
+  collections?: ReturnType<typeof collectionsFor>;
   items: SaleListRow[];
   total: number;
   page: number;
@@ -137,40 +146,67 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
   // reflect ALL matching sales — not just the current page — and so that
   // sortBy='marginPct' can order rows before slicing. marginPct isn't a
   // stored column, so it can only be sorted after the per-row calculation.
-  const allRows = await prisma.sale.findMany({
-    where,
-    select: {
-      id: true,
-      origin: true,
-      saleDate: true,
-      salePrice: true,
-      vatAmount: true,
-      commission: true,
-      realProfit: true,
-      deliveryStatus: true,
-      deliveryDate: true,
-      cancelledAt: true,
-      cancellationDecision: true,
-      // Just need to know IF a trade-in exists — no fields needed. Prisma
-      // returns `null` when absent, so the row's hasTradeIn is `!!row.tradeIn`.
-      tradeIn: { select: { id: true } },
-      vehicle: {
-        select: {
-          id: true,
-          brand: true,
-          model: true,
-          year: true,
-          vin: true,
-          licensePlate: true,
-          purchasePrice: true,
-          expenses: { select: { amount: true, vatAmount: true } },
-        },
+  const select = {
+    id: true,
+    origin: true,
+    saleDate: true,
+    salePrice: true,
+    vatAmount: true,
+    commission: true,
+    realProfit: true,
+    deliveryStatus: true,
+    deliveryDate: true,
+    cancelledAt: true,
+    cancellationDecision: true,
+    // Just need to know IF a trade-in exists — no fields needed. Prisma
+    // returns `null` when absent, so the row's hasTradeIn is `!!row.tradeIn`.
+    tradeIn: { select: { id: true } },
+    vehicle: {
+      select: {
+        id: true,
+        brand: true,
+        model: true,
+        year: true,
+        vin: true,
+        licensePlate: true,
+        purchasePrice: true,
+        expenses: { select: { amount: true, vatAmount: true } },
       },
-      customer: { select: { id: true, name: true, nif: true } },
     },
-  });
+    customer: { select: { id: true, name: true, nif: true } },
+  } as const satisfies Prisma.SaleSelect;
 
-  const enriched: SaleListRow[] = allRows.map((r) => {
+  // Read sale amounts and active receipts in one snapshot. Ordering and
+  // filtering the complete result before paging also covers delivered cars.
+  const review = params.state !== 'CANCELLED' && (params.followUp === '1' || !!params.balance);
+  const allRows = review
+    ? (
+        await prisma.$transaction(
+          (tx) =>
+            tx.sale.findMany({
+              where,
+              select: {
+                ...select,
+                financeExpected: true,
+                receiptsReviewed: true,
+                receipts: progressFields.receipts,
+                tradeIn: { select: { ...select.tradeIn.select, ...progressFields.tradeIn.select } },
+                vehicle: { select: { ...select.vehicle.select, ...progressFields.vehicle.select } },
+              },
+            }),
+          { isolationLevel: 'RepeatableRead' },
+        )
+      ).map((row) => ({ ...row, progress: saleProgress(row) }))
+    : (await prisma.sale.findMany({ where, select })).map((row) => ({
+        ...row,
+        progress: undefined,
+      }));
+  const collections = review ? collectionsFor(allRows) : undefined;
+  const matching = params.balance
+    ? allRows.filter((row) => balanceGroup(row.progress?.remaining) === params.balance)
+    : allRows;
+
+  const enriched: SaleListRow[] = matching.map((r) => {
     const archive = r.cancellationDecision as {
       snapshot?: {
         vehicle?: {
@@ -190,6 +226,7 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
     const realProfitNum = Number(r.realProfit.toString());
     const marginPct = salePriceNum > 0 ? (realProfitNum / salePriceNum) * 100 : 0;
     return {
+      ...(r.progress && { progress: r.progress }),
       id: r.id,
       origin: r.origin,
       saleDate: r.saleDate.toISOString(),
@@ -270,16 +307,8 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
 
   const total = enriched.length;
   const items = enriched.slice((page - 1) * pageSize, page * pageSize);
-  if (params.followUp === '1' && params.state !== 'CANCELLED' && items.length) {
-    const rows = await prisma.sale.findMany({
-      where: { id: { in: items.map((item) => item.id) }, cancelledAt: null },
-      select: progressFields,
-    });
-    const byId = new Map(rows.map((row) => [row.id, saleProgress(row)]));
-    for (const item of items) item.progress = byId.get(item.id);
-  }
-
   return {
+    ...(collections && { collections }),
     items,
     total,
     page,

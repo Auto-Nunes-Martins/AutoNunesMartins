@@ -192,6 +192,18 @@ describe.skipIf(!url)('sale accounts with PostgreSQL', () => {
     expect(provider.issue).not.toHaveBeenCalled();
     const result = await listSales({ q: doc.number.toLowerCase() });
     expect(result.items.map((x) => [x.id, x.vehicle.model])).toEqual([[a, 'Teste']]);
+    // A linked document is not a review of receipts. Keep the invoice filter
+    // when computing the cash summary and do not infer payment from the PDF.
+    const options = { q: doc.number.toLowerCase(), followUp: '1' } as const;
+    const unverified = await listSales({ ...options, balance: 'UNVERIFIED' });
+    expect(unverified.items.map((row) => row.id)).toEqual([a]);
+    expect(unverified.collections).toEqual({
+      count: { DUE: 0, UNVERIFIED: 1, CREDIT: 0, SETTLED: 0 },
+      amountDue: null,
+    });
+    expect((await listSales({ ...options, balance: 'DUE' })).total).toBe(0);
+    await recordReceipt(a, payment('100'), actor);
+    expect((await listSales(options)).collections?.amountDue).toBeNull();
     expect((await prisma.saleInvoice.findUniqueOrThrow({ where: { saleId: a } })).pdf).toEqual(
       doc.pdf,
     );

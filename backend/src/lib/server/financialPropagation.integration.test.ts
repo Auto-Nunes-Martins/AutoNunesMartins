@@ -158,6 +158,14 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   expect(other.receipts).toHaveLength(1);
   expect(other.receipts[0]).toMatchObject({amount:'29.99',recordedByName:'Admin',reference:'Teste'});
   expect(receiptBalance(other.salePrice,'0',other.financeExpected,other.receipts).remaining).toBe(1997001);
+  // Collection totals cover the entire matching result, even on a one-row
+  // page. The deposit, trade-in and lender amounts count exactly once.
+  const secondPage = await listSales({ followUp: '1', pageSize: 1, page: 2 });
+  expect(secondPage.items).toHaveLength(1);
+  expect(secondPage.collections).toEqual({
+    count: { DUE: 2, SETTLED: 0, CREDIT: 0, UNVERIFIED: 0 },
+    amountDue: '34970.01',
+  });
   const pending = await chart();
   expect(pending.analytics?.days.find((d) => d.key === '2025-12-15')).toMatchObject({
     count: 2, revenue: 40000, received: 1029.99, due: 34970.01, unreviewed: 0,
@@ -169,11 +177,20 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   const settled = (await getSaleById(second.id))!;
   expect(receiptBalance(settled.salePrice,'0',settled.financeExpected,settled.receipts))
     .toMatchObject({paid:2000000,remaining:0,customerRemaining:0,lenderRemaining:0});
+  const settledOnly = await listSales({ balance: 'SETTLED' });
+  expect(settledOnly.items.map((row) => row.id)).toEqual([second.id]);
+  expect(settledOnly.totals).toMatchObject({ count: 1, revenue: '20000.00' });
+  expect(settledOnly.collections).toEqual({
+    count: { DUE: 1, SETTLED: 1, CREDIT: 0, UNVERIFIED: 0 },
+    amountDue: '15000.00',
+  });
   const updated = await chart();
   expect(updated.salesChart.received?.[10]).toBe(21000);
   expect(updated.salesChart.due?.[10]).toBe(15000);
   await db.query('UPDATE "SaleReceipt" SET "voidedAt" = NOW() WHERE id = $1', [partial.id]);
   expect((await chart()).salesChart.due?.[10]).toBe(15029.99);
+  expect((await listSales({ balance: 'SETTLED' })).items).toHaveLength(0);
+  expect((await listSales({ balance: 'DUE' })).collections?.amountDue).toBe('15029.99');
 });
 
 it('distinguishes an empty opening account from sales created without receipt information', async () => {
@@ -184,6 +201,7 @@ it('distinguishes an empty opening account from sales created without receipt in
     saleDate: '2025-12-15',
   });
   const old = await createSale(baseline, actor);
+  expect((await listSales({ followUp: '1' })).collections?.amountDue).toBeNull();
   const fresh = await createSale(
     { ...baseline, vehicleId: 'X', receivables: { payments: [], financeExpected: null } },
     actor,
@@ -191,6 +209,15 @@ it('distinguishes an empty opening account from sales created without receipt in
   expect(
     (await listSales({ followUp: '1' })).items.find((item) => item.id === old.id)?.progress,
   ).toMatchObject({ remaining: null, lender: null, customer: null });
+  const review = await listSales({ followUp: '1', balance: 'UNVERIFIED' });
+  expect(review.items.map((row) => row.id)).toEqual([old.id]);
+  expect(review.collections).toEqual({
+    count: { DUE: 1, SETTLED: 0, CREDIT: 0, UNVERIFIED: 1 },
+    amountDue: '3210.09',
+  });
+  expect((await listSales({ balance: 'DUE' })).items.map((row) => row.id)).toEqual([fresh.id]);
+  expect((await listSales({ followUp: '1', deliveryStatus: 'DELIVERED' })).total).toBe(0);
+  expect((await listSales({})).collections).toBeUndefined();
   expect(await getSaleById(old.id)).toMatchObject({
     receiptsReviewed: false,
     receipts: [],

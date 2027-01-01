@@ -1,4 +1,5 @@
 import { receiptBalance, pendingDocFlagsSchema, pendingSaleDocuments } from '@anm/types';
+import Decimal from 'decimal.js';
 import type { Prisma } from '@prisma/client';
 
 // Only read the active receipts. A missing review, even on an old sale with no
@@ -37,5 +38,32 @@ export function saleProgress(row: Prisma.SaleGetPayload<{ select: typeof progres
     remaining: balance?.remaining ?? null,
     lender: balance?.lenderRemaining ?? null,
     customer: balance?.customerRemaining ?? null,
+  };
+}
+
+// Only receipts already reviewed can reduce the amount still to collect.
+// Never offset one sale's credit against another buyer's balance.
+export type BalanceFilter = 'DUE' | 'UNVERIFIED' | 'CREDIT' | 'SETTLED';
+export function balanceGroup(remaining: number | null | undefined): BalanceFilter {
+  return remaining == null
+    ? 'UNVERIFIED'
+    : remaining > 0
+      ? 'DUE'
+      : remaining < 0
+        ? 'CREDIT'
+        : 'SETTLED';
+}
+
+export function collectionsFor(rows: ReadonlyArray<{ progress?: { remaining: number | null } }>) {
+  const count = { DUE: 0, UNVERIFIED: 0, CREDIT: 0, SETTLED: 0 };
+  let cents = new Decimal(0);
+  for (const { progress } of rows) {
+    const value = progress?.remaining;
+    count[balanceGroup(value)]++;
+    if (value != null && value > 0) cents = cents.plus(value);
+  }
+  return {
+    count,
+    amountDue: count.UNVERIFIED === rows.length ? null : cents.div(100).toFixed(2),
   };
 }

@@ -112,6 +112,7 @@ const listQuerySchema = z.object({
   sortDir: z.enum(['asc', 'desc']).default('desc'),
   thumbnails: z.literal('1').optional(),
   followUp: z.literal('1').optional(),
+  balance: z.enum(['DUE', 'UNVERIFIED', 'CREDIT', 'SETTLED']).optional(),
 });
 
 router.get(
@@ -124,6 +125,10 @@ router.get(
       return;
     }
     const { thumbnails, ...filters } = parsed.data;
+    if (filters.state === 'CANCELLED' && filters.balance) {
+      res.status(400).json({ error: 'Não se aplicam filtros de saldo a vendas anuladas.' });
+      return;
+    }
     const result = await readCrmList('sales', req.user, filters, () => listSales(filters));
     const payload = thumbnails
       ? await addSaleThumbnails(result).catch((err) => {
