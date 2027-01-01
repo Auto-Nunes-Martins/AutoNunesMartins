@@ -56,11 +56,15 @@ beforeEach(() => {
           findUnique: async ({ where }: any) => rows.find((row) => row.id === where.id) ?? null,
           findFirst: async ({ where }: any) => {
             if (where.recurrenceParentId) {
-              return rows.find((row) => row.recurrenceParentId === where.recurrenceParentId) ?? null;
+              return (
+                rows.find((row) => row.recurrenceParentId === where.recurrenceParentId) ?? null
+              );
             }
-            return [...rows]
-              .filter((row) => row.status === where.status)
-              .sort((a, b) => b.boardPosition.comparedTo(a.boardPosition))[0] ?? null;
+            return (
+              [...rows]
+                .filter((row) => row.status === where.status)
+                .sort((a, b) => b.boardPosition.comparedTo(a.boardPosition))[0] ?? null
+            );
           },
           findMany: async ({ where }: any) =>
             rows
@@ -211,6 +215,21 @@ describe('persisted task moves', () => {
       'write failed',
     );
     expect(rows).toEqual(before);
+  });
+
+  it('refuses to reschedule a card another user has moved without changing the new state', async () => {
+    const dueDate = new Date('2027-01-19T00:00:00Z');
+    await updateTask('a', { dueDate, expectedVersion: 0 }, actor);
+    const changed = rows.find((row) => row.id === 'a')!;
+    expect(changed.dueDate).toEqual(dueDate);
+    const previous = { ...changed };
+    await expect(
+      updateTask('a', { dueDate: null, expectedVersion: 0 }, actor),
+    ).rejects.toBeInstanceOf(TaskBoardConflict);
+    expect(rows.find((row) => row.id === 'a')).toEqual(previous);
+    await expect(
+      updateTask('hidden', { expectedVersion: 1, title: 'X' }, actor),
+    ).rejects.toBeInstanceOf(TaskNotFound);
   });
 
   it('explicitly clears optional dates and refuses a recurrence without its date', async () => {

@@ -176,6 +176,10 @@ router.patch(
       });
       res.json({ ok: true });
     } catch (err) {
+      if (err instanceof TaskBoardConflict) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
       if (err instanceof TaskNotFound) {
         res.status(404).json({ error: 'Task not found' });
         return;

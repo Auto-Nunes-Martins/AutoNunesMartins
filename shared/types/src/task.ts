@@ -48,6 +48,9 @@ export type TaskCreate = z.infer<typeof taskCreateSchema>;
 // the service layer for updates, since it requires the existing task's
 // state to know whether the resulting record will be valid.
 const taskBaseShape = z.object({
+  // Use the board revision for narrow edits as well as drag/drop. Existing
+  // clients that have not loaded a revision can still submit a patch.
+  expectedVersion: z.number().int().nonnegative().optional(),
   title: z.string().min(1, 'Título obrigatório').max(160),
   description: z.string().max(6500).optional(),
   status: TaskStatusEnum.optional(),

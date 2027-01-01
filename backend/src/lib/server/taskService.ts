@@ -131,7 +131,9 @@ export async function insertTask(
     },
   });
   if (data.dueTime && (!data.dueDate || !(await setAppointment(tx, task.id, data.dueTime))))
-    throw new TaskValidationError('Não foi possível guardar a hora. Confirme a data e a disponibilidade das marcações.');
+    throw new TaskValidationError(
+      'Não foi possível guardar a hora. Confirme a data e a disponibilidade das marcações.',
+    );
   await emitActivity(tx, {
     actorId: actor.actorId,
     type: 'TASK_CREATED',
@@ -150,6 +152,9 @@ export async function updateTask(
   await prisma.$transaction(async (tx) => {
     await lockTaskBoard(tx);
     const existing = await visibleTask(tx, id, actor);
+
+    if (data.expectedVersion !== undefined && existing.boardVersion !== data.expectedVersion)
+      throw new TaskBoardConflict();
 
     // Recurring tasks need a dueDate so we know which day-of-month to
     // resurrect on. Validate the post-update state, not just the patch.
