@@ -258,8 +258,8 @@
         resolve();
         await nav.complete;
         await tick();
-        // The fallback entry animation starts with an invisible reader.
-        // Capture the settled reader since the view transition owns this change.
+        // Finish the fallback before taking the snapshot. Disabling it in CSS
+        // during the transition would restart it when the marker is removed.
         for (const node of document.querySelectorAll(
           '.workspace .reader, .workspace .queue-scroll',
         )) {
@@ -1524,10 +1524,6 @@
   }
   /* Keep the shell still. Let the outgoing text leave before revealing
      the next controls so labels cannot read as a single overprinted row. */
-  :global(html[data-request-transition]) .queue-scroll,
-  :global(html[data-request-transition]) .reader {
-    animation: none;
-  }
   :global(html[data-request-transition] .topbar) {
     view-transition-name: request-top;
   }

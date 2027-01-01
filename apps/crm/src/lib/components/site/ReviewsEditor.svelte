@@ -248,7 +248,7 @@
         (saved
           ? 'O nome, as estrelas e o texto foram guardados. Falta guardar a fotografia: '
           : '') + (err instanceof Error ? err.message : 'Tente novamente.');
-      if (saved) toast.warning('Review parcialmente guardada', { description: error });
+      if (saved) toast.warning('Avaliação parcialmente guardada', { description: error });
       else toast.error(error);
     } finally {
       saving = false;
@@ -268,7 +268,7 @@
       siteSavedFeedback({
         kind: 'review',
         title: 'Avaliação removida',
-        label: removed?.authorName ?? 'Review',
+        label: removed?.authorName ?? 'Avaliação',
         detail: 'Retirada do site público.',
       });
     } catch (err) {
@@ -578,7 +578,7 @@
               <p>Remover esta avaliação e a fotografia do site?</p>
               <button disabled={deleting} onclick={() => (confirmDelete = null)}>Cancelar</button
               ><button disabled={deleting} onclick={() => remove(review.id)}
-                >{deleting ? 'A remover…' : 'Remover review'}</button
+                >{deleting ? 'A remover…' : 'Remover avaliação'}</button
               >
             </div>{/if}
         </article>

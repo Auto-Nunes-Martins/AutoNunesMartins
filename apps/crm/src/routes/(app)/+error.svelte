@@ -19,6 +19,7 @@
     return { eyebrow: `${status} · Erro do servidor`, head: 'Algo', accent: ' correu mal' };
   }
   const t = $derived(title());
+  const hasToday = $derived($page.data.access?.dashboard !== 'off');
 </script>
 
 <svelte:head>
@@ -43,23 +44,21 @@
           {status === 401
             ? 'A sua sessão precisa de ser validada. Tente recuperar o acesso sem fechar esta página.'
             : status === 403
-              ? 'A sua conta não tem autorização para aceder a esta página.'
+              ? 'Esta página está reservada a outros perfis. Se precisar de acesso, fale com a administração do stand.'
               : message}
-        </p>
-        <p
-          class="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[var(--color-text-faint)]"
-        >
-          URL: <code class="text-[var(--color-text-muted)] normal-case">{$page.url.pathname}</code>
         </p>
       </div>
     </div>
     <div
       class="border-t border-[var(--color-border)] px-6 py-4 flex flex-wrap items-center justify-between gap-3"
     >
-      <ErrorRecovery {status} />
-      <Button variant="outline" reload href={crmPath('/dashboard')}>
+      {#if status !== 403}<ErrorRecovery {status} />{/if}
+      <Button
+        variant={status === 403 ? 'primary' : 'outline'}
+        href={crmPath(hasToday ? '/dashboard' : '/viaturas')}
+      >
         <Home class="h-4 w-4" />
-        Voltar ao Dashboard
+        {hasToday ? 'Ir para Hoje' : 'Ver viaturas'}
       </Button>
     </div>
   </Panel>

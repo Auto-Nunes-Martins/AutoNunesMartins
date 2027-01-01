@@ -40,7 +40,7 @@
         {status === 401
           ? 'A sua sessão precisa de ser validada. Tente recuperar o acesso sem fechar esta página.'
           : status === 403
-            ? 'A sua conta não tem autorização para aceder a esta página.'
+            ? 'Se precisar de acesso a esta área, fale com a administração do stand.'
             : message}
       </p>
     </div>
@@ -62,7 +62,7 @@
         {/if}
       </div>
     {:else}
-      <ErrorRecovery {status} />
+      {#if status !== 403}<ErrorRecovery {status} />{/if}
       <Button variant="primary" reload href={crmPath('/')}>Voltar ao início</Button>
     {/if}
   </div>

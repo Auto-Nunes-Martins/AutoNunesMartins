@@ -59,6 +59,24 @@
   let { data }: Props = $props();
   const v = $derived(data.vehicle);
   let summaryColumn = $state<HTMLDivElement>();
+  let totalInView = $state(false);
+  let balanceShortcut: HTMLButtonElement;
+  // Hide only the extra readout, leaving the space it occupies unchanged.
+  // Never let an expansion of the sticky area retrigger the observer.
+  function watchTotal(node: HTMLElement) {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const shown = !!entry && entry.intersectionRatio >= 0.9;
+        if (shown && document.activeElement === balanceShortcut) {
+          document.getElementById('sale-summary-title')?.focus({ preventScroll: true });
+        }
+        totalInView = shown;
+      },
+      { rootMargin: '-64px 0px -86px', threshold: [0, 0.9, 1] },
+    );
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
   const deliveryOptions = [
     { value: 'PENDING', label: 'Pendente' },
     { value: 'SCHEDULED', label: 'Agendada' },
@@ -741,17 +759,32 @@
 
     <div class="sale-documents">
       <SaleDocuments scope="draft" id={v.id} summary={summaryColumn} />
-      <div class="pocket-balance" class:visible={!!customerId} inert={!customerId}>
+      <div
+        class="pocket-balance"
+        class:visible={!!customerId}
+        class:settled={totalInView}
+        inert={!customerId || totalInView}
+      >
         <div>
-         <button type="button" aria-controls="sale-summary-title" onclick={()=>{
-           const title=document.getElementById('sale-summary-title')
-           title?.focus({preventScroll:true})
-           title?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
-         }}>
-          <span>{balanceLabel}</span>
-          <strong><SaleSummaryAmount value={balanceText}/></strong>
-          <span>Resumo <ChevronDown size={15}/></span>
-         </button>
+          <button
+            bind:this={balanceShortcut}
+            type="button"
+            aria-controls="sale-summary-title"
+            onclick={() => {
+              const title = document.getElementById('sale-summary-title');
+              title?.focus({ preventScroll: true });
+              title?.scrollIntoView({
+                block: 'start',
+                behavior: matchMedia('(prefers-reduced-motion:reduce)').matches
+                  ? 'instant'
+                  : 'smooth',
+              });
+            }}
+          >
+            <span>{balanceLabel}</span>
+            <strong><SaleSummaryAmount value={balanceText} /></strong>
+            <span>Resumo <ChevronDown size={15} /></span>
+          </button>
         </div>
       </div>
     </div>
@@ -1338,7 +1371,7 @@
           <div class="settlement">
             <dl class="settlement-lines">
               <dt>{#if canSplit}<button type="button" class="split-toggle" aria-expanded={!splitHidden} onclick={() => splitHidden = !splitHidden}>{balanceLabel}<ChevronDown size={14}/></button>{:else}{balanceLabel}{/if}</dt>
-              <dd class="settlement-total" class:placeholder={!balanceKnown || !!balanceError}>
+              <dd use:watchTotal class="settlement-total" class:placeholder={!balanceKnown || !!balanceError}>
                 <SaleSummaryAmount value={balanceText}/>
               </dd>
               <dt>{editingReceipt ? 'Com este registo' : 'Já recebido'}</dt><dd><SaleSummaryAmount value={formatEUR(balance.paid / 100)}/></dd>
@@ -2542,23 +2575,88 @@
     .from-request strong{font:620 16px/1.35 var(--font-sans)}
     .from-request button{min-height:44px;font-weight:600;color:var(--color-red)}
   }
-  .pocket-balance{display:none}
-  @media(max-width:1023px){
-   .sale-workflow{padding-top:15px}
-   .pocket-balance{display:grid;grid-template-rows:0fr;opacity:0;background:var(--color-bg-1);border-radius:0 0 6px 6px}
-   .pocket-balance.visible{grid-template-rows:1fr;opacity:1;pointer-events:auto}
-   .pocket-balance>div{min-height:0;overflow:hidden}
-   .pocket-balance button{display:flex;width:100%;gap:8px;align-items:center;padding:0 10px;min-height:44px;font:550 12px/1.3 var(--font-sans);color:var(--color-text-muted)}
-   .pocket-balance button:focus-visible{outline-offset:-3px}
-   .pocket-balance button:hover{background:var(--color-interaction-hover)}
-   .pocket-balance button>span:last-child{display:flex;align-items:center;gap:4px;margin-left:auto}
-   .pocket-balance strong{color:var(--color-text);font-weight:650;font-size:14px;min-width:0;font-variant-numeric:tabular-nums}
-   #sale-summary-title,.sale-fields :global(input:focus),.sale-fields :global(textarea:focus){scroll-margin-top:calc(var(--crm-sticky-offset,12px) + 128px)}
-   @media(prefers-reduced-motion:no-preference){.pocket-balance{transition:grid-template-rows .25s var(--ease-brand),opacity .18s}}
+  .pocket-balance {
+    display: none;
   }
-  @media(max-width:767px){
-    :global(html[data-keyboard]) .sale-documents{position:relative;top:0}
-    .sale-heading.with-photo{row-gap:8px;padding-bottom:12px}
-    .sale-heading .vehicle-identity{font-size:16px}
+  @media (max-width: 1023px) {
+    .sale-workflow {
+      padding-top: 15px;
+    }
+    .pocket-balance {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      background: var(--color-bg-1);
+      border-radius: 0 0 6px 6px;
+    }
+    .pocket-balance.visible {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .pocket-balance.visible.settled {
+      opacity: 0;
+      pointer-events: none;
+      translate: 0 -8px;
+    }
+    .pocket-balance > div {
+      min-height: 0;
+      overflow: hidden;
+    }
+    .pocket-balance button {
+      display: flex;
+      width: 100%;
+      gap: 8px;
+      align-items: center;
+      padding: 0 10px;
+      min-height: 44px;
+      font: 550 12px/1.3 var(--font-sans);
+      color: var(--color-text-muted);
+    }
+    .pocket-balance button:focus-visible {
+      outline-offset: -3px;
+    }
+    .pocket-balance button:hover {
+      background: var(--color-interaction-hover);
+    }
+    .pocket-balance button > span:last-child {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+    }
+    .pocket-balance strong {
+      color: var(--color-text);
+      font-weight: 650;
+      font-size: 14px;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    #sale-summary-title,
+    .sale-fields :global(input:focus),
+    .sale-fields :global(textarea:focus) {
+      scroll-margin-top: calc(var(--crm-sticky-offset, 12px) + 128px);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .pocket-balance {
+        transition:
+          grid-template-rows 0.25s var(--ease-brand),
+          opacity 0.15s,
+          translate 0.2s var(--ease-brand);
+      }
+    }
+  }
+  @media (max-width: 767px) {
+    :global(html[data-keyboard]) .sale-documents {
+      position: relative;
+      top: 0;
+    }
+    .sale-heading.with-photo {
+      row-gap: 8px;
+      padding-bottom: 12px;
+    }
+    .sale-heading .vehicle-identity {
+      font-size: 16px;
+    }
   }
 </style>
