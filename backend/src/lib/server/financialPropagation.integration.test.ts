@@ -687,6 +687,9 @@ describe('document VAT periods and propagation', () => {
     );
     expect((await getSaleById(a.id))?.commissionGross).toBeNull();
     expect((await getSaleById(a.id))?.expensesVatUnknown).toBe(1);
+    const pending = await listSales({});
+    expect(pending.items.find((row) => row.id === a.id)?.taxReview).toBe(true);
+    expect(pending.totals.taxReview).toBe(1);
     expect((await chart()).fiscalVat?.pendingDocuments).toBe(2);
     await expect(
       updateVehicleExpense(
@@ -711,6 +714,9 @@ describe('document VAT periods and propagation', () => {
     ).toBe('50');
     await updateSaleCommission(a.id, '123', actor, { gross: true });
     expect((await getSaleById(a.id))?.commissionVat).toBe('23');
+    const complete = await listSales({});
+    expect(complete.items.find((row) => row.id === a.id)?.taxReview).toBeUndefined();
+    expect(complete.totals.taxReview).toBeUndefined();
     expect((await chart()).fiscalVat?.pendingDocuments).toBe(0);
   });
 });

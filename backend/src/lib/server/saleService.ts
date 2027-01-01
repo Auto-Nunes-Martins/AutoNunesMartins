@@ -39,6 +39,7 @@ export interface ListSalesParams {
 }
 
 export interface SaleListRow {
+  taxReview?: boolean;
   progress?: ReturnType<typeof saleProgress>;
   id: string;
   origin: SaleOrigin;
@@ -70,6 +71,7 @@ export interface SaleListRow {
 }
 
 export interface SaleListTotals {
+  taxReview?: number;
   count: number;
   revenue: string;
   vat: string;
@@ -154,6 +156,7 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
     salePrice: true,
     vatAmount: true,
     commission: true,
+    commissionGross: true,
     realProfit: true,
     deliveryStatus: true,
     deliveryDate: true,
@@ -228,6 +231,10 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
     const marginPct = salePriceNum > 0 ? (realProfitNum / salePriceNum) * 100 : 0;
     return {
       ...(r.progress && { progress: r.progress }),
+      // Use the same evidence as the receipt detail. Keep the recorded
+      // figures intact and flag missing tax inputs separately.
+      ...((recordedExpenses.some((expense) => expense.vatAmount == null) ||
+        (r.commissionGross == null && !r.commission.isZero())) && { taxReview: true }),
       id: r.id,
       origin: r.origin,
       saleDate: r.saleDate.toISOString(),
@@ -261,12 +268,14 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
   let totalExpenses = new Decimal(0);
   let totalCommission = new Decimal(0);
   let totalProfit = new Decimal(0);
+  let taxReview = 0;
   for (const r of enriched) {
     totalRevenue = totalRevenue.plus(r.salePrice);
     totalVat = totalVat.plus(r.vatAmount);
     totalExpenses = totalExpenses.plus(r.expensesTotal);
     totalCommission = totalCommission.plus(r.commission);
     totalProfit = totalProfit.plus(r.realProfit);
+    if (r.taxReview) taxReview++;
   }
   const totalRevenueNum = Number(totalRevenue.toString());
   const totalProfitNum = Number(totalProfit.toString());
@@ -317,6 +326,7 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
     totals: {
       count: total,
+      ...(taxReview && { taxReview }),
       revenue: totalRevenue.toFixed(2),
       vat: totalVat.toFixed(2),
       expenses: totalExpenses.toFixed(2),
