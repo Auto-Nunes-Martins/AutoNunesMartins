@@ -42,6 +42,17 @@ describe('customer phone numbers', () => {
     if (!parsed.success) expect(parsed.error.issues[0]?.path).toEqual(['phone']);
   });
 
+  it('accepts clearing optional details only when explicitly supplied on an update', () => {
+    const empty = { email: null, address: null, notes: null };
+    const updated = customerUpdateSchema.parse({ id: 'c', ...empty });
+    expect(updated).toEqual({ id: 'c', ...empty });
+    expect(customerUpdateSchema.parse({ id: 'c' })).toEqual({ id: 'c' });
+    for (const field of ['name', 'phone', 'nif'])
+      expect(customerUpdateSchema.safeParse({ id: 'c', [field]: null }).success).toBe(false);
+    expect(customerCreateSchema.safeParse({ ...customer, ...empty }).success).toBe(false);
+    expect(customerUpdateSchema.safeParse({ id: 'c', email: 'sem arroba' }).success).toBe(false);
+  });
+
   it('allows editing other fields without supplying a phone', () => {
     expect(customerUpdateSchema.parse({ id: 'customer', name: 'Novo nome' })).not.toHaveProperty(
       'phone',

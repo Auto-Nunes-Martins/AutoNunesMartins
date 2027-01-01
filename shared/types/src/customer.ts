@@ -36,6 +36,10 @@ export const customerCreateSchema = z.object({
 export type CustomerCreate = z.infer<typeof customerCreateSchema>;
 
 export const customerUpdateSchema = customerCreateSchema.partial().extend({
+  // PATCH distinguishes a field left alone from one explicitly cleared.
+  email: customerCreateSchema.shape.email.nullable(),
+  address: customerCreateSchema.shape.address.nullable(),
+  notes: customerCreateSchema.shape.notes.nullable(),
   id: z.string().min(1),
 });
 export type CustomerUpdate = z.infer<typeof customerUpdateSchema>;
