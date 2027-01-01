@@ -6,19 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0A0A0B" />
 
-    <!--
-      Google Fonts — same source the index.html prototype uses for Barlow,
-      Inter, and JetBrains Mono. Loaded directly to guarantee the same render
-      as the prototype, and as a belt-and-suspenders alongside the
-      @fontsource imports in app.css (in case Vite/fontsource resolution
-      hiccups in production).
-    -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,600;1,700;1,800;1,900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- All three font families are bundled locally in app.css. -->
     <script>
       // Apply persisted theme + sidebar state before paint to prevent FOUC
       (function () {
