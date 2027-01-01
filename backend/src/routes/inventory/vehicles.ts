@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { vehicleCreateSchema, vehicleFilterSchema, vehicleUpdateSchema } from '@anm/types';
 import { vehiclePrincipalPath } from '../../../../shared/vehiclePhotoPrincipal.mjs';
 import { prisma } from '../../db.js';
+import { catalogueOffers, comparisonIds, vehicleComparison } from '../../lib/data/vehicleComparison.js';
 import { listVehicles } from '../../lib/data/vehicle.js';
 import { signedThumbnails } from '../../lib/data/storage.js';
 import { logger } from '../../logger.js';
@@ -185,7 +186,30 @@ router.get(
       ? await readCrmList('vehicles', req.user, parsed.data, buildList)
       : await buildList();
     res.set('Cache-Control', 'private, no-store');
+    if (req.query.catalogue === '1') {
+      res.json({ ...payload, items: await catalogueOffers(prisma, payload.items) });
+      return;
+    }
     res.json(payload);
+  }),
+);
+
+router.get(
+  '/selection/compare',
+  requireUser,
+  asyncHandler(async (req: AuthedRequest, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    const ids = comparisonIds.safeParse(req.query.id);
+    if (!ids.success) {
+      res.status(400).json({ error: 'Seleção inválida.' });
+      return;
+    }
+    const items = await vehicleComparison(prisma, ids.data);
+    if (!items) {
+      res.status(409).json({ error: 'O stock mudou. Reveja a seleção.' });
+      return;
+    }
+    res.json({ items });
   }),
 );
 
@@ -196,6 +220,12 @@ router.get(
     const result = await getVehicleWithProfit(param(req, 'id'));
     if (!result) {
       res.status(404).json({ error: 'Vehicle not found' });
+      return;
+    }
+    if (req.query.catalogue === '1') {
+      res.set('Cache-Control', 'private, no-store');
+      const [vehicle] = await catalogueOffers(prisma, [result]);
+      res.json(vehicle);
       return;
     }
     res.json(result);
