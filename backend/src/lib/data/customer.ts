@@ -63,6 +63,30 @@ export function customerDirectoryQuery(params: ListCustomersParams, offset: numb
     FROM matches`;
 }
 
+type PendingHandover = {
+  id: string;
+  customerId: string;
+  deliveryDate: Date | null;
+  deliveryStatus: 'PENDING' | 'SCHEDULED';
+  brand: string;
+  model: string;
+  total: number;
+};
+
+// The last purchase might have been delivered before an earlier one. Within
+// this page only, return the nearest open handover and the true number left.
+export function handoversQuery(ids: string[]) {
+  return Prisma.sql`WITH pending AS (
+   SELECT id,"customerId","deliveryDate","deliveryStatus","vehicleId",
+    (count(*) OVER (PARTITION BY "customerId"))::int AS total,
+    row_number() OVER (PARTITION BY "customerId"
+      ORDER BY CASE WHEN "deliveryStatus"='SCHEDULED' THEN "deliveryDate" END NULLS LAST,"saleDate",id) AS n
+   FROM "Sale" WHERE "customerId" IN (${Prisma.join(ids)}) AND "cancelledAt" IS NULL
+    AND "deliveryStatus" IN ('PENDING','SCHEDULED')
+  ) SELECT p.id,p."customerId",p."deliveryDate",p."deliveryStatus",p.total,v.brand,v.model
+  FROM pending p JOIN "Vehicle" v ON v.id=p."vehicleId" WHERE p.n=1`;
+}
+
 export async function listCustomers(tx: TxClient, params: ListCustomersParams) {
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(500, Math.max(1, params.pageSize ?? 25));
@@ -74,7 +98,14 @@ export async function listCustomers(tx: TxClient, params: ListCustomersParams) {
     ? await tx.customer.findMany({
         where: { id: { in: ids } },
         include: {
-          _count: { select: { sales: { where: { cancelledAt: null } } } },
+          _count: {
+            select: {
+              sales: { where: { cancelledAt: null } },
+              ...(params.context === '1' && {
+                opportunities: { where: { state: 'OPEN' as const } },
+              }),
+            },
+          },
           ...(params.context === '1' && {
             opportunities: {
               where: { state: 'OPEN' },
@@ -83,12 +114,7 @@ export async function listCustomers(tx: TxClient, params: ListCustomersParams) {
               select: { id: true, vehicleLabel: true, needsReply: true },
             },
             sales: {
-              where: {
-                cancelledAt: null,
-                ...(params.scope === 'delivery' && {
-                  deliveryStatus: { in: ['PENDING', 'SCHEDULED'] },
-                }),
-              },
+              where: { cancelledAt: null },
               orderBy: [{ saleDate: 'desc' }, { id: 'desc' }],
               take: 1,
               select: {
@@ -103,7 +129,29 @@ export async function listCustomers(tx: TxClient, params: ListCustomersParams) {
       })
     : [];
   const byId = new Map(rows.map((row) => [row.id, row]));
-  const items = ids.flatMap((id) => byId.get(id) ?? []);
+  const pending =
+    params.context === '1' && ids.length
+      ? await tx.$queryRaw<PendingHandover[]>(handoversQuery(ids))
+      : [];
+  const byCustomer = new Map(pending.map((r) => [r.customerId, r]));
+  const items = ids.flatMap((id) => {
+    const row = byId.get(id);
+    if (!row) return [];
+    const next = byCustomer.get(id);
+    if (!next) return [row];
+    return [
+      {
+        ...row,
+        delivery: {
+          id: next.id,
+          deliveryDate: next.deliveryDate,
+          deliveryStatus: next.deliveryStatus,
+          vehicle: { brand: next.brand, model: next.model },
+        },
+        outstandingDeliveries: next.total,
+      },
+    ];
+  });
   return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
 }
 

@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { it, expect } from 'vitest';
-import { customerDirectoryQuery, type ListCustomersParams } from './customer.js';
+import { handoversQuery, customerDirectoryQuery, type ListCustomersParams } from './customer.js';
 
 it('keeps accents, formatted phone numbers, cancelled sales and explicit links consistent across directory pages', async () => {
   const db = new PGlite();
@@ -31,6 +31,34 @@ it('keeps accents, formatted phone numbers, cancelled sales and explicit links c
     expect(await run({ sortBy: 'lastContactDate' })).toEqual({ ids: ['c', 'b', 'a'], total: 3 });
     expect(await run({}, 1, 1)).toEqual({ ids: ['b'], total: 3 });
     expect(await run({}, 3, 1)).toEqual({ ids: [], total: 3 });
+  } finally {
+    await db.close();
+  }
+}, 20000);
+
+it('finds earlier unfinished handovers even after a later purchase was delivered, with no cross-page counts', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+   CREATE TABLE "Vehicle"(id text primary key,brand text,model text);
+   CREATE TABLE "Sale"(id text primary key,"customerId" text,"deliveryStatus" text,"cancelledAt" int,"vehicleId" text,"saleDate" int,"deliveryDate" int);
+   INSERT INTO "Vehicle" VALUES('car','Marca','Modelo');
+   INSERT INTO "Sale" VALUES ('1','a','SCHEDULED',null,'car',10,16),
+    ('2','a','PENDING',null,'car',12,null),('3','a','DELIVERED',null,'car',13,14),
+    ('4','a','SCHEDULED',14,'car',8,9),('5','b','PENDING',null,'car',8,null),('6','a','SCHEDULED',null,'car',12,20);`);
+    const query = handoversQuery(['a']);
+    const actual = await db.query(query.text, query.values);
+    expect(actual.rows).toEqual([
+      {
+        id: '1',
+        customerId: 'a',
+        deliveryDate: 16,
+        deliveryStatus: 'SCHEDULED',
+        brand: 'Marca',
+        model: 'Modelo',
+        total: 3,
+      },
+    ]);
   } finally {
     await db.close();
   }
