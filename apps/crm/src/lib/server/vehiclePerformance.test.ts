@@ -20,7 +20,14 @@ import { load as layoutLoad } from '../../routes/(app)/+layout.server';
 import { load as editLoad } from '../../routes/(app)/viaturas/[id]/editar/+page.server';
 import { load as draftLoad } from '../../routes/(app)/viaturas/nova/+page.server';
 const profile = {user:{id:'user', clerkId:'user',role:'ADMIN'},access:{createVehicle:true, editCatalog:false, socialPublishing:false, dashboard:'full'}};
-const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}, access:{socialPublishing:true, editCatalog:true}}) } as any;
+// Route identity is deliberately absent in this fixture shared by several loaders.
+type EventFixture = Omit<Parameters<typeof detailLoad>[0], 'route'> & {route: never};
+const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}, access:{socialPublishing:true, editCatalog:true}}) } as unknown as EventFixture;
+async function details(request = event) {
+  const result = await detailLoad(request);
+  if (!result) throw new Error('Expected the vehicle details load result');
+  return result;
+}
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -120,15 +127,15 @@ describe('CRM load latency boundaries', () => {
   });
   it('keeps a persisted but hidden selection distinct from live and from a failed read', async () => {
     mocks.highlights.mockResolvedValueOnce({ items: [], configuredVehicleIds: ['car'] });
-    const hidden = (await detailLoad(event)) as any;
+    const hidden = await details();
     expect(await hidden.homepageHighlight).toBe('hidden');
     mocks.highlights.mockRejectedValueOnce(new ApiError(503, null));
-    const failed = (await detailLoad(event)) as any;
+    const failed = await details();
     expect(await failed.homepageHighlight).toBe('unknown');
   });
   it.each([401, 403])('retains gallery access failures (%s) as streamed errors', async (status) => {
     mocks.photos.mockRejectedValue(new ApiError(status, null));
-    const result = (await detailLoad(event)) as any;
+    const result = await details();
     await expect(result.signedPhotos).rejects.toMatchObject({ status });
   });
   it('keeps missing vehicles as a page 404', async () => {
@@ -138,10 +145,10 @@ describe('CRM load latency boundaries', () => {
   });
   it('reads publication history only with social publishing access and keeps vehicle details available if the queue is unavailable', async()=>{
     const viewer={...event,parent:async()=>({currentUser:{role:'MANAGER'}, access:{socialPublishing:false,editCatalog:false}})};
-    expect(await ((await detailLoad(viewer)) as any).facebookHistory).toBeNull();
+    expect(await (await details(viewer as unknown as typeof event)).facebookHistory).toBeNull();
     expect(mocks.api).not.toHaveBeenCalled();
     mocks.api.mockRejectedValueOnce(new ApiError(503,null));
-    const result=(await detailLoad(event)) as any;
+    const result=await details();
     expect(result.vehicle.id).toBe('car');
     expect(await result.facebookHistory).toBeNull();
     expect(mocks.api).toHaveBeenCalledWith(event,'/api/vehicles/car/facebook');
@@ -153,7 +160,7 @@ describe('CRM load latency boundaries', () => {
       if (path === '/api/vehicles/stats') return Promise.resolve({ active: 12 });
       return Promise.reject(new ApiError(503, null));
     });
-    const pending = layoutLoad(event);
+    const pending = layoutLoad(event as unknown as Parameters<typeof layoutLoad>[0]);
     expect(mocks.api).toHaveBeenCalledTimes(3);
     me.resolve(profile);
     expect(await pending).toMatchObject({
@@ -170,7 +177,7 @@ describe('CRM load latency boundaries', () => {
           ? Promise.resolve(profile)
           : Promise.reject(new ApiError(status, null)),
       );
-      await expect(layoutLoad(event)).rejects.toMatchObject({ status });
+      await expect(layoutLoad(event as unknown as Parameters<typeof layoutLoad>[0])).rejects.toMatchObject({ status });
     },
   );
 });

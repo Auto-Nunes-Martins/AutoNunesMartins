@@ -27,7 +27,9 @@ import { load as activityLoad } from '../../routes/(app)/atividade/+page.server'
 import { load as dashboardLoad } from '../../routes/(app)/dashboard/+page.server';
 import { load as expensesLoad } from '../../routes/(app)/financeiro/+page.server';
 import { load as saleLoad } from '../../routes/(app)/vendas/[id]/+page.server';
-const event = { parent: async () => ({access:{dashboard:'full'}}), url: new URL('https://crm.example.test/crm/viaturas?status=ALL') } as any;
+// Route identity is deliberately absent in this fixture shared by several loaders.
+type EventFixture = Omit<Parameters<typeof dashboardLoad>[0], 'route'> & {route: never};
+const event = { parent: async () => ({access:{dashboard:'full'}}), url: new URL('https://crm.example.test/crm/viaturas?status=ALL') } as unknown as EventFixture;
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.users.mockResolvedValue({ items: [] });
@@ -143,7 +145,7 @@ describe('authenticated load failures remain distinct from empty business data',
     'marks inventory and draft failures with status%s and a safe message',
     async (status) => {
       mocks.vehicles.mockRejectedValue(new ApiError(status, null, 'PRIVATE upstream message'));
-      const result = (await vehiclesLoad(event)) as any;
+      const result = vehiclesLoad(event);
       for (const pending of [result.list, result.drafts]) {
         const list = await pending;
         expect(list._status).toBe(status);
@@ -153,11 +155,11 @@ describe('authenticated load failures remain distinct from empty business data',
     },
   );
   it('retains successful inventory when only the draft request fails', async () => {
-    mocks.vehicles.mockImplementation(async (_event: unknown, params: any) => {
+    mocks.vehicles.mockImplementation(async (_event: unknown, params: {status?:string}) => {
       if (params.status === 'DRAFT') throw new ApiError(503, null);
       return { items: [{ id: 'car-1' }], total: 1, page: 1, pageSize: 25, totalPages: 1 };
     });
-    const result = (await vehiclesLoad(event)) as any;
+    const result = vehiclesLoad(event);
     expect(await result.list).toMatchObject({ total: 1, items: [{ id: 'car-1' }] });
     expect(await result.drafts).toMatchObject({ _status: 503 });
   });

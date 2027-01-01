@@ -146,6 +146,7 @@ before(async () => {
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
     if (req.headers.authorization !== 'Bearer ' + fixtureToken)
       return reply({ error: 'Fixture auth required' }, 401);
+    if (url.pathname === '/api/dashboard/workday') return reply({requests:[],open:0,...(dashboardExample==='personal'?{}:{deliveries:[]})});
     if (url.pathname === '/api/dashboard/personal' && dashboardExample === 'personal')
       return reply({ salesCount: 2, todayTasks: [], recentActivity: [] });
     if (url.pathname === '/api/dashboard') {
@@ -584,7 +585,8 @@ test('real CRM profile retry works without a second sign-in', { timeout: 90000 }
     if (base) await expect(page.getByRole('link', { name: 'Voltar ao site' })).toHaveAttribute('href', '/');
     profileUnavailable = false;
     await retry.click();
-    await expect(page.getByRole('region', { name: 'Viaturas em campanha' })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole('region', { name: 'Catálogo de viaturas' })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole('searchbox',{name:'Pesquisar no catálogo'})).toBeEnabled();
     await expect(page).toHaveURL(origin + target);
   } finally {
     profileUnavailable = false;
@@ -619,32 +621,36 @@ for (const width of [1366, 390]) {
         );
         const tabs = page.getByRole('navigation', { name: 'Secções do site público' });
         await expect(tabs.getByRole('link')).toHaveText([
-          'Destaques da homepage',
+          'Destaques',
           'Campanhas',
-          'Reviews',
+          'Avaliações',
         ]);
         await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText(
           '1',
           { timeout: 30000 },
         );
         const catalog = page.getByRole('region', { name: 'Catálogo de viaturas' });
-        const campaigns = page.getByRole('region', { name: 'Viaturas em campanha' });
+        const campaigns = page.getByRole('region', { name: 'Em campanha' });
         const search = catalog.getByRole('searchbox');
         const add = catalog.getByRole('button', { name: 'Adicionar BMW Série 3 Touring' });
         const save = campaigns.getByRole('button', { name: 'Guardar campanhas' });
-        await expect(campaigns.getByText('Nenhuma campanha selecionada.')).toBeVisible();
+        await expect(campaigns).toBeHidden();
+        await expect(save).toBeHidden();
         await expect(catalog.getByRole('listitem')).toHaveCount(campaignCars.length);
-        const panels = await Promise.all([campaigns.boundingBox(), catalog.boundingBox()]);
-        assert.ok(panels.every(Boolean));
-        assert.ok(width > 860 ? panels[0].x < panels[1].x : panels[0].y < panels[1].y);
+        await expect(catalog).toBeInViewport();
         const fixedHeight = await page.evaluate(
           () => 40 * parseFloat(getComputedStyle(document.documentElement).fontSize),
         );
         const listHeight = await catalog.getByRole('list').evaluate((list) => list.clientHeight);
         async function assertFixedCatalogue(count) {
           await expect(campaigns.getByRole('article')).toHaveCount(count);
-          if (width < 860) return;
+          if (!count && !await campaigns.isVisible()) return;
           const [left, right] = await Promise.all([campaigns.boundingBox(), catalog.boundingBox()]);
+          if(width<860) {
+            assert.ok(left.y < right.y);
+            return;
+          }
+          assert.ok(left.x < right.x);
           assert.ok(
             Math.abs(left.y - right.y) < 1 && Math.abs(fixedHeight - right.height) < 1,
             count + ' cards: ' + JSON.stringify({ left, right }),
@@ -664,14 +670,14 @@ for (const width of [1366, 390]) {
             scrollable: nav.scrollWidth > nav.clientWidth,
             noPageOverflow: document.documentElement.scrollWidth <= innerWidth,
           }));
-          assert.deepEqual(navLayout, { sameRow: true, scrollable: true, noPageOverflow: true });
-          const reviews = tabs.getByRole('link', { name: 'Reviews' });
+          assert.deepEqual(navLayout, { sameRow: true, scrollable: false, noPageOverflow: true });
+          const reviews = tabs.getByRole('link', { name: 'Avaliações' });
           await reviews.focus();
           await expect(reviews).toBeFocused();
-          assert.ok(await tabs.evaluate((nav) => nav.scrollLeft > 0));
+          await expect(reviews).toBeInViewport({ratio:1});
           await page.setViewportSize({ width, height: 740 });
-          await page.getByRole('link', { name: 'Ver catálogo' }).click();
-          await expect(catalog.getByRole('heading')).toBeFocused();
+          await expect(catalog).toBeInViewport();
+          await expect(page.getByRole('link',{name:'Ver catálogo'})).toHaveCount(0);
         }
         const catalogueList = catalog.getByRole('list');
         await catalogueList.focus();
@@ -726,8 +732,13 @@ for (const width of [1366, 390]) {
         await assertPhotoFrame(cardPhoto);
         const price = card.getByRole('textbox', { name: 'Preço de desconto', exact: true });
         const ribbon = card.locator('.promotion-ribbon');
-        await expect(ribbon).toHaveText('SALE');
+        await expect(ribbon).toHaveText('Oferta');
+        await price.fill('128995,47');
+        await expect(price).toHaveValue('128\u00a0995,47');
+        assert.ok(await price.evaluate(el=>el.scrollLeft===0 && el.getBoundingClientRect().width>=146));
         const discount = card.getByRole('textbox', { name: 'Diferença', exact: true });
+        await expect(price).toHaveAccessibleDescription(/inferior.*euros/);
+        await price.fill('');
         await expect(price).toHaveAccessibleDescription('euros');
         await price.fill('ab21900,50xyz');
         await expect(price).toHaveValue('');
@@ -746,8 +757,17 @@ for (const width of [1366, 390]) {
         await card.getByRole('textbox', { name: 'Duração', exact: true }).fill('9');
         await expect(card.getByRole('textbox', { name: 'Duração', exact: true })).toHaveValue('9');
         await price.fill('24000,00');
-        await save.click();
-        await expect(card.getByRole('alert')).toContainText('inferior');
+        await expect(save).toBeDisabled();
+        await expect(price).toHaveAttribute('aria-invalid','true');
+        await expect(price).toHaveAccessibleDescription(/inferior/);
+        await expect(ribbon).toHaveCount(0);
+        await price.fill('23900,00');
+        await expect(price).toHaveAccessibleDescription(/igual ao preço base/);
+        await expect(save).toBeDisabled();
+        if(width<860) {
+          await page.getByRole('link', { name: 'Ver catálogo' }).click();
+          await expect(catalog.getByRole('heading')).toBeFocused();
+        }
         await price.fill('21900,00');
         await expect(discount).toHaveValue('2\u00a0000,00');
         await discount.fill('2390');
@@ -915,7 +935,8 @@ for (const width of [1366, 390]) {
         await save.click();
         await expect.poll(() => campaignFixture.items.length).toBe(0);
         await page.reload();
-        await expect(page.getByText('Nenhuma campanha selecionada.')).toBeVisible();
+        await expect(campaigns).toBeHidden();
+        await expect(catalog).toBeVisible();
         await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText(
           '1',
           { timeout: 30000 },
@@ -973,7 +994,8 @@ for (const width of [1366, 390]) {
         // The editor hides expired rows, but those rows still fill the append-only endpoint.
         campaignFixture = { revision: 'expired', hasExpired: true, items: [] };
         await page.reload();
-        await expect(campaigns.getByText('Nenhuma campanha selecionada.')).toBeVisible();
+        await expect(campaigns).toBeHidden();
+        await expect(catalog).toBeVisible();
         await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText(
           '1',
           { timeout: 30000 },
@@ -1187,7 +1209,7 @@ async function checkHistoryReturn(page, previousScroll) {
   await expect(page.getByRole('button', { name: 'Fechar menu', exact: true })).toHaveCount(0);
   await page.evaluate(() => history.back());
   await expect(page).toHaveURL(/\/viaturas$/);
-  await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible();
+  await expect(page.locator('.list-count .count-slot').getByText('25 viaturas encontradas')).toBeVisible();
   await expect
     .poll(() => page.evaluate((y) => Math.abs(scrollY - y), previousScroll))
     .toBeLessThanOrEqual(2);
@@ -1202,7 +1224,9 @@ async function checkVehicleRows(page, width) {
   const rows = page.locator('article.linked-row');
   const photo = rows.first().locator('.mobile-vehicle-photo');
   const placeholder = rows.nth(1).locator('.mobile-vehicle-photo');
-  await rows.first().scrollIntoViewIfNeeded();
+  // Keep other row controls visible below the menu even for multi-line model names.
+  await rows.first().evaluate(el=>scrollTo({top:scrollY+el.getBoundingClientRect().top-105,behavior:'instant'}));
+  await page.waitForTimeout(330);
   await expect
     .poll(() => photo.locator('img').evaluate((image) => image.naturalWidth))
     .toBeGreaterThan(0);
@@ -1269,14 +1293,19 @@ async function checkVehicleRows(page, width) {
   await page.touchscreen.tap(otherTrigger.x, otherTrigger.y);
   await expect(page.locator('.action-popover:popover-open')).toHaveCount(1);
   await page.keyboard.press('Escape');
+  await page.evaluate(()=>scrollBy({top:-90,behavior:'instant'}));
+  await page.waitForTimeout(300);
   await menuButton.tap();
   await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
   const quickTask = page.getByRole('button', { name: 'Nova tarefa rápida' });
-  const taskBox = await quickTask.boundingBox();
+  const create=page.getByRole('button',{name:'Criar',exact:true});
+  const taskBox = await create.boundingBox();
   assert.ok(taskBox);
   await page.touchscreen.tap(taskBox.x + taskBox.width / 2, taskBox.y + taskBox.height / 2);
   await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('dialog', { name: 'Tarefas rápidas' })).toHaveCount(0);
+  await expect(create).toHaveAttribute('aria-expanded','false');
+  await create.tap();
   await quickTask.tap();
   const quickPanel = page.getByRole('dialog', { name: 'Tarefas rápidas' });
   await expect(quickPanel).toBeVisible();
@@ -1311,7 +1340,10 @@ async function checkVehicleRows(page, width) {
             !box.overflows,
         ),
     );
-    if (index === 0) assert.equal(boxes.length, 2);
+    if (index === 0) {
+      assert.equal(boxes.length,3);
+      await expect(rows.first().locator('.mobile-vehicle-tags').getByRole('img',{name:'Retoma'})).toBeVisible();
+    }
   }
 }
 
@@ -1608,10 +1640,10 @@ test(
       await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText('1', {
         timeout: 30000,
       });
-      const hoverBorder = await desktopHoverBorder(page);
       const quickTask = page.getByRole('button', { name: 'Tarefas rápidas', exact: true });
+      const resting = await quickTask.evaluate(el=>getComputedStyle(el).backgroundColor);
       await quickTask.hover();
-      await expect(quickTask).toHaveCSS('border-top-color', hoverBorder);
+      await expect(quickTask).not.toHaveCSS('background-color', resting);
       const quickPanel = page.getByRole('dialog', { name: 'Tarefas rápidas' });
       assert.deepEqual(
         await captureOpening(page, '.qt-panel:not(.is-mobile)', () => quickTask.click()),
@@ -2047,7 +2079,7 @@ test(
 );
 
 async function checkVehicleEditPanels(page) {
-  const panels = page.locator('.split-details > :is(.vehicle-field-panel, .characteristics-panel)');
+  const panels = page.locator('.split-details :is(.vehicle-field-panel, .characteristics-panel)');
   await expect(panels.getByText(/Campos obrigatórios|Dados internos do stock|Preencha apenas características/)).toHaveCount(0);
   const markers = await panels.locator('[name="model"], textarea[name="description"]').evaluateAll(fields =>
     fields.map(field => getComputedStyle(field.closest('label').firstElementChild, '::after').content),
@@ -2121,12 +2153,12 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
       const page = await context.newPage();
       await page.goto(origin + '/viaturas/' + vehicleId + '/editar', {timeout: 75000});
       const panels = page.locator(
-        '.split-details > :is(.vehicle-field-panel, .photo-draft, .characteristics-panel)',
+        '.split-details :is(.vehicle-field-panel, .photo-draft, .characteristics-panel)',
       );
       await expect(panels.getByRole('heading', { level: 2 })).toHaveText([
-        'Fotografias',
         'Valores e aquisição',
         'Identificação da viatura',
+        'Fotografias',
         'Características e equipamento',
         'Documentação e notas',
       ]);
@@ -2145,9 +2177,12 @@ test('real CRM vehicle edit section and keyboard order', { timeout: 90000 }, asy
       assert.ok(Math.abs(gap(boxes[5], boxes[6]) - 48) < 1,
         `Destinations to delete gap: ${gap(boxes[5], boxes[6])}px`);
       const saveActions = await page.locator('#vehicle-edit-actions').boundingBox();
-      assert.ok(Math.abs(gap(saveActions, boxes[0]) - regularGap) < 1,
-        `Save actions to photographs gap: ${gap(saveActions, boxes[0])}px`);
-      await page.getByRole('button', { name: 'Adicionar fotografias' }).focus();
+      const shortcuts = page.locator('.sections');
+      const quickBox = await shortcuts.boundingBox();
+      assert.ok(gap(saveActions, quickBox) >= -1 && gap(quickBox, boxes[0]) >= 0,
+        'Shortcut row must fit between the save bar and the first price panel');
+      await expect(shortcuts.getByRole('link')).toHaveText(['Preço','Dados','Fotos','Notas']);
+      await shortcuts.getByRole('link').last().focus();
       await page.keyboard.press('Tab');
       await expect(page.locator('input[name="purchasePrice"]')).toBeFocused();
       await page.getByRole('combobox', { name: 'Marca', exact: true }).focus();
@@ -2248,20 +2283,24 @@ test('real CRM sale docks documents above the summary during natural scrolling',
             await page.getByLabel('Anexar documentos da venda').setInputFiles(['Exemplo A.pdf','Exemplo B.pdf'].map(name=>({
               name,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\\n%%EOF')
             })));
-            await expect(documents.locator('.file')).toHaveCount(2);
+            await expect(documents.locator(width>=1024?'.expanded .file':'.dock-menu .file')).toHaveCount(2);
+            if(width<1024){
+              await documents.locator('.files-trigger').click();
+              await expect(documents.locator('.files-trigger')).toHaveAttribute('aria-expanded','false');
+            }
           }
-          await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
+          await page.waitForFunction(target=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')===target,width>=1024?'0':'1');
           await page.waitForTimeout(300);
           const top=await measure();
           assert.equal(top.frame.radius,top.panelRadius);
           assert.equal(top.frame.left,top.frame.top);
           assert.equal(top.frame.right,top.frame.top);
-          assert.equal(top.expandedTint,'1');
+          assert.equal(top.expandedTint,width>=1024?'1':'0');
           assert.ok(!top.overflow);
           assert.ok(top.docs.bottom<=top.notes.y && top.notes.bottom<=top.customer.y && top.docs.bottom<=top.summary.y);
+          if(width>=1024){
           assert.ok(top.attach.height>=36 && top.attach.height<=48);
-          if (width>=1024) assert.ok(top.attach.right<=top.print.x);
-          else assert.ok(top.attach.bottom<=top.print.y);
+          assert.ok(top.attach.right<=top.print.x);
           await expect(documents.getByRole('button',{name:'Anexar ficheiros',exact:true})).toBeInViewport({ratio:1});
           const printLink = documents.getByRole('link',{name:/Imprimir requerimento/});
           await expect(printLink).toBeVisible();
@@ -2271,6 +2310,11 @@ test('real CRM sale docks documents above the summary during natural scrolling',
           });
           await expect(printLink).toBeInViewport({ratio:1});
           await documents.locator('.expanded').evaluate(panel => panel.scrollTop = 0);
+          }else{
+            await expect(documents.getByRole('button',{name:/^Anexos/})).toBeInViewport({ratio:1});
+            await expect(documents.getByRole('button',{name:'Imprimir',exact:true})).toBeInViewport({ratio:1});
+            assert.ok(top.customer.y<height-100, 'Buyer is reachable in the first screen');
+          }
           await expect(page.locator('.documents .drop,.sale-summary .receipt-link')).toHaveCount(0);
           await preview('inicio');
           if (width===1366 && !attachments && process.env.SALE_RECEIPTS_PREVIEW_DIR) {
@@ -2303,7 +2347,7 @@ test('real CRM sale docks documents above the summary during natural scrolling',
             await notes.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
             await expect(confirmNotes).toBeChecked();
             await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
-            await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
+            await page.waitForFunction(target=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')===target,width>=1024?'0':'1');
             assert.ok(Math.abs((await measure()).docs.y - top.docs.y) < 1);
             Object.assign(top, await measure());
           }
@@ -2359,8 +2403,13 @@ test('real CRM sale docks documents above the summary during natural scrolling',
           await preview('resumo');
           assert.ok(!bottom.overflow);
           assert.ok(bottom.docs.y >= 0 && bottom.docs.bottom < height / 2 + 72);
-          assert.ok(bottom.docs.height < top.docs.height);
-          assert.ok(bottom.docs.height >= 70 && bottom.docs.height < 80);
+          if(width>=1024){
+            assert.ok(bottom.docs.height < top.docs.height);
+            assert.ok(bottom.docs.height >= 70 && bottom.docs.height < 80);
+          }else{
+            assert.equal(bottom.docs.height,top.docs.height);
+            assert.ok(bottom.docs.height>=44 && bottom.docs.height<=60);
+          }
           const filesButton=documents.getByRole('button',{name:/^Anexos/});
           await expect(filesButton).toBeInViewport({ratio:1});
           await expect(filesButton).toHaveAccessibleName(attachments ? 'Anexos 2' : 'Anexos');
@@ -2458,10 +2507,10 @@ test('real CRM sale docks documents above the summary during natural scrolling',
         if (width >= 1024) {
           const task = page.getByRole('button', { name: 'Tarefas rápidas', exact: true });
           await expect(task).toBeInViewport({ratio:1});
-          const bubble = await task.boundingBox();
-          assert.equal(bubble.width, bubble.height);
-          await expect(task).toHaveCSS('border-radius', '50%');
-          assert.ok(bubble.x > (await measure()).summary.right);
+          const launch = await task.boundingBox();
+          const contents = await page.locator('main').boundingBox();
+          assert.ok(launch.height >= 44 && launch.x + launch.width <= contents.x + 1,
+            'Task control stays in the navigation rail and never overlaps the form');
           await task.click();
           const panel = page.getByRole('dialog', { name: 'Tarefas rápidas' });
           await expect(panel).toBeInViewport({ratio:1});
@@ -2641,8 +2690,10 @@ test('real CRM desktop sticky edit actions follow document scroll', { timeout: 9
     assert.equal(await toolbar.evaluate(el => getComputedStyle(el).transitionDuration.split(',')[0]), '0.36s');
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(async () => Math.abs((await toolbar.boundingBox()).width - initial.width)).toBeLessThan(2);
-    await expect(toolbar.getByRole('button', {name:'Guardar alterações'})).toBeDisabled();
-    await expect(page.getByRole('button', {name:'Guardar alterações', exact:true})).toHaveCount(1);
+    const save = toolbar.locator('.edit-actions .primary');
+    await expect(save).toHaveCount(1);
+    await expect(save).toBeDisabled();
+    await expect(save).toBeHidden();
 
     const website = page.getByRole('button', { name: 'Website · detalhes de publicação' });
     await website.evaluate(element => {
@@ -2699,7 +2750,10 @@ async function checkMobileEditStatus(page) {
   await expect(toolbar).toHaveCSS('position', 'sticky');
   await checkVehicleEditPanels(page);
   await expect.poll(() => toolbar.evaluate(el => el.style.getPropertyValue('--vehicle-edit-dock')), {timeout: 20000}).not.toBe('');
-  await expect(save).toBeDisabled();
+  await expect(toolbar.locator('.edit-actions .primary')).toBeDisabled();
+  await expect(save).toBeHidden();
+  const idleHeight=(await toolbar.boundingBox()).height;
+  assert.ok(idleHeight >= 44 && idleHeight <= 72);
   await scrollDown();
   await expect(toolbar).toBeInViewport();
   await expect(status).toHaveText('Sem alterações por guardar');
@@ -2729,6 +2783,8 @@ async function checkMobileEditStatus(page) {
   await expect(status).toHaveText('Alterações por guardar');
   await scrollDown();
   await expect(toolbar).toHaveAttribute('data-tone', 'dirty');
+  await expect(save).toBeEnabled();
+  await expect.poll(async()=>Math.abs((await toolbar.boundingBox()).height-idleHeight)).toBeLessThan(3);
   await expect(page.getByRole('button', { name: 'Guardar alterações', exact: true })).toHaveCount(
     1,
   );
@@ -2759,7 +2815,8 @@ async function checkMobileEditStatus(page) {
   const details = toolbar.locator('.edit-progress-toggle');
   await expect(details).toHaveAccessibleName('Detalhes');
   const height = (await toolbar.boundingBox()).height;
-  assert.ok(height >= 116, 'the mobile bar keeps its breathing room when docked');
+  assert.ok(height>=44 && height<=116, 'Reachable mobile report bar height: '+height);
+  await expect(details).toBeInViewport();
   await details.tap();
   await expect(details).toHaveAccessibleName('Minimizar');
   await expect(toolbar.locator('.edit-progress-disclosure')).toHaveCSS('opacity', '1');
@@ -2782,7 +2839,7 @@ for (const [width, reduced] of [
     try {
       const page = await context.newPage();
       await page.goto(origin + '/viaturas', { waitUntil: 'commit', timeout: 60000 });
-      await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
+      await expect(page.locator('.list-count .count-slot').getByText('25 viaturas encontradas')).toBeVisible({ timeout: 60000 });
       await searchFlow(page);
       const header = page.locator('.topbar');
       const hamburger = header.getByRole('button', { name: 'Abrir menu' });
@@ -2853,6 +2910,8 @@ for (const [width, reduced] of [
       await expect(bell).toBeFocused();
       await expect(alerts).toHaveCount(0);
       await header.getByRole('button', { name: 'Pesquisar', exact: true }).tap();
+      await page.keyboard.press('Escape');
+      await header.getByRole('button',{name:'Criar',exact:true}).tap();
       await page.getByRole('button', { name: 'Nova tarefa rápida' }).tap();
       await expect(page.getByRole('dialog', { name: 'Tarefas rápidas' })).toBeInViewport();
       await expect(header.locator('.tb-search-expanded')).toHaveAttribute('inert', '');
@@ -2916,21 +2975,22 @@ test('dashboard designs preserve live data, controls and preference across six w
         const choose=async(id)=>{
           await trigger.click();
           await expect(menu.getByRole('menuitemradio')).toHaveCount(6);
-          const name=id.at(0).toUpperCase()+id.slice(1);
+          const name=id==='original'?'Hoje':id.at(0).toUpperCase()+id.slice(1);
           await menu.getByRole('menuitemradio',{name,exact:true}).click();
           await expect(dash).toHaveAttribute('data-view',id);
           await expect(dash).not.toHaveAttribute('data-switching','');
           await expect(menu).toBeHidden();
           await expect(trigger).toHaveAccessibleName('Escolher dashboard · '+name);
-          await expect(dash.locator('.welcome')).toContainText('V2');
+          await expect(dash.locator('.welcome h1')).toBeVisible();
           await expect(dash.locator('.work')).toHaveCount(1);
           await expect(dash.locator('.journal')).toHaveCount(1);
-          await expect(dash.locator('.showroom')).toHaveCount(1);
+          await expect(dash.locator('.showroom')).toHaveCount(id==='original'?0:1);
+          await expect(dash.locator('.brief')).toHaveCount(id==='original'?1:0);
           await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         };
         await expect(dash).toHaveAttribute('data-view','original');
         await trigger.press('ArrowDown');
-        await expect(menu.getByRole('menuitemradio',{name:'Original'}), 'First item focused, width '+width).toBeFocused();
+        await expect(menu.getByRole('menuitemradio',{name:'Hoje'}), 'First item focused, width '+width).toBeFocused();
         await page.keyboard.press('End');
         await expect(menu.getByRole('menuitemradio',{name:'Pulso'})).toBeFocused();
         await page.keyboard.press('Escape');
@@ -3063,7 +3123,11 @@ test('dashboard designs preserve live data, controls and preference across six w
         assert.equal(saved.status(),200);
         assert.match(await saved.text(), /data-view="cockpit"/);
         await choose('original');
-        await expect(dash.locator('.hero-copy')).toContainText('Renault');
+        await expect(dash.locator('.brief')).toContainText('Sem pedidos em aberto');
+        await expect(dash.locator('.brief .call')).toHaveAttribute('href','/oportunidades?filtro=sem-responsavel');
+        await choose('galeria');
+        await expect(dash.locator('.wall .identity')).toContainText('Renault');
+        await choose('original');
         await expect(dash.locator('.simulator')).toHaveCount(0);
         assert.deepEqual(errors,[]);
       } finally {await session.close();}
@@ -3084,9 +3148,10 @@ test('dashboard designs keep the personal workspace private even with no highlig
     await expect(dash.locator('.personal')).toContainText('Vendas registadas por mim');
     for (const id of ['panorama','cockpit','agenda','galeria','pulso','original']) {
       await dash.locator('.chooser .trigger').click();
-      await dash.getByRole('menuitemradio',{name:new RegExp('^'+id+'$','i')}).click();
+      await dash.getByRole('menuitemradio',{name:id==='original'?'Hoje':new RegExp('^'+id+'$','i')}).click();
       await expect(dash).toHaveAttribute('data-view',id);
-      await expect(dash.locator('.without-highlight')).toBeVisible();
+      if(id==='original') await expect(dash.locator('.brief')).toContainText('Os meus pedidos');
+      else await expect(dash.locator('.without-highlight')).toBeVisible();
       await expect(dash.locator('.task-empty')).toBeVisible();
       await expect(dash.locator('.journal')).toContainText('Sem atividade recente');
       await expect(dash.locator('.personal')).toHaveCount(1);
@@ -3112,7 +3177,7 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
       const shortcuts = page.getByRole('navigation',{name:'Secções da dashboard'});
       const ledger = page.getByRole('region',{name:'Recebimentos das vendas do período'});
       await expect(page.getByRole('heading', {level:1})).toContainText('Operador');
-      await expect(page.locator('.topbar')).toContainText('Dashboard');
+      await expect(page.locator('.topbar')).toContainText('Hoje');
       await expect(page.locator('.topbar h1')).toHaveCount(0);
       await expect(page.locator('.snapshot')).toContainText(/144\s?000/);
       await expect(ledger).toContainText(/835\s?200/);
@@ -3130,7 +3195,7 @@ test('dashboard periods coordinate the chart, finances and sales link while stoc
       await expect(ledger).toContainText(/115\s?200/);
       await financePeriods.getByText('6 meses',{exact:true}).click();
       await expect(chart).toHaveAttribute('aria-valuemax','6');
-      const bars = page.locator('.history button');
+      const bars = page.locator('.finances .history button');
       await bars.first().focus();
       await page.keyboard.press('ArrowRight');
       await expect(bars.nth(1)).toBeFocused();
@@ -3303,11 +3368,14 @@ test('list controls preserve selections, focus and draft access across layouts',
     const drafts = page.locator('.drafts');
     const complete = drafts.getByRole('link', { name: 'Completar ficha', exact: true });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 30000 });
-    await expect(summary).toHaveText('Disponível');
+    const activeStatus=page.locator('.stock-states [aria-pressed=true]');
+    await expect(activeStatus).toHaveText('Disponíveis');
+    await expect(drafts.getByRole('link',{name:/Retomar/})).toHaveAttribute('href','/viaturas/nova?viatura='+draftId);
+    await drafts.getByRole('button',{name:'Mostrar rascunhos'}).click();
     await expect(complete).toHaveAttribute('href', '/viaturas/nova?viatura=' + draftId);
     await drafts.getByRole('button', { name: 'Recolher rascunhos' }).click();
     await expect(complete).toHaveCount(0);
-    await expect(drafts.getByText('1 por completar')).toBeVisible();
+    await expect(drafts.getByRole('link',{name:/Retomar/})).toBeVisible();
     await drafts.getByRole('button', { name: 'Mostrar rascunhos' }).click();
     await expect(complete).toBeVisible();
     await toggle.click();
@@ -3315,10 +3383,12 @@ test('list controls preserve selections, focus and draft access across layouts',
     await diesel.click();
     await expect(diesel).toHaveAttribute('aria-pressed', 'true');
     await toggle.press('Enter');
-    await expect(summary.getByRole('button')).toHaveText(['Disponível', 'Gasóleo']);
+    await expect(summary.getByRole('button')).toHaveText(['Gasóleo']);
+    await expect(activeStatus).toHaveText('Disponíveis');
     await expect(diesel).toHaveCount(0);
     await summary.getByRole('button',{name:'Retirar filtro Gasóleo'}).click();
-    await expect(summary).toHaveText('Disponível');
+    await expect(summary).toHaveCount(0);
+    await expect(activeStatus).toHaveText('Disponíveis');
     await expect(toggle).toBeFocused();
     await toggle.click();
     const ranges = page.locator('.range-toggle');
@@ -3347,19 +3417,22 @@ test('real CRM inventory shows drafts above filtered stock and aligns the trade-
   try {
     const page = await context.newPage();
     await page.goto(origin + '/viaturas');
-    const draftsHeading = page.getByRole('heading', { name: 'Rascunhos', exact: true });
+    const draftsHeading = page.getByRole('heading', { name: 'Rascunho', exact: true });
     await expect(draftsHeading).toBeVisible();
+    await expect(page.locator('.topbar').getByRole('button', { name: 'Alertas', exact:true })).toContainText('1',{timeout:30000});
+    await page.getByRole('button',{name:'Mostrar rascunhos'}).click();
     await expect(page.getByRole('link', { name: 'Completar ficha', exact: true })).toBeVisible();
     await expect(page.locator('.topbar').getByRole('button', { name: 'Alertas', exact: true }))
       .toContainText('1', { timeout: 30000 });
-    await page.getByRole('button', { name: 'Reservado', exact: true }).click();
+    await page.getByRole('button', { name: 'Reservadas', exact: true }).click();
     await expect(page).toHaveURL(origin + '/viaturas?status=RESERVED');
     await expect(draftsHeading).toBeVisible({ timeout: 15000 });
-    await page.getByRole('button', { name: 'Rascunho', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Outros estados' }).selectOption('DRAFT');
     await expect(page).toHaveURL(origin + '/viaturas?status=DRAFT');
     await expect(page.locator('table.crm-table tbody tr')).toHaveCount(1);
     await expect(draftsHeading).toHaveCount(0);
-    await page.getByRole('button', { name: 'Disponível', exact: true }).click();
+    await page.getByRole('button', { name: 'Disponíveis', exact: true }).click();
+    await page.getByRole('button',{name:'Mostrar rascunhos'}).click();
     await expect(draftsHeading).toBeVisible();
     const icon = { name: 'Retoma', exact: true };
     const rows = page.locator('table.crm-table tbody tr');
@@ -3403,7 +3476,7 @@ for (const width of [320, 390]) {
       try {
         const page = await context.newPage();
         await page.goto(origin + '/viaturas', { waitUntil: 'commit', timeout: 60000 });
-        await expect(page.getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
+        await expect(page.locator('.list-count .count-slot').getByText('25 viaturas encontradas')).toBeVisible({ timeout: 60000 });
         await expect(
           page.locator('.topbar').getByRole('button', { name: 'Alertas', exact: true }),
         ).toContainText('1', { timeout: 30000 });
@@ -3508,7 +3581,7 @@ test(
       console.log('Edit history samples', JSON.stringify(results));
 
       await page.goto(origin + '/viaturas');
-      await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible();
+      await expect(page.locator('.list-count .count-slot').getByText('25 viaturas encontradas')).toBeVisible();
       const task = page.locator('.qt-panel.is-mobile');
       const addTask = page.getByRole('button', { name: 'Nova tarefa rápida' });
       const search = page.getByRole('button', { name: 'Pesquisar', exact: true });
@@ -3518,9 +3591,10 @@ test(
         'border-radius',
         '50%',
       );
-      const addVehicle = page.locator('.tb-add-icon');
+      const addVehicle = page.getByRole('button',{name:'Criar',exact:true});
       await expect(addVehicle).toHaveCSS('height', '44px');
       await expect(search).toHaveCSS('height', '44px');
+      await addVehicle.tap();
       await addTask.tap();
       await expect(task).toBeInViewport();
       await task.getByRole('button', { name: 'Fechar', exact: true }).tap();
@@ -3587,6 +3661,7 @@ test(
         visualViewport.dispatchEvent(new Event('resize'));
       });
       await page.keyboard.press('Escape');
+      await addVehicle.tap();
       await addTask.tap();
       await expect(task).toBeInViewport();
       await page.keyboard.press('Control+k');
@@ -3624,6 +3699,7 @@ test('one browser Back leaves new vehicle creation and preserves Forward and the
         };
         return history.length;
       });
+      await page.locator('.topbar').getByRole('button',{name:'Criar',exact:true}).click();
       await page.locator('.topbar').getByRole('link', { name: 'Adicionar viatura', exact: true }).click();
       await expect(page).toHaveURL(creation);
       const model = page.locator('input[name="model"]');
@@ -3681,10 +3757,13 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
   try {
     const page = await context.newPage();
     await page.goto(origin + '/viaturas', { waitUntil: 'commit', timeout: 60000 });
-    await expect(page.locator('.list-count .count-slot').getByText('25 no inventário')).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('.list-count .count-slot').getByText('25 viaturas encontradas')).toBeVisible({ timeout: 60000 });
     await expect(page.locator('.tb-theme button')).toHaveCSS('border-radius', '50%');
     await expect(page.locator('.tb-theme button')).toHaveCSS('height', '44px');
-    await expect(page.locator('.tb-add-label')).toHaveCSS('height', '44px');
+    await expect(page.locator('.topbar').getByRole('button', { name: 'Alertas', exact:true })).toContainText('1',{timeout:30000});
+    const create=page.getByRole('button',{name:'Criar',exact:true});
+    await expect(create).toHaveCSS('height', '44px');
+    await create.click();
     await page.getByRole('link', { name: 'Adicionar viatura', exact: true }).last().click();
     await expect(page).toHaveURL(/\/viaturas\/nova$/);
     const mileage = page.locator('input[name="mileage"]');
@@ -3697,6 +3776,7 @@ test('real CRM create, draft and edit numeric forms', { timeout: 120000 }, async
     await mileage.hover();
     await page.mouse.wheel(0, 100);
     await expect(mileage).toHaveValue('120\u00a0500');
+    await page.locator('button.optional').click();
     const engine = page.locator('input[name="engineCc"]');
     const doors = page.locator('input[name="doors"]');
     await expect(page.locator('label').filter({ has: engine })).toContainText('cm³');
