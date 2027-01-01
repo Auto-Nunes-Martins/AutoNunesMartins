@@ -121,6 +121,7 @@ const vehicle = {
 let vite, backend, browser, origin, created;
 let campaignFixture = { revision: null, items: [] };
 let campaignReplaceBlocked = false;
+let profileUnavailable = false;
 const campaignAdditions = [];
 const writes = [];
 let mobileEditVehicle;
@@ -185,6 +186,8 @@ before(async () => {
       firstTaskState = status;
       return reply({status});
     }
+    if (url.pathname === '/api/me' && profileUnavailable)
+      return reply({ error: 'PRIVATE service error' }, 503);
     if (url.pathname === '/api/me')
       return reply({
         access: {createVehicle:true,editCatalog:true,socialPublishing:true,dashboard:dashboardExample==='personal'?'personal':'full'},
@@ -427,7 +430,7 @@ before(async () => {
   process.env.PUBLIC_BACKEND_URL = process.env.INTERNAL_BACKEND_URL =
     'http://127.0.0.1:' + backend.address().port;
   process.env.PUBLIC_WEBSITE_URL = 'https://website.fixture';
-  process.env.CRM_BASE_PATH = '';
+  process.env.CRM_BASE_PATH = process.env.CRM_FIXTURE_BASE === '/crm' ? '/crm' : '';
 
   const root = path.join(crm, '.svelte-kit');
   await mkdir(root, { recursive: true });
@@ -545,6 +548,49 @@ async function scrollGesture(page, direction) {
   await type('touchEnd');
   await cdp.detach();
 }
+
+test('real CRM profile retry works without a second sign-in', { timeout: 90000 }, async () => {
+  const context = await openSession(390);
+  try {
+    const page = await context.newPage();
+    const base = process.env.CRM_BASE_PATH;
+    const target = base + '/site/campanhas';
+    profileUnavailable = true;
+    if (base) {
+      // The public root is served by a separate app on Vercel.
+      await page.route(origin + '/', (route) =>
+        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><h1>Site p&uacute;blico</h1>' }),
+      );
+      const dashboard = await page.goto(origin + base + '/dashboard', {
+        timeout: 60000,
+        waitUntil: 'domcontentloaded',
+      });
+      assert.equal(dashboard.status(), 503);
+      await page.locator('#svelte-announcer').waitFor({ state: 'attached' });
+      await expect(page.getByText(/CRM-API-503/)).toBeVisible();
+      await page.getByRole('link', { name: 'Voltar ao site' }).click();
+      await expect(page.getByRole('heading', { name: 'Site público' })).toBeVisible();
+    }
+    const response = await page.goto(origin + target, {
+      timeout: 60000,
+      waitUntil: 'domcontentloaded',
+    });
+    assert.equal(response.status(), 503);
+    await page.locator('#svelte-announcer').waitFor({ state: 'attached' });
+    await expect(page.getByText(/CRM-API-503/)).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('PRIVATE');
+    const retry = page.getByRole('link', { name: 'Tentar novamente' });
+    await expect(retry).toHaveAttribute('href', target);
+    if (base) await expect(page.getByRole('link', { name: 'Voltar ao site' })).toHaveAttribute('href', '/');
+    profileUnavailable = false;
+    await retry.click();
+    await expect(page.getByRole('region', { name: 'Viaturas em campanha' })).toBeVisible({ timeout: 30000 });
+    await expect(page).toHaveURL(origin + target);
+  } finally {
+    profileUnavailable = false;
+    await context.close();
+  }
+});
 
 for (const width of [1366, 390]) {
   test(

@@ -19,6 +19,7 @@ import { load as detailLoad } from '../../routes/(app)/viaturas/[id]/+page.serve
 import { load as layoutLoad } from '../../routes/(app)/+layout.server';
 import { load as editLoad } from '../../routes/(app)/viaturas/[id]/editar/+page.server';
 import { load as draftLoad } from '../../routes/(app)/viaturas/nova/+page.server';
+const profile = {user:{id:'user', clerkId:'user',role:'ADMIN'},access:{createVehicle:true, editCatalog:false, socialPublishing:false, dashboard:'full'}};
 const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}, access:{socialPublishing:true, editCatalog:true}}) } as any;
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -146,7 +147,7 @@ describe('CRM load latency boundaries', () => {
     expect(mocks.api).toHaveBeenCalledWith(event,'/api/vehicles/car/facebook');
   });
   it('starts both badge reads before /me resolves and preserves a successful badge on partial failure', async () => {
-    const me = deferred<{ user: { id: string } }>();
+    const me = deferred<typeof profile>();
     mocks.api.mockImplementation((_event: unknown, path: string) => {
       if (path === '/api/me') return me.promise;
       if (path === '/api/vehicles/stats') return Promise.resolve({ active: 12 });
@@ -154,7 +155,7 @@ describe('CRM load latency boundaries', () => {
     });
     const pending = layoutLoad(event);
     expect(mocks.api).toHaveBeenCalledTimes(3);
-    me.resolve({ user: { id: 'user' } });
+    me.resolve(profile);
     expect(await pending).toMatchObject({
       currentUser: { id: 'user' },
       vehicleStats: { active: 12 },
@@ -166,7 +167,7 @@ describe('CRM load latency boundaries', () => {
     async (status) => {
       mocks.api.mockImplementation((_event: unknown, path: string) =>
         path === '/api/me'
-          ? Promise.resolve({ user: { id: 'user' } })
+          ? Promise.resolve(profile)
           : Promise.reject(new ApiError(status, null)),
       );
       await expect(layoutLoad(event)).rejects.toMatchObject({ status });

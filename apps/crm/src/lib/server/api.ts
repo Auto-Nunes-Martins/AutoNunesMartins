@@ -7,6 +7,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly body: unknown,
     message?: string,
+    public readonly source: 'api' | 'session' | 'binding' | 'redirect' | 'database' = 'api',
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -60,7 +61,12 @@ export async function apiFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  const token = await getApiToken(event);
+  const readToken = (force = false) =>
+    getApiToken(event, force).catch(() => {
+      // SDK errors can contain private session details. Only retain the failed step.
+      throw new ApiError(503, null, apiErrorMessage(503), 'session');
+    });
+  const token = await readToken();
   if (!token) return Response.json({ error: apiErrorMessage(401) }, { status: 401 });
 
   const headers = new Headers(init.headers);
@@ -71,7 +77,10 @@ export async function apiFetch(
     headers.set('content-type', 'application/json');
   }
 
-  const url = `${env.INTERNAL_BACKEND_URL || PUBLIC_BACKEND_URL}${path}`;
+  const backend = env.INTERNAL_BACKEND_URL || PUBLIC_BACKEND_URL;
+  // A missing binding must not send a bearer token back through the website.
+  if (!backend) throw new ApiError(503, null, apiErrorMessage(503), 'binding');
+  const url = backend.replace(/\/+$/, '') + path;
   const send = () =>
     event.fetch(url, {
       ...init,
@@ -84,7 +93,7 @@ export async function apiFetch(
   // A JWT can expire between the CRM and the API. Retry a read once using
   // Clerk, but never replay a mutation or a streamed upload.
   if (response.status === 401 && ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())) {
-    const freshToken = await getApiToken(event, true);
+    const freshToken = await readToken(true);
     if (freshToken && freshToken !== token) {
       // This response is being replaced. Release its unread body before retrying.
       await response.body?.cancel().catch(() => {});
@@ -110,7 +119,19 @@ export async function apiJson<T>(
       /* Non-JSON errors still retain their HTTP status. */
     }
     const status = res.status >= 400 ? res.status : 502;
-    throw new ApiError(status, body, apiErrorMessage(status));
+    if (
+      path === '/api/me' &&
+      res.status >= 500 &&
+      res.headers.get('x-crm-profile-source') === 'database'
+    ) {
+      throw new ApiError(status, null, apiErrorMessage(status), 'database');
+    }
+    throw new ApiError(
+      status,
+      body,
+      apiErrorMessage(status),
+      res.status < 400 ? 'redirect' : 'api',
+    );
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

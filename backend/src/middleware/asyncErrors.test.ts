@@ -55,7 +55,7 @@ beforeAll(async () => {
   app.use('/contact', contactErrorHandler);
   app.use(express.json({ limit: '128b' }));
   app.get('/clerk', clerkMiddleware);
-  app.get('/me', requireUser, (req, res) => res.json({ user: req.user }));
+  app.get(['/me', '/api/me'], requireUser, (req, res) => res.json({ user: req.user }));
   app.use('/tasks', tasksRouter);
   app.use('/customers', customersRouter);
   app.use('/users', usersRouter);
@@ -188,6 +188,17 @@ describe('Express 4 async failures', () => {
     expect(mocks.logger.error).toHaveBeenCalledTimes(1);
     expect((await fetch(`${base}/health`)).status).toBe(200);
     expect((await fetch(`${base}/me`)).status).toBe(200);
+  });
+  it('distinguishes Prisma failures only on the private profile read without exposing details', async () => {
+    const err = Object.assign(new Error('PRIVATE database host'), {
+      name: 'PrismaClientInitializationError',
+    });
+    mocks.user.findUnique.mockRejectedValue(err);
+    const profile = await fetch(base + '/api/me');
+    expect(profile.status).toBe(500);
+    expect(profile.headers.get('x-crm-profile-source')).toBe('database');
+    expect(await profile.json()).toEqual({ error: 'Internal server error' });
+    expect((await fetch(base + '/me')).headers.has('x-crm-profile-source')).toBe(false);
   });
   it('forwards provisioning and Clerk middleware failures', async () => {
     mocks.user.findUnique.mockResolvedValue(null);
