@@ -1,3 +1,4 @@
+import { supportsAppointments } from '../../lib/data/taskAppointment.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
 import { prisma } from '../../db.js';
@@ -24,6 +25,7 @@ const router = Router();
  */
 interface TaskStatsPayload {
   mineActive: number;
+  appointments: boolean;
 }
 
 const TTL_MS = 60_000;
@@ -40,13 +42,16 @@ router.get(
     const cacheKey = `dashboard:taskStats:${actorId}`;
 
     const payload = await cache.wrap<TaskStatsPayload>(cacheKey, TTL_MS, async () => {
-      const mineActive = await prisma.task.count({
-        where: {
-          status: { not: 'DONE' },
-          OR: [{ assigneeId: actorId }, { assigneeId: null }],
-        },
-      });
-      return { mineActive };
+      const [mineActive, appointments] = await Promise.all([
+        prisma.task.count({
+          where: {
+            status: { not: 'DONE' },
+            OR: [{ assigneeId: actorId }, { assigneeId: null }],
+          },
+        }),
+        supportsAppointments(prisma),
+      ]);
+      return { mineActive, appointments };
     });
 
     res.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
