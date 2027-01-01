@@ -221,8 +221,8 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     app.use('/api/tasks', tasks);
     app.use('/api/sales', sales);
     app.use(errorHandler);
-    await new Promise<void>((resolve) => {
-      server = app.listen(0, '127.0.0.1', resolve);
+    await new Promise<void>((resolve, reject) => {
+      server = app.listen(0, '127.0.0.1', (err) => (err ? reject(err) : resolve()));
     });
     origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   }, 20000);
@@ -1054,6 +1054,56 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     const list = await get<OpportunityList>(path);
     expect(list.total).toBe(29);
     expect(list.items[0]?.id).toBe(request.id);
+    expect(list).not.toHaveProperty('preview');
+
+    // Opening the queue previews the correct record without claiming it or reading
+    // external mail. It must not project notes or an earlier subject onto a new item.
+    await prisma.opportunityEvent.createMany({
+      data: [
+        {
+          opportunityId: request.id,
+          kind: 'WEB',
+          body: 'Pretendo uma retoma.',
+          createdAt: new Date('2020-06-01T10:00:00Z'),
+        },
+        {
+          opportunityId: request.id,
+          kind: 'NOTE',
+          body: 'Interno',
+          createdAt: new Date('2020-06-01T11:00:00Z'),
+        },
+      ],
+    });
+    const withPreview = await get<OpportunityList>(path + '&preview=1');
+    expect(withPreview.preview).toEqual({
+      id: request.id,
+      customer: null,
+      message: {
+        channel: 'website',
+        excerpt: 'Pretendo uma retoma.',
+        receivedAt: '2020-06-01T10:00:00.000Z',
+      },
+    });
+    const recent = await get<OpportunityList>(path + '&order=recent&preview=1');
+    expect(recent.preview?.id).toBe(recent.items[0]?.id);
+    expect(recent.preview?.message).toBeNull();
+    expect((await get<OpportunityList>(path + '&page=8&preview=1')).preview).toBeUndefined();
+    await prisma.opportunityEvent.create({
+      data: {
+        opportunityId: request.id,
+        kind: 'INBOUND_EMAIL',
+        body: 'Não expor',
+        createdAt: new Date('2020-06-01T12:00:00Z'),
+      },
+    });
+    const email = await get<OpportunityList>(path + '&preview=1');
+    expect(email.preview?.message).toEqual({
+      channel: 'email',
+      excerpt: null,
+      receivedAt: '2020-06-01T12:00:00.000Z',
+    });
+    expect(await prisma.opportunity.findUnique({ where: { id: request.id } })).toEqual(request);
+    expect(await prisma.opportunityEvent.count({ where: { opportunityId: request.id } })).toBe(3);
     expect(
       (await get<OpportunityList>(path + '&order=recent')).items.map((r) => r.id),
     ).not.toContain(request.id);

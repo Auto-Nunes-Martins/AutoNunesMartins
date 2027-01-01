@@ -264,6 +264,40 @@ function stockInfo(car: Stock | null, photos: Map<string, string | null>) {
     photo: photos.get(vehiclePrincipalPath(car) ?? '') ?? null,
   };
 }
+// The preview belongs to the first row in this exact queue snapshot. No
+// attachment, remote inbox read, private note or task data is fetched here.
+async function firstRequest(tx: Prisma.TransactionClient, id: string) {
+  const row = await tx.opportunity.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      state: true,
+      customer: { select: { name: true, phone: true } },
+      events: {
+        take: 1,
+        where: { kind: { in: ['WEB', 'INBOUND_EMAIL'] } },
+        orderBy: newestFirst,
+        select: { kind: true, body: true, createdAt: true, inboxId: true },
+      },
+    },
+  });
+  if (!row) return;
+  const message = row.events[0];
+  const web = message?.kind === 'WEB' && !message.inboxId;
+  const body = web ? message.body?.trim() : null;
+  return {
+    id: row.id,
+    customer: row.state === 'OPEN' && row.customer?.phone ? row.customer : null,
+    message: message
+      ? {
+          receivedAt: message.createdAt,
+          channel: web ? ('website' as const) : ('email' as const),
+          excerpt: body ? (body.length > 420 ? body.slice(0, 419).trimEnd() + '…' : body) : null,
+        }
+      : null,
+  };
+}
+
 export async function listOpportunities(
   db: PrismaClient,
   actorId: string,
@@ -273,9 +307,10 @@ export async function listOpportunities(
   order: 'priority' | 'recent' = 'priority',
   owner?: string,
   pageSize = 25,
+  includePreview = false,
 ) {
   const date = today();
-  const { total, rows, workload } = await db.$transaction(
+  const { total, rows, workload, preview } = await db.$transaction(
     async (tx) => {
       const [result] = await tx.$queryRaw<{ total: number; ids: string[] }[]>(
         queuePage(actorId, filter, q, order, owner, date, page, pageSize),
@@ -300,12 +335,14 @@ export async function listOpportunities(
     WHERE o."state" = 'OPEN'
    `
           )[0];
-      return { total: result?.total ?? 0, rows, workload };
+      const preview = includePreview && rows[0] ? await firstRequest(tx, rows[0].id) : undefined;
+      return { total: result?.total ?? 0, rows, workload, preview };
     },
     { isolationLevel: 'RepeatableRead' },
   );
   const photos = await photosFor(rows);
   return {
+    ...(preview && { preview }),
     items: rows.map((row) => ({
       ...summary(row, date, actorId),
       stock: stockInfo(row.vehicle, photos),

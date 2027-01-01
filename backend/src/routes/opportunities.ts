@@ -63,7 +63,17 @@ export function createOpportunityRouter(
       if (!data.success) throw new OpportunityError(400, 'Filtro inválido.');
       const { filter, page, q, order, owner } = data.data;
       const [list, mailbox] = await Promise.all([
-        listOpportunities(prisma, req.user!.id, filter, page, q, order, owner),
+        listOpportunities(
+          prisma,
+          req.user!.id,
+          filter,
+          page,
+          q,
+          order,
+          owner,
+          undefined,
+          req.query.preview === '1',
+        ),
         mail.inbox ? mailboxStatus(prisma, mail.inbox.id) : undefined,
       ]);
       res.json({ ...list, mailbox });

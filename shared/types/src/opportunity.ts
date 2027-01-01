@@ -164,7 +164,14 @@ export interface OpportunityWorkload {
   unassigned: number;
   late: number;
 }
+export interface OpportunityPreview {
+  id: string;
+  /** A local website message only. Opening an email conversation is explicit. */
+  message: { receivedAt: string; excerpt: string | null; channel: 'website' | 'email' } | null;
+  customer: { name: string; phone: string | null } | null;
+}
 export interface OpportunityList {
+  preview?: OpportunityPreview;
   /** Team totals across all pages, independent of the selected queue. Omitted on search. */
   workload?: OpportunityWorkload;
   items: OpportunitySummary[];
