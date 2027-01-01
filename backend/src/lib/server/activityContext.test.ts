@@ -78,13 +78,36 @@ it('resolves recorded and older vehicle expenses without linking operational exp
     select: { id: true, vehicleId: true },
   });
   expect(findVehicles).toHaveBeenCalledOnce();
-  expect(findVehicles).toHaveBeenCalledWith(expect.objectContaining({
-    where: { id: { in: ['car', 'removed-car'] } },
-  }));
+  expect(findVehicles).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { id: { in: ['car', 'removed-car'] } },
+    }),
+  );
   expect(context[0]).toEqual({ relatedVehicleId: 'car', entityAvailable: true });
   expect(context[1]).toEqual(context[0]);
   expect(context[2]?.relatedVehicleId).toBeUndefined();
   expect(context[3]).toMatchObject({ entityAvailable: false });
   expect(context[3]?.relatedVehicleId).toBeUndefined();
   expect(context[4]?.relatedVehicleId).toBeUndefined();
+});
+
+it('keeps historical campaign summaries separate from vehicle links, with no duplicated identification', async () => {
+  const findMany = vi.fn().mockResolvedValue([{ id: 'car', brand: 'Updated', model: 'New' }]);
+  const [legacy, recorded] = await contextualActivity({ vehicle: { findMany } } as never, [
+    { ...event, entityId: 'publicVehicleCampaigns', metadata: { count: 4 } },
+    {
+      ...event,
+      message: 'Iniciou uma campanha para BMW 320d · 2021',
+      metadata: {
+        setting: 'publicVehicleCampaigns',
+        vehicle: { brand: 'BMW', model: '320d', year: 2021 },
+      },
+    },
+  ]);
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { id: { in: ['car'] } } }),
+  );
+  expect(legacy).toEqual({ semanticAction: 'vehicle-campaign' });
+  expect(recorded).toMatchObject({ semanticAction: 'vehicle-campaign', entityAvailable: true });
+  expect(recorded?.entityContext).toBeUndefined();
 });

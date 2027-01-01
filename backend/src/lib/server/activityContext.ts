@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { licensePlatePtSchema } from '@anm/types';
+import { campaignKey } from '../data/campaignPricing.js';
 type Event = {
   type: string;
   entityType: string;
@@ -28,6 +29,7 @@ export function activityAction(row: Event): string | undefined {
   if (row.type !== 'VEHICLE_UPDATED') return;
   if (typeof meta.webPublished === 'boolean')
     return meta.webPublished ? 'website-enabled' : 'website-disabled';
+  if (row.entityId === campaignKey || meta.setting === campaignKey) return 'vehicle-campaign';
   if (row.entityId === 'homepageHighlights' || meta.setting === 'homepageHighlights')
     return 'homepage-highlights';
   if (meta.setting === 'featuredVehicleId')
@@ -60,7 +62,7 @@ export async function contextualActivity(
   const targets = rows.map((row, index) => {
     const expense = expenses[index];
     if (expense) return expense.vehicleId || expenseVehicles.get(expense.id);
-    if (row.entityType === 'vehicle' && !['homepageHighlights', '-'].includes(row.entityId)) {
+    if (row.entityType === 'vehicle' && !['homepageHighlights', campaignKey, '-'].includes(row.entityId)) {
       return row.entityId;
     }
   });

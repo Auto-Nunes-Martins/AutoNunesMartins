@@ -296,7 +296,9 @@
             use:enhance={({ formData, cancel }) => {
               if (busy || !changed) return cancel();
               const newDrafts = drafts.filter((draft) => !draft.saved);
+              // Replace the list when expired rows still occupy saved slots.
               const adding =
+                !data.editor?.hasExpired &&
                 newDrafts.length === 1 &&
                 drafts.length === (data.editor?.items.length ?? 0) + 1 &&
                 data.editor?.items.every((item, index) => drafts[index]?.id === item.vehicleId) &&

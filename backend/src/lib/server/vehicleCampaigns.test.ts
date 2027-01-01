@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   campaignAddition,
   campaignInput,
@@ -77,10 +77,19 @@ describe('public campaigns', () => {
     const { db, tx, setting } = fixture(false);
     tx.vehicle.findMany.mockResolvedValue([car, { ...car, id: 'second' }]);
     const second = { ...offer, vehicleId: 'second', price: '20000.00' };
-    const { revision } = await saveCampaigns(db, { revision: null, items: [offer, second] }, 'admin');
+    const { revision } = await saveCampaigns(
+      db,
+      { revision: null, items: [offer, second] },
+      'admin',
+    );
     const original = setting().items;
     await saveCampaigns(db, { revision, items: [second, offer] }, 'admin');
     expect(setting().items).toEqual([original[1], original[0]]);
+    expect(tx.activityLog.create).toHaveBeenCalledTimes(2);
+    expect(tx.activityLog.create.mock.calls.map(([event]) => event.data.entityId)).toEqual([
+      car.id,
+      'second',
+    ]);
   });
 
   it('always compares 5000 then 4000 with the current base of 8450, never with a previous campaign', async () => {
@@ -303,5 +312,162 @@ describe('single campaign addition', () => {
     const limited = fixture(true, full);
     await expect(addCampaign(limited.db, addition, 'admin')).rejects.toThrow(/limite/);
     expect(limited.storedValue()).toEqual(full);
+  });
+});
+
+describe('manual campaign activity', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('records who started, edited and stopped a promotion on the actual vehicle, with the original deadline', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-01T10:30:00Z'));
+    const { db, tx } = fixture(false);
+    const log = tx.activityLog.create;
+    const created = await addCampaign(db, { revision: null, item: offer }, 'first');
+    const start = log.mock.calls[0]![0].data;
+    expect(start).toMatchObject({
+      actorId: 'first',
+      type: 'VEHICLE_UPDATED',
+      entityType: 'vehicle',
+      entityId: car.id,
+      metadata: {
+        setting: 'publicVehicleCampaigns',
+        action: 'started',
+        before: null,
+        vehicle: {
+          brand: car.brand,
+          model: car.model,
+          year: car.year,
+          licensePlate: car.licensePlate,
+        },
+        after: {
+          price: offer.price,
+          durationDays: 7,
+          startsAt: '2026-07-01T10:30:00.000Z',
+          endsAt: '2026-07-08T10:30:00.000Z',
+        },
+      },
+    });
+    expect(start.message).toMatch(/BMW 320d · AA-01-AA.*21\s900\s€.*7 dias.*08\/07\/2026.*11:30/);
+    vi.setSystemTime(new Date('2026-07-02T10:30:00Z'));
+    const modified = { ...offer, price: '20500.00', durationDays: 10 };
+    const edited = await saveCampaigns(
+      db,
+      { revision: created.revision, items: [modified] },
+      'second',
+    );
+    const edit = log.mock.calls[1]![0].data;
+    expect(edit).toMatchObject({
+      actorId: 'second',
+      entityId: car.id,
+      metadata: {
+        action: 'updated',
+        before: start.metadata.after,
+        after: {
+          price: '20500.00',
+          durationDays: 10,
+          startsAt: start.metadata.after.startsAt,
+          endsAt: '2026-07-11T10:30:00.000Z',
+        },
+      },
+    });
+    expect(edit.message).toMatch(/21\s900\s€ para 20\s500\s€.*7 dias para 10 dias.*11\/07\/2026/);
+    const again = await saveCampaigns(
+      db,
+      { revision: edited.revision, items: [modified] },
+      'second',
+    );
+    expect(log).toHaveBeenCalledTimes(2);
+    await saveCampaigns(db, { revision: again.revision, items: [] }, 'last');
+    const removed = log.mock.calls[2]![0].data;
+    expect(removed).toMatchObject({
+      actorId: 'last',
+      entityId: car.id,
+      metadata: { action: 'removed', before: edit.metadata.after, after: null },
+    });
+    expect(removed.message).toMatch(/Retirou BMW 320d.*fim previsto.*11\/07\/2026/);
+    expect(log).toHaveBeenCalledTimes(3);
+  });
+
+  it('distinguishes a duration-only adjustment from a price-only adjustment', async () => {
+    const { db, tx } = fixture(false);
+    const first = await saveCampaigns(
+      db,
+      { revision: null, items: [{ ...offer, durationDays: 1 }] },
+      'admin',
+    );
+    const second = await saveCampaigns(db, { revision: first.revision, items: [offer] }, 'admin');
+    await saveCampaigns(
+      db,
+      { revision: second.revision, items: [{ ...offer, price: '20999.50' }] },
+      'admin',
+    );
+    const text = tx.activityLog.create.mock.calls.map(([event]) => event.data.message);
+    expect(text[0]).toContain('por 1 dia,');
+    expect(text[1]).toContain('de 1 dia para 7 dias');
+    expect(text[1]).not.toContain('€');
+    expect(text[2]).toMatch(/21\s900\s€ para 20\s999,50\s€/);
+    expect(text[2]).not.toContain('dias');
+  });
+
+  it('never restarts an unchanged offer that expired while the editor was open', async () => {
+    vi.useFakeTimers();
+    const { db, tx } = fixture(false);
+    const { revision } = await addCampaign(db, { revision: null, item: offer }, 'admin');
+    vi.setSystemTime(Date.now() + 7 * 86400000);
+    await expect(
+      saveCampaigns(db, { revision, items: [{ ...offer, recheck: false }] }, 'admin'),
+    ).rejects.toThrow(CampaignConflict);
+    expect(tx.appSetting.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores all four expired entries on a new save, including a new offer for the same car', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-30T20:30:00Z'));
+    const revision = randomUUID();
+    const expired = {
+      ...offer,
+      durationDays: 15,
+      referencePrice: null,
+      applied: true,
+      startsAt: '2026-12-15T20:30:00.000Z',
+      endsAt: '2026-12-30T20:30:00.000Z',
+    };
+    const { db, tx, setting } = fixture(false, {
+      revision,
+      items: [expired, ...['b', 'c', 'd'].map((vehicleId) => ({ ...expired, vehicleId }))],
+    });
+    expect(await readCampaignEditor(db)).toMatchObject({ items: [], hasExpired: true });
+    expect(tx.activityLog.create).not.toHaveBeenCalled();
+    await saveCampaigns(db, { revision, items: [offer] }, 'admin');
+    expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
+    expect(tx.activityLog.create.mock.calls[0]![0].data.metadata).toMatchObject({
+      action: 'started',
+      before: null,
+    });
+    expect(setting().items).toHaveLength(1);
+    expect((await readCampaignEditor(db)).hasExpired).toBe(false);
+  });
+
+  it('does not record another removal after a sale, or on a rejected save', async () => {
+    const { db, tx } = fixture(false);
+    const { revision } = await addCampaign(db, { revision: null, item: offer }, 'admin');
+    await expect(saveCampaigns(db, { revision: null, items: [] }, 'admin')).rejects.toThrow(
+      CampaignConflict,
+    );
+    tx.vehicle.findMany.mockResolvedValue([]);
+    await saveCampaigns(db, { revision, items: [] }, 'admin');
+    expect(tx.vehicle.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { in: [car.id] },
+          soldDate: null,
+          sale: { is: null },
+          status: { in: ['AVAILABLE', 'RESERVED'] },
+        }),
+      }),
+    );
+    expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
   });
 });

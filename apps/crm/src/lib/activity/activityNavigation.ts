@@ -9,6 +9,8 @@ export function activityHref(row: {
   relatedVehicleId?: string;
   semanticAction?: string;
 }): string | null {
+  if (row.semanticAction === 'vehicle-campaign' && row.entityId === 'publicVehicleCampaigns')
+    return crmPath('/site/campanhas');
   if (row.semanticAction === 'homepage-highlights') return crmPath('/site/destaques');
   if (row.semanticAction?.startsWith('dashboard-highlight-')) return crmPath('/dashboard');
   if (row.entityAvailable === false) return null;

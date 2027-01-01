@@ -969,6 +969,24 @@ for (const width of [1366, 390]) {
         await save.click();
         await expect(campaigns.getByRole('status')).toContainText('Campanhas guardadas.');
         assert.equal(campaignFixture.items[0].applied, true);
+
+        // The editor hides expired rows, but those rows still fill the append-only endpoint.
+        campaignFixture = { revision: 'expired', hasExpired: true, items: [] };
+        await page.reload();
+        await expect(campaigns.getByText('Nenhuma campanha selecionada.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Alertas', exact: true })).toContainText(
+          '1',
+          { timeout: 30000 },
+        );
+        const previousAdditions = campaignAdditions.length;
+        await add.click();
+        await price.fill('22000,00');
+        await save.click();
+        await expect(campaigns.getByRole('status')).toContainText('Campanhas guardadas.');
+        assert.equal(campaignAdditions.length, previousAdditions);
+        assert.equal(campaignFixture.items.length, 1);
+        assert.equal(campaignFixture.items[0].vehicleId, vehicleId);
+        assert.equal(campaignFixture.items[0].price, '22000.00');
       } finally {
         campaignReplaceBlocked = false;
         await context.close();
