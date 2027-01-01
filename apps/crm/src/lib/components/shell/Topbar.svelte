@@ -401,7 +401,7 @@
           <span
             data-location-label class="text-[15px] text-[var(--color-text)] font-semibold truncate"
           >
-            {pageTitle === 'Oportunidades' ? 'Pedidos' : pageTitle === 'Equipa e acessos'?'Equipa':pageTitle==='Guia de Fluxo'?'Guia':pageTitle}
+            {#if pageTitle === 'Oportunidades'}<span class="md:hidden">Pedidos</span><span class="hidden md:inline">Oportunidades</span>{:else}{pageTitle === 'Equipa e acessos'?'Equipa':pageTitle==='Guia de Fluxo'?'Guia':pageTitle}{/if}
           </span>
         </div>
       {/if}

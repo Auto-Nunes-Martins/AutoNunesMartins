@@ -511,6 +511,22 @@
       font-size: 17px;
     }
   }
+  @container queue (min-width:555px) and (max-width:870px) {
+    .first .queue-item {
+      grid-template-columns:clamp(128px,23cqi,186px) minmax(0,1fr) auto;
+      grid-template-areas:'photo name arrow' 'photo step arrow' 'photo owner arrow';
+      padding:14px 0;
+      gap:6px 16px;
+    }
+    .first .picture{align-self:center;margin:0}
+    .first .person strong{font-size:clamp(22px,3.8cqi,28px)}
+    .first .step{padding:0}
+    .first .direction{grid-area:arrow;justify-self:end}
+    .quick.first{padding-bottom:0}
+    .quick.first .queue-item{padding-inline-end:115px}
+    .quick.first .who{padding-right:0}
+    .quick.first .shortcut{top:50%;bottom:auto;translate:0 -50%}
+  }
   @container queue (max-width:335px) {
     .queue-item:not(.letter) {
       grid-template-columns: 58px minmax(0, 1fr) auto;

@@ -9,6 +9,7 @@
     CircleAlert,
     RefreshCw,
     Search,
+    Settings,
     SlidersHorizontal,
     X,
   } from 'lucide-svelte';
@@ -398,10 +399,10 @@
     <a
       class="icon settings"
       aria-label="Definições"
-      title="Definições"
+      title="Definições de distribuição dos pedidos"
       href={crmPath('/definicoes/oportunidades')}
     >
-      <SlidersHorizontal size={17} aria-hidden="true" /><span>Definições</span>
+      <Settings size={17} aria-hidden="true" /><span>Definições</span>
     </a>
   {/if}
 {/snippet}
@@ -457,7 +458,7 @@
             onclick={toggleFilters}
             aria-expanded={refining}
             aria-controls="refinements"
-            aria-label="Pesquisar e filtrar oportunidades"
+            aria-label="Pesquisar e filtrar oportunidades" title="Pesquisar e filtrar oportunidades"
           >
             <SlidersHorizontal size={17} /><span>Procurar e filtrar</span>
           </button>
@@ -1357,9 +1358,7 @@
     max-width: 100%;
     font-size: 14px;
   }
-  @container queue (min-width:740px) {
-    .filter-line select{width:auto;max-width:23%;padding-inline-end:34px}
-  }
+
   .config-link {
     display: none !important;
   }
@@ -1408,6 +1407,15 @@
     .filter-line select {
       width: calc(50% - 5px);
     }
+  }
+  @container queue (min-width:634px) {
+    .work-tools .settings span,.refine-toggle span{display:inline}
+    .filter-line .search{flex:1 1 190px;min-width:166px}
+    .filter-line select{flex:1 1 154px;min-width:144px;width:auto;max-width:24%;padding-inline-end:31px}
+  }
+  @container queue (min-width:634px) and (max-width:870px){
+    .work-head{margin-bottom:6px}
+    .work-total{display:none}
   }
   @media (max-width: 767px) {
     .workspace:not(.reading) {
