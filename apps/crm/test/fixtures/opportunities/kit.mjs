@@ -6,6 +6,9 @@ export const browser = true;
 const current = { url: new URL(location.href), data: { currentUser: users[0] } };
 export const navigating = { to: null };
 export const page = Object.assign(readable(current), current);
+// Static fixture. The real SvelteKit suite covers transition hooks and scroll.
+export const onNavigate = () => {};
+export const afterNavigate = () => {};
 export const goto = async (href, options = {}) => {
   const url = new URL(href, location.href);
   const id = new URL(location.href).searchParams.get('id');

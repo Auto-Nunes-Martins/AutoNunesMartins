@@ -1121,7 +1121,7 @@
       {/if}
       <OpportunityMessages
         bind:this={messages}
-        previewed={open && emails.length===1 && latest?.body && !latest.unavailable && !latest.attachments?.length && !olderHistory ? latest.id : undefined}
+        previewed={open && emails.length===1 && latest?.body && !latest.unavailable && !latest.attachments?.length && !history.conversa && !olderHistory ? latest.id : undefined}
         entries={emails}
         recentOnly={!!options.email.inbox}
         buyer={item.buyerName}

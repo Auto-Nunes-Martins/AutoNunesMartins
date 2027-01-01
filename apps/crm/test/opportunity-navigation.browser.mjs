@@ -287,7 +287,7 @@ async function bottomAvailable(page, last) {
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     return !!hit && el.contains(hit);
   };
-  assert.ok(await mobileBar.getByRole('link', { name: 'Finanças' }).evaluate(centerVisible));
+  assert.ok(await mobileBar.getByRole('link', { name: /Vendas/ }).evaluate(centerVisible));
   const rect = await last.boundingBox();
   assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= top + 1, JSON.stringify({ rect, top }));
   assert.ok(await last.evaluate(centerVisible));
@@ -345,9 +345,16 @@ for (const width of [1440, 390]) {
         await expect(page.locator('[data-crm-feedback]').first()).toBeAttached({ timeout: 30000 });
         await shot(page, width, 'lista');
         await expect(queue.getByRole('heading', { level: 1 })).toHaveCount(1);
-        await link('Em atraso').click();
+        const choose = async value=>{
+          const toggle=button('Pesquisar e filtrar oportunidades');
+          if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+          await queue.getByRole('combobox',{name:'Ver fila'}).selectOption(value);
+          await page.waitForURL(url=>url.searchParams.get('filtro')===value);
+        }
+        await choose('atrasadas');
         const late = queue.locator('[data-record="clio"]');
-        await expect(late).toContainText('Em atraso');
+        await expect(queue.locator('.applied')).toContainText('Em atraso');
+        await expect(late).toContainText('Prazo');
         await expect(late).toContainText('Confirmar avaliação com o Rui');
         await expect(late).toContainText('Por responder');
         await shot(page, width, 'atraso');
@@ -359,15 +366,15 @@ for (const width of [1440, 390]) {
         await expect(file.getByRole('link', { name: 'Responder' })).toBeVisible();
         await expect(file.locator('.task-summary')).toContainText('Em atraso');
         await link('Lista de oportunidades').click();
-        await link('Retirar filtro').click();
+        await link('Limpar filtros').click();
         await expect(queue.locator('.queue-item')).toHaveCount(4);
-        await link('Por responder').click();
+        await choose('por-responder');
         await expect(page).toHaveURL(/filtro=por-responder/);
         const search = page.getByRole('searchbox', { name: 'Pesquisar oportunidades' });
         await search.fill('Inês');
         await search.press('Enter');
         await expect(queue.locator('.queue-item')).toHaveCount(2);
-        await expect(queue.locator('.priorities strong')).toHaveCount(0);
+        await expect(queue.locator('.applied')).toContainText('Inês');
         if (width >= 768) {
           const quick = queue.getByRole('link', { name: 'Responder', exact: true }).first();
           await quick.focus();
@@ -383,7 +390,9 @@ for (const width of [1440, 390]) {
         await shot(page, width, 'ficha');
         await expect(file.locator('.body').last()).toContainText('Sim, podem contar comigo.');
         if (width < 768) {
-          const bodyRect = await file.locator('.body').last().boundingBox();
+          const preview = file.locator('.quote');
+          await expect(preview).toContainText('Sim, podem contar comigo.');
+          const bodyRect=await preview.boundingBox();
           console.log('Mobile message starts at', Math.round(bodyRect.y));
           assert.ok(bodyRect.y < 480, JSON.stringify(bodyRect));
           await bottomAvailable(page, link('Ver acompanhamento'));
@@ -426,13 +435,14 @@ for (const width of [1440, 390]) {
         await link('Pedido seguinte').click();
         await button('Sair sem guardar').click();
         await expect(page).toHaveURL(/id=audi/);
-        await expect(file.getByText(/simular o financiamento/)).toBeVisible();
+        await expect(file.locator('.quote')).toContainText(/simular o financiamento/);
         await expect(file.getByText(/Retomar rascunho/)).toHaveCount(0);
         await link('Pedido anterior').click();
         await expect(page).toHaveURL(/id=bmw/);
         await link('Lista de oportunidades').click();
         await expect(search).toHaveValue('Inês');
-        await expect(link('Por responder')).toHaveAttribute('aria-current', 'page');
+        await expect(page.locator('.applied')).toContainText('Por responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
         await expect(queue.locator('[data-record=bmw]')).toBeInViewport();
         await page.evaluate(() => window.scrollTo(0, 0));
         await button('Alertas').click();
@@ -470,7 +480,8 @@ for (const width of [1440, 390]) {
         assert.equal(calls.filter((s) => s.startsWith('POST ')).length, 2);
         await link('Voltar aos pedidos').click();
         await expect(search).toHaveValue('Inês');
-        await expect(link('Por responder')).toHaveAttribute('aria-current', 'page');
+        await expect(page.locator('.applied')).toContainText('Por responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
         mailAvailable = false;
         emptyQueue = true;
         await open();
@@ -491,7 +502,9 @@ for (const width of [1440, 390]) {
         );
         await expect(file.getByRole('link', { name: 'Responder' })).toHaveCount(0);
         await expect(button('Novo email')).toHaveCount(0);
-        await expect(file.getByText(/Estou à procura de um citadino/)).toBeVisible();
+        await expect(file.locator('.quote')).toContainText('Estou à procura de um citadino');
+        await file.locator('.quote').click();
+        await expect(file.locator('.history').getByText(/Estou à procura de um citadino/)).toBeVisible();
         await shot(page, width, 'pedido-site');
         await button('Criar cliente').click();
         await expect(button('Criar cliente')).toHaveAttribute('aria-expanded', 'true');
@@ -516,7 +529,15 @@ for (const width of [1440, 390]) {
         await task.getByRole('button', { name: 'Criar tarefa', exact: true }).click();
         await expect(task).toBeHidden();
         await expect(file.locator('.task-summary')).toContainText('Preparar visita ao stand');
-        await link('Ver acompanhamento').click();
+        const follow=link('Ver acompanhamento');
+        if(width<768){
+          // Exercise the toast dismissal as well as the deep link.
+          const notification=page.locator('[data-sonner-toast]').filter({hasText:'Tarefa guardada.'});
+          await expect(notification).toBeVisible();
+          await notification.locator('[data-close-button]').tap();
+          await expect(notification).toBeHidden();
+        }
+        await follow.click();
         await expect(file.locator('#registos')).toContainText('Reunião no stand');
         await expect(file.locator('#registos')).toContainText('Preparar visita ao stand');
         await expect(file.locator('#registos')).toContainText('Cliente associado');
@@ -540,6 +561,10 @@ for (const width of [1440, 390]) {
         await expect(queue.locator('[data-record=joana]')).toContainText(
           'Preparar visita ao stand',
         );
+        await expect(page.locator('[data-crm-feedback]').first()).toBeAttached();
+        const refine=button('Pesquisar e filtrar oportunidades');
+        await refine.click();
+        await expect(refine).toHaveAttribute('aria-expanded','true');
         await link('Emails por associar').click();
         await expect(page.getByRole('heading', { name: 'Email por ligar' })).toBeVisible();
         mailAvailable = true;
@@ -554,7 +579,8 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('heading', { name: 'Pedido indisponível' })).toBeVisible();
         await link('Voltar aos pedidos').click();
         await expect(search).toHaveValue('Inês');
-        await expect(link('Por responder')).toHaveAttribute('aria-current', 'page');
+        await expect(page.locator('.applied')).toContainText('Por responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
         failList = true;
         const response = await open();
         assert.equal(response.status(), 503);
@@ -751,7 +777,8 @@ test(
           await expect(
             page.getByRole('searchbox', { name: 'Pesquisar oportunidades' }),
           ).toHaveValue('Inês');
-          await expect(link('Por responder')).toHaveAttribute('aria-current', 'page');
+          await expect(page.locator('.applied')).toContainText('Por responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
           assert.equal(
             calls.some((s) => !s.startsWith('GET ')),
             false,

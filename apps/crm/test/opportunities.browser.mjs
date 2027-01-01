@@ -58,6 +58,8 @@ test(
       export const navigating = { to: null };
       export const page = Object.assign(readable(current), current);
       export const invalidateAll = async () => {};
+      export const onNavigate = () => {};
+      export const afterNavigate = () => {};
       export const goto = async (href) => location.assign(href);
       export const sessionFetch = async (input) => {
         const url = new URL(input, location.href);
@@ -326,21 +328,27 @@ test(
           await page.goto(origin);
           const queue = page.getByRole('region', { name: 'Caixa de oportunidades' });
           await expect(queue).toBeVisible();
-          await page.getByRole('link', { name: 'As minhas', exact: true }).click();
+          const choose = async value => {
+            const toggle=page.getByRole('button',{name:'Pesquisar e filtrar oportunidades'});
+            if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+            await queue.getByRole('combobox',{name:'Ver fila'}).selectOption(value);
+            await page.waitForURL(url=>url.searchParams.get('filtro')===value);
+          };
+          await queue.getByRole('link', { name: width<768?'Meus':'A meu cargo', exact: true }).click();
           await expect(queue.getByText('Rui de Teste')).toBeVisible();
           await expect(queue.getByText('Inês Fictícia')).toHaveCount(0);
-          await page.getByRole('link', { name: 'Em atraso', exact: true }).click();
+          await choose('atrasadas');
           await expect(queue.getByText('Rui de Teste')).toBeVisible();
-          await page.getByRole('link', { name: 'Sem responsável', exact: true }).click();
+          await choose('sem-responsavel');
           await expect(queue.getByText('Inês Fictícia')).toBeVisible();
-          await page.getByRole('link', { name: 'Encerradas', exact: true }).click();
+          await choose('encerradas');
           await expect(queue.getByText('Ainda não há oportunidades encerradas')).toBeVisible();
           await noOverflow();
-          await page.getByRole('link', { name: 'Abertas', exact: true }).click();
+          await page.getByRole('link', { name: 'Prioridade', exact: true }).click();
           const layoutWidth = await queue.evaluate(
             (element) => element.getBoundingClientRect().width,
           );
-          if (width === 1920) assert.equal(layoutWidth, 1480);
+          if (width === 1920) assert.equal(layoutWidth, 1330);
           if (captures && (width === 390 || width === 1920))
             await page.screenshot({
               path: path.join(
@@ -359,7 +367,9 @@ test(
           ).toBeVisible();
           if (width >= 1120) await expect(queue).toBeVisible();
           else await expect(queue).toBeHidden();
-          await expect(conversation.getByText(/Ainda têm o carro/)).toBeVisible();
+          await expect(conversation.locator('.quote')).toContainText('Ainda têm o carro');
+          await conversation.locator('.quote').click();
+          await expect(conversation.locator('.history').getByText(/Ainda têm o carro/)).toBeVisible();
           await expect(conversation.getByRole('link', { name: 'Registar venda' })).toHaveAttribute(
             'href',
             '/crm/viaturas/car-01/vender?oportunidade=fixture-a',
@@ -518,8 +528,8 @@ test(
           await expect(conversation.getByText('Em atraso', { exact: true })).toBeVisible();
           if (width >= 1120)
             await expect(
-              queue.getByRole('link', { name: /Rui de Teste/ }).locator('img'),
-            ).toHaveCount(1);
+              queue.getByRole('link', { name: /Rui de Teste/ }).locator('.who'),
+            ).toContainText('Alice Almeida');
           if (captures && width !== 320)
             await page.screenshot({
               path: path.join(captures, 'oportunidades-trabalho-prazo-' + width + '.png'),
@@ -528,6 +538,7 @@ test(
           await expect(owner.getByText('AA', { exact: true })).toBeVisible();
 
           await page.goto(origin);
+          if(width<768) await page.getByRole('button',{name:'Pesquisar e filtrar oportunidades'}).click();
           await page
             .getByRole('main')
             .getByRole('link', { name: 'Definições', exact: true })
@@ -564,7 +575,7 @@ test(
           if (width < 768) await page.getByRole('button', { name: 'Abrir navegação' }).click();
           await page
             .locator('.sidebar')
-            .getByRole('link', { name: 'Definições', exact: true })
+            .getByRole('link', { name: /^Definições de / })
             .click();
           await expect(page.getByRole('heading', { name: 'Preferências e perfil' })).toBeVisible();
           await page
@@ -614,11 +625,13 @@ test(
           const rowStyle = (row) =>
             row.evaluate((node) => {
               const css = getComputedStyle(node);
-              return { color: css.backgroundColor, radius: parseFloat(css.borderRadius) };
+              return { color: css.backgroundColor, radius: parseFloat(css.borderRadius), marker:css.boxShadow, height: node.getBoundingClientRect().height };
             });
           const normalRow = await rowStyle(nextRow);
           await nextRow.hover();
-          assert.ok(normalRow.radius > 4);
+          assert.ok(normalRow.height >= 44);
+          assert.equal((await rowStyle(nextRow)).height, normalRow.height);
+          assert.notEqual((await rowStyle(currentRow)).marker, normalRow.marker);
           assert.notEqual((await rowStyle(nextRow)).color, normalRow.color);
           assert.equal((await rowStyle(nextRow)).radius, normalRow.radius);
           assert.equal((await rowStyle(currentRow)).radius, normalRow.radius);
@@ -627,15 +640,7 @@ test(
             await conversation.evaluate((node) => {
               const color = (selector) =>
                 getComputedStyle(node.querySelector(selector)).backgroundColor;
-              const token = (name) => {
-                const sample = document.createElement('span');
-                sample.style.background = 'var(' + name + ')';
-                node.append(sample);
-                const resolved = getComputedStyle(sample).backgroundColor;
-                sample.remove();
-                return resolved;
-              };
-              const panel = token('--color-bg-1');
+              const panel = 'rgba(0, 0, 0, 0)';
               return (
                 ['.history', '.owner'].every(
                   (name) =>
@@ -1193,15 +1198,17 @@ test(
               assert.deepEqual(await resting(), before, name);
             }
           } else {
-            assert.equal(initial.overflow, 'auto');
-            assert.ok(initial.height >= 210 && initial.height <= height - 200);
-            assert.ok(initial.scrollHeight > initial.height);
-            assert.ok(
-              await page.evaluate(() => document.documentElement.scrollHeight < innerHeight + 240),
-            );
+            // The full queue scrolls with the document, avoiding nested scrolling.
+            // When reading a record its companion rail still scrolls independently.
+            assert.equal(initial.overflow,'visible');
+            assert.ok(initial.height > height);
+            assert.equal(initial.height,initial.scrollHeight);
             await pane.getByRole('link', { name: /Inês Fictícia/ }).focus();
             await page.keyboard.press('PageDown');
-            await expect.poll(async () => (await metrics()).top).toBeGreaterThan(0);
+            await expect.poll(async () => page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+            assert.equal((await metrics()).top,0);
+            await page.keyboard.press('Control+Home');
+            await expect.poll(async()=>page.evaluate(()=>window.scrollY)).toBe(0);
             await expect(
               page.getByRole('navigation', { name: 'Filtrar oportunidades' }),
             ).toBeInViewport();
@@ -1210,7 +1217,7 @@ test(
               await page.goto(origin + '?cheia&paginada');
               const pagination = page.getByRole('navigation', { name: 'Páginas de oportunidades' });
               await expect(pagination.getByText('Página 1 de 2')).toBeVisible();
-              await expect(pagination.getByRole('link', { name: 'Seguinte' })).toHaveAttribute(
+              await expect(pagination.getByRole('link', { name: 'Página seguinte' })).toHaveAttribute(
                 'href',
                 '/crm/oportunidades?filtro=abertas&pagina=2',
               );
@@ -1227,6 +1234,10 @@ test(
             ).toBeVisible();
             const selected = pane.getByRole('link', { name: /Pedido fictício 24/ });
             await expect(selected).toBeInViewport();
+            const railMetrics=await metrics();
+            assert.equal(railMetrics.overflow,'auto');
+            assert.ok(railMetrics.height>=210&&railMetrics.height<=height-200);
+            assert.ok(railMetrics.top>0);
             await expect(selected).toHaveAttribute('aria-current', 'page');
             assert.ok(
               await selected.evaluate(

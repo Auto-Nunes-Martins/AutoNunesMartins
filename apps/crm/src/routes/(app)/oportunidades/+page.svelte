@@ -49,6 +49,7 @@
   const extras = (owner?: string, order?: string) =>
     (owner ? '&responsavel=' + encodeURIComponent(owner) : '') +
     (order === 'recent' ? '&ordem=recentes' : '');
+  const allFilters = [...tabs, ...priorities, { value: 'hoje', label: 'Para hoje' }, { value: 'todas', label: 'Todas' }] as const;
   function navigate(filter: OpportunityFilter, owner?: string, order = data.order) {
     return linkFor(root, filter, 1, q) + extras(owner, order);
   }
@@ -418,7 +419,7 @@
         <header class="work-head">
           <ListTitle title="Oportunidades" />
           <div class="work-tools">
-            {#if hasMailbox}<a href={root + '?caixa=entrada'}
+            {#if hasMailbox}<a href={root + '?caixa=entrada'} aria-label={mailbox?.waiting?'Emails por associar '+mailbox.waiting:undefined}
                 >Emails por associar{#if mailbox?.waiting}
                   · {mailbox.waiting}{/if}</a
               >{/if}
@@ -491,7 +492,7 @@
                     ),
                   )}
               >
-                {#each [...tabs, ...priorities, { value: 'hoje', label: 'Para hoje' }, { value: 'todas', label: 'Todas' }] as opt}
+                {#each allFilters as opt}
                   <option value={opt.value}
                     >{opt.label}{#if 'key' in opt && workload}
                       ({workload[opt.key]}){/if}</option
@@ -574,11 +575,11 @@
                 void goto(
                   value === 'arquivo' || value === 'entrada'
                     ? linkFor(root, data.filter, 1, box ? q : '', value)
-                    : linkFor(root, value as OpportunityFilter, 1, box ? '' : q),
+                    : box ? linkFor(root, value as OpportunityFilter, 1, '') : navigate(value as OpportunityFilter,value==='minhas'?undefined:data.owner),
                 );
               }}
             >
-              {#each [...tabs, ...priorities] as option}
+              {#each allFilters as option}
                 <option value={option.value}>{option.label}</option>
               {/each}
               <option value="entrada">{box ? 'Entrada' : 'Emails por associar'}</option>
@@ -648,9 +649,9 @@
       </div>
       {#if view.page > 1 || view.page < pages}
         <nav class="pagination" aria-label="Páginas de oportunidades">
-          {#if view.page > 1}<a href={href(data.filter, view.page - 1)}>Anterior</a>{/if}
+          {#if view.page > 1}<a href={href(data.filter, view.page - 1)} aria-label="Página anterior"><ChevronLeft size={17}/><span>Anterior</span></a>{/if}
           <span>Página {view.page} de {Math.max(1, pages)}</span>
-          {#if view.page < pages}<a href={href(data.filter, view.page + 1)}>Seguinte</a>{/if}
+          {#if view.page < pages}<a href={href(data.filter, view.page + 1)} aria-label="Página seguinte"><span>Seguinte</span><ChevronRight size={17}/></a>{/if}
         </nav>
       {/if}
     </section>
@@ -672,6 +673,7 @@
           {#if data.selected?.state==='WON'&&data.selected.sale&&!data.selected.sale.cancelledAt}
             <a class="sale-link" href={crmPath('/vendas/'+data.selected.sale.id)}>Ver venda <ChevronRight size={17}/></a>
           {:else if view.total > 0}
+            <div class="directions">
             <span class="step-count" title={count}
               >{position >= 0
                 ? (view.page - 1) * view.pageSize + position + 1 + ' de ' + view.total
@@ -699,6 +701,7 @@
                 ><span>Página seguinte</span><ChevronRight size={17} /></a
               >
             {/if}
+          </div>
           {/if}
         </nav>
         {#if box?.selected}
@@ -949,6 +952,12 @@
     margin-inline-end: -7px;
     color: var(--color-text);
     gap: 4px;
+  }
+  .directions{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+  @media(max-width:430px) {
+    .pagination a span {display:none}
+    .directions {gap:0}
+    .stepper .next[aria-label="Página seguinte"] span {display:none}
   }
   @media(max-width:389px) {
     .stepper .next span {display:none}
@@ -1347,6 +1356,9 @@
     border-radius: var(--radius-btn);
     max-width: 100%;
     font-size: 14px;
+  }
+  @container queue (min-width:740px) {
+    .filter-line select{width:auto;max-width:23%;padding-inline-end:34px}
   }
   .config-link {
     display: none !important;

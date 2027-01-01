@@ -81,7 +81,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
       await review.getByRole('radio', { name: /BMW/ }).check();
       await review.getByRole('button', { name: 'Associar ao pedido' }).click();
       await expect(page.getByRole('region', { name: 'Ficha da oportunidade' })).toBeVisible();
-      await expect(page.getByText(/Envio a fotografia/)).toBeVisible();
+      await expect(page.locator('.history').getByText(/Envio a fotografia/)).toBeVisible();
       await layout(page);
       await shot(page, prefix + '-pedido');
       await page.getByRole('button', { name: 'Repor exemplos' }).click();
@@ -182,10 +182,10 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     const filter = file.getByRole('combobox', { name: 'Ver conversa' });
     await expect(filter).toBeVisible();
     await filter.selectOption('visita');
-    await expect(file.getByText('Sim, podem contar comigo. Obrigada!')).toBeVisible();
+    await expect(file.locator('.history').getByText('Sim, podem contar comigo. Obrigada!')).toBeVisible();
     await expect(file.getByText(/Envio a fotografia/)).toHaveCount(0);
     await filter.selectOption('fotos');
-    await expect(file.getByText(/Envio a fotografia/)).toBeVisible();
+    await expect(file.locator('.history').getByText(/Envio a fotografia/)).toBeVisible();
     await expect(file.getByText('Sim, podem contar comigo. Obrigada!')).toHaveCount(0);
     await filter.selectOption('');
     await expect(file.getByRole('button', { name: /Mostrar 3 mensagens/ })).toBeVisible();
@@ -194,7 +194,10 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await file.locator('form').getByRole('button', { name: 'Associar cliente' }).click();
     await expect(file.getByText('Cliente associado.')).toBeVisible();
     await by(file, 'Cliente associado').click();
-    await expect(file.getByRole('link', { name: /900 000 000/ })).toBeVisible();
+    const number=file.locator('.contact-number a');
+    await expect(number).toBeVisible();
+    await expect(number).toHaveAttribute('href','tel:900000000');
+    await expect(file.locator('#buyer-details').getByRole('link', { name: /900 000 000/ })).toBeVisible();
     await file.getByRole('link', { name: 'Inês Carvalho', exact: true }).click();
     await expect(page.getByText('Este cliente ainda não tem compras registadas')).toBeVisible();
     await expect(page.getByRole('link', { name: /Informações sobre um citadino/ })).toBeVisible();
@@ -215,7 +218,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await body.fill('Rascunho sobre a retoma');
     await filter.selectOption('visita');
     await expect(body).toHaveCount(0);
-    await expect(file.getByText('Sim, podem contar comigo. Obrigada!')).toBeVisible();
+    await expect(file.locator('.history').getByText('Sim, podem contar comigo. Obrigada!')).toBeVisible();
     await file.getByRole('button', { name: /Retomar rascunho.*Fotografias/ }).click();
     await expect(body).toHaveValue('Rascunho sobre a retoma');
     await expect(filter).toHaveValue('');
