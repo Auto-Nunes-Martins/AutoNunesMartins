@@ -209,11 +209,24 @@ const vite = await createVite({
           }
           const login = req.url.match(/^\/__stand\/(gestao|comercial)$/);
           if (login) {
-            res.writeHead(303, {
-              'set-cookie':
-                'stand_profile=' + (login[1] === 'gestao' ? 0 : 1) + '; Path=/; SameSite=Strict',
-              location: '/dashboard',
-            });
+            res.setHeader(
+              'Set-Cookie',
+              'stand_profile=' + (login[1] === 'gestao' ? 0 : 1) + '; Path=/; SameSite=Strict',
+            );
+            res.setHeader('Cache-Control', 'no-store');
+            // A link opened from the offline report starts cross-site. A 303
+            // in that chain would omit the Strict cookie on the first render.
+            if (
+              req.headers['sec-fetch-dest'] === 'document' &&
+              req.headers['sec-fetch-site'] !== 'same-origin'
+            ) {
+              res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+              res.end(
+                '<!doctype html><html lang="pt-PT"><meta charset="utf-8"><title>Auto Nunes Martins</title><script>location.replace("/dashboard")</script><noscript><a href="/dashboard">Ir para Hoje</a></noscript></html>',
+              );
+              return;
+            }
+            res.writeHead(303, { location: '/dashboard' });
             res.end();
             return;
           }

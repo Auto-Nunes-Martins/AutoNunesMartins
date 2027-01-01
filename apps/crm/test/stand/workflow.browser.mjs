@@ -43,7 +43,9 @@ function workflow(name, width, theme, steps) {
             ? route.continue()
             : route.abort(),
         );
-        await context.addInitScript((t) => localStorage.setItem('app-theme', t), theme);
+        await context.addInitScript((t) => {
+          if (location.protocol === 'http:') localStorage.setItem('app-theme', t);
+        }, theme);
         const p = await context.newPage();
         const errors = [];
         p.on('pageerror', (err) => errors.push(err.message));
@@ -137,6 +139,12 @@ workflow(
     );
     await devtools.send('Animation.setPlaybackRate', { playbackRate: 1 });
     await expect(p.locator('html[data-request-transition]')).toHaveCount(0);
+    // The fallback must not start a second entrance once the snapshots go away.
+    const still = (selector) =>
+      p
+        .locator(selector)
+        .evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished'));
+    expect(await still('.reader')).toBe(true);
     const targets = await p.locator('.directions a').evaluateAll((nodes) =>
       nodes.map((el) => {
         const b = el.getBoundingClientRect();
@@ -144,12 +152,16 @@ workflow(
       }),
     );
     expect(targets.length).toBe(2);
-    expect(
-      targets.every(([y, w, h, label]) => y === targets[0][0] && w >= 44 && h >= 44 && label),
-    ).toBe(true);
+    for (const [y, w, h, label] of targets) {
+      expect(y).toBe(targets[0][0]);
+      expect(w).toBeGreaterThanOrEqual(44);
+      expect(h).toBeGreaterThanOrEqual(44);
+      expect(label).toBeTruthy();
+    }
     await p.locator('.stepper .back').tap();
     await expect(row).toBeFocused();
     await expect(p.locator('html[data-request-transition]')).toHaveCount(0);
+    expect(await still('.queue-scroll')).toBe(true);
     const after = await row.boundingBox();
     expect(Math.abs(after.y - before.y)).toBeLessThan(1);
     await p.emulateMedia({ reducedMotion: 'reduce' });
@@ -160,7 +172,15 @@ workflow(
 );
 
 workflow('Perfis e fronteiras de acesso', 390, 'light', async ({ p, go, shot }) => {
-  await go('/__stand/comercial');
+  // Open the link as a user would from a separate report, outside the
+  // preview origin. The first render must already use the selected role.
+  await p.goto(
+    'data:text/html,' +
+      encodeURIComponent('<a href="' + origin + '/__stand/comercial">Comercial</a>'),
+  );
+  await p.getByRole('link', { name: 'Comercial' }).click();
+  await p.waitForURL(origin + '/dashboard', { timeout: 35000 });
+  await p.waitForSelector('#svelte-announcer', { state: 'attached', timeout: 30000 });
   await expect(p.locator('.personal-view h1')).toContainText('Duarte');
   await expect(p.locator('.brief')).toContainText('Os meus pedidos');
   await expect(p.locator('.brief')).not.toContainText('Inês Moura');
@@ -168,7 +188,11 @@ workflow('Perfis e fronteiras de acesso', 390, 'light', async ({ p, go, shot }) 
   await shot('pessoal');
   expect(await go('/equipa/permissoes')).toBe(403);
   await expect(p.locator('main')).toContainText('Acesso negado');
+  await expect(p.locator('main')).not.toContainText('/equipa/permissoes');
+  await expect(p.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
   await shot('bloqueado');
+  await p.getByRole('link', { name: 'Ir para Hoje' }).tap();
+  await expect(p.locator('.personal-view h1')).toContainText('Duarte');
   await go('/__stand/gestao');
   await expect(p.locator('.dateline h1')).toContainText('Laura');
   await expect(p.locator('.brief')).toContainText('Inês Moura');
@@ -315,9 +339,21 @@ workflow(
     await price.fill('22800');
     await price.blur();
     await price.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const shortcut = p.locator('.pocket-balance');
+    await expect(shortcut).toHaveCSS('opacity', '1');
     await shot('preco');
+    await shortcut.locator('button').press('Enter');
+    await expect(p.locator('#sale-summary-title')).toBeFocused();
+    await expect(shortcut).toHaveCSS('opacity', '0');
+    await expect(shortcut).toHaveAttribute('inert', '');
+    await expect(p.locator('.settlement-total')).toBeInViewport();
+    await expect(p.locator('.tool-title').filter({ hasText: 'Anexos' })).toBeInViewport();
+    await expect(p.locator('.tool-title').filter({ hasText: 'Imprimir' })).toBeInViewport();
+    await price.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(shortcut).toHaveCSS('opacity', '1');
     const save = button('Registar venda');
     await save.scrollIntoViewIfNeeded();
+    await expect(shortcut).toHaveCSS('opacity', '0');
     await shot('confirmar');
     await save.tap();
     await p.waitForURL(/\/vendas\//);
