@@ -156,6 +156,22 @@ describe.skipIf(!url)('sale accounts with PostgreSQL', () => {
     expect(receiptBalance('20000', '5000', '10000', rows.map(receiptEntry)).remaining).toBe(100000);
     expect(rows).toHaveLength(3);
   });
+  it('uses the operation id, not the amount, to distinguish a retry from two payments', async () => {
+    const id = await sale();
+    const first = payment('875.55');
+    const second = { ...first, id: randomUUID() };
+    await Promise.all([
+      recordReceipt(id, first, actor),
+      recordReceipt(id, first, actor),
+      recordReceipt(id, second, actor),
+    ]);
+    await expect(recordReceipt(id, { ...first, amount: '875.56' }, actor)).rejects.toMatchObject({
+      status: 409,
+    });
+    const rows = await prisma.saleReceipt.findMany({ where: { saleId: id } });
+    expect(rows.map((row) => row.id).sort()).toEqual([first.id, second.id].sort());
+    expect(receiptBalance('20000', '5000', null, rows.map(receiptEntry)).paid).toBe(175110);
+  });
   it('makes a single claim and reconciles ambiguous results without issuing again', async () => {
     const id = await sale();
     const doc = document();
