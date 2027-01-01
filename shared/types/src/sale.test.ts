@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { tradeInCreateSchema, saleCreateSchema } from './sale.js';
+import { deliveryDateError, tradeInCreateSchema, saleCreateSchema } from './sale.js';
+
+describe('completed handover calendar date in Lisbon', () => {
+  it('handles the local midnight boundary in winter and summer', () => {
+    const summer = new Date('2027-07-01T23:10:00Z');
+    const winter = new Date('2027-01-01T23:10:00Z');
+    expect(deliveryDateError('DELIVERED', new Date('2027-07-02'), summer)).toBeNull();
+    expect(deliveryDateError('DELIVERED', '2027-07-03', summer)).toMatch(/futura/);
+    expect(deliveryDateError('DELIVERED', '2027-01-02', winter)).toMatch(/futura/);
+    expect(deliveryDateError('SCHEDULED', '2027-01-02', winter)).toBeNull();
+    expect(deliveryDateError('DELIVERED', null, winter)).toBeNull();
+  });
+});
 
 const stock = {
   brand: 'Renault',

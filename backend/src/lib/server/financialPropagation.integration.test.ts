@@ -193,6 +193,38 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   expect((await listSales({ balance: 'DUE' })).collections?.amountDue).toBe('15029.99');
 });
 
+it('keeps scheduled dates separate from confirmed handovers and never creates a receipt on delivery', async () => {
+  const future = new Date('2999-06-05T00:00:00Z');
+  const input = saleCreateSchema.parse({
+    vehicleId: 'A',
+    customerId: 'customerA',
+    salePrice: '20000',
+    saleDate: '2025-12-15',
+    deliveryStatus: 'SCHEDULED',
+    deliveryDate: future,
+    receivables: { payments: [], financeExpected: '7000' },
+  });
+  await expect(createSale({ ...input, deliveryStatus: 'DELIVERED' }, actor)).rejects.toMatchObject({
+    status: 400,
+  });
+  const { id } = await createSale(input, actor);
+  await expect(
+    updateSaleDelivery(id, { deliveryStatus: 'DELIVERED', deliveryDate: future }, actor),
+  ).rejects.toMatchObject({ status: 400 });
+  await expect(
+    updateSaleDelivery(id, { deliveryStatus: 'DELIVERED' }, actor),
+  ).rejects.toMatchObject({ status: 400 });
+  expect(await getSaleById(id)).toMatchObject({ deliveryStatus: 'SCHEDULED', receipts: [] });
+  await updateSaleDelivery(id, { deliveryStatus: 'DELIVERED', deliveryDate: now }, actor);
+  expect(await getSaleById(id)).toMatchObject({ deliveryStatus: 'DELIVERED', receipts: [] });
+  const list = await listSales({ followUp: '1', deliveryStatus: 'DELIVERED' });
+  expect(list.items[0]?.progress).toMatchObject({
+    remaining: 2000000,
+    customer: 1300000,
+    lender: 700000,
+  });
+});
+
 it('distinguishes an empty opening account from sales created without receipt information', async () => {
   const baseline = saleCreateSchema.parse({
     vehicleId: 'A',

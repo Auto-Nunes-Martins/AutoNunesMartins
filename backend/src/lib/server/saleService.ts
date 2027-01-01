@@ -7,6 +7,7 @@ import {
 } from './saleProgress.js';
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
+import { deliveryDateError } from '@anm/types/sale';
 import { pendingSaleDocuments, saleOriginLabels, receiptBalance, openingBalanceError, type SaleAttribution, type SaleOrigin, type SaleDocumentTaskDates } from '@anm/types';
 import { insertTask, TaskValidationError } from './taskService.js';
 import { lockTaskBoard } from './taskBoardOrder.js';
@@ -396,6 +397,8 @@ export async function createSale(
   id: string;
   figures: { margin: string; vatAmount: string; commission: string; realProfit: string };
 }> {
+  const deliveryProblem = deliveryDateError(data.deliveryStatus, data.deliveryDate);
+  if (deliveryProblem) throw new SaleCancellationError(400, deliveryProblem);
   return saleMutation(async (tx) => {
     await lockVehicle(tx, data.vehicleId);
     const vehicle = await tx.vehicle.findUnique({
@@ -827,6 +830,11 @@ export async function updateSaleDelivery(
         'Não é possível actualizar a entrega de uma venda anulada.',
       );
 
+    const deliveryProblem = deliveryDateError(
+      payload.deliveryStatus,
+      payload.deliveryDate === undefined ? existing.deliveryDate : payload.deliveryDate,
+    );
+    if (deliveryProblem) throw new SaleCancellationError(400, deliveryProblem);
     const updateData: Prisma.SaleUpdateInput = {
       deliveryStatus: payload.deliveryStatus,
     };

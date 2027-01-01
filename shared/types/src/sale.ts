@@ -11,6 +11,20 @@ import {
   vehicleCreateSchema,
 } from './vehicle.js';
 
+/** Handover fields encode a calendar date, not the time the keys changed hands.
+ * The CRM stores the selected day at UTC midnight. Compare it to today's
+ * business date in Lisbon, including the summer offset. */
+export function deliveryDateError(
+  status: string,
+  date: string | Date | null | undefined,
+  now = new Date(),
+): string | null {
+  if (status !== 'DELIVERED' || !date) return null;
+  const day = (typeof date === 'string' ? date : date.toISOString()).slice(0, 10);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' }).format(now);
+  return day > today ? 'A data de uma entrega concluída não pode ser futura.' : null;
+}
+
 export function pendingSaleDocuments(flags: unknown): string[] {
   const labels = { financing: 'Financiamento', imt: 'IMT', registration: 'Registo', docs: 'Documentação' };
   if (!flags || typeof flags !== 'object') return [];
