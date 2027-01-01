@@ -1796,7 +1796,8 @@ test('topbar search keeps its size while waiting and ignores obsolete results', 
     await expect(photo).toHaveAttribute('src', '/fixture-vehicle.svg');
     const frame = menu.locator('.gs-item-icon:has(.gs-photo)');
     const square = await frame.boundingBox();
-    assert.equal(square.height, square.width);
+    // Fractional viewport coordinates can differ by a few millionths of a pixel.
+    assert.ok(Math.abs(square.height - square.width) < 0.001, JSON.stringify(square));
     release();
     const samples = await page.evaluate(() => Promise.race([window.searchResize, new Promise(r=>setTimeout(()=>r([]),1500))]));
     const end = await menu.boundingBox();

@@ -99,6 +99,13 @@ test('receipt guidance is available on hover, keyboard focus and touch without m
       const button = panel.getByRole('button',{name:'Como funcionam os recebimentos'});
       const tip = panel.getByRole('tooltip');
       await page.evaluate(()=>document.fonts.ready);
+      // Wait for the entrance to finish before measuring movement caused by the tooltip.
+      await panel.evaluate(async el => {
+        for (let node = el; node; node = node.parentElement) {
+          const finite = node.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity);
+          await Promise.allSettled(finite.map(a => a.finished));
+        }
+      });
       await button.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
       await page.waitForFunction(() => document.querySelector('.documents.draft').style.getPropertyValue('--fold') === '1');
       assert.equal(await tip.isVisible(),false);
@@ -485,7 +492,11 @@ test('draft summary keeps the estimate readable and only highlights a result wit
       });
       assert.ok(distance>=0 && distance<=14,JSON.stringify({width,distance}));
       await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-      await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
+      // In one column the tray stays compact even at the start of the form.
+      await page.waitForFunction((fold) =>
+        document.querySelector('.documents.draft').style.getPropertyValue('--fold') === fold,
+        width < 1024 ? '1' : '0',
+      );
       if (process.env.SALE_PREVIEW_DIR) {
         await page.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'venda-inicial-'+width+'.png')});
         await sheet.screenshot({path:path.join(process.env.SALE_PREVIEW_DIR,'estimativa-'+width+'.png')});
@@ -780,10 +791,17 @@ test('sale attachment button supports keyboard selection and preserves attachmen
       const tip = page.getByRole('tooltip');
       const surface = page.locator('.document-surface');
       // Allow the dock's ResizeObserver to account for the final font metrics.
-      await page.waitForFunction(()=>{
-        const panel = document.querySelector('.document-surface');
-        return panel.clientHeight === panel.querySelector('.expanded').offsetHeight;
-      });
+      if (width === 390) {
+        const open = page.getByRole('button', { name: 'Anexos', exact: true });
+        await open.tap();
+        await page.locator('.dock-menu .attach').waitFor();
+        assert.equal(await open.getAttribute('aria-expanded'), 'true');
+      } else {
+        await page.waitForFunction(()=>{
+          const panel = document.querySelector('.document-surface');
+          return panel.clientHeight === panel.querySelector('.expanded').offsetHeight;
+        });
+      }
       const checkAlignment = async () => {
         const info = await help.boundingBox();
         const attach = await page.getByRole('button',{name:'Anexar ficheiros',exact:true}).boundingBox();
@@ -811,7 +829,7 @@ test('sale attachment button supports keyboard selection and preserves attachmen
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), browse.press('Enter')]);
       assert.equal(chooser.isMultiple(), true);
       await chooser.setFiles({ name:'contrato.pdf', mimeType:'application/pdf', buffer:Buffer.alloc(1024) });
-      const files = page.locator('.documents .archive');
+      const files = page.locator(width === 390 ? '.dock-menu .archive' : '.expanded .archive');
       await files.getByRole('button', {name: 'contrato.pdf', exact:true}).waitFor();
       await page.getByLabel('Anexar documentos da venda').setInputFiles({
         name: 'grande.pdf', mimeType:'application/pdf', buffer:Buffer.alloc(4194305)
@@ -824,6 +842,11 @@ test('sale attachment button supports keyboard selection and preserves attachmen
       assert.equal(await page.locator('[name=documents]').evaluate(el => el.files.length), 0);
       assert.equal(await files.getByRole('alert').count(), 0);
       assert.equal(await page.evaluate(() => document.activeElement.matches('.attach')), true);
+      if (width === 390) {
+        await page.keyboard.press('Escape');
+        await page.locator('.dock-menu').waitFor({state:'detached'});
+        assert.ok(await page.locator('.files-trigger').evaluate(el => el === document.activeElement));
+      }
       await page.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
       await page.getByRole('button',{name:'Anexos',exact:true}).click();
       await browse.focus();
@@ -1963,6 +1986,7 @@ test('expenses, stock filters, publication and sale corrections use canonical qu
   });
   try {
     await page.goto(origin+'/?campos=financeiro');
+    await page.getByRole('button', { name: /^Filtros/, expanded: false }).click();
     const from = page.getByRole('textbox',{name:/Despesa desde/});
     await from.pressSequentially('3102');
     await from.press('Tab');
@@ -1991,6 +2015,7 @@ test('expenses, stock filters, publication and sale corrections use canonical qu
       assert.equal(posts.at(-1).date,'2026-12-19');
     }
     await page.goto(origin+'/?campos=filtros');
+    await page.getByRole('button', { name: /^Filtros/, expanded: false }).click();
     await page.getByRole('button',{name:'Ano e quilometragem',exact:true}).click();
     const distance = page.getByRole('textbox',{name:'Quilometragem mín.'});
     await distance.fill('125000');
@@ -2867,7 +2892,17 @@ for (const scenario of ['normal', 'pending', 'blocked'])
           });
           await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
         }
+        // The narrow form keeps both entry points in a tray even at the top.
         await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+        await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
+        const printTray = page.locator('.documents .print-trigger');
+        await printTray.click();
+        await page.getByRole('link', {name:'Imprimir requerimento de registo automóvel'}).waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('.dock-menu').waitFor({state:'detached'});
+        assert.ok(await printTray.evaluate(el => el === document.activeElement));
+        // At desktop width the same documents expand above both columns.
+        await page.setViewportSize({width:1440,height:900});
         await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='0');
         const badge = page.locator('.documents .count');
         assert.ok(await margin.isVisible());
@@ -2897,6 +2932,9 @@ for (const scenario of ['normal', 'pending', 'blocked'])
         await page.getByRole('button', { name: 'garantia-demo.pdf', exact: true }).click();
         await page.getByRole('dialog', { name: 'Pré-visualização do documento' }).waitFor();
         await page.keyboard.press('Escape');
+        await page.setViewportSize({width:390,height:900});
+        await page.waitForFunction(()=>document.querySelector('.documents.draft').style.getPropertyValue('--fold')==='1');
+        assert.equal(await page.locator('.files-trigger .tool-count').innerText(), '1');
         assert.ok(await page.getByText('Preço de compra', { exact: true }).last().isVisible());
         const calculation = page.getByText('Ver detalhe do IVA', { exact: true });
         await calculation.hover();

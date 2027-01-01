@@ -27,9 +27,9 @@ before(async()=>{
   await write('package.json','{"type":"module"}');
   await write('paths.js',"export const base='/crm';");
   await write('session.js','export const sessionFetch=(...args)=>fetch(...args);');
-  await write('stores.js',`import{writable}from'svelte/store';export const page=writable({route:{id:window.location.pathname.endsWith('/destaques')?'/(app)/site/destaques':'/(app)/site/reviews'},url:new URL(window.location.pathname==='/crm'?window.location.origin+'/crm/site/reviews':window.location.href)});`);
+  await write('stores.js',`import{writable}from'svelte/store';export const page=writable({data:{currentUser:{role:'ADMIN'}},route:{id:window.location.pathname.endsWith('/destaques')?'/(app)/site/destaques':'/(app)/site/reviews'},url:new URL(window.location.pathname==='/crm'?window.location.origin+'/crm/site/reviews':window.location.href)});`);
   await write('enhance.js',`export function enhance(){return{destroy(){}}}`);
-  await write('Crm.svelte',`<script>import {Toaster} from 'svelte-sonner';import Editor from '$editor';import Layout from '$siteLayout';import Highlights from '$highlights';const editor={revision:null,items:[],candidates:Array.from({length:40},(_,i)=>({id:'car-'+i,brand:'Marca',model:'Modelo '+(i+1),year:2020,slug:'car-'+i,photos:[{path:'vehicles/car-'+i+'/photo.webp',url:null}]}))};</script><main style="max-width:1100px;margin:auto;padding:32px 20px"><Layout>{#if window.location.pathname.endsWith('/destaques')}<Highlights {editor}/>{:else}<Editor initialItems={window.reviewData}/>{/if}</Layout></main><Toaster closeButton/>`);
+  await write('Crm.svelte',`<script>import {Toaster} from 'svelte-sonner';import Editor from '$editor';import Layout from '$siteLayout';import Highlights from '$highlights';const editor={revision:null,items:[],candidates:Array.from({length:40},(_,i)=>({id:'car-'+i,brand:'Marca',model:'Modelo '+(i+1),year:2020,slug:'car-'+i,photoPaths:['vehicles/car-'+i+'/photo.webp']}))};</script><main style="max-width:1100px;margin:auto;padding:32px 20px"><Layout>{#if window.location.pathname.endsWith('/destaques')}<Highlights {editor}/>{:else}<Editor initialItems={window.reviewData}/>{/if}</Layout></main><Toaster closeButton/>`);
   const publicStyle='--bg:#0c0c0e;--text:#f5f5f1;--muted:#96969d;--line:#ffffff24;--site-frame:calc(100% - 40px);--site-frame-max:1320px;--site-space-section:40px;';
   await write('Public.svelte',`<script>import Reviews from '$publicReviews';import Baseline from './Baseline.svelte';</script><main class="design site" style="${publicStyle}">{#if window.isBaseline}<Baseline/>{:else}<Reviews reviews={window.reviewData}/>{/if}</main>`);
   await write('Baseline.svelte',original.replace(/from '(\.\/[^']+)'/g,(_match,rel)=>'from '+JSON.stringify(path.resolve(website,'src/lib/features/reviews',rel))));
@@ -40,6 +40,9 @@ before(async()=>{
   server=httpServer(async(req,res)=>{
     const url=new URL(req.url,'http://fixture');
     const reply=(status,data)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(data));};
+    if(url.pathname==='/crm/site/destaques/fotografias'){
+      res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({photos:[]}));return;
+    }
     if(url.pathname.startsWith('/api/public/reviews/')){res.writeHead(200,{'content-type':'image/webp'});res.end(images.get(url.pathname.split('/')[4])??avatar);return;}
     if(url.pathname.startsWith('/crm/site/reviews/api')){
       const suffix=url.pathname.slice('/crm/site/reviews/api'.length),id=suffix.split('/')[1],photo=suffix.endsWith('/avatar');
@@ -82,7 +85,7 @@ before(async()=>{
     {find:'$app/paths',replacement:path.join(directory,'paths.js')},
     {find:'$env/static/public',replacement:path.join(directory,'public-env.js')},
     {find:'$lib',replacement:path.join(crm,'src/lib')},
-  ]},server:{middlewareMode:true,hmr:false,fs:{allow:[project]}},optimizeDeps:{entries:['Crm.js','Public.js']},logLevel:'error'});
+  ]},server:{middlewareMode:true,hmr:{server,host:'127.0.0.1',clientPort:server.address().port},fs:{allow:[project]}},optimizeDeps:{entries:['Crm.js','Public.js']},logLevel:'error'});
   browser=await chromium.launch({headless:true,channel:'chrome'});
 });
 after(async()=>{await browser?.close();await vite?.close();if(server)await new Promise(r=>server.close(r));/* Preserve fixtures: no automatic directory cleanup. */});
@@ -91,7 +94,7 @@ async function assertStableCardFocus(page){
   await page.evaluate(()=>document.fonts.ready);
   const bounds=()=>page.locator('.edit-card,.edit-card .card-top,.edit-card input[data-inline-edit],.edit-card textarea,.card-bottom,.editor-help,.editor-actions').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return [r.left+scrollX,r.top+scrollY,r.width,r.height];}));
   const same=(actual,expected)=>actual.forEach((rect,i)=>rect.forEach((value,j)=>assert.ok(Math.abs(value-expected[i][j])<=.25,`focus changed card/field/sibling ${i} dimension ${j}: ${expected[i][j]} -> ${value}`)));
-  for(const label of ['Nome público do autor','Texto da review']){
+  for(const label of ['Nome público do autor','Texto da avaliação']){
     const field=page.getByLabel(label);await field.blur();const before=await bounds();
     await field.click();same(await bounds(),before);
     await field.blur();same(await bounds(),before);
@@ -101,9 +104,16 @@ async function assertStableCardFocus(page){
 }
 
 async function assertBoundedTextResize(page){
-  const field=page.getByLabel('Texto da review'),original=await field.inputValue();
+  const field=page.getByLabel('Texto da avaliação'),original=await field.inputValue();
   await field.fill(Array.from({length:80},(_,i)=>`Linha ${i+1}: texto integral da opinião continua acessível.`).join('\n'));
-  await field.evaluate(el=>el.scrollIntoView({block:'center'}));const before=await field.boundingBox();
+  await field.evaluate(el=>el.scrollIntoView({block:'center', behavior:'instant'}));
+  await field.evaluate(async el => {
+    for (let node = el; node; node = node.parentElement) {
+      const finite = node.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity);
+      await Promise.allSettled(finite.map(a => a.finished));
+    }
+  });
+  const before=await field.boundingBox();
   const limits=await field.evaluate(el=>({min:parseFloat(getComputedStyle(el).minHeight),max:parseFloat(getComputedStyle(el).maxHeight)}));
   await page.mouse.move(before.x+before.width-3,before.y+before.height-3);await page.mouse.down();await page.mouse.move(before.x+before.width-3,before.y+before.height+350,{steps:8});await page.mouse.up();
   // Chrome's mobile emulation omits the native resize grip; exercise the same CSS
@@ -123,7 +133,7 @@ for (const width of [1440, 390]) test(`review rating focus after entering the au
   const page = await context.newPage();
   try {
     await page.goto(origin + '/crm');
-    await page.getByRole('button', { name: 'Adicionar review', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Adicionar avaliação', exact: true }).first().click();
     const author = page.getByLabel('Nome público do autor');
     await author.pressSequentially('Maria Silva');
     await expect(author).toBeFocused();
@@ -154,14 +164,14 @@ for(const width of [1440,390])test(`manual review authoring, photo, initials, er
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Review page error:',e.stack)});
   try{
     await page.goto(origin+'/public');await page.waitForLoadState('networkidle');assert.equal(await page.locator('.reviews').count(),0);
-    await page.goto(origin+'/crm');await page.emulateMedia({reducedMotion:'no-preference'});await page.getByRole('button',{name:'Adicionar review',exact:true}).first().click();
+    await page.goto(origin+'/crm');await page.emulateMedia({reducedMotion:'no-preference'});await page.getByRole('button',{name:'Adicionar avaliação',exact:true}).first().click();
     await expect(page.locator('.star-sparks')).toHaveCount(0);await page.emulateMedia({reducedMotion:'reduce'});
     await assertStableCardFocus(page);
     await page.getByLabel('Nome público do autor').fill('Maria Silva');await expect(page.locator('.edit-card .avatar')).toHaveText('MS');
     await assertStableCardFocus(page);
     const cardFieldStyle=el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,border:s.borderBottomColor,width:s.borderBottomWidth,left:s.borderLeftWidth,outline:s.outlineStyle,shadow:s.boxShadow};};
     await assertBoundedTextResize(page);
-    for(const label of ['Nome público do autor','Texto da review']){
+    for(const label of ['Nome público do autor','Texto da avaliação']){
       const field=page.getByLabel(label);await field.blur();await page.waitForTimeout(180);const base=await field.evaluate(cardFieldStyle);assert.notEqual(base.width,'0px');assert.equal(base.left,'0px');assert.equal(base.background,'rgba(0, 0, 0, 0)');
       await field.hover();await page.waitForTimeout(180);assert.equal((await field.evaluate(cardFieldStyle)).border,base.border);
       await field.focus();await page.waitForTimeout(180);const focus=await field.evaluate(cardFieldStyle);assert.equal(focus.outline,'none');assert.equal(focus.shadow,'none');assert.ok(!['rgb(255, 0, 0)','rgb(227, 6, 19)'].includes(focus.border));
@@ -192,7 +202,7 @@ for(const width of [1440,390])test(`manual review authoring, photo, initials, er
     await page.waitForTimeout(850);await expect(page.locator('.star-sparks')).toHaveCount(0);
     await page.emulateMedia({reducedMotion:'reduce'});await slider.press('ArrowLeft');
     await expect(page.locator('.star-sparks')).toHaveCount(0);
-    await page.getByLabel('Texto da review').fill('Atendimento claro e disponível. <script>window.untrusted=true</script>');
+    await page.getByLabel('Texto da avaliação').fill('Atendimento claro e disponível. <script>window.untrusted=true</script>');
     await assertStableCardFocus(page);
     const pendingDialog=page.waitForEvent('dialog');const attemptedLeave=page.goto(origin+'/public').catch(()=>null);
     const dialog=await pendingDialog;assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();await attemptedLeave;
@@ -202,14 +212,14 @@ for(const width of [1440,390])test(`manual review authoring, photo, initials, er
     await chooser.setFiles({name:'photo.png',mimeType:'image/png',buffer:avatar});
     await page.locator('.edit-card .avatar img').waitFor();
     if(process.env.REVIEWS_SCREENSHOTS){
-      await page.getByLabel('Texto da review').fill('Atendimento claro e disponível. Todo o processo foi explicado com cuidado e a viatura correspondeu às expectativas.');
+      await page.getByLabel('Texto da avaliação').fill('Atendimento claro e disponível. Todo o processo foi explicado com cuidado e a viatura correspondeu às expectativas.');
       await page.getByLabel('Nome público do autor').focus();
       await page.screenshot({path:path.join(process.env.REVIEWS_SCREENSHOTS,`reviews-editor-${width}.png`),fullPage:true});
-      await page.getByLabel('Texto da review').fill('Atendimento claro e disponível. <script>window.untrusted=true</script>');
+      await page.getByLabel('Texto da avaliação').fill('Atendimento claro e disponível. <script>window.untrusted=true</script>');
     }
-    failSave=true;await page.getByRole('button',{name:'Guardar review',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByLabel('Nome público do autor').inputValue(),'Maria Silva');await expect(page.locator('[data-site-save]')).toHaveCount(0);
-    failPhoto=true;await page.getByRole('button',{name:'Guardar review',exact:true}).click();await expect(page.getByRole('alert')).toContainText('foram guardados');assert.equal(items.length,1);
-    await page.getByRole('button',{name:'Guardar review',exact:true}).click();await page.getByText('Review guardada.',{exact:false}).waitFor();assert.equal(items.length,1);assert.equal(items[0].rating,4.5);assert.ok(items[0].avatarVersion);
+    failSave=true;await page.getByRole('button',{name:'Guardar avaliação',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByLabel('Nome público do autor').inputValue(),'Maria Silva');await expect(page.locator('[data-site-save]')).toHaveCount(0);
+    failPhoto=true;await page.getByRole('button',{name:'Guardar avaliação',exact:true}).click();await expect(page.getByRole('alert')).toContainText('foram guardados');assert.equal(items.length,1);
+    await page.getByRole('button',{name:'Guardar avaliação',exact:true}).click();await page.getByText('Avaliação guardada.',{exact:false}).waitFor();assert.equal(items.length,1);assert.equal(items[0].rating,4.5);assert.ok(items[0].avatarVersion);
     const savedToast=page.locator('[data-site-save="review"]').last();
     await expect(savedToast).toHaveCSS('background-image', /linear-gradient\(110deg/);
     await expect(savedToast).toContainText('Maria Silva');await expect(savedToast).toContainText('4,5 de 5 estrelas');
@@ -224,10 +234,10 @@ for(const width of [1440,390])test(`manual review authoring, photo, initials, er
     assert.equal(await page.locator('.review-grid:not(.duplicate) .half-star').count(),1);
     const halfWidths=await page.locator('.review-grid:not(.duplicate) .half-star').evaluate(el=>[el.getBoundingClientRect().width,parseFloat(getComputedStyle(el,'::after').width)]);assert.ok(Math.abs(halfWidths[0]/2-halfWidths[1])<0.1);
     if(process.env.REVIEWS_SCREENSHOTS)await page.screenshot({path:path.join(process.env.REVIEWS_SCREENSHOTS,`reviews-half-public-${width}.png`),fullPage:true});
-    await page.goto(origin+'/crm');await page.getByRole('button',{name:'Editar',exact:true}).click();await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow','4.5');await page.getByRole('button',{name:'Usar iniciais',exact:true}).click();await expect(page.locator('.edit-card .avatar')).toHaveText('MS');await page.getByLabel('Texto da review').fill('Texto editado.');await page.getByRole('button',{name:'Guardar review',exact:true}).click();await page.getByText('Review guardada.',{exact:false}).waitFor();assert.equal(items[0].avatarVersion,null);assert.equal(items[0].rating,4.5);
+    await page.goto(origin+'/crm');await page.getByRole('button',{name:'Editar',exact:true}).click();await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow','4.5');await page.getByRole('button',{name:'Usar iniciais',exact:true}).click();await expect(page.locator('.edit-card .avatar')).toHaveText('MS');await page.getByLabel('Texto da avaliação').fill('Texto editado.');await page.getByRole('button',{name:'Guardar avaliação',exact:true}).click();await page.getByText('Avaliação guardada.',{exact:false}).waitFor();assert.equal(items[0].avatarVersion,null);assert.equal(items[0].rating,4.5);
     await page.goto(origin+'/public');await expect(page.locator('.review-grid:not(.duplicate) .avatar')).toHaveText('MS');assert.ok((await page.locator('.reviews').innerText()).includes('Texto editado.'));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.goto(origin+'/crm');await page.getByRole('button',{name:'Remover',exact:true}).click();await page.getByRole('button',{name:'Remover review',exact:true}).click();await page.getByText('As próximas palavras são dos seus clientes.').waitFor();assert.equal(items.length,0);
+    await page.goto(origin+'/crm');await page.getByRole('button',{name:'Remover',exact:true}).click();await page.getByRole('button',{name:'Remover avaliação',exact:true}).click();await page.getByText('As próximas palavras são dos seus clientes.').waitFor();assert.equal(items.length,0);
     await page.goto(origin+'/public');await page.waitForLoadState('networkidle');assert.equal(await page.locator('.reviews').count(),0);assert.deepEqual(errors,[]);
   }finally{await context.close();}
 });
@@ -249,16 +259,25 @@ for(const width of [1440,390])test(`site workspace navigation, semantic icons an
     const redirect=await page.request.get(origin+'/crm/site',{maxRedirects:0});assert.equal(redirect.status(),307);assert.equal(redirect.headers().location,'/crm/site/destaques');
     await page.goto(origin+'/crm/site');const nav=page.getByRole('navigation',{name:'Secções do site público'});
     await expect(page.getByRole('heading',{name:'Site público',exact:true})).toHaveCount(1);
-    await expect(nav.getByRole('link',{name:'Destaques da homepage'})).toHaveAttribute('aria-current','page');
-    await page.evaluate(()=>document.fonts.ready);const tabBounds=()=>page.getByRole('navigation',{name:'Secções do site público'}).locator('a').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return[r.left,r.top+scrollY,r.width,r.height];}));const beforeTabs=await tabBounds();
+    await expect(nav.getByRole('link',{name:'Destaques'})).toHaveAttribute('aria-current','page');
+    const tabBounds = async () => {
+      // Vite may still be injecting the CRM stylesheet after the component mounts.
+      await page.waitForFunction(() => getComputedStyle(document.body).marginTop === '0px');
+      await page.evaluate(() => document.fonts.ready);
+      return nav.locator('a').evaluateAll(nodes => nodes.map(n => {
+        const r = n.getBoundingClientRect();
+        return [r.left, r.top + scrollY, r.width, r.height];
+      }));
+    };
+    const beforeTabs = await tabBounds();
     assert.equal(await nav.locator('a svg.lucide-star').count(),1);assert.equal(await page.locator('svg.lucide-star').count(),2);assert.equal(await nav.locator('a svg.lucide-message-square').count(),1);
-    await nav.getByRole('link',{name:'Reviews',exact:true}).click();await expect(page.getByRole('navigation').getByRole('link',{name:'Reviews',exact:true})).toHaveAttribute('aria-current','page');
-    await page.evaluate(()=>document.fonts.ready);assert.deepEqual(await tabBounds(),beforeTabs);
+    await nav.getByRole('link',{name:'Avaliações',exact:true}).click();await expect(page.getByRole('navigation').getByRole('link',{name:'Avaliações',exact:true})).toHaveAttribute('aria-current','page');
+    assert.deepEqual(await tabBounds(),beforeTabs);
     assert.equal(await page.getByRole('link',{name:'Gerir destaques',exact:true}).count(),0);
-    await page.goBack();await expect(page.getByRole('navigation').getByRole('link',{name:'Destaques da homepage'})).toHaveAttribute('aria-current','page');
-    await page.evaluate(()=>document.fonts.ready);assert.deepEqual(await tabBounds(),beforeTabs);
+    await page.goBack();await expect(page.getByRole('navigation').getByRole('link',{name:'Destaques'})).toHaveAttribute('aria-current','page');
+    assert.deepEqual(await tabBounds(),beforeTabs);
     const search=page.getByPlaceholder('Marca, modelo ou ano');
-    const candidates=page.getByRole('region',{name:'Viaturas publicadas disponíveis para destaque'});const dimensions=await candidates.evaluate(el=>[el.clientHeight,el.scrollHeight]);assert.ok(dimensions[0]<dimensions[1]);assert.ok(dimensions[0]<=420);
+    const candidates=page.getByRole('list',{name:'Viaturas elegíveis'});const dimensions=await candidates.evaluate(el=>[el.clientHeight,el.scrollHeight]);assert.ok(dimensions[0]<dimensions[1]);assert.ok(dimensions[0]<=420);
     await candidates.focus();const before=await search.boundingBox();await candidates.press('End');await expect.poll(()=>candidates.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);assert.deepEqual(await search.boundingBox(),before);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     if(process.env.REVIEWS_SCREENSHOTS)await page.screenshot({path:path.join(process.env.REVIEWS_SCREENSHOTS,`site-sections-highlights-${width}.png`),fullPage:true});
