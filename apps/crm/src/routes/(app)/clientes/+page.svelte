@@ -36,7 +36,7 @@
   <title>Clientes · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="list-frame pt-8 pb-12 space-y-6">
+<section class="list-frame registry clientes pb-12">
   <ListHeading title="Clientes" exportUrl={crmPath('/clientes/export')} query={$page.url.search}>
     <Button href={crmPath('/clientes/novo')}>
       <Plus size={17} aria-hidden="true" /><span class="action-text">Novo cliente</span>
@@ -54,7 +54,7 @@
 
   <ListFreshness snapshot={$listView} />
   <!-- Streamed table -->
-  <Panel busy={$listView.updating}>
+  <Panel results busy={$listView.updating} switching={$listView.switching}>
     {#snippet header()}
       {#await $listView.value ?? data.list}
         <ListCount updating />

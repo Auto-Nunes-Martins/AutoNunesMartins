@@ -82,16 +82,17 @@
   function clearAll() {
     navigation.clear({ status: 'ALL' });
   }
+  const extraStatus = $derived(STATUSES.slice(2).find(item=>item.value===filters.status))
 </script>
 
-<ListFilterBar
+<ListFilterBar compact
   label="Pesquisar viaturas por marca, modelo, matrícula ou VIN"
   placeholder="Pesquisar por marca, modelo, matrícula ou VIN…"
   value={filters.q ?? ''}
   onSearch={(value) => navigation.set('q', value, true)}
   onCommit={navigation.flush}
   active={[
-    [STATUSES.find((s) => s.value === filters.status)?.label, () => setFilter('status', 'ALL')],
+    [extraStatus?.value==='DOCS_PENDING'&&'Documentos pendentes',()=>setFilter('status','ALL')],
     [FUELS.find((f) => f.value === filters.fuel)?.label, () => setFilter('fuel', undefined)],
     [filters.brand, () => setFilter('brand', undefined)],
     [filters.model, () => setFilter('model', undefined)],
@@ -124,14 +125,7 @@
           </FilterChoice>{/if}
       </FilterChoiceGroup>
     {/if}
-    <FilterChoiceGroup label="Estado">
-      {#each STATUSES as s (s.value)}
-        <FilterChoice
-          selected={filters.status === s.value}
-          onclick={() => toggleChip('status', s.value, filters.status)}>{s.label}</FilterChoice
-        >
-      {/each}
-    </FilterChoiceGroup>
+
     <FilterChoiceGroup label="Combustível">
       {#each FUELS as f (f.value)}
         <FilterChoice
@@ -222,6 +216,20 @@
     </div>
   </div>
 </ListFilterBar>
+
+<nav class="stock-states" aria-label="Estado do inventário">
+  {#each [{value:'AVAILABLE',label:'Disponíveis'},{value:'RESERVED',label:'Reservadas'},{value:undefined,label:'Todas'}] as tab}
+    <button aria-pressed={tab.value===filters.status} onclick={()=>setFilter('status',tab.value??'ALL')}>{tab.label}</button>
+  {/each}
+  <label class="more-stock" class:active={!!extraStatus}>
+    <span>{extraStatus?.value==='DOCS_PENDING'?'Docs':extraStatus?.label??'Mais'}</span><ChevronDown size={14} aria-hidden="true"/>
+  <select value={filters.status&&!['AVAILABLE','RESERVED'].includes(filters.status)?filters.status:''}
+    aria-label="Outros estados" onchange={e=>setFilter('status',e.currentTarget.value)}>
+    <option value="" disabled>Mais</option>
+    {#each STATUSES.slice(2) as opt}<option value={opt.value}>{opt.label}</option>{/each}
+  </select>
+  </label>
+</nav>
 
 <style>
   .categories {
@@ -331,4 +339,16 @@
       transition: transform 300ms var(--ease-brand);
     }
   }
+ .stock-states{display:flex;align-items:center;gap:clamp(12px,3vw,32px);border-bottom:1px solid var(--color-border)}
+ .stock-states :is(button,select){min-height:44px;font:600 14px/1.3 var(--font-sans);color:var(--color-text-muted);background:transparent}
+ .stock-states label.more-stock{position:relative;display:inline-flex!important;flex-direction:row;align-items:center;gap:3px;white-space:nowrap;min-height:44px;font:600 14px/1.3 var(--font-sans);color:var(--color-text-muted)}
+ .more-stock select{position:absolute;inset:0;cursor:pointer;width:100%;min-width:0;opacity:0}
+ .more-stock.active{color:var(--color-text);box-shadow:inset 0 -2px var(--color-red)}
+ .more-stock:focus-within{outline:2px solid currentColor;outline-offset:1px}
+ .more-stock:hover{color:var(--color-text)}
+ .stock-states option{background:var(--color-bg-1);color:var(--color-text)}
+ .stock-states button[aria-pressed=true],.stock-states select:has(option:not(:disabled):checked){color:var(--color-text);box-shadow:inset 0 -2px var(--color-red)}
+ .stock-states :is(button,select):hover{color:var(--color-text)}
+ @media(max-width:600px){.stock-states{justify-content:space-between;gap:4px}.stock-states :is(button,.more-stock){font-size:clamp(12px,3.3vw,14px)}.more-stock{gap:0}}
+ @media(max-width:380px){.more-stock.active{max-width:82px;white-space:normal}.more-stock :global(svg){flex:none}.stock-states:has(.active) button{font-size:11.5px}}
 </style>

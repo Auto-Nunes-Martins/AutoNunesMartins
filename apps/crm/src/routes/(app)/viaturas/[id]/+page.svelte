@@ -9,6 +9,7 @@
   import { publishedVehicleUrl } from '$lib/utils/publicVehicleUrl';
   import {
     ArrowRightLeft,
+    MessagesSquare,
     Calendar,
     CalendarPlus,
     Car,
@@ -177,6 +178,24 @@
     </div>
   </div>
 
+  {#if v.licensePlate || v.sale || pendingCount || v.description?.trim()}
+    <section class="next-steps" aria-label="Acompanhamento da viatura">
+      {#if v.description?.trim()}<p class="vehicle-notes"><FileText size={17} aria-hidden="true"/><span>{v.description}</span></p>{/if}
+      <div>
+        {#if v.sale}
+          <a href={crmPath('/vendas/'+v.sale.id+'#entrega')}>{deliveryLabels[v.sale.deliveryStatus]??'Ver venda'}</a>
+        {/if}
+        {#if v.licensePlate}
+          <a href={crmPath('/oportunidades?filtro=todas&q='+encodeURIComponent(v.licensePlate))}>
+            <MessagesSquare size={16}/>Pedidos por matrícula
+          </a>
+        {/if}
+        {#if pendingCount}
+          <a class="pending" href="#estado-documentos">{pendingDocs.map(doc=>doc.label).join(' · ')} em falta</a>
+        {/if}
+      </div>
+    </section>
+  {/if}
   {#if canSell}
     {#key v.id}<ReservationPanel bind:open={reserving} reservation={v.reservation} vehicleLabel={`${v.brand} ${v.model}${v.licensePlate ? ' · ' + v.licensePlate : ''}`} />{/key}
   {/if}
@@ -298,12 +317,7 @@
         />
       {/await}
 
-      {#if v.description?.trim()}<Panel>
-          <PanelHeader icon={FileText} title="Notas" />
-          <div class="vehicle-notes">
-            {v.description}
-          </div>
-        </Panel>{/if}
+
     </div>
 
     <div class="vehicle-sidebar">
@@ -312,7 +326,7 @@
         {#key v.id}<VehicleSpecifications vehicle={v} />{/key}
       </Panel>
 
-      <section class="vehicle-document-status" aria-label="Documentação da viatura">
+      <section class="vehicle-document-status" id="estado-documentos" tabindex="-1" aria-label="Documentação da viatura">
         {#if !docsKnown || pendingCount === 0}
           <div class="document-summary">
             <FileText size={17} aria-hidden="true" />
@@ -519,10 +533,9 @@
     font-variant-numeric: tabular-nums;
   }
   .vehicle-notes {
-    background: var(--color-control, var(--color-bg-0));
-    white-space: pre-line;
+    display:flex;align-items:baseline;gap:8px;white-space:pre-line;
     overflow-wrap: anywhere;
-    padding: 16px var(--record-pad) 18px;
+    padding:0;
     color: color-mix(in srgb, var(--color-text) 62%, var(--color-text-muted));
     font: 500 14px/1.7 var(--font-sans);
   }
@@ -846,4 +859,12 @@
   @media (pointer: coarse) {
     .vehicle-document-status :global(a) { min-height: 44px; }
   }
+  .next-steps {display:grid;gap:5px}
+  .next-steps>div,.next-steps a{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .next-steps>div{gap:0 24px}
+  .next-steps a{min-height:44px;font:580 14px/1.35 var(--font-sans)}
+  .next-steps a:hover{text-decoration:underline;text-underline-offset:3px}
+  .next-steps .pending{color:var(--color-warning)}
+  #estado-documentos{scroll-margin-block:96px}
+  .vehicle-notes :global(svg){flex:none;align-self:start;margin-top:3px}
 </style>

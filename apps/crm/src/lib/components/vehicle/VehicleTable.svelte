@@ -60,6 +60,9 @@
         deleteOpen = true;
       },
     });
+    if ($page.data?.access?.editCatalog && ['AVAILABLE','RESERVED','DOCS_PENDING'].includes(vehicle.status)) {
+      actions.splice(1,0,{label:'Alterar preço', href:crmPath('/viaturas/'+vehicle.id+'/editar#preco'),icon:Tag})
+    }
     return actions;
   }
 </script>
@@ -109,7 +112,7 @@
           >
             {#if v.licensePlate || v.vin}{v.licensePlate ?? v.vin} ·
             {/if}{v.year}{#if v.mileage != null}
-              · {formatInt(v.mileage)} km{/if}
+              · <span class="whitespace-nowrap">{formatInt(v.mileage)} km</span>{/if}
           </span>
         </div>
         <div class="mobile-vehicle-footer col-span-full flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -277,8 +280,8 @@
   }
   .mobile-vehicle-actions {
     position: absolute;
-    inset-block-start: 8px;
-    inset-inline-end: 10px;
+    inset-block-start: 12px;
+    inset-inline-end: 0;
   }
   .vehicle-photo {
     display: grid;
@@ -290,17 +293,16 @@
     color: var(--color-text-faint);
   }
   .mobile-vehicle-photo {
-    width: clamp(62px, 19.5vw, 82px);
+    width: clamp(78px, 25vw, 124px);
     aspect-ratio: 3 / 2;
   }
   .mobile-vehicle-footer {
-    padding-top: 5px;
-    border-top: 1px solid var(--color-border);
+    padding-top: 2px;
   }
   .mobile-vehicle-tags :global(.vehicle-state-chip) {
     --state-tag-height: 22px;
     --state-tag-padding: 2px 5px;
-    --state-tag-size: 10px;
+    --state-tag-size: 12px;
     white-space: nowrap;
   }
   .desktop-vehicle-photo {

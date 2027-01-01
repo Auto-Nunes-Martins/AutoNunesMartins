@@ -62,6 +62,17 @@ export function trackSaleDocuments(
   }
 
   function follow() {
+    // One column always uses the same tray. Keep the buyer search above the fold.
+    if (stacked.matches) {
+      clearTimeout(settle);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      velocity = 0;
+      lastTravel = -Infinity;
+      target = 1;
+      if (progress !== 1) paint(1);
+      return;
+    }
     // Subtract the current row height so the threshold doesn't move with it.
     const inset = parseFloat(getComputedStyle(sticky).top);
     const travel = inset + gap + sticky.getBoundingClientRect().height - fields.getBoundingClientRect().top;
@@ -70,6 +81,7 @@ export function trackSaleDocuments(
     const pinned = travel > 0;
     clearTimeout(settle);
     if (reduced) {
+      target = Number(pinned);
       if (progress !== Number(pinned)) paint(Number(pinned));
       return;
     }
@@ -112,7 +124,7 @@ export function trackSaleDocuments(
     root.style.setProperty('--shrink', String(1 - width / (fullWidth || width || 1)));
     compactHeight = toolbar.offsetHeight + 2;
     measureHeadings();
-    paint(progress);
+    paint(stacked.matches ? 1 : progress);
     follow();
   }
 

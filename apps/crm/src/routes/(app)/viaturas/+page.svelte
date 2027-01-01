@@ -59,14 +59,8 @@
   <title>Viaturas · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="list-frame pt-8 pb-12 space-y-6">
-  <ListHeading title="Viaturas" exportUrl={crmPath('/viaturas/export')} query={$page.url.search}>
-    {#if data.access?.createVehicle}
-      <Button href={crmPath('/viaturas/nova')} class="desktop-only">
-        <Plus size={17} aria-hidden="true" />Adicionar viatura
-      </Button>
-    {/if}
-  </ListHeading>
+<section class="list-frame registry viaturas pb-12">
+  <ListHeading title="Viaturas" exportUrl={crmPath('/viaturas/export')} query={$page.url.search} />
 
   <VehicleFilters filters={data.filters} />
 
@@ -83,12 +77,12 @@
   <ListFreshness snapshot={$listView} />
   <ListFreshness snapshot={$draftsView} label="Lista de rascunhos" />
   <!-- Streamed table: skeleton first, then data flows in -->
-  <Panel busy={$listView.updating}>
+  <Panel results busy={$listView.updating} switching={$listView.switching}>
     {#snippet header()}
       {#await $listView.value ?? data.list}
         <ListCount updating />
       {:then list}
-        <ListCount label={list._error ? undefined : list.total + ' no inventário'} updating={$listView.updating} />
+        <ListCount label={list._error ? undefined : list.total + (filtered ? (list.total===1?' viatura encontrada':' viaturas encontradas') : ' no inventário')} updating={$listView.updating} />
       {/await}
     {/snippet}
     {#await $listView.value ?? data.list}

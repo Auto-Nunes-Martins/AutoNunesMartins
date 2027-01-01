@@ -71,7 +71,7 @@
     gap: 8px;
     font-size: 15px;
     font-weight: 650;
-    color: color-mix(in oklab, var(--status-foreground) 95%, var(--color-text));
+    color: var(--status-foreground);
     margin: 0 0 6px;
   }
   h2 :global(svg) {

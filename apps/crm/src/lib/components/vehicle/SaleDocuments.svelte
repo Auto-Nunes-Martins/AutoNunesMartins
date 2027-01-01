@@ -566,6 +566,12 @@
     @media (max-width: 1023px) {
       .dock-menu { border-color: var(--color-border-strong); }
     }
+    @media (max-width: 1023px) {
+      .draft{--fold:1}
+      .draft :global(.document-surface){height:56px}
+      .toolbar{height:54px;padding:4px}
+      .toolbar button{min-height:44px}
+    }
     .print-page { padding-bottom: 10px; }
     .dock-page .attachments-head { gap: 4px 10px; }
     .dock-page .attachments-head h2 {

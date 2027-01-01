@@ -207,7 +207,7 @@
             type="text"
             maxlength="240"
             value={initial.address ?? ''}
-            placeholder="Rua das Flores 123, 4500-000 Porto"
+            placeholder="Rua, número e localidade"
             class={inputClass()}
             style="border-radius: var(--radius-btn);"
           />
@@ -281,4 +281,5 @@
   @media (max-height: 460px) {
     .dialog-footer { padding-block: 8px; }
   }
+  @container(max-width:620px){.crm-field-grid label:has(input[name="email"],input[name="address"]){grid-column:1/-1}}
 </style>

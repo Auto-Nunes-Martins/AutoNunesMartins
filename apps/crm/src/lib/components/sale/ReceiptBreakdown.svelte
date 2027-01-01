@@ -25,7 +25,7 @@
       : cents < 0
         ? 'crédito a rever'
         : cents === 0
-          ? 'pago'
+          ? ''
           : 'por receber';
   const total = $derived(Math.round(Number(sale.salePrice) * 100));
   const amount = $derived(euros(Math.abs(balance.remaining)));
@@ -82,8 +82,8 @@
           </g>
         </svg>
       {/if}
-      <span>{balance.title}</span>
-      <strong>{amount}</strong>
+      <span>{sale.receiptsReviewed&&balance.remaining===0?'Saldo':balance.title}</span>
+      {#if sale.receiptsReviewed}<strong>{balance.remaining===0?'Liquidado':amount}</strong>{/if}
     </div>
   {/if}
 
@@ -113,15 +113,15 @@
         </div>
       {/if}
     {/if}
-    {#if !sale.cancelledAt && balance.lenderRemaining !== null && balance.customerRemaining !== null}
+    {#if sale.receiptsReviewed && !sale.cancelledAt && balance.lenderRemaining !== null && balance.customerRemaining !== null}
       <dl class="payer-balances" aria-label="Saldo por pagador">
         <div>
           <dt>Cliente <span>{dueLabel(balance.customerRemaining)}</span></dt>
-          <dd>{euros(Math.abs(balance.customerRemaining))}</dd>
+          <dd>{balance.customerRemaining===0?'Nada por receber':euros(Math.abs(balance.customerRemaining))}</dd>
         </div>
         <div>
           <dt>Financeira <span>{dueLabel(balance.lenderRemaining)}</span></dt>
-          <dd>{euros(Math.abs(balance.lenderRemaining))}</dd>
+          <dd>{balance.lenderRemaining===0?'Nada por receber':euros(Math.abs(balance.lenderRemaining))}</dd>
         </div>
       </dl>
     {/if}

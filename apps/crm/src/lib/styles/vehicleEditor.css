@@ -238,7 +238,7 @@
     gap: clamp(14px, 2cqi, 28px);
   }
   .vehicle-edit-page .edit-notes .document-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .vehicle-edit-page .split-details .edit-identity { grid-template-columns: 1fr 1.32fr 1.35fr 1fr; }
+  .vehicle-edit-page .split-details .edit-identity { grid-template-columns: 1fr 1.32fr 1.2fr minmax(220px,1.22fr); }
   .vehicle-edit-page .split-details .vehicle-characteristics .fields { grid-template-columns: 1fr 1.45fr 1fr .85fr; }
   .vehicle-edit-page .vehicle-characteristics .number-fields { grid-template-columns: 1fr 1.45fr 1fr .85fr; }
 }

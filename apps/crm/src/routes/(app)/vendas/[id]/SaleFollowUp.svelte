@@ -44,7 +44,7 @@
 
 <section class="follow-up" aria-label="Acompanhamento da venda">
   <h2>Acompanhamento</h2>
-  <div class="delivery">
+  <div class="delivery" id="entrega" tabindex="-1" style="scroll-margin-top:100px">
     <div class="heading">
       <div class="current">
         <StatusBadge

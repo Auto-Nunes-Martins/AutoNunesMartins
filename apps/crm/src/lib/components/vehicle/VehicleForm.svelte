@@ -107,6 +107,16 @@
   let unavailable = $state(false);
   let confirmed = $state<{ id: string; status: string } | null>(null);
   let recoveryMessage = $state('A criação anterior precisa de ser verificada. Os dados foram mantidos.');
+  let extrasVisible=$state(untrack(()=>!!initial.description||Object.values(initial.pendingDocFlags??{}).some(Boolean)))
+  function revealErrors(node:HTMLElement){
+    if (!singlePanel||editing)return
+    const reveal=()=>{
+      if(node.querySelector('.other-data :is([aria-invalid="true"],:invalid)'))extrasVisible=true
+    }
+    const observer=new MutationObserver(reveal)
+    observer.observe(node,{subtree:true,attributes:true,attributeFilter:['aria-invalid']})
+    return {destroy:()=>observer.disconnect()}
+  }
   const creating = $derived(Boolean(creationRequestKey));
   async function verifyCreation() {
     if (!creationRequestKey || verifying || submitting) return;
@@ -161,6 +171,7 @@
   }
   onMount(() => { if (creating && creationAttempted) void verifyCreation(); });
   const formId = $props.id();
+  const moreId=formId+'-optional';
   function submitNumberOnEnter(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (!unified || event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
     event.preventDefault();
@@ -242,6 +253,7 @@
   <form
     id={formId}
     data-edit-vehicle
+    use:revealErrors
     novalidate
     method="POST"
     action={action ?? '?/submit'}
@@ -352,9 +364,17 @@
       <input type="hidden" name="creationAttempted" value={creationAttempted ? 'true' : 'false'} />
       <input type="hidden" name="creationConflict" value={creationConflict ? 'true' : 'false'} />
     {/if}
+    {#if editing}
+     <nav class="sections" aria-label="Ir para a secção da viatura">
+       <a href="#preco">Preço</a><a href="#identificacao">Dados</a>
+       {#if photosBeforeValues}<a href="#fotografias">Fotos</a>{/if}
+       <a href="#notas">Notas</a>
+     </nav>
+    {/if}
     <fieldset class="crm-form-sections" class:split-details={unified && !singlePanel} class:single-details={singlePanel} data-save-lock disabled={(submitting && !preparing) || disabled} inert={uncertain || preparing || verifying}>
-      {@render photosBeforeValues?.()}
-      <section class="vehicle-field-panel">
+
+      {#snippet prices()}
+      <section id="preco" class="vehicle-field-panel">
         <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
         <div class="vehicle-field-content">
           <div class="crm-compact-fields" class:edit-prices={editing}>
@@ -388,7 +408,7 @@
                 style="border-radius: var(--radius-btn);"
               />
             </label>
-            <label class="flex flex-col" style="--field-width: 170px">
+            <label class="flex flex-col field-acquired" style="--field-width: 170px">
               <span class={fieldLabelClass()}>Aquisição</span>
               <DateInput
                 name="acquisitionDate"
@@ -415,11 +435,13 @@
           {/if}
         </div>
       </section>
-      <section class="vehicle-field-panel">
+      {/snippet}
+      {#if editing}{@render prices()}{/if}
+      <section id="identificacao" class="vehicle-field-panel">
         <PanelHeader icon={CarFront} title="Identificação da viatura" level={2} />
         <div class="vehicle-field-content">
           <div class="crm-compact-fields" class:edit-identity={editing}>
-            <label class="flex flex-col" style="--field-width: 180px">
+            <label class="flex flex-col field-brand" style="--field-width: 180px">
               <span class="{fieldLabelClass()} identification-label">Marca</span>
               <BrandCombobox bind:value={draft.brand} />
             </label>
@@ -436,19 +458,6 @@
               />
             </label>
 
-            <label class="flex flex-col" style="--field-width: 260px">
-              <span class="{fieldLabelClass()} identification-label">VIN · opcional</span>
-              <input
-                name="vin"
-                type="text"
-                maxlength="17"
-                minlength="17"
-                bind:value={draft.vin}
-                placeholder="WAUZZZ8K9CA000000"
-                class="{inputClass()} font-mono tracking-wider uppercase"
-                style="border-radius: var(--radius-btn); text-transform: uppercase;"
-              />
-            </label>
             <label class="flex flex-col" style="--field-width: 180px">
               <span
                 class="{fieldLabelClass()} identification-label plate-label"
@@ -546,11 +555,36 @@
                 </select>
               {/if}
             </label>
+            <label class="flex flex-col" style="--field-width: 260px">
+              <span class="{fieldLabelClass()} identification-label">VIN · opcional</span>
+              <input
+                name="vin"
+                type="text"
+                maxlength="17"
+                minlength="17"
+                bind:value={draft.vin}
+                placeholder="WAUZZZ8K9CA000000"
+                class="{inputClass()} font-mono tracking-wider uppercase"
+                style="border-radius: var(--radius-btn); text-transform: uppercase;"
+              />
+            </label>
           </div>
         </div>
       </section>
+
+      {#if !editing}{@render prices()}{/if}
+      {#if photosBeforeValues}
+        <div id="fotografias" class="photo-tools">{@render photosBeforeValues()}</div>
+      {/if}
+      {#if singlePanel && !editing}
+        <button type="button" class="optional" aria-expanded={extrasVisible} aria-controls={moreId} onclick={()=>extrasVisible=!extrasVisible}>
+         Características, documentos e notas <span>{extrasVisible?'Recolher':'Mostrar'}</span>
+        </button>
+      {/if}
+      <div class="other-data" id={moreId} class:fold={singlePanel&&!editing} class:expanded={extrasVisible} inert={singlePanel&&!editing&&!extrasVisible}>
+       <div>
       {@render characteristics?.()}
-      <section class="vehicle-field-panel">
+      <section id="notas" class="vehicle-field-panel">
         <PanelHeader icon={ClipboardList} title="Documentação e notas" level={2} />
         <div class="vehicle-field-content" class:edit-notes={editing}>
           <PendingDocuments id="documentos" tradeIn={editing} bind:flags={draft.pendingDocFlags} />
@@ -568,6 +602,8 @@
           </label>
         </div>
       </section>
+       </div>
+      </div>
     </fieldset>
   </form>
 
@@ -634,8 +670,8 @@
     padding: 16px clamp(22px, 3cqi, 30px) 20px;
   }
   .single-details :global(.vehicle-characteristics) { border-top: 0; }
-  .split-details > .vehicle-field-panel,
-  .split-details > :global(.characteristics-panel) {
+  .split-details .vehicle-field-panel,
+  .split-details :global(.characteristics-panel) {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
     background: var(--color-bg-1);
@@ -666,4 +702,29 @@
     border-top: 1px solid var(--color-border);
     padding-top: 16px;
   }
+  .sections,.optional{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--color-border);margin:0 0 12px;font:600 14px/1.35 var(--font-sans)}
+  .sections a,.optional{display:flex;align-items:center;min-height:44px;color:var(--color-text-muted);min-width:44px;justify-content:center}
+  .sections a:is(:hover,:focus-visible),.optional:is(:hover,:focus-visible){color:var(--color-text);box-shadow:inset 0 -2px var(--color-red)}
+  .optional{padding:10px 16px;justify-content:space-between;text-align:left;border-block:1px solid var(--color-border);margin:0;color:var(--color-text)}
+  .optional span{font-size:12px;color:var(--color-text-muted)}
+  .photo-tools,.vehicle-field-panel{scroll-margin-block-start:calc(var(--crm-sticky-offset,12px) + 180px)}
+  .other-data:not(.fold),.other-data:not(.fold)>div{display:contents}
+  .fold{display:grid;grid-template-rows:0fr;opacity:0}
+  .fold>div{min-height:0;overflow:clip}
+  .fold.expanded{grid-template-rows:1fr;opacity:1}
+  @media(prefers-reduced-motion:no-preference){.fold{transition:grid-template-rows .32s var(--ease-brand),opacity .19s}.sections a{transition:box-shadow .16s,color .16s}}
+  @media(max-width:767px){
+    .single-details .vehicle-field-content{padding:14px}
+    #identificacao .crm-compact-fields>label:first-child{grid-column:1/-1}
+    .photo-tools,.vehicle-field-panel{scroll-margin-block-start:calc(var(--crm-sticky-offset,12px) + 128px)}
+    .single-details .crm-compact-fields,.edit-prices,.edit-identity{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .single-details .crm-compact-fields>label:is(:has([name="model"]),.field-brand,:has([name="fuel"]),:has([name="vin"])),.edit-identity>label:is(:has([name="model"]),.field-brand,:has([name="fuel"]),:has([name="vin"])){grid-column:1/-1}
+    .vehicle-field-content .crm-compact-fields>label.field-acquired,.price-difference{grid-column:1/-1}
+    .sections{margin-top:-8px}.sections a{font-size:13px}
+  }
+  #preco .crm-compact-fields :global(.crm-number-control.with-unit input){padding-inline-end:2em!important}
+  @media(max-width:405px){
+    #preco .crm-compact-fields{grid-template-columns: minmax(0,1fr)}
+  }
+  @media(max-width:370px){.single-details .crm-compact-fields,.edit-identity,.edit-prices{grid-template-columns:minmax(0,1fr)}}
 </style>

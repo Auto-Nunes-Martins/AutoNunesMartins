@@ -1,7 +1,7 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
-  import { Phone, Mail, FileText, User as UserIcon } from 'lucide-svelte';
+  import { Phone, Mail, FileText } from 'lucide-svelte';
   import RowActions from '$lib/components/common/RowActions.svelte';
   import { formatDate } from '$lib/utils/format';
   import type { CustomerListItem } from '$lib/server/customers';
@@ -41,41 +41,21 @@
         href={crmPath('/clientes/' + c.id)}
         class="row-link flex flex-1 min-w-0 items-center gap-2"
       >
-        <div
-          class="h-9 w-9 flex items-center justify-center shrink-0 rounded-lg bg-[var(--color-bg-2)]"
-        >
-          <UserIcon class="h-4 w-4 text-[var(--color-red)]" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-baseline justify-between gap-2">
-            <span
-              class="crm-list-title min-w-0 truncate"
-              title={c.name}>{c.name}</span
-            >
-            <span class="shrink-0 text-[11px] text-[var(--color-text-muted)]"
-              >{c._count.sales} {c._count.sales === 1 ? 'compra' : 'compras'}</span
-            >
-          </div>
-          <p class="truncate text-[11px] text-[var(--color-text-muted)]">
-            {#if c.phone}{c.phone} ·
-            {/if}NIF {c.nif}
-          </p>
-          {#if c.email}<p
-              class="truncate text-[11px] text-[var(--color-text-muted)]"
-              title={c.email}
-            >
-              {c.email}
-            </p>{/if}
+        <div class="contact-summary">
+          <strong class="crm-list-title">{c.name}</strong>
+          <p>{c.phone||c.email||'Sem contacto'} · NIF {c.nif}</p>
+          <small>{c._count.sales===0?'Sem compras':c._count.sales===1?'1 compra':c._count.sales+' compras'}{#if c.lastContactDate} · Último contacto {formatDate(c.lastContactDate)}{/if}</small>
         </div>
       </a>
-      <div class="self-start">
+      {#if c.phone}<a class="direct-call" href={'tel:'+c.phone.replace(/[^+\d]/g,'')} aria-label={'Ligar a '+c.name}><Phone size={18}/></a>{/if}
+      <div>
         {@render rowActions(c, true)}
       </div>
     </article>
   {/each}
 </div>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex (Native horizontal scrolling by keyboard.) -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="crm-list-scroll hidden md:block overflow-x-auto"
   tabindex="0"
@@ -121,12 +101,6 @@
         <tr use:linkedRow class="linked-row">
           <td class="px-4 py-3">
             <a href={crmPath(`/clientes/${c.id}`)} class="row-link flex items-center gap-3">
-              <div
-                class="h-10 w-10 flex items-center justify-center bg-[var(--color-bg-2)] border border-[var(--color-border)] flex-shrink-0"
-                style="border-radius: var(--radius-btn);"
-              >
-                <UserIcon class="h-5 w-5 text-[var(--color-red)]" />
-              </div>
               <div class="min-w-0">
                 <div
                   class="crm-list-title truncate"
@@ -180,3 +154,10 @@
     </tbody>
   </table>
 </div>
+
+<style>
+ .contact-summary{display:grid;gap:4px;overflow-wrap:anywhere;line-height:1.35}
+ .contact-summary p,.contact-summary small{font-size:12px;color:var(--color-text-muted)}
+ .direct-call{flex:none;display:grid;place-items:center;min-height:44px;width:44px;background:var(--color-bg-2);border-radius:50%}
+ .direct-call:is(:hover,:focus-visible){background:var(--color-interaction-active);color:var(--color-red-soft)}
+</style>

@@ -157,9 +157,9 @@
                 title="Ver recebimentos"
               >
                 <span class="caption"
-                  >{balance.title} <ChevronDown size={14} aria-hidden="true" /></span
+                  >{sale.receiptsReviewed&&balance.remaining===0?'Saldo':balance.title} <ChevronDown size={14} aria-hidden="true" /></span
                 >
-                <b>{formatEUR(Math.abs(balance.remaining) / 100)}</b>
+                <b>{sale.receiptsReviewed?balance.remaining===0?'Liquidado':formatEUR(Math.abs(balance.remaining) / 100):'Rever registos'}</b>
               </a>
             {/if}
           </div>
@@ -183,7 +183,7 @@
     </nav>
 
     <div class="section" hidden={current !== 'resumo'}>
-      <div class="overview" class:cancelled={!!sale.cancelledAt} style:reading-flow="grid-rows">
+      <div class="overview" class:cancelled={!!sale.cancelledAt} style="reading-flow: grid-rows">
         <SaleReceipts {sale} {balance}>
           {#snippet tradeDetails()}
             {#if trade}
@@ -766,7 +766,7 @@
       font-size: 19px;
     }
     .transaction {
-      gap: 12px;
+      gap: 8px;
     }
     .contacts {
       gap: 0 10px;
@@ -884,8 +884,8 @@
       gap: 0;
     }
     .cover {
-      aspect-ratio: 1.86;
-      max-height: 292px;
+      aspect-ratio: 2.45;
+      max-height: 168px;
     }
     .byline {
       margin: 4px 0;

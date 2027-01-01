@@ -741,10 +741,32 @@
 
     <div class="sale-documents">
       <SaleDocuments scope="draft" id={v.id} summary={summaryColumn} />
+      <div class="pocket-balance" class:visible={!!customerId} inert={!customerId}>
+        <div>
+         <button type="button" aria-controls="sale-summary-title" onclick={()=>{
+           const title=document.getElementById('sale-summary-title')
+           title?.focus({preventScroll:true})
+           title?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
+         }}>
+          <span>{balanceLabel}</span>
+          <strong><SaleSummaryAmount value={balanceText}/></strong>
+          <span>Resumo <ChevronDown size={15}/></span>
+         </button>
+        </div>
+      </div>
     </div>
 
     <!-- LEFT: customer + sale fields -->
     <div class="sale-fields crm-form-layout lg:col-span-8 space-y-4">
+      {#if data.opportunityContext && selectedCustomer && customerId===data.suggestedCustomerId && !v.reservation}
+        <div class="from-request">
+          <div><small>Comprador do pedido</small><strong>{selectedCustomer.name}</strong></div>
+          <button type="button" onclick={async()=>{
+            await clearCustomer()
+            buyerStage?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+          }}>Trocar</button>
+        </div>
+      {/if}
       {#if vehicleNotes}
         {#key v.id + ':' + vehicleNotes}
           <SaleVehicleNotes notes={vehicleNotes} />
@@ -804,7 +826,7 @@
                 maxlength="120"
                 aria-label="Pesquisar cliente por nome, NIF, telefone ou email"
                 data-error-field="customerId"
-                placeholder="Pesquisar por nome, NIF ou telefone…"
+                placeholder="Nome, NIF ou telefone"
                 bind:value={customerSearch}
                 class="crm-search-inner min-w-0 flex-1 px-3 text-[13px] placeholder:text-[var(--color-text-faint)]"
               />
@@ -1272,7 +1294,7 @@
       <article class="sale-sheet">
         <header class="sheet-header" class:dealer-header={buyerType === 'COMERCIANTE'}>
           <div class="sheet-masthead">
-            <h2 id="sale-summary-title">Resumo da venda</h2>
+            <h2 id="sale-summary-title" tabindex="-1">Resumo da venda</h2>
             {#if saleDate}
               <time datetime={saleDate}>{saleDate.split('-').reverse().join('/')}</time>
             {/if}
@@ -2511,5 +2533,32 @@
   .customer-dialog::backdrop {
     background: #0008;
     backdrop-filter: blur(2px);
+  }
+  .from-request{display:none}
+  @media(max-width:767px){
+    .from-request{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:51px}
+    .from-request small,.from-request strong{display:block;overflow-wrap:anywhere}
+    .from-request small{font-size:12px;color:var(--color-text-muted)}
+    .from-request strong{font:620 16px/1.35 var(--font-sans)}
+    .from-request button{min-height:44px;font-weight:600;color:var(--color-red)}
+  }
+  .pocket-balance{display:none}
+  @media(max-width:1023px){
+   .sale-workflow{padding-top:15px}
+   .pocket-balance{display:grid;grid-template-rows:0fr;opacity:0;background:var(--color-bg-1);border-radius:0 0 6px 6px}
+   .pocket-balance.visible{grid-template-rows:1fr;opacity:1;pointer-events:auto}
+   .pocket-balance>div{min-height:0;overflow:hidden}
+   .pocket-balance button{display:flex;width:100%;gap:8px;align-items:center;padding:0 10px;min-height:44px;font:550 12px/1.3 var(--font-sans);color:var(--color-text-muted)}
+   .pocket-balance button:focus-visible{outline-offset:-3px}
+   .pocket-balance button:hover{background:var(--color-interaction-hover)}
+   .pocket-balance button>span:last-child{display:flex;align-items:center;gap:4px;margin-left:auto}
+   .pocket-balance strong{color:var(--color-text);font-weight:650;font-size:14px;min-width:0;font-variant-numeric:tabular-nums}
+   #sale-summary-title,.sale-fields :global(input:focus),.sale-fields :global(textarea:focus){scroll-margin-top:calc(var(--crm-sticky-offset,12px) + 128px)}
+   @media(prefers-reduced-motion:no-preference){.pocket-balance{transition:grid-template-rows .25s var(--ease-brand),opacity .18s}}
+  }
+  @media(max-width:767px){
+    :global(html[data-keyboard]) .sale-documents{position:relative;top:0}
+    .sale-heading.with-photo{row-gap:8px;padding-bottom:12px}
+    .sale-heading .vehicle-identity{font-size:16px}
   }
 </style>

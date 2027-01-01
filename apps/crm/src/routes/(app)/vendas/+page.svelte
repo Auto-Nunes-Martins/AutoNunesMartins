@@ -34,11 +34,6 @@
   const listView = $derived(data.listView);
   const navigation = filterNavigation(() => $page.url);
 
-  const DELIVERY_OPTIONS: { value: DeliveryStatus; label: string }[] = [
-    { value: 'PENDING', label: 'Pendente' },
-    { value: 'SCHEDULED', label: 'Agendada' },
-    { value: 'DELIVERED', label: 'Entregue' },
-  ];
 
   function setParam(name: string, value: string | undefined) {
     navigation.set(name, value, name === 'q');
@@ -50,8 +45,9 @@
     ),
   );
 
+  const followUp=$derived(data.filters.followUp==='1')
   function clearFilters() {
-    navigation.clear();
+    navigation.clear(followUp ? {} : {vista:'analise'});
   }
 
   type SortBy = NonNullable<SaleListParams['sortBy']>;
@@ -92,7 +88,7 @@
   </span>
 {/snippet}
 
-<section class="list-frame pt-8 pb-12 space-y-6">
+<section class="list-frame registry vendas pb-12">
   <ListHeading title="Vendas" exportUrl={crmPath('/vendas/export')} query={$page.url.search}>
     <Button variant="outline" href={crmPath('/vendas/anuladas')}>
       <ReceiptText size={16} aria-hidden="true" />
@@ -100,16 +96,15 @@
     </Button>
   </ListHeading>
 
-  <ListFilterBar
+  <ListFilterBar compact
     label="Pesquisar vendas"
-    placeholder="Pesquisar por viatura, cliente, NIF ou número de fatura…"
+    placeholder="Viatura, cliente, NIF ou fatura"
     value={data.filters.q ?? ''}
     onSearch={(value) => setParam('q', value || undefined)}
     onCommit={navigation.flush}
     onClear={hasFilters ? clearFilters : undefined}
     active={[
       [data.filters.origin && saleOriginLabels[data.filters.origin], () => navigation.set('origin', undefined)],
-      [DELIVERY_OPTIONS.find((option) => option.value === data.filters.deliveryStatus)?.label, () => navigation.set('deliveryStatus', undefined)],
       [data.filters.dateFrom && 'Desde ' + formatDate(data.filters.dateFrom), () => navigation.set('dateFrom', undefined)],
       [data.filters.dateTo && 'Até ' + formatDate(data.filters.dateTo), () => navigation.set('dateTo', undefined)],
       [data.filters.websiteContact === '1' && 'Com pedido pelo website', () => navigation.set('websiteContact', undefined)],
@@ -125,23 +120,6 @@
           <option value="">Todas as origens</option>
           {#each saleOriginSchema.options as value (value)}
             <option value={value}>{saleOriginLabels[value]}</option>
-          {/each}
-        </select>
-      </label>
-      <label class:applied={Boolean(data.filters.deliveryStatus)}>
-        <span
-          class="crm-field-caption mb-1"
-        >
-          Estado da entrega
-        </span>
-        <select
-          value={data.filters.deliveryStatus ?? ''}
-          onchange={(e) => setParam('deliveryStatus', e.currentTarget.value || undefined)}
-          class="crm-filter-select list-filter-control"
-        >
-          <option value="">Todos os estados</option>
-          {#each DELIVERY_OPTIONS as o (o.value)}
-            <option value={o.value}>{o.label}</option>
           {/each}
         </select>
       </label>
@@ -179,14 +157,23 @@
     </label>
   </ListFilterBar>
 
+  <nav class="deliveries" aria-label="Entregas">
+    {#each [{value:undefined,label:'Todas'},{value:'PENDING',label:'Por marcar'},{value:'SCHEDULED',label:'Agendadas'},{value:'DELIVERED',label:'Entregues'}] as tab}
+      <button aria-pressed={(data.filters.deliveryStatus||undefined)===tab.value} onclick={()=>setParam('deliveryStatus',tab.value)}>{tab.label}</button>
+    {/each}
+  </nav>
   <ListFreshness snapshot={$listView} />
   <!-- Streamed table -->
-  <Panel busy={$listView.updating}>
+  <Panel results busy={$listView.updating} switching={$listView.switching}>
     {#snippet header()}
       {#await $listView.value ?? data.list}
         <ListCount updating />
       {:then list}
-        <ListCount label={list._error ? undefined : list.total + (list.total === 1 ? ' registada' : ' registadas')} updating={$listView.updating} />
+        <div class="view-mode" role="group" aria-label="Leitura das vendas">
+          <button type="button" aria-pressed={followUp} onclick={()=>navigation.set('vista','acompanhamento')}>Acompanhamento</button>
+          <button type="button" aria-pressed={!followUp} onclick={()=>navigation.set('vista','analise')}>Resultados</button>
+          <span role="status">{#if $listView.updating}…{:else if !list._error}{list.total}<span class="wide">{list.total===1?' venda':' vendas'}</span>{/if}</span>
+        </div>
       {/await}
     {/snippet}
     {#await $listView.value ?? data.list}
@@ -205,57 +192,78 @@
       {:else if list.items.length === 0}
         <EmptyState
           icon={Receipt}
-          title="Nenhuma venda encontrada"
+          title={data.filters.deliveryStatus==='SCHEDULED'&&!data.filters.q?'Sem entregas agendadas':'Nenhuma venda encontrada'}
           description={hasFilters
-            ? 'Ajusta os filtros para ver mais resultados.'
-            : 'Ainda não foram registadas vendas. Cria a primeira a partir de uma viatura disponível.'}
+            ? data.filters.deliveryStatus==='SCHEDULED'&&!data.filters.q ? 'Consulte as entregas que ainda faltam marcar ou altere os filtros.' : 'Altere os filtros para ver mais resultados.'
+            : 'Ainda não foram registadas vendas. Registe a primeira a partir de uma viatura disponível.'}
         >
           {#snippet actions()}
+            {#if data.filters.deliveryStatus==='SCHEDULED'}<Button size="md" href={crmPath('/vendas?deliveryStatus=PENDING')}>Entregas por marcar</Button>{/if}
             {#if hasFilters}
               <Button variant="outline" size="md" onclick={clearFilters}>Limpar filtros</Button>
             {/if}
           {/snippet}
         </EmptyState>
       {:else}
+        {#if followUp}
+          <div class="handover-list">
+            {#each list.items as sale (sale.id)}
+              {@const info=sale.progress}
+              {@const due=info?.remaining}
+              {@const url=crmPath('/vendas/'+sale.id)}
+              {@const completed=sale.deliveryStatus==='DELIVERED'}
+              <article class="handover" use:linkedRow>
+                <a class="deal-heading row-link" href={url}>
+                  {@render vehicleThumbnail(sale.vehicle)}
+                  <div>
+                    <strong class="crm-list-title">{sale.vehicle.brand} {sale.vehicle.model}</strong>
+                    <p>{sale.customer.name} · <span>{sale.vehicle.licensePlate??sale.vehicle.year}</span></p>
+                  </div>
+                </a>
+                <a class="appointment" href={url+'#entrega'}>
+                  <strong>{completed?'Entregue':sale.deliveryStatus==='PENDING'?'Marcar entrega':'Entrega agendada'}</strong>
+                  {#if sale.deliveryDate}<time datetime={sale.deliveryDate}>{formatDate(sale.deliveryDate)}</time>
+                  {:else}<span>Venda de {formatDate(sale.saleDate)}</span>{/if}
+                </a>
+                <a class="settle" href={url+'#recebimentos'}>
+                  <span>{due==null?'Saldo por confirmar':due<0?'Crédito a rever':due===0?'Saldo':'Por receber'}</span>
+                  <strong>{due==null?'Rever registos':due===0?'Liquidado':formatEUR(Math.abs(due)/100)}</strong>
+                  {#if info?.lender!=null && info.lender>0}
+                    <small>Financeira <span>{formatEUR(info.lender/100)}</span></small>
+                  {/if}
+                </a>
+                {#if info?.documents?.length}
+                  <a class="outstanding" href={url+'#documentos'}>Pendente · {info.documents.join(', ')}</a>
+                {:else if !completed && due!=null && due>0}
+                  <a class="outstanding" href={url+'#recebimentos'}>Registar recebimento</a>
+                {:else}
+                  <a class="outstanding" class:quiet={completed} href={completed?url:url+'#entrega'}>{completed?'Ver venda':'Gerir entrega'}</a>
+                {/if}
+              </article>
+            {/each}
+          </div>
+        {:else}
         <div class="crm-list-stack md:hidden">
           {#each list.items as s (s.id)}
             <a
               href={crmPath('/vendas/' + s.id)}
-              class="crm-list-card row-link grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+              class="crm-list-card row-link deal"
             >
-              <div class="min-w-0 space-y-1.5">
-                <div class="flex min-w-0 items-center gap-2">
-                  {@render vehicleThumbnail(s.vehicle)}
-                  <div class="min-w-0">
-                    <div class="crm-list-title line-clamp-2 wrap-anywhere">
-                      {s.vehicle.brand} {s.vehicle.model}
-                    </div>
-                    <div class="truncate text-[11px] text-[var(--color-text-muted)]" title={s.customer.name}>
-                      {s.vehicle.licensePlate ?? s.vehicle.year} · {s.customer.name}
-                    </div>
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <StatusBadge status={s.deliveryStatus} />
-                  {#if s.hasTradeIn}<span
-                      class="inline-flex items-center gap-1 text-[10px] text-[var(--color-warning)]"
-                    >
-                      <ArrowRightLeft class="h-3 w-3" /> Retoma
-                    </span>{/if}
+              <div class="deal-heading">
+                {@render vehicleThumbnail(s.vehicle)}
+                <div>
+                 <strong class="crm-list-title">{s.vehicle.brand} {s.vehicle.model}</strong>
+                 <p>{s.customer.name} · <span>{s.vehicle.licensePlate??s.vehicle.year}</span></p>
                 </div>
               </div>
-              <div class="text-right">
-                <div
-                  class="num-value text-[13px] {Number(s.realProfit) < 0
-                    ? 'text-[var(--color-danger)]'
-                    : 'text-[var(--color-success)]'}"
-                  title="Resultado estimado"
-                >
-                  {formatEUR(s.realProfit)}
-                </div>
-                <div class="text-[11px] text-[var(--color-text-muted)]">
-                  {formatDate(s.saleDate)}
-                </div>
+              <div class="deal-stage">
+                <StatusBadge status={s.deliveryStatus}/>
+                {#if s.hasTradeIn}<span><ArrowRightLeft size={14}/> Retoma</span>{/if}
+                <time datetime={s.deliveryDate??s.saleDate}>{s.deliveryDate?'Entrega':'Venda'} · {formatDate(s.deliveryDate??s.saleDate)}</time>
+              </div>
+              <div class="deal-values">
+                <div><small>Preço de venda</small><b>{formatEUR(s.salePrice)}</b></div>
+                <div class:loss={Number(s.realProfit)<0}><small>Resultado estimado</small><b>{formatEUR(s.realProfit)}</b></div>
               </div>
             </a>
           {/each}
@@ -358,7 +366,7 @@
                   <td class="px-4 py-3">
                     <a
                       href={crmPath(`/clientes/${s.customer.id}`)}
-                      class="text-[var(--color-text)] hover:text-[var(--color-red)] transition-colors text-[13px] truncate inline-block max-w-[180px]"
+                      class="text-[var(--color-text)] hover:text-[var(--color-red)] transition-colors text-[13px] whitespace-normal break-words inline-block max-w-[200px]"
                     >
                       {s.customer.name}
                     </a>
@@ -451,6 +459,7 @@
           </table>
         </div>
 
+        {/if}
         <Pagination
           currentPage={list.page}
           totalPages={list.totalPages}
@@ -516,5 +525,44 @@
   }
   .sale-vehicle-heading {
     min-width: 180px;
+  }
+  .deliveries,.deal-heading,.deal-stage,.deal-stage span,.deal-values{display:flex;align-items:center;gap:12px}
+  .deliveries{justify-content:flex-start;gap:clamp(10px,2.7vw,34px);border-bottom:1px solid var(--color-border);flex-wrap:wrap}
+  .deliveries button{color:var(--color-text-muted);font:600 clamp(12px,3.3vw,14px)/1.25 var(--font-sans);min-height:44px}
+  .deliveries button[aria-pressed=true]{color:var(--color-text);box-shadow:inset 0 -2px var(--color-red)}
+  .deliveries button:is(:hover,:focus-visible){color:var(--color-text)}
+  .deal{display:grid;gap:10px;font-size:13px;overflow-wrap:anywhere}
+  .deal .sale-thumbnail{width:72px;height:48px}
+  .deal-heading p,.deal-values small,.deal-stage{color:var(--color-text-muted);font-size:12px}
+  .deal-heading p{margin-top:4px}.deal-heading span{white-space:nowrap}
+  .deal-stage{flex-wrap:wrap;gap:6px 12px}.deal-stage span{gap:4px}.deal-stage time{margin-left:auto}
+  .deal-values{justify-content:space-between;font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums}
+  .deal-values div{display:grid;gap:2px}.deal-values div+div{text-align:right}
+  .deal-values .loss{color:var(--color-danger)}.deal-values b{font-weight:600}
+  @media(max-width:365px){.deliveries{gap:0;justify-content:space-between}.deliveries button{font-size:11.5px}}
+ .handover{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(140px,.8fr) minmax(144px,.8fr) minmax(106px,.75fr);gap:10px 24px;align-items:center;padding:15px 0;border-bottom:1px solid var(--color-border);font:500 14px/1.45 var(--font-sans);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .handover .sale-thumbnail{width:96px;height:62px;flex-shrink:0}
+  .handover .deal-heading{min-width:0}
+  .handover .appointment,.settle{display:grid;align-content:center;min-height:44px}
+  .handover :is(.appointment span,.appointment time,.settle span,small){color:var(--color-text-muted);font-size:13px}
+  .handover strong{font-weight:620}.settle small span{white-space:nowrap}.settle strong{font-size:16px;letter-spacing:-.02em}
+  .handover .outstanding{display:flex;align-items:center;justify-content:flex-end;min-height:44px;font-size:13px;text-align:right}
+  .handover .outstanding{color:color-mix(in srgb,var(--color-red) 55%,var(--color-text));font-weight:600}
+  .handover .quiet{color:var(--color-text-muted)}
+  .handover a:hover{text-decoration:underline;text-underline-offset:3px}
+  .view-mode{display:flex;gap:18px;align-items:center;border-bottom:1px solid var(--color-border);flex-wrap:wrap}
+  .view-mode>span{margin-left:auto;font:500 13px var(--font-sans);color:var(--color-text-muted)}
+  @media(max-width:450px){.view-mode .wide{display:none}}
+  .view-mode button{font:600 14px var(--font-sans);min-height:44px;color:var(--color-text-muted)}
+  .view-mode button[aria-pressed=true]{color:var(--color-text);box-shadow:inset 0 -2px var(--color-text)}
+  .view-mode button:hover{color:var(--color-text)}
+  @media(max-width:1100px){
+    .handover{grid-template-columns:1fr 1fr;gap:8px 6px;padding:14px 0 6px}
+    .handover .deal-heading,.handover .outstanding{grid-column:1/-1}
+    .handover .outstanding{justify-content:flex-start;text-align:left}
+    .handover .sale-thumbnail{width:76px;height:50px}
+    .settle{text-align:right}
+    .handover .appointment,.settle{align-content:start;align-self:start}
+    .handover .appointment{font-size:13px}
   }
 </style>

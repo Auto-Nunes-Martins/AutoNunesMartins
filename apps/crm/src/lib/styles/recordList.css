@@ -73,3 +73,42 @@
 .row-link:is(:hover, :focus-visible) .crm-list-title {
   color: var(--color-red);
 }
+
+/* Inventory, contacts and sales share a continuous list and a single search row. */
+.registry{padding-block-start:24px;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px}
+.registry.list-frame>.panel-surface.panel-surface{background:transparent;box-shadow:none;border:0;border-radius:0!important}
+.registry .panel-surface .filter-bar{padding:0;background:none}
+.registry .filter-search .search-field{background:var(--color-bg-1)}
+.registry .results-heading{padding:0;min-height:36px;border-color:var(--color-border-strong)}
+.registry .crm-list-scroll,.registry .crm-list-stack{padding:0;background:transparent}
+.registry .crm-list-card{padding:14px 0;margin:0;border:0;border-radius:0;border-bottom:1px solid var(--color-border);background:none}
+.registry .crm-list-card:focus-within,.registry .crm-list-card:has([data-crm-press]),.registry .crm-list-card[data-crm-press]{background:var(--color-interaction-hover)}
+.registry .crm-list-table{border-spacing:0}
+.registry .crm-list-table > tbody > tr > td{border-radius:0;border:none;border-bottom:1px solid var(--color-border);background:none;padding-block:12px}
+.registry .crm-list-table > tbody > tr:focus-within > td,.registry .crm-list-table > tbody > tr:has([data-crm-press]) > td{background:var(--color-interaction-hover)}
+.registry .crm-list-table > tbody > tr > td:first-child,.registry .crm-list-table > thead > tr > th:first-child{padding-left:0}
+.registry .crm-list-title{font:650 15px/1.26 var(--font-sans);letter-spacing:-.02em}
+@media(hover:hover){
+ .registry .crm-list-card:hover,.registry .crm-list-table > tbody > tr:hover > td{background:var(--color-interaction-hover)}
+}
+@media(max-width:767px){
+ .registry{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:13px}
+ .registry>*{grid-column:1/-1;min-width:0}
+ .registry .list-heading{grid-area:1/2;align-self:start;min-height:44px}
+ .registry:is(.viaturas,.journal) .list-heading{position:absolute;min-height:0}
+ .registry>.panel-surface:has(.filter-bar){grid-area:1/1}
+ .registry:is(.viaturas,.journal,.vendas)>.panel-surface:has(.filter-bar){grid-column:1/-1}
+ .registry.vendas .list-heading{z-index:1}
+ .registry.vendas .filter-search{padding-right:52px}
+ .registry.vendas .filter-options{padding-inline:0}
+ .registry.vendas .filter-choice-group .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ @media(max-width:425px){.registry.vendas .list-filter-fields{grid-template-columns:1fr}}
+ @media(max-width:388px){
+  .registry.vendas .filter-toggle .toggle-label{position:absolute;clip-path:inset(50%)}
+  .registry.vendas .filter-toggle{min-width:52px}
+  .registry.vendas .filter-toggle svg:first-child{display:block}
+  .registry.vendas .filter-toggle .chevron,.registry.vendas .filter-search .search-field svg{display:none}
+ }
+ .registry .crm-list-title{font-size:16px}
+ .registry .crm-list-card :is(a,button):focus-visible{outline-offset:-2px}
+}
