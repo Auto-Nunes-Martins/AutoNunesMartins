@@ -58,6 +58,7 @@ function pickDeliveryStatus(value: string | null): DeliveryStatus | undefined {
 export function salesFilters(url: URL): SaleListParams {
   const sp = url.searchParams;
   const params: SaleListParams = {
+    followUp:sp.get('vista')==='analise'||(!sp.has('vista')&&sp.has('sortBy')) ? undefined : '1',
     origin: saleOriginSchema.safeParse(sp.get('origin')).data,
     websiteContact: sp.get('websiteContact') === '1' ? '1' : undefined,
     q: sp.get('q') ?? undefined,

@@ -14,6 +14,8 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
 export interface SaleListItem {
+  /** Reviewed balances are integer cents. No figure means it has not been verified. */
+  progress?: {documents:string[]|null;remaining:number|null;lender:number|null;customer:number|null};
   id: string;
   origin: SaleOrigin;
   saleDate: string;
@@ -65,6 +67,7 @@ export interface SaleListResponse {
 }
 
 export interface SaleListParams {
+  followUp?: '1';
   origin?: SaleOrigin;
   websiteContact?: '1';
   state?: 'ACTIVE' | 'CANCELLED';

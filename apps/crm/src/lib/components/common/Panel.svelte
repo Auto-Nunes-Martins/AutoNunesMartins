@@ -7,22 +7,43 @@
     id?: string;
     class?: string;
     busy?: boolean;
+    results?: boolean;
+    switching?: boolean;
     validationSection?: string;
   }
 
-  let { children, header, id, class: className = '', busy, validationSection }: Props = $props();
+  let {
+    children,
+    header,
+    id,
+    class: className = '',
+    busy,
+    results,
+    switching,
+    validationSection,
+  }: Props = $props();
 </script>
 
 <section
   data-validation-section={validationSection}
   {id}
+  class:results
   aria-busy={!header && busy ? true : undefined}
   class="panel-surface overflow-hidden border border-[var(--color-border)] {className}"
   style="border-radius: var(--radius-card);"
 >
   {#if header}
     {@render header()}
-    <div aria-busy={busy || undefined}>{@render children?.()}</div>
+    {#if results}
+      <div class="result-state" role="status" aria-atomic="true">
+        {#if busy}<span class:refresh={!switching}
+            >{switching ? 'A obter os resultados…' : 'A atualizar…'}</span
+          >{/if}
+      </div>
+    {/if}
+    <div aria-busy={busy || undefined} inert={switching} class:obscured={switching}>
+      {@render children?.()}
+    </div>
   {:else}
     {@render children?.()}
   {/if}
@@ -38,5 +59,73 @@
   :global([data-theme='light']) .panel-surface {
     background: var(--color-bg-1);
     box-shadow: var(--shadow-panel);
+  }
+  .panel-surface.results {
+    overflow: clip;
+    position: relative;
+  }
+  .result-state {
+    position: sticky;
+    top: calc(var(--crm-sticky-offset, 0px) + 32px);
+    height: 0;
+    z-index: 2;
+    pointer-events: none;
+    display: flex;
+    justify-content: center;
+  }
+  .result-state span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    margin-top: 12px;
+    padding: 0 16px;
+    background: var(--color-bg-1);
+    color: var(--color-text);
+    border-radius: 8px;
+    font: 600 14px/1.3 var(--font-sans);
+    animation: announce 120ms 90ms backwards;
+  }
+  .result-state .refresh {
+    animation-delay: 450ms;
+    box-shadow: var(--shadow-panel);
+  }
+  .result-state span::before {
+    content: '';
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--color-border-strong);
+    border-top-color: var(--color-red-soft);
+    border-radius: 50%;
+  }
+  .obscured {
+    opacity: 0.135;
+    filter: blur(4px);
+    pointer-events: none;
+    user-select: none;
+  }
+  @keyframes announce {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes refreshing {
+    to {
+      rotate: 1turn;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .result-state span::before {
+      animation: refreshing 0.7s linear infinite;
+    }
+    .obscured {
+      animation: mask-results 130ms ease-out;
+    }
+    @keyframes mask-results {
+      from {
+        opacity: 0.42;
+        filter: blur(1.5px);
+      }
+    }
   }
 </style>

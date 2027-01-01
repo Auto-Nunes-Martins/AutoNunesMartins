@@ -44,7 +44,7 @@
   </div>
 
   <Panel>
-    <div class="p-6">
+    <div class="p-3 sm:p-6">
       <TaskForm
         {initial}
         vehicle={t.vehicle}

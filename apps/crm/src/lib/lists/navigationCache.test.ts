@@ -33,11 +33,11 @@ describe('in-memory list navigation', () => {
     await cache.request('vehicles:a', async () => result('previous'), failure, true, 'vehicles').promise;
     const pending = deferred<List>();
     const next = cache.request('vehicles:b', () => pending.promise, failure, true, 'vehicles');
-    expect(get(next.view)).toMatchObject({ value: result('previous'), updating: true });
+    expect(get(next.view)).toMatchObject({ value: result('previous'), updating: true, switching: true });
     expect(get(cache.request('sales', () => new Promise<List>(() => {}), failure, true, 'sales').view).value).toBeUndefined();
     pending.resolve(failure(503));
     await next.promise;
-    expect(get(next.view)).toMatchObject({ value: failure(503), updating: false });
+    expect(get(next.view)).toMatchObject({ value: failure(503), updating: false, switching: false });
     cache.scope('another-user');
     expect(get(cache.request('vehicles:b', () => new Promise<List>(() => {}), failure, true, 'vehicles').view).value).toBeUndefined();
   });
@@ -49,7 +49,7 @@ describe('in-memory list navigation', () => {
     await first.promise;
     const pending = deferred<List>();
     const next = cache.request('vehicles:page1', () => pending.promise, failure);
-    expect(get(next.view)).toMatchObject({ value: result('old'), updating: true, stale: true });
+    expect(get(next.view)).toMatchObject({ value: result('old'), updating: true, stale: true, switching: false });
     pending.resolve(result('new'));
     await next.promise;
     expect(get(next.view)).toMatchObject({ value: result('new'), updating: false, stale: false });

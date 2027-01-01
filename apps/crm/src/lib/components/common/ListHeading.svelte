@@ -1,11 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CalendarDays } from 'lucide-svelte';
-  import PageDate from '$lib/components/brand/PageDate.svelte';
   import ExportMenu from './ExportMenu.svelte';
   import ListTitle from './ListTitle.svelte';
 
-  let { title, date, detail, description, exportUrl, query, children }: {
+  let { title, detail, description, exportUrl, query, children }: {
     title: string;
     date?: Date;
     detail?: string;
@@ -19,15 +17,12 @@
 <header class="list-heading">
   <div class="identity">
     <ListTitle {title} />
-    <div class="context">
+    {#if description || detail}<div class="context">
       {#if description}
         <p>{description}</p>
-      {:else}
-        <CalendarDays size={14} aria-hidden="true" />
-        <PageDate {date} />
       {/if}
       {#if detail}<span>{detail}</span>{/if}
-    </div>
+    </div>{/if}
   </div>
   {#if exportUrl || children}
     <div class="actions">
@@ -65,7 +60,7 @@
   @media (max-width: 767px) {
     .export, .actions :global(.desktop-only) { display: none; }
     .context span { flex-basis: 100%; margin: 0; padding: 0; border: 0; }
-    .context :global(.page-date) { font-size: 12px; }
+    :global(.registry) .identity{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     .actions :global(.crm-action) { padding-inline: 12px; }
     .actions :global(.action-text) {
       position: absolute;

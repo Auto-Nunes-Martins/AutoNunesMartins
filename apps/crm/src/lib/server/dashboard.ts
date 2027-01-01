@@ -80,6 +80,7 @@ export interface StockAgedRow {
 }
 
 export interface TodayTaskRow {
+  opportunity?:{id:string;state:string}|null;
   id: string;
   title: string;
   priority: string;

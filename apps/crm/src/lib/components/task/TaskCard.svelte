@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     CarFront,
+    ArrowUpRight,
     Calendar,
     CalendarClock,
     GripVertical,
@@ -14,6 +15,7 @@
   import { crmPath } from '$lib/paths';
   import { linkedRow } from '$lib/lists/linkedRow';
   import { formatDate } from '$lib/utils/format';
+  import {agendaToday} from './agenda';
   import { taskPriority, TASK_STATUS_LABELS } from './presentation';
   import type { TaskDto } from '$lib/server/tasks';
   import type { Recurrence, TaskStatus } from '@anm/types';
@@ -21,6 +23,8 @@
   let {
     task,
     standby = false,
+    timeline = false,
+    today = agendaToday(),
     pending = false,
     disabled = false,
     movementDisabled = false,
@@ -29,6 +33,8 @@
   }: {
     task: TaskDto;
     standby?: boolean;
+    timeline?: boolean;
+    today?:string;
     pending?: boolean;
     disabled?: boolean;
     movementDisabled?: boolean;
@@ -48,7 +54,7 @@
     Boolean(
       task.dueDate &&
       task.status !== 'DONE' &&
-      new Date(task.dueDate) < new Date(new Date().toISOString().slice(0, 10)),
+      task.dueDate.slice(0,10) < today,
     ),
   );
 
@@ -70,6 +76,7 @@
 
 <article
   class="task-card linked-row"
+  class:timeline
   class:is-standby={standby}
   class:is-pending={pending}
   aria-busy={pending}
@@ -78,7 +85,7 @@
 >
   <div class="subject">
     <h3>{task.title}</h3>
-    {#if !standby}
+    {#if !standby && !timeline}
       <span class="grip-handle" data-row-action aria-hidden="true"><GripVertical size={17} /></span>
     {/if}
   </div>
@@ -90,11 +97,20 @@
     {#if task.dueDate}
       <span class="due" class:overdue>
         {#if standby}<CalendarClock size={14} aria-hidden="true"/>{:else}<Calendar size={14} aria-hidden="true"/>{/if}
-        {#if standby}<span>Agendada</span>{:else if overdue}<span>Em atraso</span>{/if}
+        {#if standby}<span>Agendada</span>{:else if overdue && !timeline}<span>Em atraso</span>{/if}
         <time datetime={task.dueDate}>{formatDate(task.dueDate)}</time>
       </span>
     {/if}
   </div>
+  {#if task.opportunity}
+    <a class="source" href={crmPath('/oportunidades?id='+encodeURIComponent(task.opportunity.id))} use:preventDrag>
+      {task.opportunity.state==='OPEN'?'Pedido':'Pedido encerrado'} · {task.opportunity.buyerName} <ArrowUpRight size={16}/>
+    </a>
+  {:else if task.documentSale && !task.documentSale.cancelledAt}
+    <a class="source" href={crmPath('/vendas/'+encodeURIComponent(task.documentSale.id))} use:preventDrag>
+      Consultar entrega <ArrowUpRight size={16}/>
+    </a>
+  {/if}
   {#if task.vehicle || task.recurrence !== 'NONE'}
     <div class="details">
       {#if task.vehicle}
@@ -256,5 +272,22 @@
   @container task (width < 197px) {
     .assignee{flex-basis:65px}
     .status-control {max-width:100%}
+  }
+ .source{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:600;justify-self:start}
+ .source :global(svg){color:var(--color-red-soft);flex:none}
+ .source:hover{text-decoration:underline;text-underline-offset:4px}
+ .task-card .subject h3{font:600 16px/1.35 var(--font-sans);letter-spacing:-.02em}
+ @media(max-width:767px){.task-card:not(.is-pending){background:none;border-radius:0;border:none;border-bottom:1px solid var(--color-border);padding:12px 4px 8px}.task-card .grip-handle{right:0}.task-card .card-footer{padding-block:3px;margin-top:3px;border:0}}
+  .timeline {border-radius:0;border:0;border-bottom:1px solid var(--color-border);padding:16px 0 8px;background:transparent}
+  .timeline .card-footer{border:0;margin:0;padding:0}
+  .timeline .card-meta{margin-top:4px}
+  .timeline .source,.timeline .task-vehicle {min-height:42px}
+  @media(min-width:1120px){
+   .timeline{grid-template-columns:minmax(0,1.3fr) minmax(0,.95fr) minmax(305px,1fr);column-gap:18px;padding:17px 0;align-items:center}
+   .timeline .subject,.timeline .description,.timeline .card-meta{grid-column:1}
+   .timeline .source,.timeline .details{grid-column:2;grid-row:1/4}
+   .timeline .source:has(+.details){grid-row:1/2}
+   .timeline .source+.details{grid-row:2/4}
+   .timeline .card-footer{grid-column:3;grid-row:1/4}
   }
 </style>

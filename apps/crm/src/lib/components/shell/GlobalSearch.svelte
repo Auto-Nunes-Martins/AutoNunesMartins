@@ -37,6 +37,7 @@
     customers: SearchHit[];
     tasks: SearchHit[];
     invoices: SearchHit[];
+    opportunities: SearchHit[];
     total: number;
   };
   const resultIcons: Partial<Record<string, IconComponent>> = {
@@ -78,6 +79,7 @@
             { label: 'Viaturas', hits: results.vehicles },
             { label: 'Faturas de venda', hits: results.invoices },
             { label: 'Clientes', hits: results.customers },
+            { label: 'Pedidos em aberto', hits: results.opportunities },
             { label: 'Tarefas', hits: results.tasks },
           ].filter((group) => group.hits.length)
         : []
@@ -157,6 +159,7 @@
         vehicles: data.vehicles.filter(safeSearchHit),
         customers: data.customers.filter(safeSearchHit),
         tasks: data.tasks.filter(safeSearchHit),
+        opportunities:(data.opportunities??[]).filter(safeSearchHit),
         invoices: (data.invoices ?? []).filter(safeSearchHit),
       };
       cache.delete(value);
@@ -379,7 +382,7 @@
       aria-activedescendant={open && activeIndex >= 0 && flat[activeIndex]
         ? `${uid}-option-${activeIndex}`
         : undefined}
-      placeholder="Pesquisar viaturas, clientes, faturas…"
+      placeholder="Viaturas, clientes, pedidos, faturas ou tarefas…"
       class="flex-1 min-w-0 bg-transparent px-3 text-[13px] outline-none placeholder:text-[var(--color-text-faint)]"
       autocomplete="off"
       autocorrect="off"

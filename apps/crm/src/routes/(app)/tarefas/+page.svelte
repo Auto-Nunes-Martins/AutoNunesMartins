@@ -25,6 +25,8 @@
   import Button from '$lib/components/common/Button.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import TaskJournal from './TaskJournal.svelte';
+  import {agendaRows,agendaToday} from '$lib/components/task/agenda';
+  import {onMount} from 'svelte';
   import TaskCard from '$lib/components/task/TaskCard.svelte';
   import { taskSavedToast } from '$lib/components/task/taskSavedToast';
   import {
@@ -82,6 +84,13 @@
     return new Date(t.dueDate) > new Date();
   }
 
+  const timeline = $derived($page.url.searchParams.get('vista')!=='quadro');
+  let today = $state(agendaToday())
+  onMount(()=>{
+    const timer=setInterval(()=>today=agendaToday(),30000)
+    return ()=>clearInterval(timer)
+  })
+  const rows=$derived(timeline?agendaRows([...board.TODO,...board.IN_PROGRESS,...standbyTasks,...board.DONE],today):[]);
   let dragStart = $state<TaskBoard | null>(null);
   let dropColumn = $state<TaskStatus | null>(null);
   let queuedMoves = $state.raw<QueuedMove[]>([]);
@@ -462,7 +471,7 @@
   );
 
   function clearFilters() {
-    navigation.clear();
+    navigation.clear(timeline ? {} : {vista:'quadro'});
   }
 
   // Mobile: which column is currently shown. The segmented control above
@@ -476,7 +485,7 @@
 </svelte:head>
 
 <div class="task-page" id="task-top" tabindex="-1">
-<RecordList title="Tarefas" count={data.error ? '' : data.tasks.length + ' no quadro'}
+<RecordList title="Tarefas" count={data.error ? '' : data.tasks.length + (data.tasks.length===1?' tarefa':' tarefas')}
   results={{ total: data.tasks.length, page: 1, pageSize: data.tasks.length }}
   filtered={hasFilters} exportUrl={crmPath('/tarefas/export')}>
   {#snippet actions()}
@@ -488,11 +497,11 @@
     </Button>
   {/snippet}
   {#snippet toolbar()}
-  <ListFilterBar
+  <ListFilterBar compact
     inlineSummary
     focusSearchOnClear={false}
     label="Pesquisar tarefas"
-    placeholder="Pesquisar tarefas…"
+    placeholder="Procurar"
     value={data.filters.q ?? ''}
     onSearch={setSearch}
     onCommit={navigation.flush}
@@ -531,6 +540,11 @@
       />
     </div>
   </ListFilterBar>
+   <div class="agenda-view" role="group" aria-label="Organização das tarefas">
+     <button type="button" disabled={locked||!!dragStart} aria-pressed={timeline} onclick={()=>navigation.set('vista',undefined)}>Prazos</button>
+     <button type="button" disabled={locked||!!dragStart} aria-pressed={!timeline} onclick={()=>navigation.set('vista','quadro')}>Quadro</button>
+     <button type="button" class="mine" disabled={locked||!!dragStart} aria-pressed={currentScope==='mine'} onclick={()=>setScope(currentScope==='mine'?'all':'mine')}>Só as minhas</button>
+   </div>
   {/snippet}
 
   {#if data.error && !needsVerification}
@@ -553,6 +567,7 @@
       {/if}
     </div>
   {:else if !data.error || needsVerification}
+  {#if !timeline}
   <div class="column-picker" role="group" aria-label="Estado da tarefa"
     style:--position={COLUMN_DEFS.findIndex(col=>col.status===mobileColumn)}>
     {#each COLUMN_DEFS as col (col.status)}
@@ -564,6 +579,7 @@
     {/each}
   </div>
 
+  {/if}
   <div bind:this={boardFeedback} tabindex="-1" class="board-feedback" class:sr-only={!boardMessage && !needsVerification}>
     <p class:sr-only={!boardMessage} role="status" aria-live="polite">{boardMessage}</p>
     {#if needsVerification && !verifying}<Button
@@ -573,6 +589,23 @@
         onclick={verifyBoard}>Verificar estado guardado</Button
       >{/if}
   </div>
+  {#if timeline}
+    <div bind:this={boardElement} class="agenda" tabindex="-1" role="region" aria-label="Agenda de tarefas">
+      {#each rows as row,i (row.task.id)}
+        {@const task=row.task}
+        {@const standby=standbyTasks.includes(task)}
+        <div data-task-id={task.id} animate:flip={{duration}}>
+          {#if !i || rows[i-1]?.index !== row.index}<h2 class:late={row.index===0}>{row.label}</h2>{/if}
+          <TaskCard {task} {today} {standby} timeline
+            movementDisabled={moveBlocked}
+            pending={queuedMoves.some((move) => move.task.id === task.id)}
+            disabled={locked}
+            ondelete={() => requestRemoval(task,standby)}
+            onstatuschange={(status) => queueMove(task, status, copyBoard(board), 'status-control')}/>
+        </div>
+      {/each}
+    </div>
+  {:else}
   <div
     class="task-board"
     class:is-dragging={!!dragStart}
@@ -687,6 +720,7 @@
     {/each}
   </div>
 
+  {/if}
   {/if}
   {#if !data.error}
     <TaskJournal activity={data.taskActivity} selected={data.activityType} />
@@ -834,4 +868,12 @@
     .activity-shortcut,.lane-title h2,.board-column,.tab-pill {transition:background-color 145ms,color 145ms}
     .column-picker::before {transition:transform 205ms cubic-bezier(.2,.7,.24,1)}
   }
+ .agenda-view{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--color-border)}
+ .agenda-view button{font:600 14px var(--font-sans);color:var(--color-text-muted);min-height:46px;cursor:pointer}
+ .agenda-view .mine{margin-left:auto}
+ .agenda-view button:is([aria-pressed=true],:focus-visible,:hover){color:var(--color-text);box-shadow:inset 0 -2px var(--color-brand)}
+ .agenda:focus{outline:none}
+ .agenda h2{margin:0;padding-top:21px;font:650 21px/1.2 var(--font-sans);letter-spacing:-.03em}
+ .agenda .late{color:var(--color-priority-urgent)}
+ .agenda [data-task-id]{scroll-margin-block:90px}
 </style>

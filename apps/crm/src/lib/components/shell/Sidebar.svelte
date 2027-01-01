@@ -217,7 +217,6 @@
         ...($page.data?.access?.editCatalog ? [{ href: crmPath('/site/destaques'), label: 'Site público', icon: Globe }] : []),
         ...(isAdmin ? [{ href: crmPath('/equipa'), label: 'Equipa e acessos', icon: UsersRound }] : []),
         { href: crmPath('/guia'), label: 'Guia de Fluxo', icon: BrandDoc },
-        { href: crmPath('/definicoes'), label: 'Definições', icon: Settings },
       ],
     },
   ]);
@@ -389,10 +388,12 @@
           {/each}
         </div>
       {/each}
-      {#if mobileOpen}
-        <button type="button" class="drawer-task" onclick={()=>{mobileDrawer.dismiss();quickTask.open()}}><ListPlus size={19}/>Nova tarefa rápida</button>
-      {/if}
     </nav>
+      <button type="button" data-quick-task class="drawer-task" aria-haspopup="dialog" aria-label="Tarefas rápidas"
+        aria-expanded={$quickTask} onclick={(event)=>{event.currentTarget.focus({preventScroll:true});mobileDrawer.dismiss();quickTask.toggle()}}
+        use:navHint={{ enabled: collapsed, label:'Tarefas rápidas' }}>
+        <ListPlus size={19}/><span class="nav-label">Tarefas rápidas</span>
+      </button>
 
     <!-- User footer -->
     <div class="user-footer">
@@ -413,6 +414,7 @@
           <div class="user-name">{userName}</div>
           <div class="user-role">{isAdmin ? 'Administrador' : 'Gerente'}</div>
         </div>
+        <Settings size={16} aria-hidden="true" />
       </a>
       <SignOutButton class="sign-out" redirectUrl={crmPath('/')}>
         <span class="sr-only">Terminar sessão</span>
@@ -999,6 +1001,10 @@
     width: 0;
     height: 0;
   }
-  .drawer-task{display:flex;align-items:center;gap:12px;padding:12px;min-height:48px;font-weight:600;color:var(--color-text)}
+  .user-profile-link :global(svg){flex:none;color:var(--color-text-muted)}
+  .drawer-task{margin-inline-end:1px;display:flex;flex:none;align-items:center;gap:14px;padding:10px 24px;min-height:50px;border-top:1px solid var(--color-border);font:600 14px/1.35 var(--font-sans);color:var(--color-text)}
+  .drawer-task :global(svg){color:var(--color-red-soft)}
+  .drawer-task:focus-visible{outline-offset:-3px}
+  .drawer-task[aria-expanded=true]{background:var(--color-interaction-active)}
   .drawer-task:is(:hover,:focus-visible,:global([data-crm-press])){background:var(--color-interaction-hover)}
 </style>

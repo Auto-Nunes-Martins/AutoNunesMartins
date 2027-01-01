@@ -12,6 +12,7 @@
     onSearch,
     onCommit,
     onClear,
+    compact = false,
     focusSearchOnClear = true,
     onBlur,
     active = [],
@@ -26,6 +27,7 @@
     onSearch: (value: string) => void;
     onCommit: () => void;
     onClear?: () => void;
+    compact?: boolean;
     focusSearchOnClear?: boolean;
     onBlur?: () => void;
     active?: [string | undefined | false, () => void][];
@@ -39,7 +41,7 @@
   const wide = new MediaQuery('(min-width: 1024px)', true);
   let expanded = $state<boolean>();
   let inlineOpen = $state(false);
-  const open = $derived(inlineSummary ? inlineOpen : (expanded ?? wide.current));
+  const open = $derived(inlineSummary ? inlineOpen : (expanded ?? (!compact && wide.current)));
   const applied = $derived(active.filter(([name]) => name));
   const appliedNames = $derived(applied.map(([name]) => name).join(', '));
   let toggle = $state<HTMLButtonElement>();
@@ -99,7 +101,7 @@
 <Panel>
   <fieldset
     class="filter-bar"
-    class:automatic={!inlineSummary && expanded === undefined}
+    class:automatic={!compact && !inlineSummary && expanded === undefined}
     class:inline-summary={inlineSummary}
     {disabled}
     aria-label={label}
@@ -112,7 +114,7 @@
           id={searchId}
           type="search"
           aria-label={label}
-          placeholder={wide.current ? placeholder : 'Pesquisar'}
+          placeholder={wide.current ? placeholder : 'Procurar'}
           title={placeholder}
           {value}
           oninput={(event) => onSearch(event.currentTarget.value)}
@@ -624,5 +626,10 @@
     .inline-summary .filter-toggle {
       max-width: 44%;
     }
+  }
+  @container list-controls (max-width:260px){
+    .filter-search .search-field{padding-inline:7px;gap:4px}
+    .filter-search .search-field :global(svg){display:none}
+    .filter-search .search-field input{padding-inline:1px}
   }
 </style>

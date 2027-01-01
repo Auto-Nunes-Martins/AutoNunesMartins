@@ -1,7 +1,7 @@
 <script lang="ts">
   import { sessionFetch } from '$lib/auth/session';
   import DateInput from '$lib/components/common/DateInput.svelte';
-  import { crmPath, crmRoute } from '$lib/paths';
+  import { crmPath } from '$lib/paths';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { panelTiming, panelTransition } from './panelTransition';
   import { swipeReveal } from './swipeReveal';
@@ -59,8 +59,6 @@
   }
 
   // ─── Component state ───────────────────────────────────────────────────────
-  // isOpen is driven by the shared store so the mobile bottom-nav "+"
-  // affordance can also open the panel without coupling components.
   const isOpen = $derived($quickTask);
   let creating = $state(false);
   let loading = $state(false);
@@ -102,7 +100,6 @@
 
   // Element refs
   let panelEl = $state<HTMLDivElement | null>(null);
-  let bubbleEl = $state<HTMLButtonElement | null>(null);
   let titleInput = $state<HTMLInputElement | null>(null);
   let opener: HTMLElement | null = null;
   let keyboardInset = $state(0);
@@ -131,12 +128,7 @@
   });
 
   // ─── Visibility rules ──────────────────────────────────────────────────────
-  const hiddenOnRoute = $derived.by(() => {
-    const path = crmRoute($page.url.pathname);
-    return path === '/tarefas/nova' || /^\/tarefas\/[^/]+\/editar$/.test(path);
-  });
-  const hiddenForDrawer = $derived($mobileDrawer);
-  const shouldRender = $derived(!hiddenOnRoute && !hiddenForDrawer);
+  const shouldRender = $derived(!$mobileDrawer);
 
   // ─── Network ───────────────────────────────────────────────────────────────
   async function load(currentScope: Scope = scope) {
@@ -193,7 +185,7 @@
   }
 
   // Side effects when the panel opens/closes — runs regardless of trigger
-  // (bubble click, bottom-nav "+", drag-snap, Escape, etc.).
+  // (sidebar, quick actions, drag, Escape).
   $effect(() => {
     if (isOpen && shouldRender) {
       if (!panelEl?.contains(document.activeElement))
@@ -238,7 +230,7 @@
     const restore = panelEl?.contains(document.activeElement);
     quickTask.close();
     if (restore)
-      void tick().then(() => (isMobile ? opener : bubbleEl)?.focus({ preventScroll: true }));
+      void tick().then(() => opener?.focus({ preventScroll: true }));
   }
 
   async function handleSubmit(e?: Event) {
@@ -370,7 +362,7 @@
     const path = e.composedPath();
     if (
       (panelEl && path.includes(panelEl)) ||
-      (bubbleEl && path.includes(bubbleEl)) ||
+      path.some(node => node instanceof Element && node.hasAttribute('data-quick-task')) ||
       path.some(node => node instanceof Element && node.matches('.crm-simple-options')) ||
       isOwnedDatePopup(e.target)
     )
@@ -466,35 +458,6 @@
         ? 'none'
         : 'opacity ' + panelTiming + ', visibility ' + panelTiming};"
     ></button>
-  {/if}
-
-  {#if !isMobile}
-    <!--
-      Floating bubble: desktop entry-point only. On mobile the user opens
-      the panel from the "+" affordance on the Tarefas item in the bottom
-      navigation, so a separate floating bubble would be a redundant tap
-      target competing with the nav bar.
-    -->
-    <button
-      bind:this={bubbleEl}
-      type="button"
-      onclick={() => quickTask.toggle()}
-      class="qt-bubble {isOpen ? 'is-open' : ''}"
-      aria-label="Tarefas rápidas"
-      aria-expanded={isOpen}
-      aria-haspopup="dialog"
-    >
-      <span class="qt-hint" aria-hidden="true">Tarefas rápidas</span>
-      <span class="qt-glyph" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="m2.8 7.3 2 2 3.8-4.1M12 7.4h9M12 16.6h7" />
-          <circle class="qt-dot" cx="5.6" cy="16.6" r="2" />
-          <path class="qt-tick" d="m2.8 16.4 2 2 3.8-4.1" />
-        </svg>
-      </span>
-      <span class="qt-dismiss" aria-hidden="true"><ChevronDown size={23} /></span>
-    </button>
   {/if}
 
   {#snippet panelBody()}
@@ -744,50 +707,6 @@
 {/if}
 
 <style>
-  .qt-bubble {
-    position: fixed;
-    bottom: 24px;
-    right: 28px;
-    z-index: 30;
-    width: 52px;
-    height: 52px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    border: 1px solid var(--color-border);
-    color: var(--color-text);
-    background: linear-gradient(155deg, var(--color-bg-3), var(--color-bg-2));
-    box-shadow: inset 0 1px 0 #ffffff0f, 0 3px 6px #0001, 0 8px 22px #0003;
-    cursor: pointer;
-  }
-  .qt-bubble:is(:hover, :focus-visible, .is-open) {
-    border-color: var(--color-border-strong);
-    box-shadow: inset 0 1px 0 #ffffff16, 0 4px 10px #0002, 0 10px 24px #0004;
-  }
-  .qt-bubble span { grid-area: 1 / 1; pointer-events: none; }
-  .qt-hint {
-    position: absolute;
-    right: calc(100% + 10px);
-    padding: 8px 11px;
-    background: var(--color-bg-2);
-    border-radius: 7px;
-    border: 1px solid var(--color-border);
-    box-shadow: 0 3px 12px #0002;
-    font: 500 12.5px/1.35 var(--font-sans);
-    white-space: nowrap;
-    opacity: 0;
-    transform: translateX(5px);
-  }
-  .qt-tick { stroke-dasharray: 10; stroke-dashoffset: 10; opacity: 0; }
-  .qt-bubble:not(.is-open):is(:hover, :focus-visible) :is(.qt-hint, .qt-tick) {
-    opacity: 1;
-    transform: none;
-    stroke-dashoffset: 0;
-  }
-  .qt-bubble:is(:hover, :focus-visible) .qt-dot { opacity: 0; }
-  .qt-dismiss, .is-open .qt-glyph { opacity: 0; transform: translateY(4px) scale(.9); }
-  .is-open .qt-glyph { transform: translateY(-4px) scale(.9); }
-  .is-open .qt-dismiss { transform: none; opacity: 1; }
   .qt-backdrop { position: fixed; inset: 0; z-index: 45; background: #000; }
   .is-fully-closed { visibility: hidden; pointer-events: none; }
   .qt-panel {
@@ -798,11 +717,11 @@
     position: fixed;
     z-index: 50;
     right: 28px;
-    bottom: 88px;
+    bottom: 20px;
     display: flex;
     flex-direction: column;
     width: min(416px, calc(100vw - 56px));
-    height: min(560px, calc(100dvh - 106px));
+    height: min(560px, calc(100dvh - 40px));
     min-height: 0;
     overflow: hidden;
     border: 1px solid var(--color-border-strong);
@@ -1177,7 +1096,7 @@
     .qt-footer { padding-block: 3px; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .qt-bubble, .qt-bubble span, .qt-submit, .qt-detail, .qt-choices button, .qt-state span,
+    .qt-submit, .qt-detail, .qt-choices button, .qt-state span,
     .qt-done span, .qt-tabs button, .qt-footer a {
       transition: transform 190ms var(--ease-brand), opacity 150ms, color 160ms, background-color 160ms,
         border-color 160ms, box-shadow 160ms;
@@ -1192,16 +1111,12 @@
     .qt-queue ul { transition: opacity 160ms ease; }
     .qt-task strong { transition: color 190ms; }
     .qt-scopes::before { transition: transform 290ms cubic-bezier(.22,.75,.2,1); }
-    .qt-bubble .qt-hint { transition: opacity 140ms ease, transform 180ms var(--ease-brand); }
-    .qt-bubble:not(.is-open):is(:hover, :focus-visible) .qt-hint { transition-delay: 320ms; }
-    .qt-dot { transition: opacity 130ms; }
-    .qt-tick { transition: opacity 120ms, stroke-dashoffset 235ms var(--ease-brand); }
     .qt-start, .qt-running {
       transform-origin: center;
       transition: opacity 130ms, transform 220ms var(--ease-brand);
     }
     .qt-row:not(.active) .qt-running, .qt-row.active .qt-start { transform: scale(.65); }
-    .qt-bubble:active, .qt-submit:enabled:active, .qt-state:active span, .qt-done:active span {
+    .qt-submit:enabled:active, .qt-state:active span, .qt-done:active span {
       transform: scale(.94);
     }
   }

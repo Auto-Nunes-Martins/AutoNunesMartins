@@ -1,5 +1,5 @@
-// This is visual feedback only. Leave native clicks, form submission, focus,
-// pointer capture, drag & drop and keyboard activation to the control itself.
+// Feedback uses the existing hit area. Keep native activation and scrolling,
+// guarding only the synthetic click following a captured release outside.
 const interactive = [
   'button',
   'a[href]',
@@ -21,7 +21,6 @@ const excluded = [
   '[contenteditable="true"]',
   '.drawer-backdrop',
   '.crm-panel-close',
-  '.qt-bubble',
   '.cl-rootBox',
 ].join(',');
 
@@ -53,13 +52,40 @@ export function installPressFeedback(scope?: HTMLElement) {
     active = { control, id };
     control.setAttribute('data-crm-press', '');
   }
+  let outside: { control: HTMLElement; until: number } | undefined;
   function release(event: PointerEvent) {
+    if (active && active.id === event.pointerId && event.type === 'pointerup') {
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      if (!hit || !active.control.contains(hit))
+        outside = { control: active.control, until: performance.now() + 650 };
+    }
     if (active?.id === event.pointerId) clear();
   }
+  document.addEventListener(
+    'click',
+    (event) => {
+      const released = outside;
+      outside = undefined;
+      // Keyboard and programmatic activation have detail=0.
+      if (
+        !released ||
+        !event.detail ||
+        performance.now() > released.until ||
+        !(event.target instanceof Node)
+      )
+        return;
+      if (released.control.contains(event.target)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    { capture: true, signal: controller.signal },
+  );
   document.addEventListener(
     'pointerdown',
     (event) => {
       if (!event.isPrimary || event.button !== 0) return;
+      outside = undefined;
       clear();
       const control = target(event);
       if (control) show(control, event.pointerId);

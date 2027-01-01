@@ -180,10 +180,10 @@
       width: 100%;
     }
   }
-  @media (max-width: 375px) {
-    .touch .page-links:has(.page-control:nth-of-type(7)) .page-control {
-      min-width: 36px;
-    }
+  @media (max-width: 405px) {
+    .page-links:has(.page-control:nth-of-type(6)) .neighbour { display:none }
+    .page-links{gap:2px; justify-content:center}
+    .pagination-actions {justify-content:center}
   }
   @media (prefers-reduced-motion: reduce) {
     .page-control {
@@ -198,6 +198,7 @@
     border-color: transparent;
     box-shadow: none;
     min-height: 44px;
+    min-width: 44px;
   }
   .page-control::before {
     content: '';

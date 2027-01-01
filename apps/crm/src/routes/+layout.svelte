@@ -104,6 +104,11 @@
     border: 0 !important;
     box-shadow: none !important;
   }
+  @media(max-width:767px){
+    :global(body:has(.bottom-nav) [data-sonner-toaster][data-y-position='bottom']) {
+      bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+    }
+  }
   /* Wider toast with room to breathe; clamped to viewport so it never
      overflows. */
   :global([data-sonner-toaster]) {

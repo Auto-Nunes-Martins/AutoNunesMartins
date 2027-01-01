@@ -7,6 +7,8 @@ export interface ListFailure {
 export interface ListView<T> {
   value?: T;
   updating: boolean;
+  /** Rows from another query preserve the viewport only. They must never be actionable. */
+  switching?: boolean;
   stale: boolean;
   error?: string;
   updatedAt?: number;
@@ -53,6 +55,7 @@ export function createNavigationCache(limit = 30, maxAge = 30 * 60_000) {
       value: pending?.value as T | undefined,
       updatedAt: pending?.at,
       updating: true,
+      switching: Boolean(pending && !cached),
       stale: Boolean(pending),
     };
     let state = initial;
@@ -93,6 +96,7 @@ export function createNavigationCache(limit = 30, maxAge = 30 * 60_000) {
         } else if (result._error) {
           publish({
             ...state,
+            switching: false,
             value: cached ? state.value : result,
             updating: false,
             stale: Boolean(cached),

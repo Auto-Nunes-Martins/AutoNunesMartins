@@ -926,7 +926,7 @@
                         .join(' · ')}
                       draggable="false"
                     >
-                      <span class="task-title">{task.title}</span>
+                      <span class="task-title">{task.opportunity && task.opportunity.state!=='OPEN'?'Pedido encerrado · ':''}{task.title}</span>
                       <ArrowUpRight size={15} aria-hidden="true" />
                       <span class="task-caption">
                         {#if vehicle}<span>{vehicle}</span>{/if}
