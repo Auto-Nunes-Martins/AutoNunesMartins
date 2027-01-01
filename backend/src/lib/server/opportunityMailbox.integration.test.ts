@@ -52,6 +52,8 @@ import { contactBudgetDatabase } from './contactBudgetDatabase.js';
 import { createContactBudgetStore } from './contactBudget.js';
 import { recordWebOpportunity } from './opportunityIntake.js';
 import { readContactNotifications } from './contactNotifications.js';
+import { taskDay } from './taskDay.js';
+import { saleOpportunityMatches, recordOpportunitySale } from './opportunityService.js';
 import { getCustomerForDetail } from './customerService.js';
 import { ResendInbox, type ResendMessage } from './opportunityMailbox/resend.js';
 import { scanMailbox } from './opportunityMailbox/sync.js';
@@ -203,11 +205,11 @@ describe.skipIf(!dbUrl)('Resend Inboxes · commercial triage on an isolated data
     return json({ has_more: start + 2 < items.length, data: items.slice(start, start + 2) });
   });
   const forward = vi.fn<typeof fetch>();
-  const call = (path: string, method = 'GET', body?: unknown, user = clerkId) =>
+  const call = (path: string, method = 'GET', body?: unknown, user: string = clerkId) =>
     fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', 'x-fixture-user': user },
-      ...(body && { body: JSON.stringify(body) }),
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
   async function get<T>(path: string) {
     const response = await call(path);
@@ -324,7 +326,7 @@ describe.skipIf(!dbUrl)('Resend Inboxes · commercial triage on an isolated data
     );
     app.use(createOpportunityRouter(mail, provider));
     await new Promise<void>((resolve) => {
-      server = app.listen(0, '127.0.0.1', resolve);
+      server = app.listen(0, '127.0.0.1', () => resolve());
     });
     base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   });
@@ -1037,4 +1039,176 @@ describe.skipIf(!dbUrl)('Resend Inboxes · commercial triage on an isolated data
     expect(await result.json()).toMatchObject({ status: 'ACCEPTED' });
     expect(outgoingIds.length).toBe(sent + 1);
   }, 20000);
+  describe('Receção no stand sem correio', () => {
+    const phone = '+99900001122',
+      id = randomUUID();
+    const today = taskDay().start,
+      day = today.toISOString().slice(0, 10);
+    const input = {
+      requestId: id,
+      origin: 'PHONE',
+      name: 'Eva Teste',
+      phone,
+      subject: 'Ensaio do citadino',
+      followUp: { action: 'call', date: day, time: '15:30' },
+    };
+    const post = (body: unknown, user = clerkId) => call('/manual', 'POST', body, user);
+    const tomorrow = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
+
+    it('authenticates, rejects forged assignments and deduplicates concurrent calls without sending anything', async () => {
+      const count = await prisma.task.count(),
+        sent = outgoingIds.length;
+      expect((await post(input, inactive)).status).toBe(403);
+      expect((await post({ ...input, ownerId: seller })).status).toBe(400);
+      expect(
+        (await post({ ...input, followUp: { action: 'call', date: day, time: '25:00' } })).status,
+      ).toBe(400);
+      const results = await Promise.all([post(input), post(input)]);
+      for (const saved of results) expect(await saved.json()).toEqual({ id });
+      expect((await post({ ...input, subject: 'Outra coisa' })).status).toBe(409);
+      expect((await post(input, otherClerk)).status).toBe(409);
+      expect(await prisma.task.count()).toBe(count + 1);
+      const request = await details(id);
+      expect(request).toMatchObject({
+        origin: 'PHONE',
+        hasEmail: false,
+        buyerEmail: null,
+        contactPhone: phone,
+        needsReply: false,
+        customer: null,
+        subject: input.subject,
+        nextTask: { title: 'Ligar a Eva Teste', dueTime: '15:30', editable: true },
+      });
+      expect(request.nextTask!.dueDate?.slice(0, 10)).toBe(day);
+      expect(request.followUp).toMatchObject({ dueTime: '15:30' });
+      const queue = await get<OpportunityList>('/?preview=1&q=' + encodeURIComponent('000 011 22'));
+      expect(queue.items[0]?.id).toBe(id);
+      expect(queue.preview).toMatchObject({ contactPhone: phone, message: null, customer: null });
+      const other = await (await call('/' + id, 'GET', undefined, otherClerk)).json();
+      expect(other.nextTask).toMatchObject({ editable: false, dueDate: null });
+      expect(JSON.stringify(other)).not.toContain('15:30');
+      expect(JSON.stringify(other)).not.toContain('Ligar a Eva');
+      expect(
+        await prisma.opportunityEvent.count({ where: { opportunityId: id, kind: 'CONTACT' } }),
+      ).toBe(1);
+      expect(outgoingIds.length).toBe(sent);
+    });
+
+    it('orders appointments, keeps the time when postponed, and requires explicit completion', async () => {
+      const second = randomUUID();
+      expect(
+        await (
+          await post({
+            ...input,
+            requestId: second,
+            origin: 'VISIT',
+            name: 'Tomás',
+            phone: '+99900002122',
+            followUp: { action: 'visit', date: day, time: '09:45' },
+          })
+        ).json(),
+      ).toEqual({ id: second });
+      const queue = await get<OpportunityList>('/?q=citadino');
+      expect(queue.items.map((t) => t.id)).toEqual([second, id]);
+      const act = async (operation: 'postpone' | 'complete') => {
+        const current = await details(id),
+          t = current.nextTask!;
+        return call('/' + id, 'PATCH', {
+          action: 'follow-up',
+          operation,
+          deadline: tomorrow,
+          taskId: t.id,
+          version: t.version,
+          revision: current.revision,
+        });
+      };
+      expect((await act('postpone')).status).toBe(200);
+      const after = await details(id);
+      expect(after.nextTask!.dueDate?.slice(0, 10)).toBe(tomorrow);
+      expect(after.nextTask!.dueTime).toBe('15:30');
+      expect((await act('complete')).status).toBe(200);
+      expect(await details(id)).toMatchObject({
+        followUp: null,
+        nextTask: { status: 'DONE', dueTime: '15:30' },
+      });
+    });
+
+    it('asks before linking a matching number, handles a changed shortlist, and never matches by guessing', async () => {
+      const follow = { ...input, requestId: randomUUID(), followUp: undefined };
+      const review = await (await post(follow)).json();
+      expect(review.matches.requests[0].id).toBe(id);
+      expect(await prisma.opportunity.findUnique({ where: { id: follow.requestId } })).toBeNull();
+      const record = async (nif: string) =>
+        prisma.customer.create({ data: { name: 'Pessoa ' + nif.slice(-1), nif, phone } });
+      const one = await record('000000031');
+      const check = await (await call('/manual/check', 'POST', { phone })).json();
+      expect(check.customers).toEqual([{ id: one.id, name: one.name, phone }]);
+      const two = await record('000000032');
+      const stale = await (
+        await post({ ...follow, reviewed: check.reviewed, customerId: one.id })
+      ).json();
+      expect(stale.matches.customers).toHaveLength(2);
+      expect(await prisma.opportunity.count({ where: { id: follow.requestId } })).toBe(0);
+      expect((await post({ ...follow, reviewed: stale.matches.reviewed, customerId })).status).toBe(
+        409,
+      );
+      const saved = await post({ ...follow, reviewed: stale.matches.reviewed, customerId: two.id });
+      expect(await saved.json()).toEqual({ id: follow.requestId });
+      expect((await details(follow.requestId)).customer?.id).toBe(two.id);
+      expect((await details(id)).customer).toBeNull();
+      expect((await details(id)).customers).toHaveLength(2);
+      expect(
+        (await prisma.customer.findUniqueOrThrow({ where: { id: one.id } })).lastContactDate,
+      ).toBeNull();
+      expect(
+        (await prisma.customer.findUniqueOrThrow({ where: { id: two.id } })).lastContactDate,
+      ).not.toBeNull();
+    });
+
+    it('keeps NIF and vehicle checks, and refuses to sell through a different phone or customer', async () => {
+      const requestId = randomUUID(),
+        number = '+99900006001';
+      const car = await prisma.vehicle.create({
+        data: {
+          brand: 'Mazda',
+          model: 'CX-30',
+          year: 2024,
+          fuel: 'GASOLINE',
+          purchasePrice: 11000,
+          acquisitionDate: today,
+        },
+      });
+      expect(
+        (await post({ ...input, requestId, phone: number, vehicleId: 'inexistente' })).status,
+      ).toBe(409);
+      expect(
+        await (await post({ ...input, requestId, phone: number, vehicleId: car.id })).json(),
+      ).toEqual({ id: requestId });
+      const create = (phone: string, nif: string) =>
+        call('/' + requestId, 'PATCH', {
+          action: 'create-customer',
+          revision: 0,
+          customer: { name: 'Marta Ensaio', phone, nif },
+        });
+      expect((await create(number, '')).status).toBe(400);
+      expect((await create(phone, '000000033')).status).toBe(409);
+      expect((await create(number, '000000033')).status).toBe(200);
+      const first = await details(requestId),
+        buyerId = first.customer!.id;
+      expect(first.suggestedCustomerId).toBe(buyerId);
+      expect(await saleOpportunityMatches(prisma, car.id, customerId)).toEqual([]);
+      expect(await saleOpportunityMatches(prisma, car.id, buyerId)).toMatchObject([
+        { id: requestId, manualOrigin: 'PHONE', websiteEnquiry: false },
+      ]);
+      const link = (customer: string) =>
+        prisma.$transaction((tx) =>
+          recordOpportunitySale(tx, requestId, car.id, 'not-a-sale', seller, customer, null),
+        );
+      await expect(link(customerId)).rejects.toMatchObject({ status: 409 });
+      await prisma.customer.update({ where: { id: buyerId }, data: { phone: '+99900006002' } });
+      expect(await saleOpportunityMatches(prisma, car.id, buyerId)).toEqual([]);
+      expect((await details(requestId)).suggestedCustomerId).toBeNull();
+      await expect(link(buyerId)).rejects.toMatchObject({ status: 409 });
+    });
+  });
 });

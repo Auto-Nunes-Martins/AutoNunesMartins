@@ -3,6 +3,8 @@ import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import {
+  manualOpportunitySchema,
+  customerCreateSchema,
   opportunityActionSchema,
   opportunityEmailSchema,
   opportunityHistoryQuerySchema,
@@ -30,6 +32,9 @@ import {
   sendOpportunityEmail,
   type OpportunityMailConfig,
 } from '../lib/server/opportunityEmail.js';
+import { intakeMatches, manualOpportunity } from '../lib/server/manualOpportunity.js';
+import { supportsAppointments } from '../lib/data/taskAppointment.js';
+import { TaskValidationError } from '../lib/server/taskService.js';
 import { cache } from '../lib/data/cache.js';
 import { logger } from '../logger.js';
 import { ResendInbox, MailboxError } from '../lib/server/opportunityMailbox/resend.js';
@@ -86,11 +91,40 @@ export function createOpportunityRouter(
       res.json({
         ...(await opportunityOptions(prisma)),
         viewerId: req.user!.id,
+        intake: { appointments: await supportsAppointments(prisma) },
         email: mailCapabilities(mail),
       });
     }),
   );
 
+  // Use a request body rather than putting the phone into histories or access logs.
+  router.post(
+    '/manual/check',
+    asyncHandler(async (req, res) => {
+      const phone = customerCreateSchema.shape.phone.safeParse(req.body?.phone);
+      if (!phone.success)
+        throw new OpportunityError(400, 'Confirme o número de telefone.', 'phone');
+      res.json(await intakeMatches(prisma, phone.data));
+    }),
+  );
+  router.post(
+    '/manual',
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const result = manualOpportunitySchema.safeParse(req.body);
+      if (!result.success) {
+        res.status(400).json({ error: 'Reveja os dados do pedido.', issues: result.error.issues });
+        return;
+      }
+      const saved = await manualOpportunity(prisma, result.data, {
+        actorId: req.user!.id,
+        actorName: req.user!.name,
+      });
+      if ('id' in saved)
+        for (const prefix of ['customers:', 'notifications:', 'dashboard:', 'search:'])
+          cache.clearPrefix(prefix);
+      res.json(saved);
+    }),
+  );
   router.get(
     '/settings',
     asyncHandler(async (req: AuthedRequest, res) => {
@@ -278,6 +312,10 @@ export function createOpportunityRouter(
   router.use(((error, _req, res, next) => {
     if (res.headersSent) {
       next(error);
+      return;
+    }
+    if (error instanceof TaskValidationError) {
+      res.status(400).json({ error: error.message, field: 'dueTime' });
       return;
     }
     if (error instanceof OpportunityError) {

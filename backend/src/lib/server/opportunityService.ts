@@ -1,3 +1,11 @@
+import {
+  intakePhone,
+  intakeOrigin,
+  phoneKey,
+  phoneSelection,
+  storedPhone,
+  phoneCustomers,
+} from './opportunityPhone.js';
 import { appointmentTimes, supportsAppointments } from '../data/taskAppointment.js';
 import { taskDay } from './taskDay.js';
 import { type Opportunity, Prisma, type PrismaClient } from '@prisma/client';
@@ -91,7 +99,7 @@ export async function saleOpportunityMatches(
   saleId?: string,
 ) {
   const [customer, vehicle] = await Promise.all([
-    db.customer.findUnique({ where: { id: customerId }, select: { email: true } }),
+    db.customer.findUnique({ where: { id: customerId }, select: { phone: true, email: true } }),
     db.vehicle.findFirst({
       where: {
         id: vehicleId,
@@ -102,16 +110,26 @@ export async function saleOpportunityMatches(
       select: { id: true },
     }),
   ]);
-  if (!customer?.email || !vehicle) return [];
-  const email = buyerAddress(customer.email);
-  if ((await uniqueCustomerForEmail(db, email)) !== customerId) return [];
+  if (!customer || !vehicle) return [];
+  const email = customer.email ? buyerAddress(customer.email) : null;
+  const unique = email && (await uniqueCustomerForEmail(db, email)) === customerId;
   const matches = await db.opportunity.findMany({
     where: {
       vehicleId,
-      buyerEmail: email,
       state: 'OPEN',
       saleId: null,
-      OR: [{ customerId: null }, { customerId }],
+      OR: [
+        { origin: { in: ['PHONE', 'VISIT'] }, customerId, buyerEmail: null },
+        ...(unique
+          ? [
+              {
+                origin: { notIn: ['PHONE', 'VISIT'] },
+                buyerEmail: email,
+                OR: [{ customerId: null }, { customerId }],
+              },
+            ]
+          : []),
+      ],
     },
     orderBy: [{ lastActivity: 'desc' }, { id: 'asc' }],
     select: {
@@ -119,10 +137,27 @@ export async function saleOpportunityMatches(
       subject: true,
       stage: person,
       lastActivity: true,
-      events: { where: { kind: 'WEB' }, take: 1, select: { id: true } },
+      origin: true,
+      events: {
+        where: { OR: [{ kind: 'WEB' }, phoneSelection.where] },
+        orderBy: phoneSelection.orderBy,
+        take: 1,
+        select: { source: true, kind: true },
+      },
     },
   });
-  return matches.map(({ events, ...match }) => ({ ...match, websiteEnquiry: events.length > 0 }));
+  return matches.flatMap(({ origin, events, ...match }) => {
+    const manualOrigin = intakeOrigin(origin);
+    const phone = intakePhone(origin, events);
+    if (manualOrigin && (!phone || phoneKey(phone) !== phoneKey(customer.phone))) return [];
+    return [
+      {
+        ...match,
+        websiteEnquiry: events[0]?.kind === 'WEB',
+        ...(manualOrigin && { manualOrigin }),
+      },
+    ];
+  });
 }
 const today = () => taskDay().start;
 
@@ -215,7 +250,10 @@ function queuePage(
     where.push(Prisma.sql`(strpos(lower(o."buyerName"),${search})>0 OR strpos(lower(o."buyerEmail"),${search})>0
    OR strpos(lower(o.subject),${search})>0 OR strpos(lower(o."vehicleLabel"),${search})>0
    OR strpos(lower(v."licensePlate"),${search})>0 OR strpos(lower(c.name),${search})>0
-   OR strpos(c.phone,${q})>0)`);
+   OR strpos(c.phone,${q})>0
+   OR (o.origin IN ('PHONE','VISIT') AND EXISTS(SELECT FROM "OpportunityEvent" entry
+      WHERE entry."opportunityId"=o.id AND entry.kind='CONTACT' AND entry."requestKey" LIKE 'intake:%'
+      AND strpos(substr(entry.source,5),${q.replace(/[\s()-]/g, '') || q})>0)))`);
   }
   const ranking =
     order === 'recent' || filter === 'encerradas'
@@ -282,6 +320,7 @@ async function firstRequest(tx: Prisma.TransactionClient, id: string) {
     select: {
       id: true,
       state: true,
+      origin: true,
       customer: { select: { name: true, phone: true } },
       events: {
         take: 1,
@@ -298,6 +337,8 @@ async function firstRequest(tx: Prisma.TransactionClient, id: string) {
   return {
     id: row.id,
     customer: row.state === 'OPEN' && row.customer?.phone ? row.customer : null,
+    ...(row.state === 'OPEN' &&
+      intakeOrigin(row.origin) && { contactPhone: await storedPhone(tx, row) }),
     message: message
       ? {
           receivedAt: message.createdAt,
@@ -380,6 +421,7 @@ export async function opportunityDetail(
     where: { id },
     include: {
       ...summaryRelations,
+      events: phoneSelection,
       customer: { select: { id: true, name: true, phone: true } },
       threads: {
         where: { inboxId: inbox?.config.id ?? '' },
@@ -390,6 +432,7 @@ export async function opportunityDetail(
     },
   });
   if (!row) throw new OpportunityError(404, 'Oportunidade indisponível.');
+  const contactPhone = intakePhone(row.origin, row.events);
   const { antes: before, mensagem: focus, vista: view, conversa: threadRef } = history;
   if (threadRef && (view !== 'conversa' || !row.threads.some((thread) => thread.id === threadRef)))
     throw new OpportunityError(404, 'A conversa não pertence a este pedido.');
@@ -536,15 +579,24 @@ export async function opportunityDetail(
   return {
     ...summary(row, today(), actorId, dueTime),
     buyerEmail: row.buyerEmail,
+    ...(contactPhone && { contactPhone }),
     revision: row.revision,
     vehicle: row.vehicle ? { id: row.vehicle.id, status: row.vehicle.status } : null,
     stock: stockInfo(row.vehicle, await photosFor([row])),
-    suggestedCustomerId:
-      row.customerId && row.customerId !== suggestedCustomerId ? null : suggestedCustomerId,
+    suggestedCustomerId: contactPhone
+      ? row.customer && row.vehicle && phoneKey(row.customer.phone) === phoneKey(contactPhone)
+        ? row.customer.id
+        : null
+      : row.customerId && row.customerId !== suggestedCustomerId
+        ? null
+        : suggestedCustomerId,
     customer: row.customer,
-    customers: candidates
-      .filter((c) => c.email && buyerAddress(c.email) === row.buyerEmail)
-      .map(({ id, name, phone }) => ({ id, name, phone })),
+    customers:
+      contactPhone && row.state === 'OPEN' && !row.customerId
+        ? await phoneCustomers(db, contactPhone)
+        : candidates
+            .filter((c) => c.email && buyerAddress(c.email) === row.buyerEmail)
+            .map(({ id, name, phone }) => ({ id, name, phone })),
     related: related.map(({ sale, ...other }) => ({
       ...other,
       state: other.state === 'WON' && (!sale || sale.cancelledAt) ? 'VOID' : other.state,
@@ -704,8 +756,9 @@ export async function changeOpportunity(
         }
         if (item.customerId)
           throw new OpportunityError(409, 'Já existe um cliente associado a esta oportunidade.');
-        if (!item.buyerEmail)
-          throw new OpportunityError(409, 'Não foi possível confirmar o email do cliente.');
+        const phone = await storedPhone(tx, item);
+        if (!item.buyerEmail && !phone)
+          throw new OpportunityError(409, 'Não foi possível confirmar o contacto do cliente.');
         const latest = await tx.opportunityEvent.findFirst({
           where: {
             opportunityId: id,
@@ -719,22 +772,29 @@ export async function changeOpportunity(
         });
         let customer;
         if (change.action === 'create-customer') {
-          // Two leads with the same address have different row locks. Serialize
-          // their checks without imposing a unique email on existing customers.
-          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${item.buyerEmail}, 0))`;
+          // Preserve the email gate for correspondence. A manual contact
+          // instead requires the recorded number and a new, validated NIF.
+          const identity = phone ? 'tel:' + phoneKey(phone) : item.buyerEmail!;
+          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${identity}, 0))`;
+          if (phone && phoneKey(phone) !== phoneKey(change.customer.phone))
+            throw new OpportunityError(409, 'Confirme o telefone registado no pedido.', 'phone');
           const exists = await tx.customer.findFirst({
             where: {
               OR: [
-                { email: { equals: item.buyerEmail, mode: 'insensitive' } },
+                ...(item.buyerEmail
+                  ? [{ email: { equals: item.buyerEmail, mode: 'insensitive' as const } }]
+                  : []),
                 { nif: change.customer.nif },
               ],
             },
             select: { id: true },
           });
-          if (exists)
+          if (exists || (phone && (await phoneCustomers(tx, phone)).length))
             throw new OpportunityError(
               409,
-              'Já existe uma ficha com este email ou NIF. Reveja os clientes antes de criar outra.',
+              phone
+                ? 'Já existe uma ficha com este telefone ou NIF. Reveja os clientes antes de criar outra.'
+                : 'Já existe uma ficha com este email ou NIF. Reveja os clientes antes de criar outra.',
             );
           customer = await tx.customer.create({
             data: {
@@ -752,8 +812,18 @@ export async function changeOpportunity(
           });
         } else {
           customer = await tx.customer.findUnique({ where: { id: change.customerId! } });
-          if (!customer?.email || buyerAddress(customer.email) !== item.buyerEmail)
-            throw new OpportunityError(409, 'Confirme o endereço do cliente antes de associar.');
+          if (
+            !customer ||
+            (phone
+              ? phoneKey(customer.phone) !== phoneKey(phone)
+              : !customer.email || buyerAddress(customer.email) !== item.buyerEmail)
+          )
+            throw new OpportunityError(
+              409,
+              phone
+                ? 'Confirme o telefone do cliente antes de associar.'
+                : 'Confirme o endereço do cliente antes de associar.',
+            );
           await registerCustomerContact(tx, customer.id, latest?.createdAt ?? null);
         }
         data.customerId = customer.id;
@@ -934,7 +1004,18 @@ export async function recordOpportunitySale(
     );
   if (item.vehicleId !== vehicleId)
     throw new OpportunityError(409, 'A oportunidade pertence a outra viatura.', 'opportunityId');
-  if (
+  if (intakeOrigin(item.origin)) {
+    const phone = await storedPhone(tx, item);
+    const buyer =
+      item.customerId === customerId &&
+      (await tx.customer.findUnique({ where: { id: customerId }, select: { phone: true } }));
+    if (item.buyerEmail || !phone || !buyer || phoneKey(phone) !== phoneKey(buyer.phone))
+      throw new OpportunityError(
+        409,
+        'O telefone e a ficha do comprador devem corresponder ao pedido selecionado.',
+        'opportunityId',
+      );
+  } else if (
     !item.buyerEmail ||
     (item.customerId && item.customerId !== customerId) ||
     !customerEmail ||

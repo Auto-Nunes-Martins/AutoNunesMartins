@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { customerCreateSchema } from './customer.js';
-import { taskCreateFields, validateTaskRecurrence } from './task.js';
+import { taskCreateFields, taskTimeSchema, validateTaskRecurrence } from './task.js';
 
 export const opportunityFilters = [
   'abertas',
@@ -32,6 +32,37 @@ const text = (max: number) =>
     .min(1)
     .max(max)
     .refine((value) => !value.includes('\0'));
+
+// In-person and telephone intake stays within the signed-in CRM. It never
+// implies an email address, an unanswered message or a complete buyer file.
+export const manualOpportunitySchema = z
+  .object({
+    requestId: z.string().uuid(),
+    origin: z.enum(['PHONE', 'VISIT']),
+    phone: customerCreateSchema.shape.phone,
+    name: text(120).optional(),
+    subject: text(120),
+    vehicleId: id.optional(),
+    customerId: id.optional(),
+    reviewed: z.string().max(64).optional(),
+    followUp: z
+      .object({
+        action: z.enum(['call', 'visit']),
+        date: z.string().date(),
+        time: taskTimeSchema.optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type ManualOpportunity = z.infer<typeof manualOpportunitySchema>;
+export interface IntakeMatches {
+  customers: OpportunityCustomer[];
+  requests: { id: string; buyerName: string; vehicleLabel: string | null; subject: string }[];
+  reviewed: string;
+}
+export type IntakeResult = { id: string } | { matches: IntakeMatches };
+
 export const opportunityActionSchema = z
   .discriminatedUnion('action', [
     z.object({ action: z.literal('note'), revision, body: text(5000) }),
@@ -134,7 +165,7 @@ export interface OpportunityStage {
 }
 export interface OpportunitySummary {
   id: string;
-  origin?: 'WEBSITE' | 'EMAIL';
+  origin?: 'WEBSITE' | 'EMAIL' | 'PHONE' | 'VISIT';
   buyerName: string;
   hasEmail: boolean;
   subject: string;
@@ -166,6 +197,7 @@ export interface OpportunityWorkload {
 }
 export interface OpportunityPreview {
   id: string;
+  contactPhone?: string;
   /** A local website message only. Opening an email conversation is explicit. */
   message: { receivedAt: string; excerpt: string | null; channel: 'website' | 'email' } | null;
   customer: { name: string; phone: string | null } | null;
@@ -219,6 +251,7 @@ export interface OpportunityEvent {
 }
 export interface OpportunityDetail extends OpportunitySummary {
   buyerEmail: string | null;
+  contactPhone?: string;
   revision: number;
   vehicle: { id: string; status: string } | null;
   suggestedCustomerId: string | null;
@@ -245,6 +278,7 @@ export interface OpportunityDetail extends OpportunitySummary {
   stageProgress: { reachedIds: string[]; earlierNames: string[] };
 }
 export interface OpportunitySaleMatch {
+  manualOrigin?: 'PHONE' | 'VISIT';
   websiteEnquiry?: boolean;
   id: string;
   subject: string;
@@ -252,6 +286,7 @@ export interface OpportunitySaleMatch {
   lastActivity: string;
 }
 export interface OpportunityOptions {
+  intake?: { appointments: boolean };
   viewerId: string;
   users: OpportunityUser[];
   stages: OpportunityStage[];
