@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { PriorityEnum, RecurrenceEnum, TaskStatusEnum } from './enums.js';
 
+export const taskTimeSchema = z
+  .string()
+  .regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/, 'Indique uma hora entre 00:00 e 23:59.');
+
 export const taskCreateFields = z.object({
   title: z.string().min(1, 'Título obrigatório').max(160),
   description: z.string().max(6500).optional(),
@@ -13,14 +17,18 @@ export const taskCreateFields = z.object({
   assigneeId: z.string().optional(),
   startDate: z.coerce.date().optional(),
   dueDate: z.coerce.date().optional(),
+  dueTime: taskTimeSchema.optional(),
   reminderDate: z.coerce.date().optional(),
   recurrence: RecurrenceEnum.default('NONE'),
 });
 
 export function validateTaskRecurrence(
-  data: Pick<z.infer<typeof taskCreateFields>, 'recurrence' | 'dueDate'>,
+  data: Pick<z.infer<typeof taskCreateFields>, 'recurrence' | 'dueDate' | 'dueTime'>,
   ctx: z.RefinementCtx,
 ) {
+  if (data.dueTime && !data.dueDate) {
+    ctx.addIssue({ code: 'custom', path: ['dueDate'], message: 'Escolha o dia da marcação.' });
+  }
   // Recurring tasks need a dueDate — the day-of-month of that date is
   // what we shift forward each cycle, so without it we can't reschedule.
   if (data.recurrence !== 'NONE' && !data.dueDate) {
@@ -47,6 +55,7 @@ const taskBaseShape = z.object({
   assigneeId: z.string().optional(),
   startDate: z.coerce.date().nullable().optional(),
   dueDate: z.coerce.date().nullable().optional(),
+  dueTime: taskTimeSchema.nullable().optional(),
   reminderDate: z.coerce.date().nullable().optional(),
   recurrence: RecurrenceEnum.optional(),
 });

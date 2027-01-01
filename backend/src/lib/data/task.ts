@@ -1,3 +1,4 @@
+import { addAppointmentTimes } from './taskAppointment.js';
 import { taskDay } from '../server/taskDay.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Priority, TaskStatus } from '@anm/types';
@@ -93,7 +94,7 @@ export function buildTaskWhere(filter: ListTasksParams): Prisma.TaskWhereInput {
 }
 
 export async function listAllTasks(tx: TxClient, params: ListTasksParams = {}) {
-  return tx.task.findMany({
+  const tasks = await tx.task.findMany({
     where: buildTaskWhere(params),
     orderBy:
       params.order === 'board'
@@ -106,11 +107,12 @@ export async function listAllTasks(tx: TxClient, params: ListTasksParams = {}) {
       assignee: { select: { id: true, name: true, email: true, imageUrl: true } },
     },
   });
+  return addAppointmentTimes(tx, tasks);
 }
 
 /** Returns the task only if visible to `actorId` (own or unassigned), else null. */
 export async function getTaskByIdForActor(tx: TxClient, id: string, actorId: string) {
-  return tx.task.findFirst({
+  const task = await tx.task.findFirst({
     where: {
       id,
       ...taskVisibilityWhere(actorId),
@@ -122,4 +124,5 @@ export async function getTaskByIdForActor(tx: TxClient, id: string, actorId: str
       assignee: { select: { id: true, name: true, email: true, imageUrl: true } },
     },
   });
+  return task ? (await addAppointmentTimes(tx, [task]))[0]! : null;
 }

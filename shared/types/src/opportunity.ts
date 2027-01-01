@@ -154,7 +154,7 @@ export interface OpportunitySummary {
   needsReply: boolean;
   overdue: boolean;
   /** Own and general tasks only. Omitted for private tasks. Null means no open follow-up. */
-  followUp?: { id?: string; title: string; dueDate: string | null } | null;
+  followUp?: { id?: string; title: string; dueDate: string | null; dueTime?: string | null } | null;
   state: OpportunityState;
   lastActivity: string;
 }
@@ -233,6 +233,7 @@ export interface OpportunityDetail extends OpportunitySummary {
     title: string;
     status: string;
     dueDate: string | null;
+    dueTime?: string | null;
     assignee: OpportunityUser | null;
     version?: number;
     editable: boolean;

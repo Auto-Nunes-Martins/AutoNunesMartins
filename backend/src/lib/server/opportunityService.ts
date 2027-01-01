@@ -1,3 +1,4 @@
+import { appointmentTimes, supportsAppointments } from '../data/taskAppointment.js';
 import { taskDay } from './taskDay.js';
 import { type Opportunity, Prisma, type PrismaClient } from '@prisma/client';
 import type {
@@ -135,6 +136,7 @@ function summary(
   row: Prisma.OpportunityGetPayload<{ include: typeof summaryRelations }>,
   date: Date,
   actorId: string,
+  dueTime?: string,
 ) {
   return {
     id: row.id,
@@ -156,7 +158,12 @@ function summary(
       row.state !== 'OPEN' || !row.nextTask || row.nextTask.status === 'DONE'
         ? null
         : visibleTask(row.nextTask, actorId)
-          ? { id: row.nextTask.id, title: row.nextTask.title, dueDate: row.nextTask.dueDate }
+          ? {
+              id: row.nextTask.id,
+              title: row.nextTask.title,
+              dueDate: row.nextTask.dueDate,
+              ...(dueTime && { dueTime }),
+            }
           : undefined,
     dueToday: Boolean(
       row.state === 'OPEN' &&
@@ -186,6 +193,7 @@ function queuePage(
   date: Date,
   page: number,
   size: number,
+  timed: boolean,
 ) {
   const where: Prisma.Sql[] = [];
   if (filter !== 'todas')
@@ -219,11 +227,13 @@ function queuePage(
         WHEN o."needsReply" THEN 2
         WHEN t.id IS NULL OR t.status='DONE' THEN 3
         ELSE 4 END,
-   CASE WHEN o.state='OPEN' AND ${visible} AND t.status <> 'DONE' AND t."dueDate" < ${date}::timestamp + interval '1 day' THEN t."dueDate" END,
+   CASE WHEN o.state='OPEN' AND ${visible} AND t.status <> 'DONE' AND (NOT o."needsReply" OR t."dueDate" < ${date}::timestamp + interval '1 day') THEN t."dueDate" END,
+   ${timed ? Prisma.sql`CASE WHEN o.state='OPEN' AND ${visible} AND t.status <> 'DONE' AND t."dueDate" IS NOT NULL AND (NOT o."needsReply" OR t."dueDate" < ${date}::timestamp + interval '1 day') THEN a."localTime" END NULLS LAST,` : Prisma.empty}
    CASE WHEN o.state='OPEN' AND o."needsReply" THEN o."lastActivity" END ASC,`;
   return Prisma.sql`WITH ranked AS (
    SELECT o.id, row_number() OVER (ORDER BY ${ranking} o."lastActivity" DESC, o.id DESC) AS pos
    FROM "Opportunity" o LEFT JOIN "Task" t ON t.id=o."taskId"
+   ${timed ? Prisma.sql`LEFT JOIN "TaskAppointment" a ON a."taskId"=t.id` : Prisma.empty}
    LEFT JOIN "User" u ON u.id=o."ownerId"
    ${q ? Prisma.sql`LEFT JOIN "Vehicle" v ON v.id=o."vehicleId" LEFT JOIN "Customer" c ON c.id=o."customerId"` : Prisma.empty}
    ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}
@@ -310,10 +320,11 @@ export async function listOpportunities(
   includePreview = false,
 ) {
   const date = today();
-  const { total, rows, workload, preview } = await db.$transaction(
+  const { total, rows, workload, preview, times } = await db.$transaction(
     async (tx) => {
+      const timed = await supportsAppointments(tx);
       const [result] = await tx.$queryRaw<{ total: number; ids: string[] }[]>(
-        queuePage(actorId, filter, q, order, owner, date, page, pageSize),
+        queuePage(actorId, filter, q, order, owner, date, page, pageSize, timed),
       );
       const ids = result?.ids ?? [];
       const pageRows = await tx.opportunity.findMany({
@@ -336,7 +347,12 @@ export async function listOpportunities(
    `
           )[0];
       const preview = includePreview && rows[0] ? await firstRequest(tx, rows[0].id) : undefined;
-      return { total: result?.total ?? 0, rows, workload, preview };
+      const times = await appointmentTimes(
+        tx,
+        rows.flatMap(({ nextTask: t }) => (t?.dueDate && visibleTask(t, actorId) ? [t.id] : [])),
+        timed,
+      );
+      return { total: result?.total ?? 0, rows, workload, preview, times };
     },
     { isolationLevel: 'RepeatableRead' },
   );
@@ -344,7 +360,7 @@ export async function listOpportunities(
   return {
     ...(preview && { preview }),
     items: rows.map((row) => ({
-      ...summary(row, date, actorId),
+      ...summary(row, date, actorId, row.nextTask ? times.get(row.nextTask.id) : undefined),
       stock: stockInfo(row.vehicle, photos),
     })),
     total,
@@ -500,6 +516,10 @@ export async function opportunityDetail(
     }
   }
   const task = row.nextTask;
+  const dueTime =
+    task?.dueDate && visibleTask(task, actorId)
+      ? (await appointmentTimes(db, [task.id])).get(task.id)
+      : undefined;
   const buyerName = row.buyerName;
   function reference(entry: typeof latestReceived) {
     if (!entry || entry.opportunityId !== id) return null;
@@ -514,7 +534,7 @@ export async function opportunityDetail(
     };
   }
   return {
-    ...summary(row, today(), actorId),
+    ...summary(row, today(), actorId, dueTime),
     buyerEmail: row.buyerEmail,
     revision: row.revision,
     vehicle: row.vehicle ? { id: row.vehicle.id, status: row.vehicle.status } : null,
@@ -548,6 +568,7 @@ export async function opportunityDetail(
             title: task.title,
             status: task.status,
             dueDate: task.dueDate,
+            ...(dueTime && { dueTime }),
             assignee: task.assignee,
             editable: true,
             version: task.boardVersion,

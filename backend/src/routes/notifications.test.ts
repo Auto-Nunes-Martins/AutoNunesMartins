@@ -8,6 +8,7 @@ const fixtures = vi.hoisted(() => ({
 }));
 vi.mock('../db.js', () => ({
   prisma: {
+    $queryRaw:vi.fn(async()=>[{installed:false}]),
     vehicle: {
       findMany: async ({ where }: any) => {
         const ids = where.status === 'DRAFT' ? fixtures.drafts.filter(id => id !== where.id?.not) : ['one','two'];

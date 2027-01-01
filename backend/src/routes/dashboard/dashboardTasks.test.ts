@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ findMany: vi.fn() }));
-vi.mock('../../db.js', () => ({ prisma: { task: { findMany: mocks.findMany } } }));
+vi.mock('../../db.js', () => ({ prisma: { task: { findMany: mocks.findMany }, $queryRaw:vi.fn(async()=>[{installed:false}]) } }));
 vi.mock('../../middleware/clerk.js', () => ({
   requireUser: (req: any, _res: any, next: () => void) => {
     req.user = { role: 'ADMIN', id: req.headers['x-test-user'] || 'me' };

@@ -1,3 +1,5 @@
+import { taskDay } from '../lib/server/taskDay.js';
+import { appointmentTimes } from '../lib/data/taskAppointment.js';
 import { contactBudgetDatabase } from '../lib/server/contactBudgetDatabase.js';
 import { contextualActivity, type ActivityContext } from '../lib/server/activityContext.js';
 import {
@@ -32,10 +34,11 @@ function vehicleName(vehicle: { brand: string | null; model: string | null }) {
   return [vehicle.brand, vehicle.model].filter(Boolean).join(' ');
 }
 
-function taskItem(task: Prisma.TaskGetPayload<{ select: typeof taskFields }>, today: Date) {
+function taskItem(task: Prisma.TaskGetPayload<{ select: typeof taskFields }>, today: Date, times: Map<string, string>) {
   return {
     id: task.id, label: task.title, status: task.status, priority: task.priority,
     dueDate: task.dueDate?.toISOString() ?? null,
+    dueTime: task.dueDate ? times.get(task.id) ?? null : null,
     overdue: !!task.dueDate && task.dueDate < today,
     reminderDate: task.reminderDate?.toISOString() ?? null,
     assignee: task.assignee?.name ?? null,
@@ -46,16 +49,6 @@ function taskItem(task: Prisma.TaskGetPayload<{ select: typeof taskFields }>, to
 const MS_PER_DAY = 86_400_000;
 const NOTIFICATIONS_TTL_MS = 60_000;
 
-function startOfToday(): Date {
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return t;
-}
-function endOfToday(): Date {
-  const t = new Date();
-  t.setHours(23, 59, 59, 999);
-  return t;
-}
 
 interface Payload {
   alerts: {
@@ -92,8 +85,7 @@ type CachedNotifications = Omit<Payload, 'contacts' | 'alerts'> & {
 };
 async function buildNotifications(actorId: string): Promise<CachedNotifications> {
   const now = new Date();
-  const todayStart = startOfToday();
-  const todayEnd = endOfToday();
+  const {start:todayStart,end:todayEnd} = taskDay(now);
   const thresholdDays = await appSettings.stockAgingDays();
   const cutoff = new Date(now.getTime() - thresholdDays * MS_PER_DAY);
 
@@ -133,6 +125,7 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
     }),
   ]);
 
+  const times = await appointmentTimes(prisma, [...new Set([...tasksDueOrOverdue,...remindersToday].filter(t=>t.dueDate).map(t=>t.id))]);
   const alerts = {
     stockAgingDays: thresholdDays, stockAged: stockAged.length,
     tasksDueOrOverdue: tasksDueOrOverdue.length, remindersToday: remindersToday.length,
@@ -140,8 +133,8 @@ async function buildNotifications(actorId: string): Promise<CachedNotifications>
     stockItems: stockAged.map(v => ({
       id: v.id, label: vehicleName(v) || 'Viatura', plate: v.licensePlate, daysInStock: daysInStock(v.acquisitionDate, now),
     })),
-    dueItems: tasksDueOrOverdue.map(task => taskItem(task, todayStart)),
-    reminderItems: remindersToday.map(task => taskItem(task, todayStart)),
+    dueItems: tasksDueOrOverdue.map(task => taskItem(task, todayStart, times)),
+    reminderItems: remindersToday.map(task => taskItem(task, todayStart, times)),
   };
   const total = alerts.stockAged + alerts.tasksDueOrOverdue + alerts.remindersToday;
   const contexts = await contextualActivity(prisma, recent);

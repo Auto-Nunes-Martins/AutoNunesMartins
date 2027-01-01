@@ -1,3 +1,4 @@
+import { appointmentTimes, setAppointment } from '../data/taskAppointment.js';
 import type { Prisma, Task } from '@prisma/client';
 import { consumeContactTaskDraft } from './contactTaskDraft.js';
 import { activeAssignee } from './userLifecycle.js';
@@ -129,6 +130,8 @@ export async function insertTask(
       boardPosition: await appendTaskPosition(tx, data.status ?? 'TODO'),
     },
   });
+  if (data.dueTime && (!data.dueDate || !(await setAppointment(tx, task.id, data.dueTime))))
+    throw new TaskValidationError('Não foi possível guardar a hora. Confirme a data e a disponibilidade das marcações.');
   await emitActivity(tx, {
     actorId: actor.actorId,
     type: 'TASK_CREATED',
@@ -156,6 +159,12 @@ export async function updateTask(
       throw new TaskValidationError('Tarefas recorrentes precisam de uma data de prazo.');
     }
 
+    if (data.dueTime && !resultingDueDate)
+      throw new TaskValidationError('Escolha o dia da marcação.');
+    if (data.dueTime !== undefined || data.dueDate === null) {
+      if (!(await setAppointment(tx, id, data.dueTime ?? null)))
+        throw new TaskValidationError('A sua instalação ainda não permite guardar a hora.');
+    }
     const update: Prisma.TaskUpdateInput = { boardVersion: { increment: 1 } };
     if (data.title !== undefined) update.title = data.title;
     if (data.description !== undefined) update.description = data.description ?? null;
@@ -270,6 +279,8 @@ export async function applyTaskStatus(
         boardPosition: await appendTaskPosition(tx, 'TODO'),
       },
     });
+    const time = (await appointmentTimes(tx, [id])).get(id);
+    if (time && newDueDate) await setAppointment(tx, spawned.id, time);
     spawnedTaskId = spawned.id;
     nextOccurrenceDate = newDueDate ? newDueDate.toISOString() : null;
 

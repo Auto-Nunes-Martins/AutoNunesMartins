@@ -1,3 +1,4 @@
+import { addAppointmentTimes, todayAgenda } from '../data/taskAppointment.js';
 import { taskDay } from './taskDay.js';
 import { readPolicy } from '../../middleware/roleAccess.js';
 import { campaignKey } from '../data/campaignPricing.js';
@@ -104,6 +105,7 @@ export interface TodayTaskRow {
   priority: string;
   status: string;
   dueDate: string | null;
+  dueTime?: string | null;
   reminderDate?: string | null;
   vehicle?: { brand: string; model: string } | null;
   assignee: { id: string; name: string } | null;
@@ -564,10 +566,7 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
         },
       ],
     },
-    // Over-fetch then sort in-memory: status enum doesn't have a natural order
-    // suitable for "in-progress first" in Prisma; doing it client-side is cheap.
     orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }, { id: 'asc' }],
-    take: 30,
     include: {
       opportunity: { select: { id: true, state: true } },
       assignee: { select: { id: true, name: true } },
@@ -575,29 +574,7 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     },
   });
 
-  const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-  rows.sort((a, b) => {
-    const group = (task: typeof a) =>
-      task.dueDate && task.dueDate < todayStart
-        ? 0
-        : task.dueDate && task.dueDate <= todayEnd
-          ? 1
-          : 2;
-    if (group(a) !== group(b)) return group(a) - group(b);
-    // IN_PROGRESS first
-    const aIp = a.status === 'IN_PROGRESS' ? 0 : 1;
-    const bIp = b.status === 'IN_PROGRESS' ? 0 : 1;
-    if (aIp !== bIp) return aIp - bIp;
-    // Then by priority
-    const pa = PRIORITY_RANK[a.priority] ?? 99;
-    const pb = PRIORITY_RANK[b.priority] ?? 99;
-    if (pa !== pb) return pa - pb;
-    // Then by due date (overdue / earliest first)
-    const da = a.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    const db = b.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    return da - db || a.id.localeCompare(b.id);
-  });
-  const top = rows.slice(0, 8);
+  const top = todayAgenda(await addAppointmentTimes(prisma, rows),todayStart,todayEnd);
 
   return top.map((t) => ({
     id: t.id,
@@ -606,6 +583,7 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     priority: t.priority,
     status: t.status,
     dueDate: t.dueDate?.toISOString() ?? null,
+    dueTime: t.dueTime,
     reminderDate: t.reminderDate?.toISOString() ?? null,
     vehicle: t.vehicle ?? null,
     assignee: t.assignee ? { id: t.assignee.id, name: t.assignee.name } : null,

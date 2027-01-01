@@ -1,3 +1,5 @@
+import { addAppointmentTimes, todayAgenda } from '../../lib/data/taskAppointment.js';
+import { taskDay } from '../../lib/server/taskDay.js';
 import { requireCapability } from '../../middleware/roleAccess.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
@@ -19,19 +21,6 @@ const querySchema = z
     message: 'Responsável obrigatório',
   });
 
-function startOfToday(): Date {
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return t;
-}
-function endOfToday(): Date {
-  const t = new Date();
-  t.setHours(23, 59, 59, 999);
-  return t;
-}
-
-const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-
 /**
  * The dashboard agenda refresh uses the same presentation fields as the
  * initial dashboard, with visibility constrained by the route below.
@@ -41,8 +30,7 @@ async function buildTodayTasks(
   scope: 'mine' | 'general' | 'all' | 'byUser',
   assigneeId: string | undefined,
 ): Promise<TodayTaskRow[]> {
-  const todayStart = startOfToday();
-  const todayEnd = endOfToday();
+  const { start:todayStart, end:todayEnd } = taskDay();
 
   const baseWhere = {
     status: { not: 'DONE' as const },
@@ -62,34 +50,18 @@ async function buildTodayTasks(
 
   const rows = await prisma.task.findMany({
     where: { AND: [baseWhere, scopeClause] },
-    orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }],
-    take: 30,
+    orderBy: [{ dueDate: 'asc' }, { priority: 'desc' },{id:'asc'}],
     include: {
+      opportunity: {select:{id:true,state:true}},
       assignee: { select: { id: true, name: true } },
       vehicle: { select: { brand: true, model: true } },
     },
   });
 
-  rows.sort((a, b) => {
-    const group = (task: typeof a) =>
-      task.dueDate && task.dueDate < todayStart
-        ? 0
-        : task.dueDate && task.dueDate <= todayEnd
-          ? 1
-          : 2;
-    if (group(a) !== group(b)) return group(a) - group(b);
-    const aIp = a.status === 'IN_PROGRESS' ? 0 : 1;
-    const bIp = b.status === 'IN_PROGRESS' ? 0 : 1;
-    if (aIp !== bIp) return aIp - bIp;
-    const pa = PRIORITY_RANK[a.priority] ?? 99;
-    const pb = PRIORITY_RANK[b.priority] ?? 99;
-    if (pa !== pb) return pa - pb;
-    const da = a.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    const db = b.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    return da - db;
-  });
-
-  return rows.slice(0, 8).map((t) => ({
+  const top = todayAgenda(await addAppointmentTimes(prisma, rows),todayStart,todayEnd);
+  return top.map((t) => ({
+    opportunity:t.opportunity,
+    dueTime:t.dueTime,
     id: t.id,
     title: t.title,
     priority: t.priority,

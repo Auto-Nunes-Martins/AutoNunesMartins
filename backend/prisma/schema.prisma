@@ -412,7 +412,15 @@ model TradeIn {
 }
 
 // ─── Tasks ───────────────────────────────────────────────────────────────
+/// Optional agreed time in Europe/Lisbon. Absence means a calendar day only.
+model TaskAppointment {
+  taskId    String @id
+  task      Task   @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  localTime String @db.VarChar(5)
+}
+
 model Task {
+  appointment        TaskAppointment?
   documentSale       Sale?
   opportunity        Opportunity?
   id                 String     @id @default(cuid())
