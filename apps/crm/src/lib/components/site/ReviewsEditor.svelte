@@ -2,7 +2,16 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { fade, slide } from 'svelte/transition';
   import { cubicInOut, cubicOut } from 'svelte/easing';
-  import { Plus, ImagePlus, X, Pencil, Trash2, Check, LoaderCircle, MessageSquareText } from 'lucide-svelte';
+  import {
+    Plus,
+    ImagePlus,
+    X,
+    Pencil,
+    Trash2,
+    Check,
+    LoaderCircle,
+    MessageSquareText,
+  } from 'lucide-svelte';
   import { PUBLIC_BACKEND_URL } from '$env/static/public';
   import {
     reviewInitials,
@@ -298,7 +307,12 @@
       aria-label={editingId ? 'Editar avaliação' : 'Adicionar avaliação'}
     >
       <div class="editor-heading">
-        <PanelHeader icon={MessageSquareText} title={editingId ? 'Editar avaliação' : 'Nova avaliação'} level={2} wrapTitle>
+        <PanelHeader
+          icon={MessageSquareText}
+          title={editingId ? 'Editar avaliação' : 'Nova avaliação'}
+          level={2}
+          wrapTitle
+        >
           {#snippet actions()}
             <button
               type="button"
@@ -463,36 +477,55 @@
         </p>
       </fieldset>
       <div class="editor-actions editor-action-strip" data-state={saveState}>
-        <p class="editor-action-status" role="status">{closing ? 'Avaliação guardada' : saving ? 'A guardar…' : error ? 'Rever alterações' : dirty ? 'Alterações por guardar' : editingId ? 'Sem alterações por guardar' : 'Nova avaliação'}</p>
+        <p class="editor-action-status" role="status">
+          {closing
+            ? 'Avaliação guardada'
+            : saving
+              ? 'A guardar…'
+              : error
+                ? 'Rever alterações'
+                : dirty
+                  ? 'Alterações por guardar'
+                  : editingId
+                    ? 'Sem alterações por guardar'
+                    : 'Nova avaliação'}
+        </p>
         <div class="editor-action-buttons">
-        <button
-          type="button"
-          class="quiet"
-          disabled={saving}
-          onclick={() => {
-            clearPreview();
-            open = false;
-            error = '';
-          }}>Cancelar</button
-        ><button class="primary" type="submit" disabled={saving || closing}
-          >{#if saving}<LoaderCircle size={16} class="spin" />A guardar…{:else}<Check
-              size={16}
-            />{closing ? 'Guardada' : 'Guardar avaliação'}{/if}</button
-        >
+          <button
+            type="button"
+            class="quiet"
+            disabled={saving}
+            onclick={() => {
+              clearPreview();
+              open = false;
+              error = '';
+            }}>Cancelar</button
+          ><button class="primary" type="submit" disabled={saving || closing}
+            >{#if saving}<LoaderCircle size={16} class="spin" />A guardar…{:else}<Check
+                size={16}
+              />{closing ? 'Guardada' : 'Guardar avaliação'}{/if}</button
+          >
         </div>
       </div>
     </form>
   {/if}
 
-  {#if message}<p in:slide={{ duration: reducedMotion() ? 0 : 360, easing: cubicInOut }} class="notice status-surface" data-tone="success" role="status"><Check size={16} aria-hidden="true" />{message}</p>{/if}
+  {#if message}<p
+      in:slide={{ duration: reducedMotion() ? 0 : 360, easing: cubicInOut }}
+      class="notice status-surface"
+      data-tone="success"
+      role="status"
+    >
+      <Check size={16} aria-hidden="true" />{message}
+    </p>{/if}
 
   {#if !items.length && !open}
     <div class="empty">
       <div class="empty-stars">★★★★★</div>
       <h3>As próximas palavras são dos seus clientes.</h3>
       <p>
-        Adicione a primeira avaliação para a mostrar no site. Enquanto não houver avaliações, a secção
-        «Quem veio, conta» fica oculta.
+        Adicione a primeira avaliação para a mostrar no site. Enquanto não houver avaliações, a
+        secção «Quem veio, conta» fica oculta.
       </p>
       <button class="primary" onclick={() => edit()}><Plus size={17} />Adicionar avaliação</button>
     </div>
@@ -507,7 +540,10 @@
           id={`saved-review-${review.id}`}
           tabindex="-1"
           class="saved-card"
-          in:fade={{ duration: !reducedMotion() && review.id === savedReviewId ? 280 : 0, easing: cubicOut }}
+          in:fade={{
+            duration: !reducedMotion() && review.id === savedReviewId ? 280 : 0,
+            easing: cubicOut,
+          }}
         >
           <div class="card-top">
             <span class="avatar"
@@ -533,8 +569,9 @@
           <div class="saved-actions">
             <button disabled={open || deleting || closing} onclick={() => edit(review)}
               ><Pencil size={14} />Editar</button
-            ><button disabled={open || deleting || closing} onclick={() => (confirmDelete = review.id)}
-              ><Trash2 size={14} />Remover</button
+            ><button
+              disabled={open || deleting || closing}
+              onclick={() => (confirmDelete = review.id)}><Trash2 size={14} />Remover</button
             >
           </div>
           {#if confirmDelete === review.id}<div class="delete-confirm" role="alert">
@@ -688,7 +725,9 @@
     border-radius: 8px;
     background: var(--color-bg-1);
   }
-  .editor-heading { margin-bottom: 24px; }
+  .editor-heading {
+    margin-bottom: 24px;
+  }
   fieldset {
     border: 0;
     padding: 0;
@@ -884,7 +923,9 @@
     font-size: 10px;
     color: var(--color-text-muted);
   }
-  .editor-actions { margin-top: 24px; }
+  .editor-actions {
+    margin-top: 24px;
+  }
   .empty {
     text-align: center;
     border: 1px dashed var(--color-border-strong);
@@ -1197,9 +1238,21 @@
     box-shadow: none;
     border-bottom-width: 2px;
   }
-  @media(max-width:767px){
-    .intro h2{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
-    .intro p,.source-note{font-size:13px;line-height:1.45}
-    .intro{gap:10px}
+  @media (max-width: 767px) {
+    .intro h2 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+    .intro p,
+    .source-note {
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .intro {
+      gap: 10px;
+    }
   }
 </style>

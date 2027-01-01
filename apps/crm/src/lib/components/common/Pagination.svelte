@@ -181,9 +181,16 @@
     }
   }
   @media (max-width: 405px) {
-    .page-links:has(.page-control:nth-of-type(6)) .neighbour { display:none }
-    .page-links{gap:2px; justify-content:center}
-    .pagination-actions {justify-content:center}
+    .page-links:has(.page-control:nth-of-type(6)) .neighbour {
+      display: none;
+    }
+    .page-links {
+      gap: 2px;
+      justify-content: center;
+    }
+    .pagination-actions {
+      justify-content: center;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .page-control {

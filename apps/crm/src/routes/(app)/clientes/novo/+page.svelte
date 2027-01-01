@@ -11,9 +11,7 @@
 <section class="crm-form-page pt-8 pb-12 space-y-6">
   <div>
     <PageTitle text="Novo" accent=" Cliente" size="lg" />
-    <p
-      class="mt-2 text-[13px] text-[var(--color-text-muted)]"
-    >
+    <p class="mt-2 text-[13px] text-[var(--color-text-muted)]">
       <span class="text-[var(--color-red)]">●</span>
       Registar novo contacto
     </p>

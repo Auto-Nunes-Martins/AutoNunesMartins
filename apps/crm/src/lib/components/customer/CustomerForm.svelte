@@ -48,8 +48,11 @@
   }: Props = $props();
 
   let submitting = $state(false);
-  let dirty = $state(false), saveFailed = $state(false);
-  const saveState = $derived(submitting ? 'saving' : saveFailed ? 'error' : dirty ? 'dirty' : 'saved');
+  let dirty = $state(false),
+    saveFailed = $state(false);
+  const saveState = $derived(
+    submitting ? 'saving' : saveFailed ? 'error' : dirty ? 'dirty' : 'saved',
+  );
   const formId = $props.id();
   let nifValue = $state(untrack(() => initial.nif ?? ''));
   const nifValid = $derived(nifValue.length === 0 || isValidNIF(nifValue));
@@ -158,9 +161,7 @@
             style="border-radius: var(--radius-btn);"
           />
           {#if !nifValid}
-            <span
-              class="mt-1 text-[12px] leading-snug text-[var(--color-danger)]"
-            >
+            <span class="mt-1 text-[12px] leading-snug text-[var(--color-danger)]">
               NIF inválido. Verifique os nove dígitos.
             </span>
           {/if}
@@ -184,7 +185,9 @@
             id={`${formId}-phone-hint`}
             class="mt-1.5 text-[11px] text-[var(--color-text-muted)]"
           >
-            {inDialog ? 'Inclua o indicativo se for estrangeiro.' : 'Para números estrangeiros, inclua o indicativo (ex.: +33 ou +34).'}
+            {inDialog
+              ? 'Inclua o indicativo se for estrangeiro.'
+              : 'Para números estrangeiros, inclua o indicativo (ex.: +33 ou +34).'}
           </span>
         </label>
         <label class="flex flex-col crm-field-5">
@@ -230,13 +233,28 @@
     </fieldset>
   </form>
 
-  <div class="flex flex-wrap items-center justify-between gap-3" class:editor-action-strip={editing} class:pt-2={!editing && !inDialog} class:dialog-footer={inDialog} data-state={editing ? saveState : undefined}>
-    {#if editing}<p class="editor-action-status" role="status">{submitting ? 'A guardar…' : saveFailed ? 'Rever alterações' : dirty ? 'Alterações por guardar' : 'Sem alterações por guardar'}</p>{/if}
+  <div
+    class="flex flex-wrap items-center justify-between gap-3"
+    class:editor-action-strip={editing}
+    class:pt-2={!editing && !inDialog}
+    class:dialog-footer={inDialog}
+    data-state={editing ? saveState : undefined}
+  >
+    {#if editing}<p class="editor-action-status" role="status">
+        {submitting
+          ? 'A guardar…'
+          : saveFailed
+            ? 'Rever alterações'
+            : dirty
+              ? 'Alterações por guardar'
+              : 'Sem alterações por guardar'}
+      </p>{/if}
     {#if extraActions}<div>{@render extraActions()}</div>{/if}
     <div class="editor-action-buttons">
-      {#if oncancel}<Button variant={editing ? 'outline' : 'ghost'} onclick={oncancel}>Cancelar</Button>{:else}<Button
-          variant={editing ? 'outline' : 'ghost'}
-          href={crmPath('/clientes')}>Cancelar</Button
+      {#if oncancel}<Button variant={editing ? 'outline' : 'ghost'} onclick={oncancel}
+          >Cancelar</Button
+        >{:else}<Button variant={editing ? 'outline' : 'ghost'} href={crmPath('/clientes')}
+          >Cancelar</Button
         >{/if}
       <Button
         variant="primary"
@@ -265,21 +283,39 @@
     padding: 20px var(--sheet-gutter);
     scroll-padding-block: 16px;
   }
-  .dialog-fields .crm-form-sections { gap: 16px; }
-  .dialog-fields .crm-field-grid { gap: 16px 14px; }
-  .dialog-fields textarea { resize: vertical; }
+  .dialog-fields .crm-form-sections {
+    gap: 16px;
+  }
+  .dialog-fields .crm-field-grid {
+    gap: 16px 14px;
+  }
+  .dialog-fields textarea {
+    resize: vertical;
+  }
   .dialog-footer {
     padding: 14px var(--sheet-gutter);
     border-block-start: 1px solid var(--color-border);
     background: color-mix(in srgb, var(--color-bg-2) 45%, transparent);
   }
   @container (min-width: 480px) {
-    .dialog-fields .crm-field-grid label:has(input[name='name'], input[name='email']) { grid-column: span 7; }
-    .dialog-fields .crm-field-grid label:has(input[name='nif'], input[name='phone']) { grid-column: span 5; }
-    .dialog-fields .crm-field-grid label:has(input[name='address']) { grid-column: span 12; }
+    .dialog-fields .crm-field-grid label:has(input[name='name'], input[name='email']) {
+      grid-column: span 7;
+    }
+    .dialog-fields .crm-field-grid label:has(input[name='nif'], input[name='phone']) {
+      grid-column: span 5;
+    }
+    .dialog-fields .crm-field-grid label:has(input[name='address']) {
+      grid-column: span 12;
+    }
   }
   @media (max-height: 460px) {
-    .dialog-footer { padding-block: 8px; }
+    .dialog-footer {
+      padding-block: 8px;
+    }
   }
-  @container(max-width:620px){.crm-field-grid label:has(input[name="email"],input[name="address"]){grid-column:1/-1}}
+  @container (max-width:620px) {
+    .crm-field-grid label:has(input[name='email'], input[name='address']) {
+      grid-column: 1/-1;
+    }
+  }
 </style>

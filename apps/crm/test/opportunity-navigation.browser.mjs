@@ -345,12 +345,12 @@ for (const width of [1440, 390]) {
         await expect(page.locator('[data-crm-feedback]').first()).toBeAttached({ timeout: 30000 });
         await shot(page, width, 'lista');
         await expect(queue.getByRole('heading', { level: 1 })).toHaveCount(1);
-        const choose = async value=>{
-          const toggle=button('Pesquisar e filtrar oportunidades');
-          if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
-          await queue.getByRole('combobox',{name:'Ver fila'}).selectOption(value);
-          await page.waitForURL(url=>url.searchParams.get('filtro')===value);
-        }
+        const choose = async (value) => {
+          const toggle = button('Pesquisar e filtrar oportunidades');
+          if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+          await queue.getByRole('combobox', { name: 'Ver fila' }).selectOption(value);
+          await page.waitForURL((url) => url.searchParams.get('filtro') === value);
+        };
         await choose('atrasadas');
         const late = queue.locator('[data-record="clio"]');
         await expect(queue.locator('.applied')).toContainText('Em atraso');
@@ -392,7 +392,7 @@ for (const width of [1440, 390]) {
         if (width < 768) {
           const preview = file.locator('.quote');
           await expect(preview).toContainText('Sim, podem contar comigo.');
-          const bodyRect=await preview.boundingBox();
+          const bodyRect = await preview.boundingBox();
           console.log('Mobile message starts at', Math.round(bodyRect.y));
           assert.ok(bodyRect.y < 480, JSON.stringify(bodyRect));
           await bottomAvailable(page, link('Ver acompanhamento'));
@@ -442,7 +442,9 @@ for (const width of [1440, 390]) {
         await link('Lista de oportunidades').click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
-        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
+          'por-responder',
+        );
         await expect(queue.locator('[data-record=bmw]')).toBeInViewport();
         await page.evaluate(() => window.scrollTo(0, 0));
         await button('Alertas').click();
@@ -481,7 +483,9 @@ for (const width of [1440, 390]) {
         await link('Voltar aos pedidos').click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
-        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
+          'por-responder',
+        );
         mailAvailable = false;
         emptyQueue = true;
         await open();
@@ -504,7 +508,9 @@ for (const width of [1440, 390]) {
         await expect(button('Novo email')).toHaveCount(0);
         await expect(file.locator('.quote')).toContainText('Estou à procura de um citadino');
         await file.locator('.quote').click();
-        await expect(file.locator('.history').getByText(/Estou à procura de um citadino/)).toBeVisible();
+        await expect(
+          file.locator('.history').getByText(/Estou à procura de um citadino/),
+        ).toBeVisible();
         await shot(page, width, 'pedido-site');
         await button('Criar cliente').click();
         await expect(button('Criar cliente')).toHaveAttribute('aria-expanded', 'true');
@@ -529,10 +535,12 @@ for (const width of [1440, 390]) {
         await task.getByRole('button', { name: 'Criar tarefa', exact: true }).click();
         await expect(task).toBeHidden();
         await expect(file.locator('.task-summary')).toContainText('Preparar visita ao stand');
-        const follow=link('Ver acompanhamento');
-        if(width<768){
+        const follow = link('Ver acompanhamento');
+        if (width < 768) {
           // Exercise the toast dismissal as well as the deep link.
-          const notification=page.locator('[data-sonner-toast]').filter({hasText:'Tarefa guardada.'});
+          const notification = page
+            .locator('[data-sonner-toast]')
+            .filter({ hasText: 'Tarefa guardada.' });
           await expect(notification).toBeVisible();
           await notification.locator('[data-close-button]').tap();
           await expect(notification).toBeHidden();
@@ -562,9 +570,9 @@ for (const width of [1440, 390]) {
           'Preparar visita ao stand',
         );
         await expect(page.locator('[data-crm-feedback]').first()).toBeAttached();
-        const refine=button('Pesquisar e filtrar oportunidades');
+        const refine = button('Pesquisar e filtrar oportunidades');
         await refine.click();
-        await expect(refine).toHaveAttribute('aria-expanded','true');
+        await expect(refine).toHaveAttribute('aria-expanded', 'true');
         await link('Emails por associar').click();
         await expect(page.getByRole('heading', { name: 'Email por ligar' })).toBeVisible();
         mailAvailable = true;
@@ -580,7 +588,9 @@ for (const width of [1440, 390]) {
         await link('Voltar aos pedidos').click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
-        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
+        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
+          'por-responder',
+        );
         failList = true;
         const response = await open();
         assert.equal(response.status(), 503);
@@ -778,7 +788,9 @@ test(
             page.getByRole('searchbox', { name: 'Pesquisar oportunidades' }),
           ).toHaveValue('Inês');
           await expect(page.locator('.applied')).toContainText('Por responder');
-        await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue('por-responder');
+          await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
+            'por-responder',
+          );
           assert.equal(
             calls.some((s) => !s.startsWith('GET ')),
             false,

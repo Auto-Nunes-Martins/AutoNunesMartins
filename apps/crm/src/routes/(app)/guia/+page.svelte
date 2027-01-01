@@ -68,9 +68,13 @@
   </header>
 
   <nav class="shortcuts" aria-label="Acompanhar vendas">
-    <a href={crmPath('/vendas?deliveryStatus=PENDING')}>Marcar entregas <ArrowRight size={16}/></a>
-    <a href={crmPath('/vendas?deliveryStatus=SCHEDULED')}>Preparar entregas <ArrowRight size={16}/></a>
-    <a href={crmPath('/viaturas?status=DOCS_PENDING')}>Documentos em falta <ArrowRight size={16}/></a>
+    <a href={crmPath('/vendas?deliveryStatus=PENDING')}>Marcar entregas <ArrowRight size={16} /></a>
+    <a href={crmPath('/vendas?deliveryStatus=SCHEDULED')}
+      >Preparar entregas <ArrowRight size={16} /></a
+    >
+    <a href={crmPath('/viaturas?status=DOCS_PENDING')}
+      >Documentos em falta <ArrowRight size={16} /></a
+    >
   </nav>
   <div class="guide-layout">
     <section aria-labelledby="guide-stages">
@@ -124,11 +128,17 @@
           </li>
           <li>
             <strong>Confira o saldo</strong>
-            <p>Consulte os recebimentos. Confira o sinal, o valor da retoma e as partes do cliente e da financeira. Um saldo por confirmar requer a verificação dos registos.</p>
+            <p>
+              Consulte os recebimentos. Confira o sinal, o valor da retoma e as partes do cliente e
+              da financeira. Um saldo por confirmar requer a verificação dos registos.
+            </p>
           </li>
           <li>
             <strong>Confirme a entrega na venda</strong>
-            <p>Na venda, abra <b>Alterar entrega</b>, selecione <b>Entregue</b>, confira a data e guarde.</p>
+            <p>
+              Na venda, abra <b>Alterar entrega</b>, selecione <b>Entregue</b>, confira a data e
+              guarde.
+            </p>
           </li>
         </ol>
       </Panel>
@@ -364,7 +374,20 @@
       padding: 22px 20px;
     }
   }
- .shortcuts{display:flex;gap:0 28px;flex-wrap:wrap;margin-block:6px 12px}
- .shortcuts a{display:inline-flex;align-items:center;min-height:44px;gap:8px;font:600 14px/1.4 var(--font-sans)}
- .shortcuts a:hover{color:var(--color-red)}
+  .shortcuts {
+    display: flex;
+    gap: 0 28px;
+    flex-wrap: wrap;
+    margin-block: 6px 12px;
+  }
+  .shortcuts a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 8px;
+    font: 600 14px/1.4 var(--font-sans);
+  }
+  .shortcuts a:hover {
+    color: var(--color-red);
+  }
 </style>

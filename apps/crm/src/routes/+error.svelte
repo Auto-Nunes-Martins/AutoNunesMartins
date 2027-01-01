@@ -46,10 +46,15 @@
     </div>
     {#if status === 503}
       <div class="flex flex-wrap justify-center gap-3">
-        <Button variant="primary" reload href={$page.url.pathname + $page.url.search}
+        <Button
+          variant="primary"
+          reload
+          href={$page.url.pathname + $page.url.search}
           onclick={(event) => {
-            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) retrying = true;
-          }}>
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+              retrying = true;
+          }}
+        >
           {retrying ? 'A tentar novamente…' : 'Tentar novamente'}
         </Button>
         {#if $page.url.pathname.startsWith('/crm/')}

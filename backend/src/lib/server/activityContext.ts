@@ -62,7 +62,10 @@ export async function contextualActivity(
   const targets = rows.map((row, index) => {
     const expense = expenses[index];
     if (expense) return expense.vehicleId || expenseVehicles.get(expense.id);
-    if (row.entityType === 'vehicle' && !['homepageHighlights', campaignKey, '-'].includes(row.entityId)) {
+    if (
+      row.entityType === 'vehicle' &&
+      !['homepageHighlights', campaignKey, '-'].includes(row.entityId)
+    ) {
       return row.entityId;
     }
   });

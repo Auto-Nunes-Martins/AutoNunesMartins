@@ -82,8 +82,9 @@
           </g>
         </svg>
       {/if}
-      <span>{sale.receiptsReviewed&&balance.remaining===0?'Saldo':balance.title}</span>
-      {#if sale.receiptsReviewed}<strong>{balance.remaining===0?'Liquidado':amount}</strong>{/if}
+      <span>{sale.receiptsReviewed && balance.remaining === 0 ? 'Saldo' : balance.title}</span>
+      {#if sale.receiptsReviewed}<strong>{balance.remaining === 0 ? 'Liquidado' : amount}</strong
+        >{/if}
     </div>
   {/if}
 
@@ -117,11 +118,19 @@
       <dl class="payer-balances" aria-label="Saldo por pagador">
         <div>
           <dt>Cliente <span>{dueLabel(balance.customerRemaining)}</span></dt>
-          <dd>{balance.customerRemaining===0?'Nada por receber':euros(Math.abs(balance.customerRemaining))}</dd>
+          <dd>
+            {balance.customerRemaining === 0
+              ? 'Nada por receber'
+              : euros(Math.abs(balance.customerRemaining))}
+          </dd>
         </div>
         <div>
           <dt>Financeira <span>{dueLabel(balance.lenderRemaining)}</span></dt>
-          <dd>{balance.lenderRemaining===0?'Nada por receber':euros(Math.abs(balance.lenderRemaining))}</dd>
+          <dd>
+            {balance.lenderRemaining === 0
+              ? 'Nada por receber'
+              : euros(Math.abs(balance.lenderRemaining))}
+          </dd>
         </div>
       </dl>
     {/if}

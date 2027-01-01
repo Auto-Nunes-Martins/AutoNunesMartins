@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextualParent, listContext,returnStep,recordTarget } from './navigationContext';
+import { contextualParent, listContext, returnStep, recordTarget } from './navigationContext';
 describe('safe contextual return', () => {
   it.each([
     ['/viaturas/nova', '/viaturas'],
@@ -40,10 +40,13 @@ describe('safe contextual return', () => {
     expect(listContext('/viaturas/c1', '?x=1')).toBeNull();
   });
 });
-it('restores a filtered list or the selected request without persisting form state',()=>{
- expect(returnStep('/tarefas','?scope=mine',950)).toMatchObject({href:'/tarefas?scope=mine',top:950})
- expect(returnStep('/oportunidades','?id=abc',0)?.href).toBe('/oportunidades?id=abc')
- expect(recordTarget('/oportunidades','?id=abc')?.title).toBe('Pedido')
- expect(returnStep('/viaturas/x/vender','',0)).toBeUndefined()
- expect(returnStep('//example.invalid','',0)).toBeUndefined()
-})
+it('restores a filtered list or the selected request without persisting form state', () => {
+  expect(returnStep('/tarefas', '?scope=mine', 950)).toMatchObject({
+    href: '/tarefas?scope=mine',
+    top: 950,
+  });
+  expect(returnStep('/oportunidades', '?id=abc', 0)?.href).toBe('/oportunidades?id=abc');
+  expect(recordTarget('/oportunidades', '?id=abc')?.title).toBe('Pedido');
+  expect(returnStep('/viaturas/x/vender', '', 0)).toBeUndefined();
+  expect(returnStep('//example.invalid', '', 0)).toBeUndefined();
+});

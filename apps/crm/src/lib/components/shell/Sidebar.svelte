@@ -182,7 +182,9 @@
     {
       heading: 'Operação',
       items: [
-        ...($page.data?.access?.dashboard === 'off' ? [] : [{ href: crmPath('/dashboard'), label: 'Hoje', icon: BrandDash }]),
+        ...($page.data?.access?.dashboard === 'off'
+          ? []
+          : [{ href: crmPath('/dashboard'), label: 'Hoje', icon: BrandDash }]),
         {
           href: crmPath('/viaturas'),
           label: 'Viaturas',
@@ -324,7 +326,7 @@
     -->
     <div class="brand-block">
       <a
-        href={crmPath($page.data?.access?.dashboard==='off'?'/viaturas':'/dashboard')}
+        href={crmPath($page.data?.access?.dashboard === 'off' ? '/viaturas' : '/dashboard')}
         class="brand-link"
         aria-label="Ir para o painel"
         title="Ir para o painel"
@@ -389,11 +391,22 @@
         </div>
       {/each}
     </nav>
-      <button type="button" data-quick-task class="drawer-task" aria-haspopup="dialog" aria-label="Tarefas rápidas"
-        aria-expanded={$quickTask} onclick={(event)=>{event.currentTarget.focus({preventScroll:true});mobileDrawer.dismiss();quickTask.toggle()}}
-        use:navHint={{ enabled: collapsed, label:'Tarefas rápidas' }}>
-        <ListPlus size={19}/><span class="nav-label">Tarefas rápidas</span>
-      </button>
+    <button
+      type="button"
+      data-quick-task
+      class="drawer-task"
+      aria-haspopup="dialog"
+      aria-label="Tarefas rápidas"
+      aria-expanded={$quickTask}
+      onclick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        mobileDrawer.dismiss();
+        quickTask.toggle();
+      }}
+      use:navHint={{ enabled: collapsed, label: 'Tarefas rápidas' }}
+    >
+      <ListPlus size={19} /><span class="nav-label">Tarefas rápidas</span>
+    </button>
 
     <!-- User footer -->
     <div class="user-footer">
@@ -434,7 +447,7 @@
     left: 0;
     bottom: 0;
     width: var(--sidebar-w, 240px);
-    background: var(--color-shell,var(--color-bg-1));
+    background: var(--color-shell, var(--color-bg-1));
     border-right: 1px solid var(--color-border);
     z-index: 5;
     overflow: hidden; /* clip the inner expanded box when collapsed */
@@ -990,10 +1003,22 @@
     .sidebar-toggle:active {
       background: var(--color-interaction-active);
     }
-    .nav-item{min-height:42px}
-    .nav-item-active :global(svg){color:var(--color-red-soft)}
-    .nav-item .nav-mark{background:var(--color-interaction-hover);inset:0 10px;border-radius:6px}
-    .nav-item .nav-mark::before{height:20px;top:calc(50% - 10px);width:3px}
+    .nav-item {
+      min-height: 42px;
+    }
+    .nav-item-active :global(svg) {
+      color: var(--color-red-soft);
+    }
+    .nav-item .nav-mark {
+      background: var(--color-interaction-hover);
+      inset: 0 10px;
+      border-radius: 6px;
+    }
+    .nav-item .nav-mark::before {
+      height: 20px;
+      top: calc(50% - 10px);
+      width: 3px;
+    }
   }
 
   /* Hide scrollbars but keep scroll behaviour */
@@ -1001,10 +1026,32 @@
     width: 0;
     height: 0;
   }
-  .user-profile-link :global(svg){flex:none;color:var(--color-text-muted)}
-  .drawer-task{margin-inline-end:1px;display:flex;flex:none;align-items:center;gap:14px;padding:10px 24px;min-height:50px;border-top:1px solid var(--color-border);font:600 14px/1.35 var(--font-sans);color:var(--color-text)}
-  .drawer-task :global(svg){color:var(--color-red-soft)}
-  .drawer-task:focus-visible{outline-offset:-3px}
-  .drawer-task[aria-expanded=true]{background:var(--color-interaction-active)}
-  .drawer-task:is(:hover,:focus-visible,:global([data-crm-press])){background:var(--color-interaction-hover)}
+  .user-profile-link :global(svg) {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+  .drawer-task {
+    margin-inline-end: 1px;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 24px;
+    min-height: 50px;
+    border-top: 1px solid var(--color-border);
+    font: 600 14px/1.35 var(--font-sans);
+    color: var(--color-text);
+  }
+  .drawer-task :global(svg) {
+    color: var(--color-red-soft);
+  }
+  .drawer-task:focus-visible {
+    outline-offset: -3px;
+  }
+  .drawer-task[aria-expanded='true'] {
+    background: var(--color-interaction-active);
+  }
+  .drawer-task:is(:hover, :focus-visible, :global([data-crm-press])) {
+    background: var(--color-interaction-hover);
+  }
 </style>

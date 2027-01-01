@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
   sale: vi.fn(),
   resolutionContext: vi.fn(),
 }));
-vi.mock('$lib/server/vehicles', () => ({ vehiclesApi: { list: mocks.vehicles, signedPhotos: mocks.signedPhotos } }));
+vi.mock('$lib/server/vehicles', () => ({
+  vehiclesApi: { list: mocks.vehicles, signedPhotos: mocks.signedPhotos },
+}));
 vi.mock('$lib/server/tasks', () => ({ usersApi: { list: mocks.users } }));
 vi.mock('$lib/server/activity', () => ({ activityApi: { list: mocks.activity } }));
 vi.mock('$lib/server/operationalExpenses', () => ({ opExpensesApi: { list: mocks.expenses } }));
@@ -19,7 +21,11 @@ vi.mock('$lib/server/sales', () => ({
   salesApi: { get: mocks.sale, resolutionContext: mocks.resolutionContext },
 }));
 vi.mock('$lib/server/dashboard', () => ({
-  dashboardApi: { get: mocks.dashboard, highlights: mocks.highlights, workday:async()=>({requests:[],open:0}) },
+  dashboardApi: {
+    get: mocks.dashboard,
+    highlights: mocks.highlights,
+    workday: async () => ({ requests: [], open: 0 }),
+  },
 }));
 import { ApiError } from './api';
 import { load as vehiclesLoad } from './listPages/vehicles';
@@ -28,8 +34,11 @@ import { load as dashboardLoad } from '../../routes/(app)/dashboard/+page.server
 import { load as expensesLoad } from '../../routes/(app)/financeiro/+page.server';
 import { load as saleLoad } from '../../routes/(app)/vendas/[id]/+page.server';
 // Route identity is deliberately absent in this fixture shared by several loaders.
-type EventFixture = Omit<Parameters<typeof dashboardLoad>[0], 'route'> & {route: never};
-const event = { parent: async () => ({access:{dashboard:'full'}}), url: new URL('https://crm.example.test/crm/viaturas?status=ALL') } as unknown as EventFixture;
+type EventFixture = Omit<Parameters<typeof dashboardLoad>[0], 'route'> & { route: never };
+const event = {
+  parent: async () => ({ access: { dashboard: 'full' } }),
+  url: new URL('https://crm.example.test/crm/viaturas?status=ALL'),
+} as unknown as EventFixture;
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.users.mockResolvedValue({ items: [] });
@@ -43,7 +52,14 @@ describe('pagination for expenses and the sale timeline', () => {
       ...event,
       url: new URL('https://crm.example.test/crm/financeiro?category=RENT&sortBy=amount&page=2'),
     };
-    const expenses = { items: [], total: 60, page: 2, pageSize: 50, totalPages: 2, totalSum: '100' };
+    const expenses = {
+      items: [],
+      total: 60,
+      page: 2,
+      pageSize: 50,
+      totalPages: 2,
+      totalSum: '100',
+    };
     mocks.expenses.mockResolvedValue(expenses);
 
     expect(await expensesLoad(input)).toMatchObject({ expenses });
@@ -58,7 +74,13 @@ describe('pagination for expenses and the sale timeline', () => {
       ...event,
       url: new URL('https://crm.example.test/crm/financeiro?category=RENT&page=2'),
     };
-    mocks.expenses.mockResolvedValue({ items: [], total: 50, page: 2, pageSize: 50, totalPages: 1 });
+    mocks.expenses.mockResolvedValue({
+      items: [],
+      total: 50,
+      page: 2,
+      pageSize: 50,
+      totalPages: 1,
+    });
 
     await expect(expensesLoad(input)).rejects.toMatchObject({
       status: 307,
@@ -100,7 +122,9 @@ describe('pagination for expenses and the sale timeline', () => {
     const last = { items: [{ id: 'event-1' }], total: 101, page: 2, pageSize: 100, pageCount: 2 };
     mocks.sale.mockResolvedValue({ id: 'sale-1', vehicle: { id: 'vehicle-1' } });
     mocks.resolutionContext.mockResolvedValue({});
-    mocks.activity.mockResolvedValueOnce({ ...last, items: [], page: 4 }).mockResolvedValueOnce(last);
+    mocks.activity
+      .mockResolvedValueOnce({ ...last, items: [], page: 4 })
+      .mockResolvedValueOnce(last);
 
     const result = await saleLoad(input);
     if (!result) throw new Error('Expected the sale load to return a timeline');
@@ -129,17 +153,27 @@ describe('authenticated load failures remain distinct from empty business data',
     expect(await result.drafts).toMatchObject({ items: [{ id: 'draft' }] });
     expect(mocks.vehicles).toHaveBeenCalledTimes(2);
     expect(mocks.vehicles).toHaveBeenLastCalledWith(input, {
-      status: 'DRAFT', page: 1, pageSize: 100, sortBy: 'createdAt', sortDir: 'desc',
+      status: 'DRAFT',
+      page: 1,
+      pageSize: 100,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
     });
   });
   it('uses the paginated inventory table for the explicit draft filter', async () => {
     mocks.vehicles.mockResolvedValue({ items: [{ id: 'draft' }], total: 1 });
-    const input = { ...event, url: new URL('https://crm.example.test/crm/viaturas?status=DRAFT&page=2') };
+    const input = {
+      ...event,
+      url: new URL('https://crm.example.test/crm/viaturas?status=DRAFT&page=2'),
+    };
     const result = vehiclesLoad(input);
     expect(await result.list).toMatchObject({ items: [{ id: 'draft' }] });
     expect(await result.drafts).toMatchObject({ items: [] });
     expect(mocks.vehicles).toHaveBeenCalledTimes(1);
-    expect(mocks.vehicles).toHaveBeenCalledWith(input, expect.objectContaining({ status: 'DRAFT', page: 2 }));
+    expect(mocks.vehicles).toHaveBeenCalledWith(
+      input,
+      expect.objectContaining({ status: 'DRAFT', page: 2 }),
+    );
   });
   it.each([401, 403, 503])(
     'marks inventory and draft failures with status%s and a safe message',
@@ -155,7 +189,7 @@ describe('authenticated load failures remain distinct from empty business data',
     },
   );
   it('retains successful inventory when only the draft request fails', async () => {
-    mocks.vehicles.mockImplementation(async (_event: unknown, params: {status?:string}) => {
+    mocks.vehicles.mockImplementation(async (_event: unknown, params: { status?: string }) => {
       if (params.status === 'DRAFT') throw new ApiError(503, null);
       return { items: [{ id: 'car-1' }], total: 1, page: 1, pageSize: 25, totalPages: 1 };
     });

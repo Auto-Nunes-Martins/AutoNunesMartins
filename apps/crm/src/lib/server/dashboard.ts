@@ -80,7 +80,7 @@ export interface StockAgedRow {
 }
 
 export interface TodayTaskRow {
-  opportunity?:{id:string;state:string}|null;
+  opportunity?: { id: string; state: string } | null;
   id: string;
   title: string;
   priority: string;
@@ -186,8 +186,8 @@ export interface DashboardHighlight {
     price: string | null;
     description: string | null;
     availability: string;
-    transmission?: 'AUTOMATIC'|'MANUAL'|null;
-    promotion?:{referencePrice:string; startsAt:string; endsAt:string};
+    transmission?: 'AUTOMATIC' | 'MANUAL' | null;
+    promotion?: { referencePrice: string; startsAt: string; endsAt: string };
     photos: string[];
     galleryFraming?: (GalleryPhotoFraming | null)[];
   };
@@ -197,14 +197,28 @@ export interface DashboardHighlight {
 type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;
 
 export interface Workday {
- requests:import('@anm/types').OpportunitySummary[];
- open:number;
- deliveries?:{id:string;deliveryDate:string|null;vehicle:string;customer:string;documents:string[]|null;remaining:number|null;lender:number|null}[]
+  requests: import('@anm/types').OpportunitySummary[];
+  open: number;
+  deliveries?: {
+    id: string;
+    deliveryDate: string | null;
+    vehicle: string;
+    customer: string;
+    documents: string[] | null;
+    remaining: number | null;
+    lender: number | null;
+  }[];
 }
 export const dashboardApi = {
- workday(event: Ev) {return apiJson<Workday>(event,'/api/dashboard/workday')},
+  workday(event: Ev) {
+    return apiJson<Workday>(event, '/api/dashboard/workday');
+  },
   personal(event: Ev) {
-    return apiJson<{ salesCount: number; todayTasks: TodayTaskRow[]; recentActivity: RecentActivityRow[] }>(event, '/api/dashboard/personal');
+    return apiJson<{
+      salesCount: number;
+      todayTasks: TodayTaskRow[];
+      recentActivity: RecentActivityRow[];
+    }>(event, '/api/dashboard/personal');
   },
   highlights(event: Ev): Promise<{
     configured: boolean;

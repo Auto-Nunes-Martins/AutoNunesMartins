@@ -328,13 +328,15 @@ test(
           await page.goto(origin);
           const queue = page.getByRole('region', { name: 'Caixa de oportunidades' });
           await expect(queue).toBeVisible();
-          const choose = async value => {
-            const toggle=page.getByRole('button',{name:'Pesquisar e filtrar oportunidades'});
-            if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
-            await queue.getByRole('combobox',{name:'Ver fila'}).selectOption(value);
-            await page.waitForURL(url=>url.searchParams.get('filtro')===value);
+          const choose = async (value) => {
+            const toggle = page.getByRole('button', { name: 'Pesquisar e filtrar oportunidades' });
+            if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+            await queue.getByRole('combobox', { name: 'Ver fila' }).selectOption(value);
+            await page.waitForURL((url) => url.searchParams.get('filtro') === value);
           };
-          await queue.getByRole('link', { name: width<768?'Meus':'A meu cargo', exact: true }).click();
+          await queue
+            .getByRole('link', { name: width < 768 ? 'Meus' : 'A meu cargo', exact: true })
+            .click();
           await expect(queue.getByText('Rui de Teste')).toBeVisible();
           await expect(queue.getByText('Inês Fictícia')).toHaveCount(0);
           await choose('atrasadas');
@@ -369,7 +371,9 @@ test(
           else await expect(queue).toBeHidden();
           await expect(conversation.locator('.quote')).toContainText('Ainda têm o carro');
           await conversation.locator('.quote').click();
-          await expect(conversation.locator('.history').getByText(/Ainda têm o carro/)).toBeVisible();
+          await expect(
+            conversation.locator('.history').getByText(/Ainda têm o carro/),
+          ).toBeVisible();
           await expect(conversation.getByRole('link', { name: 'Registar venda' })).toHaveAttribute(
             'href',
             '/crm/viaturas/car-01/vender?oportunidade=fixture-a',
@@ -538,7 +542,8 @@ test(
           await expect(owner.getByText('AA', { exact: true })).toBeVisible();
 
           await page.goto(origin);
-          if(width<768) await page.getByRole('button',{name:'Pesquisar e filtrar oportunidades'}).click();
+          if (width < 768)
+            await page.getByRole('button', { name: 'Pesquisar e filtrar oportunidades' }).click();
           await page
             .getByRole('main')
             .getByRole('link', { name: 'Definições', exact: true })
@@ -568,9 +573,13 @@ test(
           await expect(submitRouting).toBeDisabled();
           await page.getByLabel('Nome da etapa 1').fill('Novo contacto');
           await submitRouting.click();
-          await expect(page.getByRole('alert')).toContainText('Conflito de teste. Atualize as definições.');
+          await expect(page.getByRole('alert')).toContainText(
+            'Conflito de teste. Atualize as definições.',
+          );
           await expect(page.getByLabel('Nome da etapa 1')).toHaveValue('Novo contacto');
-          await expect(page.getByRole('alert').getByRole('link', {name:'Recarregar'})).toBeVisible();
+          await expect(
+            page.getByRole('alert').getByRole('link', { name: 'Recarregar' }),
+          ).toBeVisible();
           await page.goto(origin);
           if (width < 768) await page.getByRole('button', { name: 'Abrir navegação' }).click();
           await page
@@ -625,7 +634,12 @@ test(
           const rowStyle = (row) =>
             row.evaluate((node) => {
               const css = getComputedStyle(node);
-              return { color: css.backgroundColor, radius: parseFloat(css.borderRadius), marker:css.boxShadow, height: node.getBoundingClientRect().height };
+              return {
+                color: css.backgroundColor,
+                radius: parseFloat(css.borderRadius),
+                marker: css.boxShadow,
+                height: node.getBoundingClientRect().height,
+              };
             });
           const normalRow = await rowStyle(nextRow);
           await nextRow.hover();
@@ -782,7 +796,9 @@ test(
           await expect(journey).toBeVisible();
           assert.ok(
             await journey.evaluate((node) => {
-              const dialogue = document.querySelector('.conversation .dialogue').getBoundingClientRect();
+              const dialogue = document
+                .querySelector('.conversation .dialogue')
+                .getBoundingClientRect();
               const rail = node.getBoundingClientRect();
               return rail.left >= dialogue.right || rail.top >= dialogue.bottom;
             }),
@@ -850,7 +866,9 @@ test(
           if (await journey.getByRole('button', { name: 'Ver percurso' }).isVisible())
             await journey.getByRole('button', { name: 'Ver percurso' }).click();
           await expect(journey.getByRole('listitem').last()).toContainText('Venda registada');
-          await expect(page.locator('.case-file').getByRole('link', { name: 'Ver registo de venda' })).toBeVisible();
+          await expect(
+            page.locator('.case-file').getByRole('link', { name: 'Ver registo de venda' }),
+          ).toBeVisible();
           await noPageOverflow();
           if (detailCaptures && width === 1280)
             await page.screenshot({
@@ -1200,15 +1218,15 @@ test(
           } else {
             // The full queue scrolls with the document, avoiding nested scrolling.
             // When reading a record its companion rail still scrolls independently.
-            assert.equal(initial.overflow,'visible');
+            assert.equal(initial.overflow, 'visible');
             assert.ok(initial.height > height);
-            assert.equal(initial.height,initial.scrollHeight);
+            assert.equal(initial.height, initial.scrollHeight);
             await pane.getByRole('link', { name: /Inês Fictícia/ }).focus();
             await page.keyboard.press('PageDown');
-            await expect.poll(async () => page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
-            assert.equal((await metrics()).top,0);
+            await expect.poll(async () => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+            assert.equal((await metrics()).top, 0);
             await page.keyboard.press('Control+Home');
-            await expect.poll(async()=>page.evaluate(()=>window.scrollY)).toBe(0);
+            await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
             await expect(
               page.getByRole('navigation', { name: 'Filtrar oportunidades' }),
             ).toBeInViewport();
@@ -1217,10 +1235,9 @@ test(
               await page.goto(origin + '?cheia&paginada');
               const pagination = page.getByRole('navigation', { name: 'Páginas de oportunidades' });
               await expect(pagination.getByText('Página 1 de 2')).toBeVisible();
-              await expect(pagination.getByRole('link', { name: 'Página seguinte' })).toHaveAttribute(
-                'href',
-                '/crm/oportunidades?filtro=abertas&pagina=2',
-              );
+              await expect(
+                pagination.getByRole('link', { name: 'Página seguinte' }),
+              ).toHaveAttribute('href', '/crm/oportunidades?filtro=abertas&pagina=2');
               assert.equal(
                 await pane.evaluate((node) =>
                   node.contains(node.parentElement.querySelector('.pagination')),
@@ -1234,10 +1251,10 @@ test(
             ).toBeVisible();
             const selected = pane.getByRole('link', { name: /Pedido fictício 24/ });
             await expect(selected).toBeInViewport();
-            const railMetrics=await metrics();
-            assert.equal(railMetrics.overflow,'auto');
-            assert.ok(railMetrics.height>=210&&railMetrics.height<=height-200);
-            assert.ok(railMetrics.top>0);
+            const railMetrics = await metrics();
+            assert.equal(railMetrics.overflow, 'auto');
+            assert.ok(railMetrics.height >= 210 && railMetrics.height <= height - 200);
+            assert.ok(railMetrics.top > 0);
             await expect(selected).toHaveAttribute('aria-current', 'page');
             assert.ok(
               await selected.evaluate(

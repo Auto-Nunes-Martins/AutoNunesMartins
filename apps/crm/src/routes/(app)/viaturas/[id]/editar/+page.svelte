@@ -1639,17 +1639,55 @@
     .edit-actions .primary { min-inline-size: 0; }
     .edit-actions button { padding-inline: 3px; font-size: 12px; }
   }
-  .edit-save:not(.report)[data-tone='saved']{min-block-size:56px;padding-block:6px;border-color:var(--color-border)}
-  .edit-save:not(.report)[data-tone='saved'] .edit-actions{display:none}
-  .edit-save:not(.report)[data-tone='saved'] .edit-state{grid-column:1/-1}
-  @container vehicle-save-layout (max-width:680px){
-    .edit-save-top .edit-save:not(.report):is([data-tone='dirty'],[data-tone='saved']){min-block-size:56px;padding:5px 8px;grid-template-columns:1fr}
-    .edit-save:not(.report)[data-tone='dirty'] .edit-state{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-    .edit-save:not(.report)[data-tone='dirty'] .edit-actions{justify-content:space-between}
-    .edit-save-top .edit-actions button{min-inline-size:0;padding-inline:10px}
-    .edit-save-top .edit-actions button.primary{min-inline-size:0;flex:1}
-    .edit-save.report{min-block-size:60px;padding-block:7px}
-    .edit-content :global(:is(input,textarea,select):focus){scroll-margin-top:calc(var(--crm-sticky-offset,12px) + 70px)}
+  .edit-save:not(.report)[data-tone='saved'] {
+    min-block-size: 56px;
+    padding-block: 6px;
+    border-color: var(--color-border);
   }
-  @media(max-width:767px){.vehicle-edit-page{padding-top:16px}.edit-content{margin-top:12px}}
+  .edit-save:not(.report)[data-tone='saved'] .edit-actions {
+    display: none;
+  }
+  .edit-save:not(.report)[data-tone='saved'] .edit-state {
+    grid-column: 1/-1;
+  }
+  @container vehicle-save-layout (max-width:680px) {
+    .edit-save-top .edit-save:not(.report):is([data-tone='dirty'], [data-tone='saved']) {
+      min-block-size: 56px;
+      padding: 5px 8px;
+      grid-template-columns: 1fr;
+    }
+    .edit-save:not(.report)[data-tone='dirty'] .edit-state {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .edit-save:not(.report)[data-tone='dirty'] .edit-actions {
+      justify-content: space-between;
+    }
+    .edit-save-top .edit-actions button {
+      min-inline-size: 0;
+      padding-inline: 10px;
+    }
+    .edit-save-top .edit-actions button.primary {
+      min-inline-size: 0;
+      flex: 1;
+    }
+    .edit-save.report {
+      min-block-size: 60px;
+      padding-block: 7px;
+    }
+    .edit-content :global(:is(input, textarea, select):focus) {
+      scroll-margin-top: calc(var(--crm-sticky-offset, 12px) + 70px);
+    }
+  }
+  @media (max-width: 767px) {
+    .vehicle-edit-page {
+      padding-top: 16px;
+    }
+    .edit-content {
+      margin-top: 12px;
+    }
+  }
 </style>

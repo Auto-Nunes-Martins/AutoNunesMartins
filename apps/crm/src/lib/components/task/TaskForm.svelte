@@ -431,5 +431,9 @@
       }
     }
   }
-  @container(max-width:280px){.writing-area input[name="title"]{padding-inline:7px}}
+  @container (max-width:280px) {
+    .writing-area input[name='title'] {
+      padding-inline: 7px;
+    }
+  }
 </style>

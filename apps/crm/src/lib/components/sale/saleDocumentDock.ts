@@ -12,8 +12,14 @@ export function trackSaleDocuments(
   const fields = form.querySelector<HTMLElement>('.sale-fields')!;
   const toolbar = root.querySelector<HTMLElement>('.toolbar')!;
   const identities = [
-    [expanded.querySelector<HTMLElement>('.attachments-head h2')!, toolbar.querySelector<HTMLElement>('.files-trigger')!],
-    [expanded.querySelector<HTMLElement>('.print-options h3')!, toolbar.querySelector<HTMLElement>('.print-trigger')!],
+    [
+      expanded.querySelector<HTMLElement>('.attachments-head h2')!,
+      toolbar.querySelector<HTMLElement>('.files-trigger')!,
+    ],
+    [
+      expanded.querySelector<HTMLElement>('.print-options h3')!,
+      toolbar.querySelector<HTMLElement>('.print-trigger')!,
+    ],
   ] as const;
   let compactHeight = 0;
   let height = 0;
@@ -32,7 +38,7 @@ export function trackSaleDocuments(
     root.style.setProperty('--fold', String(value));
     root.style.setProperty('--surface-height', visible + 'px');
     column.style.setProperty('--sale-documents-height', visible + 'px');
-    setCompact(value >= .6);
+    setCompact(value >= 0.6);
   }
 
   function animate(now: number) {
@@ -45,8 +51,8 @@ export function trackSaleDocuments(
     const offset = progress - target;
     const speed = velocity + offset / tau;
     const next = target + (offset + dt * speed) * decay;
-    velocity = (velocity - dt * speed / tau) * decay;
-    if (Math.abs(next - target) < .003 && Math.abs(velocity) < .0001) {
+    velocity = (velocity - (dt * speed) / tau) * decay;
+    if (Math.abs(next - target) < 0.003 && Math.abs(velocity) < 0.0001) {
       velocity = 0;
       paint(target);
     } else paint(next);
@@ -75,8 +81,9 @@ export function trackSaleDocuments(
     }
     // Subtract the current row height so the threshold doesn't move with it.
     const inset = parseFloat(getComputedStyle(sticky).top);
-    const travel = inset + gap + sticky.getBoundingClientRect().height - fields.getBoundingClientRect().top;
-    if (Math.abs(travel - lastTravel) < .1) return;
+    const travel =
+      inset + gap + sticky.getBoundingClientRect().height - fields.getBoundingClientRect().top;
+    if (Math.abs(travel - lastTravel) < 0.1) return;
     lastTravel = travel;
     const pinned = travel > 0;
     clearTimeout(settle);
@@ -98,7 +105,11 @@ export function trackSaleDocuments(
   function offset(node: HTMLElement, parent: HTMLElement) {
     let x = 0;
     let y = 0;
-    for (let item: HTMLElement | null = node; item && item !== parent; item = item.offsetParent as HTMLElement | null) {
+    for (
+      let item: HTMLElement | null = node;
+      item && item !== parent;
+      item = item.offsetParent as HTMLElement | null
+    ) {
       x += item.offsetLeft;
       y += item.offsetTop;
     }
@@ -137,7 +148,8 @@ export function trackSaleDocuments(
     const height = entry.contentRect.height;
     let space = height;
     if (height && stacked.matches) {
-      const overlap = entry.target.getBoundingClientRect().top + 12 - column.getBoundingClientRect().top;
+      const overlap =
+        entry.target.getBoundingClientRect().top + 12 - column.getBoundingClientRect().top;
       space = Math.max(0, height + overlap * Math.min(1, height / compactHeight));
     }
     column.style.setProperty('--sale-menu-height', space + 'px');

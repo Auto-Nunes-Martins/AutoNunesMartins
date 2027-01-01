@@ -73,12 +73,14 @@
     cursor: grabbing;
   }
 
-  .crm-toasts :global([data-sonner-toast]:is([data-crm-toast-drag='right'], [data-crm-toast-exit='right'])) {
+  .crm-toasts
+    :global([data-sonner-toast]:is([data-crm-toast-drag='right'], [data-crm-toast-exit='right'])) {
     --crm-toast-x: var(--crm-toast-distance);
     --crm-toast-exit-x: calc(var(--crm-toast-x) + 72px);
   }
 
-  .crm-toasts :global([data-sonner-toast]:is([data-crm-toast-drag='down'], [data-crm-toast-exit='down'])) {
+  .crm-toasts
+    :global([data-sonner-toast]:is([data-crm-toast-drag='down'], [data-crm-toast-exit='down'])) {
     --crm-toast-y: var(--crm-toast-distance);
     --crm-toast-exit-y: calc(var(--crm-toast-y) + 48px);
   }
@@ -104,7 +106,7 @@
     border: 0 !important;
     box-shadow: none !important;
   }
-  @media(max-width:767px){
+  @media (max-width: 767px) {
     :global(body:has(.bottom-nav) [data-sonner-toaster][data-y-position='bottom']) {
       bottom: calc(68px + env(safe-area-inset-bottom)) !important;
     }

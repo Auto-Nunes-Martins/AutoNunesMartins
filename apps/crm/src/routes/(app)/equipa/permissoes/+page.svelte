@@ -199,8 +199,35 @@
   footer span {
     margin-right: auto;
   }
-  .toggle input:is(:focus-visible,:hover) + i{border-color:var(--color-text)}
-  .toggle input:active+i::after{scale:.82}
-  @media(prefers-reduced-motion:no-preference){.toggle i::after{transition:transform .16s,scale .1s}}
-  @media(max-width:767px){.policy{padding-top:12px;gap:12px}form{background:transparent;border:0;padding:0}form small{font-size:13px;line-height:1.45}label{padding-block:14px}}
+  .toggle input:is(:focus-visible, :hover) + i {
+    border-color: var(--color-text);
+  }
+  .toggle input:active + i::after {
+    scale: 0.82;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .toggle i::after {
+      transition:
+        transform 0.16s,
+        scale 0.1s;
+    }
+  }
+  @media (max-width: 767px) {
+    .policy {
+      padding-top: 12px;
+      gap: 12px;
+    }
+    form {
+      background: transparent;
+      border: 0;
+      padding: 0;
+    }
+    form small {
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    label {
+      padding-block: 14px;
+    }
+  }
 </style>

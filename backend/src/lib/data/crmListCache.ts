@@ -5,7 +5,17 @@ import { validatedReadCache } from './validatedReadCache.js';
 type Scope = 'vehicles' | 'sales' | 'customers';
 const dependencies = {
   vehicles: ['Vehicle'],
-  sales: ['Sale', 'Vehicle', 'Customer', 'VehicleExpense', 'TradeIn', 'SaleReceipt', 'SaleInvoice', 'Opportunity', 'OpportunityEvent'],
+  sales: [
+    'Sale',
+    'Vehicle',
+    'Customer',
+    'VehicleExpense',
+    'TradeIn',
+    'SaleReceipt',
+    'SaleInvoice',
+    'Opportunity',
+    'OpportunityEvent',
+  ],
   customers: ['Customer', 'Sale'],
 } as const;
 

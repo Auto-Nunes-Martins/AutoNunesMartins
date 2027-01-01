@@ -22,8 +22,8 @@ export interface ContactTaskDraft {
   vehicle: TaskVehicle | null;
 }
 export interface TaskDto {
-  opportunity?: {id:string;buyerName:string;state:string}|null
-  documentSale?: {id:string;cancelledAt:string|null}|null
+  opportunity?: { id: string; buyerName: string; state: string } | null;
+  documentSale?: { id: string; cancelledAt: string | null } | null;
   vehicle?: TaskVehicle | null;
   id: string;
   title: string;

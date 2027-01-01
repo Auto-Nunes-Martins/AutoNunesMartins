@@ -157,9 +157,16 @@
                 title="Ver recebimentos"
               >
                 <span class="caption"
-                  >{sale.receiptsReviewed&&balance.remaining===0?'Saldo':balance.title} <ChevronDown size={14} aria-hidden="true" /></span
+                  >{sale.receiptsReviewed && balance.remaining === 0 ? 'Saldo' : balance.title}
+                  <ChevronDown size={14} aria-hidden="true" /></span
                 >
-                <b>{sale.receiptsReviewed?balance.remaining===0?'Liquidado':formatEUR(Math.abs(balance.remaining) / 100):'Rever registos'}</b>
+                <b
+                  >{sale.receiptsReviewed
+                    ? balance.remaining === 0
+                      ? 'Liquidado'
+                      : formatEUR(Math.abs(balance.remaining) / 100)
+                    : 'Rever registos'}</b
+                >
               </a>
             {/if}
           </div>

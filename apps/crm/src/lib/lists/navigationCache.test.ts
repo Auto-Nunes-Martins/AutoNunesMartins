@@ -22,24 +22,48 @@ describe('in-memory list navigation', () => {
     const cache = createNavigationCache();
     const slow = deferred<List>();
     const old = cache.request('vehicles:old', () => slow.promise, failure, true, 'vehicles');
-    await cache.request('vehicles:new', async () => result('new'), failure, true, 'vehicles').promise;
+    await cache.request('vehicles:new', async () => result('new'), failure, true, 'vehicles')
+      .promise;
     slow.resolve(result('old'));
     await old.promise;
-    const next = cache.request('vehicles:next', () => new Promise<List>(() => {}), failure, true, 'vehicles');
+    const next = cache.request(
+      'vehicles:next',
+      () => new Promise<List>(() => {}),
+      failure,
+      true,
+      'vehicles',
+    );
     expect(get(next.view).value).toEqual(result('new'));
   });
   it('retains the previous results only while a new filter loads, without caching them under the new key', async () => {
     const cache = createNavigationCache();
-    await cache.request('vehicles:a', async () => result('previous'), failure, true, 'vehicles').promise;
+    await cache.request('vehicles:a', async () => result('previous'), failure, true, 'vehicles')
+      .promise;
     const pending = deferred<List>();
     const next = cache.request('vehicles:b', () => pending.promise, failure, true, 'vehicles');
-    expect(get(next.view)).toMatchObject({ value: result('previous'), updating: true, switching: true });
-    expect(get(cache.request('sales', () => new Promise<List>(() => {}), failure, true, 'sales').view).value).toBeUndefined();
+    expect(get(next.view)).toMatchObject({
+      value: result('previous'),
+      updating: true,
+      switching: true,
+    });
+    expect(
+      get(cache.request('sales', () => new Promise<List>(() => {}), failure, true, 'sales').view)
+        .value,
+    ).toBeUndefined();
     pending.resolve(failure(503));
     await next.promise;
-    expect(get(next.view)).toMatchObject({ value: failure(503), updating: false, switching: false });
+    expect(get(next.view)).toMatchObject({
+      value: failure(503),
+      updating: false,
+      switching: false,
+    });
     cache.scope('another-user');
-    expect(get(cache.request('vehicles:b', () => new Promise<List>(() => {}), failure, true, 'vehicles').view).value).toBeUndefined();
+    expect(
+      get(
+        cache.request('vehicles:b', () => new Promise<List>(() => {}), failure, true, 'vehicles')
+          .view,
+      ).value,
+    ).toBeUndefined();
   });
   it('shows a skeleton on first visit, cached rows synchronously on revisit, then replaces them', async () => {
     const cache = createNavigationCache();
@@ -49,7 +73,12 @@ describe('in-memory list navigation', () => {
     await first.promise;
     const pending = deferred<List>();
     const next = cache.request('vehicles:page1', () => pending.promise, failure);
-    expect(get(next.view)).toMatchObject({ value: result('old'), updating: true, stale: true, switching: false });
+    expect(get(next.view)).toMatchObject({
+      value: result('old'),
+      updating: true,
+      stale: true,
+      switching: false,
+    });
     pending.resolve(result('new'));
     await next.promise;
     expect(get(next.view)).toMatchObject({ value: result('new'), updating: false, stale: false });

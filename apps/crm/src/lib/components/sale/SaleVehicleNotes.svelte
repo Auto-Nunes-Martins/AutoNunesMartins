@@ -271,10 +271,21 @@
     padding: 12px var(--inset);
     border-top: 1px solid var(--color-border);
   }
-  @media(max-width:767px){
-    .vehicle-review{padding:6px 12px 8px}
-    .vehicle-review .review-heading:not(:has(button)){min-height:30px}
-    .vehicle-review .review-copy p{font-size:14px;line-height:1.45;margin-block:0}
-    .vehicle-review label{min-height:44px;margin-block:4px 0}
+  @media (max-width: 767px) {
+    .vehicle-review {
+      padding: 6px 12px 8px;
+    }
+    .vehicle-review .review-heading:not(:has(button)) {
+      min-height: 30px;
+    }
+    .vehicle-review .review-copy p {
+      font-size: 14px;
+      line-height: 1.45;
+      margin-block: 0;
+    }
+    .vehicle-review label {
+      min-height: 44px;
+      margin-block: 4px 0;
+    }
   }
 </style>

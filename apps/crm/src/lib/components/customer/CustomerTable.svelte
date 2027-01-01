@@ -43,11 +43,22 @@
       >
         <div class="contact-summary">
           <strong class="crm-list-title">{c.name}</strong>
-          <p>{c.phone||c.email||'Sem contacto'} · NIF {c.nif}</p>
-          <small>{c._count.sales===0?'Sem compras':c._count.sales===1?'1 compra':c._count.sales+' compras'}{#if c.lastContactDate} · Último contacto {formatDate(c.lastContactDate)}{/if}</small>
+          <p>{c.phone || c.email || 'Sem contacto'} · NIF {c.nif}</p>
+          <small
+            >{c._count.sales === 0
+              ? 'Sem compras'
+              : c._count.sales === 1
+                ? '1 compra'
+                : c._count.sales + ' compras'}{#if c.lastContactDate}
+              · Último contacto {formatDate(c.lastContactDate)}{/if}</small
+          >
         </div>
       </a>
-      {#if c.phone}<a class="direct-call" href={'tel:'+c.phone.replace(/[^+\d]/g,'')} aria-label={'Ligar a '+c.name}><Phone size={18}/></a>{/if}
+      {#if c.phone}<a
+          class="direct-call"
+          href={'tel:' + c.phone.replace(/[^+\d]/g, '')}
+          aria-label={'Ligar a ' + c.name}><Phone size={18} /></a
+        >{/if}
       <div>
         {@render rowActions(c, true)}
       </div>
@@ -65,35 +76,12 @@
   <table class="crm-table crm-list-table w-full text-[13px]">
     <thead>
       <tr>
-        <th
-          class="text-left px-4 py-3 crm-field-caption"
-        >
-          Cliente
-        </th>
-        <th
-          class="text-left px-4 py-3 crm-field-caption"
-        >
-          NIF
-        </th>
-        <th
-          class="text-left px-4 py-3 crm-field-caption"
-        >
-          Contacto
-        </th>
-        <th
-          class="text-right px-4 py-3 crm-field-caption"
-        >
-          Compras
-        </th>
-        <th
-          class="text-right px-4 py-3 crm-field-caption"
-        >
-          Último contacto
-        </th>
-        <th
-          class="w-36 px-4 py-3 text-right crm-field-caption"
-          >Ações</th
-        >
+        <th class="text-left px-4 py-3 crm-field-caption"> Cliente </th>
+        <th class="text-left px-4 py-3 crm-field-caption"> NIF </th>
+        <th class="text-left px-4 py-3 crm-field-caption"> Contacto </th>
+        <th class="text-right px-4 py-3 crm-field-caption"> Compras </th>
+        <th class="text-right px-4 py-3 crm-field-caption"> Último contacto </th>
+        <th class="w-36 px-4 py-3 text-right crm-field-caption">Ações</th>
       </tr>
     </thead>
     <tbody>
@@ -102,9 +90,7 @@
           <td class="px-4 py-3">
             <a href={crmPath(`/clientes/${c.id}`)} class="row-link flex items-center gap-3">
               <div class="min-w-0">
-                <div
-                  class="crm-list-title truncate"
-                >
+                <div class="crm-list-title truncate">
                   {c.name}
                 </div>
                 {#if c.address}
@@ -156,8 +142,28 @@
 </div>
 
 <style>
- .contact-summary{display:grid;gap:4px;overflow-wrap:anywhere;line-height:1.35}
- .contact-summary p,.contact-summary small{font-size:12px;color:var(--color-text-muted)}
- .direct-call{flex:none;display:grid;place-items:center;min-height:44px;width:44px;background:var(--color-bg-2);border-radius:50%}
- .direct-call:is(:hover,:focus-visible){background:var(--color-interaction-active);color:var(--color-red-soft)}
+  .contact-summary {
+    display: grid;
+    gap: 4px;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .contact-summary p,
+  .contact-summary small {
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+  .direct-call {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    width: 44px;
+    background: var(--color-bg-2);
+    border-radius: 50%;
+  }
+  .direct-call:is(:hover, :focus-visible) {
+    background: var(--color-interaction-active);
+    color: var(--color-red-soft);
+  }
 </style>

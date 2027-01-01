@@ -59,7 +59,10 @@
       {#await $listView.value ?? data.list}
         <ListCount updating />
       {:then list}
-        <ListCount label={list._error ? undefined : list.total + ' no registo'} updating={$listView.updating} />
+        <ListCount
+          label={list._error ? undefined : list.total + ' no registo'}
+          updating={$listView.updating}
+        />
       {/await}
     {/snippet}
     {#await $listView.value ?? data.list}

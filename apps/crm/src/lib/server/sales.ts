@@ -15,7 +15,12 @@ import { apiJson } from './api.js';
 
 export interface SaleListItem {
   /** Reviewed balances are integer cents. No figure means it has not been verified. */
-  progress?: {documents:string[]|null;remaining:number|null;lender:number|null;customer:number|null};
+  progress?: {
+    documents: string[] | null;
+    remaining: number | null;
+    lender: number | null;
+    customer: number | null;
+  };
   id: string;
   origin: SaleOrigin;
   saleDate: string;
@@ -270,7 +275,8 @@ export interface CancellationReview extends Omit<ResolutionContext, 'tradeIn'> {
 export const salesApi = {
   updateAttribution(event: Ev, id: string, body: SaleAttribution) {
     return apiJson(event, '/api/sales/' + encodeURIComponent(id) + '/attribution', {
-      method: 'PATCH', body: JSON.stringify(body),
+      method: 'PATCH',
+      body: JSON.stringify(body),
     });
   },
   resolutionContext(event: Ev, id: string): Promise<ResolutionContext> {
@@ -318,14 +324,20 @@ export const salesApi = {
       throw new Error('A lista mudou durante a exportação. Repita a exportação.');
     return { ...first, items };
   },
-  create(event: Ev, body: SaleCreate & {documents?:{name:string;data:string;warranty:boolean}[]}): Promise<CreateSaleResponse> {
+  create(
+    event: Ev,
+    body: SaleCreate & { documents?: { name: string; data: string; warranty: boolean }[] },
+  ): Promise<CreateSaleResponse> {
     return apiJson(event, '/api/sales', {
       method: 'POST',
       body: JSON.stringify(body),
     });
   },
   createDocumentTask(event: Ev, id: string, dates: SaleDocumentTaskDates) {
-    return apiJson(event, '/api/sales/' + encodeURIComponent(id) + '/document-task', { method: 'POST', body: JSON.stringify(dates) });
+    return apiJson(event, '/api/sales/' + encodeURIComponent(id) + '/document-task', {
+      method: 'POST',
+      body: JSON.stringify(dates),
+    });
   },
   get(event: Ev, id: string): Promise<SaleDetailResponse> {
     return apiJson(event, `/api/sales/${id}`);

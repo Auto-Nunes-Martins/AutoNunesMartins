@@ -69,8 +69,12 @@
       <Panel>{@render loadFailure('Não foi possível carregar os rascunhos.', drafts._status)}</Panel
       >
     {:else if drafts.items.length > 0 && data.access?.editCatalog}
-      <VehicleDrafts items={drafts.items} total={drafts.total}
-        canCreate={!!data.access.createVehicle} busy={$draftsView.updating} />
+      <VehicleDrafts
+        items={drafts.items}
+        total={drafts.total}
+        canCreate={!!data.access.createVehicle}
+        busy={$draftsView.updating}
+      />
     {/if}
   {/await}
 
@@ -82,7 +86,17 @@
       {#await $listView.value ?? data.list}
         <ListCount updating />
       {:then list}
-        <ListCount label={list._error ? undefined : list.total + (filtered ? (list.total===1?' viatura encontrada':' viaturas encontradas') : ' no inventário')} updating={$listView.updating} />
+        <ListCount
+          label={list._error
+            ? undefined
+            : list.total +
+              (filtered
+                ? list.total === 1
+                  ? ' viatura encontrada'
+                  : ' viaturas encontradas'
+                : ' no inventário')}
+          updating={$listView.updating}
+        />
       {/await}
     {/snippet}
     {#await $listView.value ?? data.list}
@@ -101,7 +115,11 @@
           {#snippet actions()}
             {#if filtered}<Button variant="outline" size="md" href={crmPath('/viaturas?status=ALL')}
                 >Limpar filtros</Button
-              >{:else if data.access?.createVehicle}<Button variant="primary" size="md" href={crmPath('/viaturas/nova')}>
+              >{:else if data.access?.createVehicle}<Button
+                variant="primary"
+                size="md"
+                href={crmPath('/viaturas/nova')}
+              >
                 <Plus class="h-4 w-4" />
                 Adicionar primeira viatura
               </Button>{/if}

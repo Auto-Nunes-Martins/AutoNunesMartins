@@ -159,7 +159,7 @@
         vehicles: data.vehicles.filter(safeSearchHit),
         customers: data.customers.filter(safeSearchHit),
         tasks: data.tasks.filter(safeSearchHit),
-        opportunities:(data.opportunities??[]).filter(safeSearchHit),
+        opportunities: (data.opportunities ?? []).filter(safeSearchHit),
         invoices: (data.invoices ?? []).filter(safeSearchHit),
       };
       cache.delete(value);

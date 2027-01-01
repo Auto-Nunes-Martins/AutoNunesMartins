@@ -19,10 +19,20 @@ import { load as detailLoad } from '../../routes/(app)/viaturas/[id]/+page.serve
 import { load as layoutLoad } from '../../routes/(app)/+layout.server';
 import { load as editLoad } from '../../routes/(app)/viaturas/[id]/editar/+page.server';
 import { load as draftLoad } from '../../routes/(app)/viaturas/nova/+page.server';
-const profile = {user:{id:'user', clerkId:'user',role:'ADMIN'},access:{createVehicle:true, editCatalog:false, socialPublishing:false, dashboard:'full'}};
+const profile = {
+  user: { id: 'user', clerkId: 'user', role: 'ADMIN' },
+  access: { createVehicle: true, editCatalog: false, socialPublishing: false, dashboard: 'full' },
+};
 // Route identity is deliberately absent in this fixture shared by several loaders.
-type EventFixture = Omit<Parameters<typeof detailLoad>[0], 'route'> & {route: never};
-const event = { params: { id: 'car' }, locals: { auth: () => ({ userId: 'user' }) }, parent: async()=>({currentUser:{role:'ADMIN'}, access:{socialPublishing:true, editCatalog:true}}) } as unknown as EventFixture;
+type EventFixture = Omit<Parameters<typeof detailLoad>[0], 'route'> & { route: never };
+const event = {
+  params: { id: 'car' },
+  locals: { auth: () => ({ userId: 'user' }) },
+  parent: async () => ({
+    currentUser: { role: 'ADMIN' },
+    access: { socialPublishing: true, editCatalog: true },
+  }),
+} as unknown as EventFixture;
 async function details(request = event) {
   const result = await detailLoad(request);
   if (!result) throw new Error('Expected the vehicle details load result');
@@ -106,7 +116,9 @@ describe('CRM load latency boundaries', () => {
     mocks.api.mockReturnValue(facebook.promise);
     const pending = Promise.resolve(detailLoad(event));
     let ready = false;
-    void pending.then(() => { ready = true; });
+    void pending.then(() => {
+      ready = true;
+    });
     await vi.waitFor(() => {
       expect(mocks.photos).toHaveBeenCalledOnce();
       expect(mocks.highlights).toHaveBeenCalledOnce();
@@ -143,15 +155,21 @@ describe('CRM load latency boundaries', () => {
     await expect(detailLoad(event)).rejects.toMatchObject({ status: 404 });
     expect(mocks.photos).not.toHaveBeenCalled();
   });
-  it('reads publication history only with social publishing access and keeps vehicle details available if the queue is unavailable', async()=>{
-    const viewer={...event,parent:async()=>({currentUser:{role:'MANAGER'}, access:{socialPublishing:false,editCatalog:false}})};
+  it('reads publication history only with social publishing access and keeps vehicle details available if the queue is unavailable', async () => {
+    const viewer = {
+      ...event,
+      parent: async () => ({
+        currentUser: { role: 'MANAGER' },
+        access: { socialPublishing: false, editCatalog: false },
+      }),
+    };
     expect(await (await details(viewer as unknown as typeof event)).facebookHistory).toBeNull();
     expect(mocks.api).not.toHaveBeenCalled();
-    mocks.api.mockRejectedValueOnce(new ApiError(503,null));
-    const result=await details();
+    mocks.api.mockRejectedValueOnce(new ApiError(503, null));
+    const result = await details();
     expect(result.vehicle.id).toBe('car');
     expect(await result.facebookHistory).toBeNull();
-    expect(mocks.api).toHaveBeenCalledWith(event,'/api/vehicles/car/facebook');
+    expect(mocks.api).toHaveBeenCalledWith(event, '/api/vehicles/car/facebook');
   });
   it('starts both badge reads before /me resolves and preserves a successful badge on partial failure', async () => {
     const me = deferred<typeof profile>();
@@ -173,11 +191,11 @@ describe('CRM load latency boundaries', () => {
     'does not hide authorization failures in sidebar badges (%s)',
     async (status) => {
       mocks.api.mockImplementation((_event: unknown, path: string) =>
-        path === '/api/me'
-          ? Promise.resolve(profile)
-          : Promise.reject(new ApiError(status, null)),
+        path === '/api/me' ? Promise.resolve(profile) : Promise.reject(new ApiError(status, null)),
       );
-      await expect(layoutLoad(event as unknown as Parameters<typeof layoutLoad>[0])).rejects.toMatchObject({ status });
+      await expect(
+        layoutLoad(event as unknown as Parameters<typeof layoutLoad>[0]),
+      ).rejects.toMatchObject({ status });
     },
   );
 });

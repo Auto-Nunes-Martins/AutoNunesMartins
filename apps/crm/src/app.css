@@ -595,17 +595,37 @@ textarea:not(:disabled) {
   }
 }
 
-.header-ambient {position:fixed!important; inset:0!important}
-.header-ambient::before {content:'';position:absolute;inset:0;pointer-events:none}
-.app-wedge {width:3px}
-[data-theme='light'] .app-wedge {opacity:.85}
-:where(main,nav,header,aside) :where(a,button,summary,[role='button'],[role='tab']):focus-visible {
-  outline:2px solid var(--color-info); outline-offset:2px;
+.header-ambient {
+  position: fixed !important;
+  inset: 0 !important;
 }
-@media (max-width:767px){
-  html{scroll-padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-  html[data-keyboard]{scroll-padding-bottom:24px}
-  html[data-keyboard] :is(input,textarea,[contenteditable=true]){scroll-margin-block:80px 26px}
+.header-ambient::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.app-wedge {
+  width: 3px;
+}
+[data-theme='light'] .app-wedge {
+  opacity: 0.85;
+}
+:where(main, nav, header, aside)
+  :where(a, button, summary, [role='button'], [role='tab']):focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-keyboard] {
+    scroll-padding-bottom: 24px;
+  }
+  html[data-keyboard] :is(input, textarea, [contenteditable='true']) {
+    scroll-margin-block: 80px 26px;
+  }
 }
 /* Preserve the current reading position while the editor applies a confirmed save. */
 html:has(.vehicle-edit-page[data-edit-tone='saving'], .vehicle-edit-page[data-edit-tone='success']) {

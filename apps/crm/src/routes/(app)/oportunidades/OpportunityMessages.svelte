@@ -190,7 +190,8 @@
       {@const sender = reference(entry)}
       {@const outgoing = entry.kind === 'OUTBOUND_EMAIL'}
       {@const writing = !!composer && replyId === entry.id}
-      {@const expanded = writing || (opened[entry.id] ?? (entry.id === latest && entry.id !== previewed))}
+      {@const expanded =
+        writing || (opened[entry.id] ?? (entry.id === latest && entry.id !== previewed))}
       {@const body = entry.body ?? ''}
       {@const long = body.length > 1200 || body.split('\n').length > 16}
       {@const parent = entry.replyTo}

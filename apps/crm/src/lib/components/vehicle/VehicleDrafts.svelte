@@ -40,10 +40,26 @@
   <div class="drafts">
     <header>
       <span class="symbol"><FilePenLine size={17} aria-hidden="true" /></span>
-      <h2><button class="resume" aria-expanded={open} aria-controls={uid} onclick={()=>open=!open}>{total===1?'Rascunho':'Rascunhos'}{#if total>1} <span class="count">{total}</span>{/if}</button></h2>
-      {#if items[0]&&total===1}
-        {@const draft=items[0]}
-        <a class="resume-link" href={crmPath(canCreate?'/viaturas/nova?viatura='+draft.id:'/viaturas/'+draft.id+'/editar')} title={draft.brand+' '+draft.model}>Retomar {draft.brand} {draft.model.split(' ')[0]}</a>
+      <h2>
+        <button
+          class="resume"
+          aria-expanded={open}
+          aria-controls={uid}
+          onclick={() => (open = !open)}
+          >{total === 1 ? 'Rascunho' : 'Rascunhos'}{#if total > 1}
+            <span class="count">{total}</span>{/if}</button
+        >
+      </h2>
+      {#if items[0] && total === 1}
+        {@const draft = items[0]}
+        <a
+          class="resume-link"
+          href={crmPath(
+            canCreate ? '/viaturas/nova?viatura=' + draft.id : '/viaturas/' + draft.id + '/editar',
+          )}
+          title={draft.brand + ' ' + draft.model}
+          >Retomar {draft.brand} {draft.model.split(' ')[0]}</a
+        >
       {/if}
       <InfoTip
         label="Sobre os rascunhos"
@@ -373,13 +389,60 @@
       font-size: 11px;
     }
   }
-  .drafts header{padding:0;gap:8px;min-height:48px;border-bottom:1px solid var(--color-border);background:none}
-  .drafts header .symbol{background:none;width:20px;flex-shrink:0}
-  .drafts h2{flex:none}
-  .resume,.resume-link{display:block;min-height:44px;line-height:44px;text-align:left;white-space:nowrap;font-size:14px;font-weight:600}
-  .resume-link{margin-left:auto;color:var(--color-text);font-size:13px;overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--color-text-muted)}
-  .resume-link:hover,.resume:hover{color:var(--color-text);text-decoration:underline;text-underline-offset:4px}
-  .drafts .fold{background:none;min-width:44px;min-height:44px}
-  .drafts .fold:hover{background:var(--color-interaction-hover)}
-  @container drafts (max-width:380px){.drafts header .symbol{display:none}.drafts header{gap:4px}}
+  .drafts header {
+    padding: 0;
+    gap: 8px;
+    min-height: 48px;
+    border-bottom: 1px solid var(--color-border);
+    background: none;
+  }
+  .drafts header .symbol {
+    background: none;
+    width: 20px;
+    flex-shrink: 0;
+  }
+  .drafts h2 {
+    flex: none;
+  }
+  .resume,
+  .resume-link {
+    display: block;
+    min-height: 44px;
+    line-height: 44px;
+    text-align: left;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .resume-link {
+    margin-left: auto;
+    color: var(--color-text);
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    color: var(--color-text-muted);
+  }
+  .resume-link:hover,
+  .resume:hover {
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .drafts .fold {
+    background: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .drafts .fold:hover {
+    background: var(--color-interaction-hover);
+  }
+  @container drafts (max-width:380px) {
+    .drafts header .symbol {
+      display: none;
+    }
+    .drafts header {
+      gap: 4px;
+    }
+  }
 </style>

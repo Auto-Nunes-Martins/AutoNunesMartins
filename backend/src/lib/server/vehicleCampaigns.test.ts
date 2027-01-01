@@ -73,13 +73,20 @@ function fixture(hasHistory = true, initialValue?: unknown) {
 }
 
 describe('public campaigns', () => {
-  it.each(['25000.00', '128995.47'])('refuses a campaign at or above the base price (%s) without writing', async (price) => {
-    const { db, tx } = fixture(false);
-    await expect(saveCampaigns(db, {revision:null, items:[{...offer,price}]}, 'admin')).rejects.toThrow(/inferior/);
-    await expect(addCampaign(db, {revision:null, item:{...offer,price}}, 'admin')).rejects.toThrow(/inferior/);
-    expect(tx.appSetting.upsert).not.toHaveBeenCalled();
-    expect(tx.activityLog.create).not.toHaveBeenCalled();
-  });
+  it.each(['25000.00', '128995.47'])(
+    'refuses a campaign at or above the base price (%s) without writing',
+    async (price) => {
+      const { db, tx } = fixture(false);
+      await expect(
+        saveCampaigns(db, { revision: null, items: [{ ...offer, price }] }, 'admin'),
+      ).rejects.toThrow(/inferior/);
+      await expect(
+        addCampaign(db, { revision: null, item: { ...offer, price } }, 'admin'),
+      ).rejects.toThrow(/inferior/);
+      expect(tx.appSetting.upsert).not.toHaveBeenCalled();
+      expect(tx.activityLog.create).not.toHaveBeenCalled();
+    },
+  );
   it('persists reordered campaigns without restarting their timers or changing their prices', async () => {
     const { db, tx, setting } = fixture(false);
     tx.vehicle.findMany.mockResolvedValue([car, { ...car, id: 'second' }]);

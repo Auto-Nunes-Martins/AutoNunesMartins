@@ -1,6 +1,6 @@
 <script lang="ts">
   import '$lib/components/dashboard/layouts/motion.css';
-  import {drawOnArrival} from '$lib/components/dashboard/arrival';
+  import { drawOnArrival } from '$lib/components/dashboard/arrival';
   import '$lib/components/dashboard/layouts/pulso.css';
   import '$lib/components/dashboard/layouts/panorama.css';
   import '$lib/components/dashboard/layouts/cockpit.css';
@@ -52,16 +52,26 @@
   const report = $derived(
     data.dashboard.kind === 'ok' ? performanceFor(data.dashboard.payload, period) : null,
   );
-  let localClock=$state(untrack(()=>data.dayStart))
-  $effect(()=>{
-    const timer=setInterval(()=>localClock=Date.now(),60000)
-    return ()=>clearInterval(timer)
-  })
-  const hour=$derived(Number(new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',hour:'numeric',hourCycle:'h23'}).format(localClock)))
+  let localClock = $state(untrack(() => data.dayStart));
+  $effect(() => {
+    const timer = setInterval(() => (localClock = Date.now()), 60000);
+    return () => clearInterval(timer);
+  });
+  const hour = $derived(
+    Number(
+      new Intl.DateTimeFormat('pt-PT', {
+        timeZone: 'Europe/Lisbon',
+        hour: 'numeric',
+        hourCycle: 'h23',
+      }).format(localClock),
+    ),
+  );
   // Preserve the selected vehicle when returning from the daily overview.
   let selectedHighlight = $state<string>();
-  const name=$derived(data.currentUser?.name?.trim().split(/\s+/)[0])
-  const greeting=$derived(hour<6||hour>=20?'Boa noite':hour<13?'Bom dia':'Boa tarde')
+  const name = $derived(data.currentUser?.name?.trim().split(/\s+/)[0]);
+  const greeting = $derived(
+    hour < 6 || hour >= 20 ? 'Boa noite' : hour < 13 ? 'Bom dia' : 'Boa tarde',
+  );
   const shortcuts = [
     ['dia', 'Agenda', CalendarCheck],
     ['stock', 'Stock', CarFront],
@@ -74,15 +84,16 @@
   const variant = $derived(resolveLayout(view));
   // Match photos already on this dashboard. An event must never trigger
   // a request for a vehicle that isn't part of the current user's view.
-  const eventPhotos=$derived.by(() => {
-    const photos = new Map<string,string>();
-    if(view==='galeria') {
-      if(data.dashboard.kind==='ok')for(const v of data.dashboard.payload.stockAged){
-        if(v.thumbnailUrl)photos.set(v.id,v.thumbnailUrl);
-      }
-      for(const row of data.highlights) {
-        const src=row.vehicle.photos[row.photoIndex];
-        if(src)photos.set(row.id,src);
+  const eventPhotos = $derived.by(() => {
+    const photos = new Map<string, string>();
+    if (view === 'galeria') {
+      if (data.dashboard.kind === 'ok')
+        for (const v of data.dashboard.payload.stockAged) {
+          if (v.thumbnailUrl) photos.set(v.id, v.thumbnailUrl);
+        }
+      for (const row of data.highlights) {
+        const src = row.vehicle.photos[row.photoIndex];
+        if (src) photos.set(row.id, src);
       }
     }
     return photos;
@@ -93,118 +104,173 @@
   // A new selection downstream should follow us back to the cover.
   // Browsing the cover alone does not navigate away from a day under review.
   let monthCursor = $state('');
-  const contextMonth = $derived(pinnedMonth.slice(0,7) || (report?.daily ? report.months[0] : ''));
-  $effect(() => { if (contextMonth) monthCursor = contextMonth; });
+  const contextMonth = $derived(pinnedMonth.slice(0, 7) || (report?.daily ? report.months[0] : ''));
+  $effect(() => {
+    if (contextMonth) monthCursor = contextMonth;
+  });
   let refreshing = $state(false);
-  async function refreshOverview(){
-    if(refreshing)return;
-    refreshing=true;
-    try{await invalidate('crm:overview');}
-    finally{refreshing=false;}
+  async function refreshOverview() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      await invalidate('crm:overview');
+    } finally {
+      refreshing = false;
+    }
   }
-  let metric=$state<Metric>('revenue');
-  const blocks = $derived(data.dashboard.kind === 'ok' ? variant.blocks : ['day','operations'] as const);
-  const cockpit = $derived(view === 'cockpit' && data.dashboard.kind === 'ok' && !!data.dashboard.payload.analytics);
-  let compact=$state(false);
-  let workload=$state<number>();
-  const taskCount=$derived(workload??(data.dashboard.kind==='error'?0:data.dashboard.payload.todayTasks.length));
-  let station=$state('dia');
-  let stationSwitch:HTMLElement|undefined=$state();
+  let metric = $state<Metric>('revenue');
+  const blocks = $derived(
+    data.dashboard.kind === 'ok' ? variant.blocks : (['day', 'operations'] as const),
+  );
+  const cockpit = $derived(
+    view === 'cockpit' && data.dashboard.kind === 'ok' && !!data.dashboard.payload.analytics,
+  );
+  let compact = $state(false);
+  let workload = $state<number>();
+  const taskCount = $derived(
+    workload ?? (data.dashboard.kind === 'error' ? 0 : data.dashboard.payload.todayTasks.length),
+  );
+  let station = $state('dia');
+  let stationSwitch: HTMLElement | undefined = $state();
   // Keep the command strip and the subject of the action in view. Off-stage
   // modules remain mounted, so switching is safe during a task write.
-  async function switchStation(id:string, focus=false) {
-    if(!cockpit)return;
+  async function switchStation(id: string, focus = false) {
+    if (!cockpit) return;
     transition?.skipTransition();
     dashboard.removeAttribute('data-switching');
-    const run=++revision;
-    const bringToTop=stationSwitch && stationSwitch.getBoundingClientRect().top>innerHeight*.45;
-    station=id;
+    const run = ++revision;
+    const bringToTop =
+      stationSwitch && stationSwitch.getBoundingClientRect().top > innerHeight * 0.45;
+    station = id;
     await tick();
-    if(run!==revision||!cockpit)return;
-    const target=document.getElementById(id==='stock'?'operacao':id);
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if(focus)target?.focus({preventScroll:true});
-    if(bringToTop || focus)stationSwitch?.scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
-    if(reduced||!target)return;
-    for(const animation of target.getAnimations())if(animation.id==='station')animation.cancel();
-    target.animate([{opacity:.25,translate:'0 9px'},{opacity:1,translate:'0 0'}],{id:'station',duration:430,easing:'cubic-bezier(.18,.75,.22,1)'});
+    if (run !== revision || !cockpit) return;
+    const target = document.getElementById(id === 'stock' ? 'operacao' : id);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (focus) target?.focus({ preventScroll: true });
+    if (bringToTop || focus)
+      stationSwitch?.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+    if (reduced || !target) return;
+    for (const animation of target.getAnimations())
+      if (animation.id === 'station') animation.cancel();
+    target.animate(
+      [
+        { opacity: 0.25, translate: '0 9px' },
+        { opacity: 1, translate: '0 0' },
+      ],
+      { id: 'station', duration: 430, easing: 'cubic-bezier(.18,.75,.22,1)' },
+    );
   }
   const areas = $derived.by(() => {
-    const order = blocks.flatMap(block => block === 'day' ? [0] : block === 'operations' ? [1] : [2,3]);
-    return order.map(i => shortcuts[i]!);
+    const order = blocks.flatMap((block) =>
+      block === 'day' ? [0] : block === 'operations' ? [1] : [2, 3],
+    );
+    return order.map((i) => shortcuts[i]!);
   });
   let transition: ViewTransition | undefined;
   async function changeView(next: LayoutId) {
-    const run=++revision;
+    const run = ++revision;
     transition?.skipTransition();
-    if(view===next){
+    if (view === next) {
       dashboard.removeAttribute('data-switching');
-      transition=undefined;
+      transition = undefined;
       return;
     }
-    const update=async()=>{
-      if(run!==revision||!dashboard?.isConnected)return;
-      await applyLayout(next,run);
+    const update = async () => {
+      if (run !== revision || !dashboard?.isConnected) return;
+      await applyLayout(next, run);
     };
-    if(typeof document.startViewTransition!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if (
+      typeof document.startViewTransition !== 'function' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       await update();
       return;
     }
-    const root=dashboard;
-    root.setAttribute('data-switching','');
-    try{
-      const motion=document.startViewTransition(update);
-      transition=motion;
+    const root = dashboard;
+    root.setAttribute('data-switching', '');
+    try {
+      const motion = document.startViewTransition(update);
+      transition = motion;
       // The update still runs if a resize or another choice skips the snapshots.
-      void motion.ready.catch(()=>{});
+      void motion.ready.catch(() => {});
       await motion.finished;
-    }finally{
-      if(run===revision || !root.isConnected){
+    } finally {
+      if (run === revision || !root.isConnected) {
         root.removeAttribute('data-switching');
-        transition=undefined;
+        transition = undefined;
       }
     }
   }
-  async function applyLayout(next:LayoutId,run:number) {
-    const anchor = docked && !cockpit && next!=='cockpit' ? document.getElementById(section) : null;
+  async function applyLayout(next: LayoutId, run: number) {
+    const anchor =
+      docked && !cockpit && next !== 'cockpit' ? document.getElementById(section) : null;
     const before = anchor?.getBoundingClientRect().top;
-    const resetTop=docked&&!anchor;
+    const resetTop = docked && !anchor;
     view = next;
     try {
-      document.cookie = layoutCookie(data.currentUser?.id ?? data.clerkUserId) + '=' + next
-        + '; Path=' + crmPath('/dashboard') + '; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
-    } catch { /* A blocked preference must not block switching. */ }
+      document.cookie =
+        layoutCookie(data.currentUser?.id ?? data.clerkUserId) +
+        '=' +
+        next +
+        '; Path=' +
+        crmPath('/dashboard') +
+        '; Max-Age=31536000; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
+    } catch {
+      /* A blocked preference must not block switching. */
+    }
     await tick();
     if (run !== revision || !dashboard?.isConnected) return;
-    if(resetTop)window.scrollTo({top:0,behavior:'instant'});
+    if (resetTop) window.scrollTo({ top: 0, behavior: 'instant' });
     if (anchor && before != null) {
       const current = document.getElementById(anchor.id);
-      if (current) window.scrollBy({top: current.getBoundingClientRect().top - before, behavior:'instant'});
+      if (current)
+        window.scrollBy({ top: current.getBoundingClientRect().top - before, behavior: 'instant' });
     }
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const targets = dashboard.querySelectorAll<HTMLElement>(':scope > :not(.intro),:scope > .intro:not(.docked) .welcome');
-      let n=0;
+      const targets = dashboard.querySelectorAll<HTMLElement>(
+        ':scope > :not(.intro),:scope > .intro:not(.docked) .welcome',
+      );
+      let n = 0;
       for (const panel of targets) {
-        const bounds=panel.getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
         if (!bounds.height || bounds.bottom < 0 || bounds.top > innerHeight) continue;
-        for(const animation of panel.getAnimations()) if(animation.id === 'layout-arrival') animation.cancel();
-        const direction=next==='panorama'?'-14px 0':next==='agenda'?'0 -9px':next==='galeria'?'0 16px':'0 9px';
-        panel.animate([{opacity:.4, translate:direction},{opacity:1,translate:'0 0'}], {
-          id:'layout-arrival',fill:'backwards',duration:560,delay: Math.min(3,n++)*50,easing:'cubic-bezier(.2,.8,.2,1)'
-        });
+        for (const animation of panel.getAnimations())
+          if (animation.id === 'layout-arrival') animation.cancel();
+        const direction =
+          next === 'panorama'
+            ? '-14px 0'
+            : next === 'agenda'
+              ? '0 -9px'
+              : next === 'galeria'
+                ? '0 16px'
+                : '0 9px';
+        panel.animate(
+          [
+            { opacity: 0.4, translate: direction },
+            { opacity: 1, translate: '0 0' },
+          ],
+          {
+            id: 'layout-arrival',
+            fill: 'backwards',
+            duration: 560,
+            delay: Math.min(3, n++) * 50,
+            easing: 'cubic-bezier(.2,.8,.2,1)',
+          },
+        );
       }
     }
   }
-  async function exploreMonth(key: string,measure:Metric) {
-    metric=measure;
+  async function exploreMonth(key: string, measure: Metric) {
+    metric = measure;
     period = 'all';
     pinnedMonth = key;
     await tick();
     goToSection('resumo');
   }
-  async function jump(id:string, measure?:Metric) {
-    if(measure)metric=measure;
-    if (id === 'financas'|| (cockpit && id==='resumo')) {
+  async function jump(id: string, measure?: Metric) {
+    if (measure) metric = measure;
+    if (id === 'financas' || (cockpit && id === 'resumo')) {
       period = 'month';
       pinnedMonth = '';
       await tick();
@@ -218,14 +284,14 @@
     let frame = 0;
     function read() {
       frame = 0;
-      compact=root.clientWidth<840;
+      compact = root.clientWidth < 840;
       const isWide = wide.matches && root.clientWidth >= 960;
       const top = root.getBoundingClientRect().top;
       docked = isWide && top < -22;
       const atEnd = document.documentElement.scrollHeight <= window.innerHeight + scrollY + 3;
       section =
         atEnd && docked
-          ? areas.at(-1)?.[0] ?? ''
+          ? (areas.at(-1)?.[0] ?? '')
           : areas.reduce((active, [key]) => {
               const target = document.getElementById(key);
               return target &&
@@ -281,7 +347,10 @@
     };
   }
   function goToSection(id: string) {
-    if(cockpit) {void switchStation(id,true);return;}
+    if (cockpit) {
+      void switchStation(id, true);
+      return;
+    }
     const target = document.getElementById(id);
     if (!target) return;
     target.focus({ preventScroll: true });
@@ -306,12 +375,31 @@
   <title>Dashboard · Auto Nunes Martins</title>
 </svelte:head>
 
-<section class="dashboard" data-view={view} data-station={cockpit?station:undefined} class:unavailable={data.dashboard.kind==='error'} class:personal-view={data.dashboard.kind === 'personal'} bind:this={dashboard} use:drawOnArrival={view} use:trackPosition use:light>
+<section
+  class="dashboard"
+  data-view={view}
+  data-station={cockpit ? station : undefined}
+  class:unavailable={data.dashboard.kind === 'error'}
+  class:personal-view={data.dashboard.kind === 'personal'}
+  bind:this={dashboard}
+  use:drawOnArrival={view}
+  use:trackPosition
+  use:light
+>
   <header class="intro" class:docked={docked && data.dashboard.kind === 'ok' && !cockpit}>
-    {#if view==='original'}
+    {#if view === 'original'}
       <div class="dateline welcome">
-       <p>{new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',weekday:'long',day:'numeric',month:'long'}).format(localClock)}</p>
-       <h1>{greeting}{#if name && !name.includes('@')}, {name}{/if}</h1>
+        <p>
+          {new Intl.DateTimeFormat('pt-PT', {
+            timeZone: 'Europe/Lisbon',
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+          }).format(localClock)}
+        </p>
+        <h1>
+          {greeting}{#if name && !name.includes('@')}, {name}{/if}
+        </h1>
       </div>
     {:else}<DashboardWelcome {view} />{/if}
     {#if data.dashboard.kind === 'ok' && !cockpit}
@@ -343,9 +431,12 @@
       <DashboardPicker value={view} onPick={changeView} personal={data.dashboard.kind !== 'ok'} />
       {#if data.dashboard.kind === 'ok'}
         <div class="download">
-        <ExportMenu baseHref={crmPath('/dashboard/export')} size="sm" label="Exportar · 12 meses" />
-      </div>
-
+          <ExportMenu
+            baseHref={crmPath('/dashboard/export')}
+            size="sm"
+            label="Exportar · 12 meses"
+          />
+        </div>
       {/if}
     </div>
   </header>
@@ -361,49 +452,92 @@
     {/if}
   {/snippet}
   {#snippet inventory(d: DashboardPayload)}
-    {#if d.analytics}<StockSummary stock={d.analytics.stock} {view} />{:else}<h2>Gestão de stock</h2>{/if}
+    {#if d.analytics}<StockSummary stock={d.analytics.stock} {view} />{:else}<h2>
+        Gestão de stock
+      </h2>{/if}
   {/snippet}
   {#snippet aged(d: DashboardPayload)}
-    <StockAgingTable {view} items={d.stockAged} threshold={d.alerts.stockAgingDays}
-       total={d.alerts.stockAged} available={d.analytics?.stock.find((s) => s.status === 'AVAILABLE')} />
+    <StockAgingTable
+      {view}
+      items={d.stockAged}
+      threshold={d.alerts.stockAgingDays}
+      total={d.alerts.stockAged}
+      available={d.analytics?.stock.find((s) => s.status === 'AVAILABLE')}
+    />
   {/snippet}
   {#snippet alerts()}
-    {#if data.dashboard.kind === 'ok'}<SmartAlertsBanner alerts={data.dashboard.payload.alerts} />{/if}
+    {#if data.dashboard.kind === 'ok'}<SmartAlertsBanner
+        alerts={data.dashboard.payload.alerts}
+      />{/if}
   {/snippet}
   <div class="opening" class:paired={cockpit || (view === 'pulso' && data.dashboard.kind === 'ok')}>
-    {#if view==='original'}
-      {#if data.dashboard.kind!=='error'}
-        <Workday day={data.workday} tasks={data.dashboard.payload.todayTasks} changes={data.dashboard.payload.recentActivity} personal={data.dashboard.kind==='personal'} refresh={refreshOverview} {refreshing}/>
+    {#if view === 'original'}
+      {#if data.dashboard.kind !== 'error'}
+        <Workday
+          day={data.workday}
+          tasks={data.dashboard.payload.todayTasks}
+          changes={data.dashboard.payload.recentActivity}
+          personal={data.dashboard.kind === 'personal'}
+          refresh={refreshOverview}
+          {refreshing}
+        />
       {/if}
     {:else}
-    <FeaturedVehicleHero bind:selectedId={selectedHighlight} unavailable={data.highlightsUnavailable} {refreshing} onRefresh={refreshOverview} canManage={!!data.access?.editCatalog} highlights={data.highlights} {view} ages={data.dashboard.kind==='ok'?data.dashboard.payload.stockAged:[]} />
+      <FeaturedVehicleHero
+        bind:selectedId={selectedHighlight}
+        unavailable={data.highlightsUnavailable}
+        {refreshing}
+        onRefresh={refreshOverview}
+        canManage={!!data.access?.editCatalog}
+        highlights={data.highlights}
+        {view}
+        ages={data.dashboard.kind === 'ok' ? data.dashboard.payload.stockAged : []}
+      />
     {/if}
     {#if cockpit && data.dashboard.kind === 'ok'}
-      {#if !compact}<section id="stock" tabindex="-1" aria-label="Stock">{@render inventory(data.dashboard.payload)}</section>{/if}
-      <Telemetry data={data.dashboard.payload} {jump}/>
+      {#if !compact}<section id="stock" tabindex="-1" aria-label="Stock">
+          {@render inventory(data.dashboard.payload)}
+        </section>{/if}
+      <Telemetry data={data.dashboard.payload} {jump} />
     {:else if view === 'pulso' && data.dashboard.kind === 'ok'}
-      <MonthlyPulse bind:pinned={monthCursor} bind:metric data={data.dashboard.payload} onInspect={exploreMonth} />
-    {:else if view==='panorama' && data.dashboard.kind==='ok'}
-      <MonthTrack bind:picked={monthCursor} data={data.dashboard.payload} onInspect={exploreMonth}/>
+      <MonthlyPulse
+        bind:pinned={monthCursor}
+        bind:metric
+        data={data.dashboard.payload}
+        onInspect={exploreMonth}
+      />
+    {:else if view === 'panorama' && data.dashboard.kind === 'ok'}
+      <MonthTrack
+        bind:picked={monthCursor}
+        data={data.dashboard.payload}
+        onInspect={exploreMonth}
+      />
     {:else if view === 'agenda'}
       {@render alerts()}
     {/if}
-    {#if view==='original'||(view==='cockpit'&&!cockpit) || data.dashboard.kind === 'personal'}
+    {#if view === 'original' || (view === 'cockpit' && !cockpit) || data.dashboard.kind === 'personal'}
       {@render snapshotRow()}
     {/if}
   </div>
   {#if data.dashboard.kind === 'error'}
     <div class="retry-line">
       <InlineNotice title={data.dashboard.message} />
-      <button type="button" aria-busy={refreshing} onclick={refreshOverview}>{refreshing ? 'A atualizar…' : 'Tentar novamente'}</button>
+      <button type="button" aria-busy={refreshing} onclick={refreshOverview}
+        >{refreshing ? 'A atualizar…' : 'Tentar novamente'}</button
+      >
     </div>
   {:else}
     {@const d = data.dashboard.payload}
     {#if cockpit}
       <nav class="stations" aria-label="Áreas do Cockpit" bind:this={stationSwitch}>
-        {#each shortcuts as [key,title,Icon],i}
-          <button type="button" aria-pressed={station===key} aria-controls={key==='stock'?'operacao':key} onclick={()=>switchStation(key)}>
-            <small>0{i+1}</small><Icon size={17} aria-hidden="true"/>{title}
+        {#each shortcuts as [key, title, Icon], i}
+          <button
+            type="button"
+            aria-pressed={station === key}
+            aria-controls={key === 'stock' ? 'operacao' : key}
+            onclick={() => switchStation(key)}
+          >
+            <small>0{i + 1}</small><Icon size={17} aria-hidden="true" />{title}
           </button>
         {/each}
       </nav>
@@ -412,7 +546,12 @@
       {#if block === 'day'}
         <div id="dia" tabindex="-1">
           <div class="schedule">
-            <TodayTasks onWorkload={n=>workload=n} items={d.todayTasks} currentUserId={data.currentUser?.id ?? null} {view} />
+            <TodayTasks
+              onWorkload={(n) => (workload = n)}
+              items={d.todayTasks}
+              currentUserId={data.currentUser?.id ?? null}
+              {view}
+            />
             {#if view === 'cockpit'}{@render alerts()}{/if}
           </div>
           {#if view === 'cockpit'}
@@ -421,9 +560,13 @@
             {@render alerts()}
           {/if}
         </div>
-        {#if view==='agenda' && data.dashboard.kind==='ok' && data.dashboard.payload.opportunities}
-          <div class="agenda-links" class:busy={taskCount>5} class:balanced={taskCount>=3 && taskCount<=5}>
-            <OpportunitySummary data={data.dashboard.payload.opportunities}/>
+        {#if view === 'agenda' && data.dashboard.kind === 'ok' && data.dashboard.payload.opportunities}
+          <div
+            class="agenda-links"
+            class:busy={taskCount > 5}
+            class:balanced={taskCount >= 3 && taskCount <= 5}
+          >
+            <OpportunitySummary data={data.dashboard.payload.opportunities} />
           </div>
         {/if}
         {#if data.dashboard.kind === 'ok' && (view === 'agenda' || view === 'galeria')}
@@ -434,7 +577,9 @@
           {@const full = data.dashboard.payload}
           <div class="operation" id="operacao" tabindex="-1">
             {#if cockpit}
-              {#if compact}<section id="stock" tabindex="-1" aria-label="Stock">{@render inventory(full)}</section>{/if}
+              {#if compact}<section id="stock" tabindex="-1" aria-label="Stock">
+                  {@render inventory(full)}
+                </section>{/if}
               {@render aged(full)}
             {:else}
               <section id="stock" tabindex="-1" aria-label="Stock">
@@ -443,10 +588,16 @@
               </section>
             {/if}
             {#if full.opportunities || view !== 'cockpit'}
-            <div class="updates">
-              {#if full.opportunities && view !== 'agenda'}<OpportunitySummary data={full.opportunities} />{/if}
-              {#if view !== 'cockpit'}<ActivityTimeline items={d.recentActivity} {view} photos={eventPhotos} />{/if}
-            </div>
+              <div class="updates">
+                {#if full.opportunities && view !== 'agenda'}<OpportunitySummary
+                    data={full.opportunities}
+                  />{/if}
+                {#if view !== 'cockpit'}<ActivityTimeline
+                    items={d.recentActivity}
+                    {view}
+                    photos={eventPhotos}
+                  />{/if}
+              </div>
             {/if}
           </div>
         {:else if view !== 'cockpit'}
@@ -454,7 +605,14 @@
         {/if}
       {:else if data.dashboard.kind === 'ok' && report}
         {@const full = data.dashboard.payload}
-        <BusinessOverview {report} data={full} {view} bind:metric bind:detailKey={pinnedMonth} onPeriod={(next) => (period = next)}>
+        <BusinessOverview
+          {report}
+          data={full}
+          {view}
+          bind:metric
+          bind:detailKey={pinnedMonth}
+          onPeriod={(next) => (period = next)}
+        >
           {#snippet between()}
             <ReceiptSummary {report} chart={full.salesChart} />
           {/snippet}
@@ -465,9 +623,23 @@
 </section>
 
 <style>
-  .retry-line {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-  .retry-line button {padding:10px 14px;min-height:44px;background:var(--color-bg-2);border-radius:var(--radius-btn);font:570 14px var(--font-sans);color:var(--color-text);}
-  .retry-line button:hover {background:var(--color-interaction-hover);}
+  .retry-line {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .retry-line button {
+    padding: 10px 14px;
+    min-height: 44px;
+    background: var(--color-bg-2);
+    border-radius: var(--radius-btn);
+    font: 570 14px var(--font-sans);
+    color: var(--color-text);
+  }
+  .retry-line button:hover {
+    background: var(--color-interaction-hover);
+  }
   .dashboard {
     --dash-title: clamp(17px, 1.3vw, 21px);
     --dash-line: var(--color-border);
@@ -488,20 +660,36 @@
     align-items: center;
   }
   .intro {
-    gap: 10px clamp(8px,1.1cqi,18px);
+    gap: 10px clamp(8px, 1.1cqi, 18px);
     justify-content: space-between;
     flex-wrap: wrap;
   }
   .choices {
-    display:flex;
-    align-items:center;
-    gap:10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
-  .schedule {min-width:0;display:grid;align-content:start;gap:var(--dash-gap);grid-template-columns:minmax(0,1fr);}
-  .agenda-links {align-self:start;}
-  .dashboard[data-view="agenda"] .updates :global(.journal) {--journal-height:420px;max-height:680px;}
-  .dashboard[data-view="agenda"] .schedule:has(:global(.work.quiet)) {gap:16px;}
-  .intro {position:relative;z-index:6;}
+  .schedule {
+    min-width: 0;
+    display: grid;
+    align-content: start;
+    gap: var(--dash-gap);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agenda-links {
+    align-self: start;
+  }
+  .dashboard[data-view='agenda'] .updates :global(.journal) {
+    --journal-height: 420px;
+    max-height: 680px;
+  }
+  .dashboard[data-view='agenda'] .schedule:has(:global(.work.quiet)) {
+    gap: 16px;
+  }
+  .intro {
+    position: relative;
+    z-index: 6;
+  }
   .home {
     display: none;
   }
@@ -727,7 +915,9 @@
     nav :global(svg) {
       display: none;
     }
-    .choices {gap:6px;}
+    .choices {
+      gap: 6px;
+    }
     .download :global(button) {
       font-size: 0;
       gap: 0;
@@ -784,110 +974,371 @@
   }
 
   /* Each layout moves the real modules, including their focus order. */
-  .dashboard:not([data-view="original"]) {
-    --dash-gap:clamp(20px,1.9vw,36px);
-    --dash-title:clamp(18px,1.4vw,23px);
+  .dashboard:not([data-view='original']) {
+    --dash-gap: clamp(20px, 1.9vw, 36px);
+    --dash-title: clamp(18px, 1.4vw, 23px);
   }
-  .dashboard:not([data-view="original"]) nav {box-shadow:none;background:transparent;padding-inline:0;}
-  .dashboard:not([data-view="original"]) nav button[aria-current] {background:var(--color-bg-2);}
-  .dashboard:not([data-view="original"]) .opening {border:0;background:none;overflow:visible;}
-  .dashboard[data-view="cockpit"] .opening :global(.showroom:not(:fullscreen)) {overflow:clip;}
-  .opening.paired {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--dash-gap);}
-  .opening.paired :global(.snapshot) {grid-column:1/-1;}
-  .dashboard:not([data-view="original"]) :global(.snapshot) {padding:clamp(20px,2.1cqi,32px) 0;border-block:1px solid var(--dash-line);}
-  .dashboard[data-view="panorama"] .opening :global(.snapshot) {border-top:none;}
-  .dashboard[data-view="panorama"] {--dash-title:clamp(19px,1.55vw,26px);}
-  .dashboard[data-view="panorama"] #stock, .dashboard[data-view="agenda"] #stock, .dashboard[data-view="galeria"] #stock {padding:0;border:none;background:none;}
-  .dashboard[data-view="panorama"] .operation, .dashboard[data-view="galeria"] .updates, .dashboard[data-view="agenda"] .operation {border-top:1px solid var(--dash-line);padding-block:var(--dash-gap);}
-  .dashboard[data-view="panorama"] .updates,.dashboard[data-view="galeria"] .updates, .dashboard[data-view="agenda"] .updates{padding-top:0;}
-  .dashboard[data-view="panorama"] .operation {margin-top:6px;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);}
-  .dashboard[data-view="cockpit"] {--dash-gap:clamp(14px,1.1vw,22px);}
-  .dashboard[data-view="cockpit"] .opening #stock {padding:clamp(16px,1.55cqi,26px);border:1px solid var(--dash-line);background:radial-gradient(ellipse at 25% 35%,color-mix(in srgb,var(--color-text) 5%,transparent),transparent 55%),var(--color-bg-1);}
-  .dashboard[data-view="cockpit"] #dia, .dashboard[data-view="cockpit"] .operation {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--dash-gap);padding:0}
-  .dashboard[data-view="cockpit"] .operation > :global(.aging),
-  .dashboard[data-view="cockpit"] .updates, .dashboard[data-view="cockpit"] .schedule,
-  .dashboard[data-view="cockpit"] #dia > :global(.journal) {background:var(--color-bg-1);border:1px solid var(--dash-line);border-radius:var(--radius-card);padding:var(--dash-pad);min-width:0;}
-  .dashboard[data-view="cockpit"] .operation > :global(.aging) {align-self:stretch;}
-  .dashboard[data-view="cockpit"] .updates {justify-content:center;}
-  .dashboard[data-view="cockpit"] .schedule:only-child,.dashboard[data-view="cockpit"] .operation > :only-child {grid-column:1/-1}
-  .dashboard[data-view="cockpit"] #dia > :global(.journal) {--journal-height:380px;max-height:550px;}
-  .dashboard[data-view="cockpit"] .opening :global(.snapshot){border:1px solid var(--dash-line);padding:var(--dash-pad);background:var(--color-bg-1);border-radius:var(--radius-card);}
-  .dashboard[data-view="agenda"] #dia {display:block;min-width:0;align-self:start;padding:0;}
-  .dashboard[data-view="agenda"] .opening {align-self:start;display:grid;gap:14px;}
-  .dashboard[data-view="agenda"] .operation {border:0;padding:0;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);}
-  .dashboard[data-view="galeria"] .operation {display:flex;flex-direction:column;align-items:stretch;gap:var(--dash-gap);}
-  .dashboard[data-view="galeria"] .updates {display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.55fr);padding-bottom:0;}
-  .dashboard[data-view="galeria"] #stock {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:clamp(24px,3cqi,58px);}
-  .dashboard[data-view="galeria"] #stock > :global(.aging){padding-top:0;border-top:0;min-width:0;}
-  .dashboard[data-view="galeria"] #dia {border-top:1px solid var(--dash-line);padding-top:var(--dash-gap);}
-  .dashboard[data-view="galeria"] .updates :global(.journal) {--journal-height:304px;max-height:356px;}
-  .dashboard[data-view="pulso"] .operation {padding-top:var(--dash-gap);border-top:1px solid var(--dash-line);}
-  .dashboard[data-view="pulso"] > :global(.overview) {border:1px solid var(--dash-line);padding:var(--dash-pad);border-radius:var(--radius-card);background:var(--color-bg-1);margin:0;}
-  .dashboard[data-view="pulso"] > :global(.receipts){padding-block:0;background:none;}
-  .dashboard[data-view="pulso"] #dia {padding:6px 0;}
-  .dashboard[data-view="pulso"] .opening.paired {gap:clamp(12px,1.4cqi,26px);}
-  .dashboard[data-view="agenda"] {grid-template-columns:repeat(12,minmax(0,1fr));column-gap:0;}
-  .dashboard[data-view="agenda"] > :global(*) {grid-column:1/-1;min-width:0;}
+  .dashboard:not([data-view='original']) nav {
+    box-shadow: none;
+    background: transparent;
+    padding-inline: 0;
+  }
+  .dashboard:not([data-view='original']) nav button[aria-current] {
+    background: var(--color-bg-2);
+  }
+  .dashboard:not([data-view='original']) .opening {
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+  .dashboard[data-view='cockpit'] .opening :global(.showroom:not(:fullscreen)) {
+    overflow: clip;
+  }
+  .opening.paired {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--dash-gap);
+  }
+  .opening.paired :global(.snapshot) {
+    grid-column: 1/-1;
+  }
+  .dashboard:not([data-view='original']) :global(.snapshot) {
+    padding: clamp(20px, 2.1cqi, 32px) 0;
+    border-block: 1px solid var(--dash-line);
+  }
+  .dashboard[data-view='panorama'] .opening :global(.snapshot) {
+    border-top: none;
+  }
+  .dashboard[data-view='panorama'] {
+    --dash-title: clamp(19px, 1.55vw, 26px);
+  }
+  .dashboard[data-view='panorama'] #stock,
+  .dashboard[data-view='agenda'] #stock,
+  .dashboard[data-view='galeria'] #stock {
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .dashboard[data-view='panorama'] .operation,
+  .dashboard[data-view='galeria'] .updates,
+  .dashboard[data-view='agenda'] .operation {
+    border-top: 1px solid var(--dash-line);
+    padding-block: var(--dash-gap);
+  }
+  .dashboard[data-view='panorama'] .updates,
+  .dashboard[data-view='galeria'] .updates,
+  .dashboard[data-view='agenda'] .updates {
+    padding-top: 0;
+  }
+  .dashboard[data-view='panorama'] .operation {
+    margin-top: 6px;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  .dashboard[data-view='cockpit'] {
+    --dash-gap: clamp(14px, 1.1vw, 22px);
+  }
+  .dashboard[data-view='cockpit'] .opening #stock {
+    padding: clamp(16px, 1.55cqi, 26px);
+    border: 1px solid var(--dash-line);
+    background:
+      radial-gradient(
+        ellipse at 25% 35%,
+        color-mix(in srgb, var(--color-text) 5%, transparent),
+        transparent 55%
+      ),
+      var(--color-bg-1);
+  }
+  .dashboard[data-view='cockpit'] #dia,
+  .dashboard[data-view='cockpit'] .operation {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: var(--dash-gap);
+    padding: 0;
+  }
+  .dashboard[data-view='cockpit'] .operation > :global(.aging),
+  .dashboard[data-view='cockpit'] .updates,
+  .dashboard[data-view='cockpit'] .schedule,
+  .dashboard[data-view='cockpit'] #dia > :global(.journal) {
+    background: var(--color-bg-1);
+    border: 1px solid var(--dash-line);
+    border-radius: var(--radius-card);
+    padding: var(--dash-pad);
+    min-width: 0;
+  }
+  .dashboard[data-view='cockpit'] .operation > :global(.aging) {
+    align-self: stretch;
+  }
+  .dashboard[data-view='cockpit'] .updates {
+    justify-content: center;
+  }
+  .dashboard[data-view='cockpit'] .schedule:only-child,
+  .dashboard[data-view='cockpit'] .operation > :only-child {
+    grid-column: 1/-1;
+  }
+  .dashboard[data-view='cockpit'] #dia > :global(.journal) {
+    --journal-height: 380px;
+    max-height: 550px;
+  }
+  .dashboard[data-view='cockpit'] .opening :global(.snapshot) {
+    border: 1px solid var(--dash-line);
+    padding: var(--dash-pad);
+    background: var(--color-bg-1);
+    border-radius: var(--radius-card);
+  }
+  .dashboard[data-view='agenda'] #dia {
+    display: block;
+    min-width: 0;
+    align-self: start;
+    padding: 0;
+  }
+  .dashboard[data-view='agenda'] .opening {
+    align-self: start;
+    display: grid;
+    gap: 14px;
+  }
+  .dashboard[data-view='agenda'] .operation {
+    border: 0;
+    padding: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  }
+  .dashboard[data-view='galeria'] .operation {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--dash-gap);
+  }
+  .dashboard[data-view='galeria'] .updates {
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.55fr);
+    padding-bottom: 0;
+  }
+  .dashboard[data-view='galeria'] #stock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    column-gap: clamp(24px, 3cqi, 58px);
+  }
+  .dashboard[data-view='galeria'] #stock > :global(.aging) {
+    padding-top: 0;
+    border-top: 0;
+    min-width: 0;
+  }
+  .dashboard[data-view='galeria'] #dia {
+    border-top: 1px solid var(--dash-line);
+    padding-top: var(--dash-gap);
+  }
+  .dashboard[data-view='galeria'] .updates :global(.journal) {
+    --journal-height: 304px;
+    max-height: 356px;
+  }
+  .dashboard[data-view='pulso'] .operation {
+    padding-top: var(--dash-gap);
+    border-top: 1px solid var(--dash-line);
+  }
+  .dashboard[data-view='pulso'] > :global(.overview) {
+    border: 1px solid var(--dash-line);
+    padding: var(--dash-pad);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+    margin: 0;
+  }
+  .dashboard[data-view='pulso'] > :global(.receipts) {
+    padding-block: 0;
+    background: none;
+  }
+  .dashboard[data-view='pulso'] #dia {
+    padding: 6px 0;
+  }
+  .dashboard[data-view='pulso'] .opening.paired {
+    gap: clamp(12px, 1.4cqi, 26px);
+  }
+  .dashboard[data-view='agenda'] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 0;
+  }
+  .dashboard[data-view='agenda'] > :global(*) {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
   @container dashboard (width < 610px) {
-    .dashboard[data-view="agenda"]:not(.unavailable) .opening {display:contents;}
-    .dashboard[data-view="agenda"] .opening > :global(*) {grid-column:1/-1;}
-    .dashboard[data-view="agenda"] .opening :global(.showroom) {grid-row:2;}
-    .dashboard[data-view="agenda"] #dia {grid-row:3;}
-    .dashboard[data-view="agenda"] .opening :global(.alerts) {grid-row:4;}
+    .dashboard[data-view='agenda']:not(.unavailable) .opening {
+      display: contents;
+    }
+    .dashboard[data-view='agenda'] .opening > :global(*) {
+      grid-column: 1/-1;
+    }
+    .dashboard[data-view='agenda'] .opening :global(.showroom) {
+      grid-row: 2;
+    }
+    .dashboard[data-view='agenda'] #dia {
+      grid-row: 3;
+    }
+    .dashboard[data-view='agenda'] .opening :global(.alerts) {
+      grid-row: 4;
+    }
   }
   @container dashboard (width >= 940px) {
-    .dashboard[data-view="agenda"] .opening {grid-row:2;grid-column:7/-1;margin-left:var(--desk-space);}
-    .dashboard[data-view="agenda"] #dia {grid-row:2;grid-column:1/7;}
-    .dashboard.unavailable[data-view="agenda"] .opening {grid-column:1/-1;margin-left:0;}
+    .dashboard[data-view='agenda'] .opening {
+      grid-row: 2;
+      grid-column: 7/-1;
+      margin-left: var(--desk-space);
+    }
+    .dashboard[data-view='agenda'] #dia {
+      grid-row: 2;
+      grid-column: 1/7;
+    }
+    .dashboard.unavailable[data-view='agenda'] .opening {
+      grid-column: 1/-1;
+      margin-left: 0;
+    }
     /* Keep the calendar and the photograph anchored, and use the shorter column
        for opportunities. Filtering the task list must not move this shortcut. */
-    .dashboard[data-view="agenda"] .agenda-links {grid-row:3;grid-column:1/7;}
-    .dashboard[data-view="agenda"] .agenda-links.busy {grid-column:7/-1;margin-left:var(--desk-space);}
-    .dashboard[data-view="agenda"]:has(.agenda-links:not(.busy)) .opening,
-    .dashboard[data-view="agenda"]:has(.agenda-links.busy) #dia {grid-row:2/4;}
+    .dashboard[data-view='agenda'] .agenda-links {
+      grid-row: 3;
+      grid-column: 1/7;
+    }
+    .dashboard[data-view='agenda'] .agenda-links.busy {
+      grid-column: 7/-1;
+      margin-left: var(--desk-space);
+    }
+    .dashboard[data-view='agenda']:has(.agenda-links:not(.busy)) .opening,
+    .dashboard[data-view='agenda']:has(.agenda-links.busy) #dia {
+      grid-row: 2/4;
+    }
   }
   @container dashboard (width >= 940px) and (width < 1580px) {
-    .dashboard[data-view="agenda"] .agenda-links.balanced{grid-column:1/-1;}
-    .dashboard[data-view="agenda"]:has(.agenda-links.balanced) .opening{grid-row:2;}
+    .dashboard[data-view='agenda'] .agenda-links.balanced {
+      grid-column: 1/-1;
+    }
+    .dashboard[data-view='agenda']:has(.agenda-links.balanced) .opening {
+      grid-row: 2;
+    }
   }
   @container dashboard (width < 960px) {
-    .dashboard[data-view="cockpit"] #dia, .dashboard[data-view="cockpit"] .operation, .dashboard[data-view="panorama"] .operation,.dashboard[data-view="agenda"] .operation,.dashboard[data-view="galeria"] #stock, .dashboard[data-view="galeria"] .updates {grid-template-columns:minmax(0,1fr);}
-    .dashboard[data-view="cockpit"] .operation > :global(.aging),
-    .dashboard[data-view="cockpit"] .updates, .dashboard[data-view="cockpit"] .schedule,
-    .dashboard[data-view="cockpit"] #dia > :global(.journal){padding:clamp(12px,2.2cqi,18px);}
-    .dashboard[data-view="galeria"] .updates:empty, .dashboard[data-view="cockpit"] .updates:empty {display:none;}
+    .dashboard[data-view='cockpit'] #dia,
+    .dashboard[data-view='cockpit'] .operation,
+    .dashboard[data-view='panorama'] .operation,
+    .dashboard[data-view='agenda'] .operation,
+    .dashboard[data-view='galeria'] #stock,
+    .dashboard[data-view='galeria'] .updates {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .dashboard[data-view='cockpit'] .operation > :global(.aging),
+    .dashboard[data-view='cockpit'] .updates,
+    .dashboard[data-view='cockpit'] .schedule,
+    .dashboard[data-view='cockpit'] #dia > :global(.journal) {
+      padding: clamp(12px, 2.2cqi, 18px);
+    }
+    .dashboard[data-view='galeria'] .updates:empty,
+    .dashboard[data-view='cockpit'] .updates:empty {
+      display: none;
+    }
   }
   @container dashboard (width < 550px) {
-    .dashboard[data-view="pulso"] > :global(.overview){padding-inline:0;border-inline:none;border-radius:0;background:transparent;}
-    .dashboard[data-view="pulso"] > :global(.receipts) {padding:0;}
+    .dashboard[data-view='pulso'] > :global(.overview) {
+      padding-inline: 0;
+      border-inline: none;
+      border-radius: 0;
+      background: transparent;
+    }
+    .dashboard[data-view='pulso'] > :global(.receipts) {
+      padding: 0;
+    }
   }
   @container dashboard (width < 1050px) and (width >= 960px) {
-    nav button {gap:5px;padding-inline:8px;}
+    nav button {
+      gap: 5px;
+      padding-inline: 8px;
+    }
   }
   @container dashboard (width >= 960px) and (width < 1260px) {
-    .download :global(button) {font-size:0;gap:0;width:40px;padding-inline:0;}
-    .download :global(button svg:first-child){width:17px;height:17px;}
-    .download :global(button svg:last-child){display:none;}
+    .download :global(button) {
+      font-size: 0;
+      gap: 0;
+      width: 40px;
+      padding-inline: 0;
+    }
+    .download :global(button svg:first-child) {
+      width: 17px;
+      height: 17px;
+    }
+    .download :global(button svg:last-child) {
+      display: none;
+    }
   }
-  @media (prefers-reduced-motion:no-preference) {
-    .dashboard:not([data-view="original"]) nav button[aria-current] :global(svg) {color:var(--color-red-soft);}
+  @media (prefers-reduced-motion: no-preference) {
+    .dashboard:not([data-view='original']) nav button[aria-current] :global(svg) {
+      color: var(--color-red-soft);
+    }
   }
-  .dashboard[data-view="original"] .opening{background:none;border:0;overflow:visible}
-  .dashboard[data-view="original"] .opening :global(.snapshot),.personal{margin-top:24px;border-top:1px solid var(--dash-line)}
-  .dateline{font:700 clamp(18px,2.1cqi,30px)/1.07 var(--font-display);letter-spacing:-.02em}
-  .dateline p{color:var(--color-text-muted);font:500 13px/1.35 var(--font-sans);letter-spacing:0;margin-bottom:4px}
-  .dateline p::first-letter{text-transform:uppercase}
-  .dateline h1{font-size:clamp(24px,2.6cqi,40px);overflow-wrap:anywhere}
-  @container dashboard (width < 700px){.dateline p{font-size:12px}}
-  .dashboard[data-view="original"] nav{box-shadow:none;background:none;padding:0}
-  .dashboard[data-view="original"] .choices :global(button:is(.trigger,.btn)){border-color:transparent;background:none}
-  .dashboard[data-view="original"] .choices :global(button:is(.trigger,.btn):hover){background:var(--color-interaction-hover)}
-  @media(max-width:767px){.dashboard[data-view="original"]{padding-top:14px}}
-  @container dashboard (width < 700px){
-    .dashboard[data-view="original"] .intro{display:contents}
-    .dashboard[data-view="original"] .choices{grid-area:1/1;justify-self:end;z-index:4}
-    .dateline{grid-area:1/1;align-self:center;padding-right:98px;font-size:17px}
-    .dashboard[data-view="original"] .intro nav{grid-row:3;border-block:1px solid var(--dash-line)}
-    .dashboard[data-view="original"] .opening{grid-row:2}
+  .dashboard[data-view='original'] .opening {
+    background: none;
+    border: 0;
+    overflow: visible;
+  }
+  .dashboard[data-view='original'] .opening :global(.snapshot),
+  .personal {
+    margin-top: 24px;
+    border-top: 1px solid var(--dash-line);
+  }
+  .dateline {
+    font: 700 clamp(18px, 2.1cqi, 30px)/1.07 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  .dateline p {
+    color: var(--color-text-muted);
+    font: 500 13px/1.35 var(--font-sans);
+    letter-spacing: 0;
+    margin-bottom: 4px;
+  }
+  .dateline p::first-letter {
+    text-transform: uppercase;
+  }
+  .dateline h1 {
+    font-size: clamp(24px, 2.6cqi, 40px);
+    overflow-wrap: anywhere;
+  }
+  @container dashboard (width < 700px) {
+    .dateline p {
+      font-size: 12px;
+    }
+  }
+  .dashboard[data-view='original'] nav {
+    box-shadow: none;
+    background: none;
+    padding: 0;
+  }
+  .dashboard[data-view='original'] .choices :global(button:is(.trigger, .btn)) {
+    border-color: transparent;
+    background: none;
+  }
+  .dashboard[data-view='original'] .choices :global(button:is(.trigger, .btn):hover) {
+    background: var(--color-interaction-hover);
+  }
+  @media (max-width: 767px) {
+    .dashboard[data-view='original'] {
+      padding-top: 14px;
+    }
+  }
+  @container dashboard (width < 700px) {
+    .dashboard[data-view='original'] .intro {
+      display: contents;
+    }
+    .dashboard[data-view='original'] .choices {
+      grid-area: 1/1;
+      justify-self: end;
+      z-index: 4;
+    }
+    .dateline {
+      grid-area: 1/1;
+      align-self: center;
+      padding-right: 98px;
+      font-size: 17px;
+    }
+    .dashboard[data-view='original'] .intro nav {
+      grid-row: 3;
+      border-block: 1px solid var(--dash-line);
+    }
+    .dashboard[data-view='original'] .opening {
+      grid-row: 2;
+    }
   }
 </style>

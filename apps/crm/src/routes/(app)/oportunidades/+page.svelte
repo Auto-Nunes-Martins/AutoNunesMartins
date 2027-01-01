@@ -50,7 +50,12 @@
   const extras = (owner?: string, order?: string) =>
     (owner ? '&responsavel=' + encodeURIComponent(owner) : '') +
     (order === 'recent' ? '&ordem=recentes' : '');
-  const allFilters = [...tabs, ...priorities, { value: 'hoje', label: 'Para hoje' }, { value: 'todas', label: 'Todas' }] as const;
+  const allFilters = [
+    ...tabs,
+    ...priorities,
+    { value: 'hoje', label: 'Para hoje' },
+    { value: 'todas', label: 'Todas' },
+  ] as const;
   function navigate(filter: OpportunityFilter, owner?: string, order = data.order) {
     return linkFor(root, filter, 1, q) + extras(owner, order);
   }
@@ -119,35 +124,37 @@
   const pending = $derived(navigating.to?.url.pathname === root && navigating.to?.url.search);
   let queueScroll = $state<HTMLDivElement>();
   let currentTransition: ViewTransition | undefined;
-  let queueAnchor: { list:string; id:string; top:number; pageY:number } | undefined;
-  const rowFor = (id: string) => Array.from(
-    document.querySelectorAll<HTMLElement>('.workspace [data-record]'),
-  ).find(el => el.dataset.record === id);
+  let queueAnchor: { list: string; id: string; top: number; pageY: number } | undefined;
+  const rowFor = (id: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('.workspace [data-record]')).find(
+      (el) => el.dataset.record === id,
+    );
 
   // SvelteKit resets scroll after rendering the destination. Restore the row
   // at this point, before taking the incoming view-transition snapshot.
-  afterNavigate(({from,to}) => {
-    if (from?.url.pathname !== root || to?.url.pathname !== root || to.url.searchParams.has('id')) return;
+  afterNavigate(({ from, to }) => {
+    if (from?.url.pathname !== root || to?.url.pathname !== root || to.url.searchParams.has('id'))
+      return;
     const previous = from.url.searchParams.get('id');
     if (!previous) return;
     const anchor = queueAnchor?.list === back ? queueAnchor : undefined;
     queueAnchor = undefined;
     const row = rowFor(previous);
     if (!row) {
-      if (anchor) window.scrollTo({top:anchor.pageY,behavior:'instant'});
+      if (anchor) window.scrollTo({ top: anchor.pageY, behavior: 'instant' });
       return;
     }
     // The fallback slide-in must not shift the stored viewport coordinate.
     for (const animation of row.closest('.queue-scroll')?.getAnimations() ?? []) {
-      if ('animationName' in animation && String(animation.animationName).includes('arrive')) animation.finish();
+      if ('animationName' in animation && String(animation.animationName).includes('arrive'))
+        animation.finish();
     }
     const bounds = row.getBoundingClientRect();
-    const top = anchor?.id === previous
-      ? anchor.top
-      : Math.max(80, (innerHeight - bounds.height) / 2);
-    row.focus({preventScroll:true});
+    const top =
+      anchor?.id === previous ? anchor.top : Math.max(80, (innerHeight - bounds.height) / 2);
+    row.focus({ preventScroll: true });
     if (anchor?.id === previous || bounds.top < 68 || bounds.bottom > innerHeight - 80)
-      window.scrollBy({top:bounds.top-top,behavior:'instant'});
+      window.scrollBy({ top: bounds.top - top, behavior: 'instant' });
   });
   // Match only the current buyer and car, keeping the fixed shell in place.
   onNavigate((nav) => {
@@ -156,7 +163,13 @@
     if (from?.pathname === root && to?.pathname === root && !from.searchParams.has('id')) {
       const id = to.searchParams.get('id');
       const row = id ? rowFor(id) : undefined;
-      if (id && row) queueAnchor = {list:back,id,top:row.getBoundingClientRect().top,pageY:window.scrollY};
+      if (id && row)
+        queueAnchor = {
+          list: back,
+          id,
+          top: row.getBoundingClientRect().top,
+          pageY: window.scrollY,
+        };
     }
     if (
       !from ||
@@ -195,7 +208,7 @@
       const copy = block.querySelectorAll<HTMLElement>(
         '.step,.person>span,.who,.direction,.activity,.shortcut,.picture:not(:has(img)),.buyer-email,.quote,.stock-check>span,.buyer>.field-label,.glance,.won',
       );
-      for (const [i,el] of Array.from(copy).entries()) {
+      for (const [i, el] of Array.from(copy).entries()) {
         el.style.viewTransitionName = (block.dataset.request ? 'detail-copy-' : 'row-copy-') + i;
         el.style.setProperty('view-transition-class', 'request-copy');
         elements.push(el);
@@ -203,11 +216,15 @@
       // A scrolled row can travel across other records. Limit the delay
       // to rows on that path, leaving the rest of the queue visible.
       if (block.dataset.record) {
-        const {top} = block.getBoundingClientRect();
+        const { top } = block.getBoundingClientRect();
         const header = innerWidth >= 1100 ? 205 : 144;
-        const upper = Math.min(header,top);
-        const lower = Math.max(header + 85,top);
-        for (const [i, adjacent] of Array.from(document.querySelectorAll<HTMLElement>('.workspace .work .queue-item,.workspace .work .group')).entries()) {
+        const upper = Math.min(header, top);
+        const lower = Math.max(header + 85, top);
+        for (const [i, adjacent] of Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '.workspace .work .queue-item,.workspace .work .group',
+          ),
+        ).entries()) {
           if (adjacent === block) continue;
           const box = adjacent.getBoundingClientRect();
           if (box.top >= lower || box.bottom <= upper) continue;
@@ -216,7 +233,8 @@
           elements.push(adjacent);
         }
       }
-      const rail = block.dataset.request && document.querySelector<HTMLElement>('.workspace.reading .queue');
+      const rail =
+        block.dataset.request && document.querySelector<HTMLElement>('.workspace.reading .queue');
       if (rail && rail.offsetWidth) {
         rail.style.viewTransitionName = 'request-rail';
         rail.style.setProperty('view-transition-class', 'request-copy');
@@ -242,9 +260,12 @@
         await tick();
         // The fallback entry animation starts with an invisible reader.
         // Capture the settled reader since the view transition owns this change.
-        for (const node of document.querySelectorAll('.workspace .reader, .workspace .queue-scroll')) {
+        for (const node of document.querySelectorAll(
+          '.workspace .reader, .workspace .queue-scroll',
+        )) {
           for (const running of node.getAnimations()) {
-            if ('animationName' in running && String(running.animationName).includes('arrive')) running.finish();
+            if ('animationName' in running && String(running.animationName).includes('arrive'))
+              running.finish();
           }
         }
         cleanup(before);
@@ -420,7 +441,9 @@
         <header class="work-head">
           <ListTitle title="Oportunidades" />
           <div class="work-tools">
-            {#if hasMailbox}<a href={root + '?caixa=entrada'} aria-label={mailbox?.waiting?'Emails por associar '+mailbox.waiting:undefined}
+            {#if hasMailbox}<a
+                href={root + '?caixa=entrada'}
+                aria-label={mailbox?.waiting ? 'Emails por associar ' + mailbox.waiting : undefined}
                 >Emails por associar{#if mailbox?.waiting}
                   · {mailbox.waiting}{/if}</a
               >{/if}
@@ -443,11 +466,13 @@
             >
             <a
               href={navigate('minhas')}
-              aria-current={data.filter === 'minhas' ? 'page' : undefined}><span class="mobile-label">Meus</span><span class="wide-label">A meu cargo</span></a
+              aria-current={data.filter === 'minhas' ? 'page' : undefined}
+              ><span class="mobile-label">Meus</span><span class="wide-label">A meu cargo</span></a
             >
             <a
               href={navigate('todas', data.owner, 'recent')}
-              aria-current={data.filter === 'todas' ? 'page' : undefined}><span class="mobile-label">Todos</span><span class="wide-label">Todas</span></a
+              aria-current={data.filter === 'todas' ? 'page' : undefined}
+              ><span class="mobile-label">Todos</span><span class="wide-label">Todas</span></a
             >
           </nav>
           <span class="work-total">{count}</span>
@@ -458,7 +483,8 @@
             onclick={toggleFilters}
             aria-expanded={refining}
             aria-controls="refinements"
-            aria-label="Pesquisar e filtrar oportunidades" title="Pesquisar e filtrar oportunidades"
+            aria-label="Pesquisar e filtrar oportunidades"
+            title="Pesquisar e filtrar oportunidades"
           >
             <SlidersHorizontal size={17} /><span>Procurar e filtrar</span>
           </button>
@@ -576,7 +602,12 @@
                 void goto(
                   value === 'arquivo' || value === 'entrada'
                     ? linkFor(root, data.filter, 1, box ? q : '', value)
-                    : box ? linkFor(root, value as OpportunityFilter, 1, '') : navigate(value as OpportunityFilter,value==='minhas'?undefined:data.owner),
+                    : box
+                      ? linkFor(root, value as OpportunityFilter, 1, '')
+                      : navigate(
+                          value as OpportunityFilter,
+                          value === 'minhas' ? undefined : data.owner,
+                        ),
                 );
               }}
             >
@@ -650,9 +681,14 @@
       </div>
       {#if view.page > 1 || view.page < pages}
         <nav class="pagination" aria-label="Páginas de oportunidades">
-          {#if view.page > 1}<a href={href(data.filter, view.page - 1)} aria-label="Página anterior"><ChevronLeft size={17}/><span>Anterior</span></a>{/if}
+          {#if view.page > 1}<a href={href(data.filter, view.page - 1)} aria-label="Página anterior"
+              ><ChevronLeft size={17} /><span>Anterior</span></a
+            >{/if}
           <span>Página {view.page} de {Math.max(1, pages)}</span>
-          {#if view.page < pages}<a href={href(data.filter, view.page + 1)} aria-label="Página seguinte"><span>Seguinte</span><ChevronRight size={17}/></a>{/if}
+          {#if view.page < pages}<a
+              href={href(data.filter, view.page + 1)}
+              aria-label="Página seguinte"><span>Seguinte</span><ChevronRight size={17} /></a
+            >{/if}
         </nav>
       {/if}
     </section>
@@ -671,38 +707,40 @@
                 : 'Lista de emails'
               : 'Pedidos'}
           </a>
-          {#if data.selected?.state==='WON'&&data.selected.sale&&!data.selected.sale.cancelledAt}
-            <a class="sale-link" href={crmPath('/vendas/'+data.selected.sale.id)}>Ver venda <ChevronRight size={17}/></a>
+          {#if data.selected?.state === 'WON' && data.selected.sale && !data.selected.sale.cancelledAt}
+            <a class="sale-link" href={crmPath('/vendas/' + data.selected.sale.id)}
+              >Ver venda <ChevronRight size={17} /></a
+            >
           {:else if view.total > 0}
             <div class="directions">
-            <span class="step-count" title={count}
-              >{position >= 0
-                ? (view.page - 1) * view.pageSize + position + 1 + ' de ' + view.total
-                : 'Fora da fila'}</span
-            >
-            {#if before}
-              <a
-                class="icon"
-                aria-label={box ? 'Email anterior' : 'Pedido anterior'}
-                href={select(before.id)}><ChevronLeft size={18} /></a
+              <span class="step-count" title={count}
+                >{position >= 0
+                  ? (view.page - 1) * view.pageSize + position + 1 + ' de ' + view.total
+                  : 'Fora da fila'}</span
               >
-            {:else if view.page > 1}
-              <a class="icon" aria-label="Página anterior" href={href(data.filter, view.page - 1)}
-                ><ChevronLeft size={18} /></a
-              >
-            {/if}
-            {#if after}
-              <a
-                class="next"
-                aria-label={box ? 'Email seguinte' : 'Pedido seguinte'}
-                href={select(after.id)}><span>Seguinte</span><ChevronRight size={17} /></a
-              >
-            {:else if view.page < pages}
-              <a class="next" aria-label="Página seguinte" href={href(data.filter, view.page + 1)}
-                ><span>Página seguinte</span><ChevronRight size={17} /></a
-              >
-            {/if}
-          </div>
+              {#if before}
+                <a
+                  class="icon"
+                  aria-label={box ? 'Email anterior' : 'Pedido anterior'}
+                  href={select(before.id)}><ChevronLeft size={18} /></a
+                >
+              {:else if view.page > 1}
+                <a class="icon" aria-label="Página anterior" href={href(data.filter, view.page - 1)}
+                  ><ChevronLeft size={18} /></a
+                >
+              {/if}
+              {#if after}
+                <a
+                  class="next"
+                  aria-label={box ? 'Email seguinte' : 'Pedido seguinte'}
+                  href={select(after.id)}><span>Seguinte</span><ChevronRight size={17} /></a
+                >
+              {:else if view.page < pages}
+                <a class="next" aria-label="Página seguinte" href={href(data.filter, view.page + 1)}
+                  ><span>Página seguinte</span><ChevronRight size={17} /></a
+                >
+              {/if}
+            </div>
           {/if}
         </nav>
         {#if box?.selected}
@@ -954,16 +992,34 @@
     color: var(--color-text);
     gap: 4px;
   }
-  .directions{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
-  @media(max-width:430px) {
-    .pagination a span {display:none}
-    .directions {gap:0}
-    .stepper .next[aria-label="Página seguinte"] span {display:none}
+  .directions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
   }
-  @media(max-width:389px) {
-    .stepper .next span {display:none}
-    .stepper .next {min-width:44px;justify-content:center}
-    .stepper{gap:0}
+  @media (max-width: 430px) {
+    .pagination a span {
+      display: none;
+    }
+    .directions {
+      gap: 0;
+    }
+    .stepper .next[aria-label='Página seguinte'] span {
+      display: none;
+    }
+  }
+  @media (max-width: 389px) {
+    .stepper .next span {
+      display: none;
+    }
+    .stepper .next {
+      min-width: 44px;
+      justify-content: center;
+    }
+    .stepper {
+      gap: 0;
+    }
   }
   .step-count {
     margin-inline-end: 6px;
@@ -1292,10 +1348,16 @@
   .work-head {
     margin-bottom: 20px;
   }
-  .wide-label {display:none}
-  @media(min-width:768px){
-    .mobile-label {display:none}
-    .wide-label {display:inline}
+  .wide-label {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .mobile-label {
+      display: none;
+    }
+    .wide-label {
+      display: inline;
+    }
   }
   .work-strip {
     border-bottom: 1px solid var(--color-border);
@@ -1409,13 +1471,29 @@
     }
   }
   @container queue (min-width:634px) {
-    .work-tools .settings span,.refine-toggle span{display:inline}
-    .filter-line .search{flex:1 1 190px;min-width:166px}
-    .filter-line select{flex:1 1 154px;min-width:144px;width:auto;max-width:24%;padding-inline-end:31px}
+    .work-tools .settings span,
+    .refine-toggle span {
+      display: inline;
+    }
+    .filter-line .search {
+      flex: 1 1 190px;
+      min-width: 166px;
+    }
+    .filter-line select {
+      flex: 1 1 154px;
+      min-width: 144px;
+      width: auto;
+      max-width: 24%;
+      padding-inline-end: 31px;
+    }
   }
-  @container queue (min-width:634px) and (max-width:870px){
-    .work-head{margin-bottom:6px}
-    .work-total{display:none}
+  @container queue (min-width:634px) and (max-width:870px) {
+    .work-head {
+      margin-bottom: 6px;
+    }
+    .work-total {
+      display: none;
+    }
   }
   @media (max-width: 767px) {
     .workspace:not(.reading) {
@@ -1446,54 +1524,102 @@
   }
   /* Keep the shell still. Let the outgoing text leave before revealing
      the next controls so labels cannot read as a single overprinted row. */
-  :global(html[data-request-transition]) .queue-scroll, :global(html[data-request-transition]) .reader {animation:none}
-  :global(html[data-request-transition] .topbar){view-transition-name:request-top}
-  :global(html[data-request-transition] .bottom-nav){view-transition-name:request-nav}
-  :global(html[data-request-transition] .sidebar){view-transition-name:request-side}
+  :global(html[data-request-transition]) .queue-scroll,
+  :global(html[data-request-transition]) .reader {
+    animation: none;
+  }
+  :global(html[data-request-transition] .topbar) {
+    view-transition-name: request-top;
+  }
+  :global(html[data-request-transition] .bottom-nav) {
+    view-transition-name: request-nav;
+  }
+  :global(html[data-request-transition] .sidebar) {
+    view-transition-name: request-side;
+  }
   /* Two disjoint, feathered masks advance together. Unlike a cross-fade,
      no position can show two layers of text, even during the first frames. */
   :global(html[data-request-transition]::view-transition-old(root)),
   :global(html[data-request-transition]::view-transition-new(root)) {
-    animation: move-mask .29s cubic-bezier(.27,.2,.26,1) both;
-    mask-size:100% 300%;
-    mask-repeat:no-repeat;
-    mix-blend-mode:normal;
+    animation: move-mask 0.29s cubic-bezier(0.27, 0.2, 0.26, 1) both;
+    mask-size: 100% 300%;
+    mask-repeat: no-repeat;
+    mix-blend-mode: normal;
   }
   :global(html[data-request-transition]::view-transition-old(root)) {
-    mask-image:linear-gradient(transparent 51%,black 58%);
+    mask-image: linear-gradient(transparent 51%, black 58%);
   }
   :global(html[data-request-transition]::view-transition-new(root)) {
-    mask-image:linear-gradient(black 42%,transparent 49%);
+    mask-image: linear-gradient(black 42%, transparent 49%);
   }
-  @keyframes move-mask {from{mask-position:0 100%}to{mask-position:0 0}}
-  :global(html[data-request-transition]::view-transition-old(.request-copy)){
-    animation:clear-path .29s linear both;
+  @keyframes move-mask {
+    from {
+      mask-position: 0 100%;
+    }
+    to {
+      mask-position: 0 0;
+    }
   }
-  :global(html[data-request-transition]::view-transition-new(.request-copy)){
-    animation:settle-label .29s ease-out both;
+  :global(html[data-request-transition]::view-transition-old(.request-copy)) {
+    animation: clear-path 0.29s linear both;
   }
-  @keyframes clear-path{from{opacity:1}14%,100%{opacity:0}}
-  @keyframes settle-label{0%,60%{opacity:0;translate:0 3px}100%{opacity:1;translate:0 0}}
-  :global(::view-transition-group(request-car)),:global(::view-transition-group(request-buyer)){
-    background:var(--color-bg-0);
-    border-radius:6px;
-    box-shadow:0 0 0 4px var(--color-bg-0);
+  :global(html[data-request-transition]::view-transition-new(.request-copy)) {
+    animation: settle-label 0.29s ease-out both;
+  }
+  @keyframes clear-path {
+    from {
+      opacity: 1;
+    }
+    14%,
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes settle-label {
+    0%,
+    60% {
+      opacity: 0;
+      translate: 0 3px;
+    }
+    100% {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  :global(::view-transition-group(request-car)),
+  :global(::view-transition-group(request-buyer)) {
+    background: var(--color-bg-0);
+    border-radius: 6px;
+    box-shadow: 0 0 0 4px var(--color-bg-0);
   }
   :global(::view-transition-old(request-buyer)),
-  :global(::view-transition-old(request-car)){animation:none;opacity:0}
-  :global(::view-transition-new(request-buyer)),
-  :global(::view-transition-new(request-car)){
-    animation:none;
-    mix-blend-mode:normal;
-    height:100%;
-    object-position:left center;
-    object-fit:contain;
+  :global(::view-transition-old(request-car)) {
+    animation: none;
+    opacity: 0;
   }
-  :global(::view-transition-new(request-car)){object-fit:cover;border-radius:6px}
+  :global(::view-transition-new(request-buyer)),
+  :global(::view-transition-new(request-car)) {
+    animation: none;
+    mix-blend-mode: normal;
+    height: 100%;
+    object-position: left center;
+    object-fit: contain;
+  }
+  :global(::view-transition-new(request-car)) {
+    object-fit: cover;
+    border-radius: 6px;
+  }
   :global(::view-transition-group(request-car)),
   :global(::view-transition-group(request-buyer)) {
     animation-duration: 0.29s;
-    animation-timing-function: cubic-bezier(.36,.1,.18,1);
+    animation-timing-function: cubic-bezier(0.36, 0.1, 0.18, 1);
   }
-  .stepper .sale-link{display:inline-flex;align-items:center;color:var(--color-red);margin-left:auto;min-height:44px;font-weight:600}
+  .stepper .sale-link {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-red);
+    margin-left: auto;
+    min-height: 44px;
+    font-weight: 600;
+  }
 </style>

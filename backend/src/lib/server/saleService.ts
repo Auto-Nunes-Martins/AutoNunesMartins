@@ -1,4 +1,4 @@
-import {progressFields,saleProgress} from './saleProgress.js';
+import { progressFields, saleProgress } from './saleProgress.js';
 import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import { pendingSaleDocuments, saleOriginLabels, receiptBalance, openingBalanceError, type SaleAttribution, type SaleOrigin, type SaleDocumentTaskDates } from '@anm/types';
@@ -235,14 +235,14 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
   const avgMarginPct = totalRevenueNum > 0 ? (totalProfitNum / totalRevenueNum) * 100 : 0;
 
   enriched.sort((a, b) => {
-    if(params.followUp==='1'){
+    if (params.followUp === '1') {
       // Group the whole result before pagination. Scheduled handovers come first.
-      const rank={SCHEDULED:0,PENDING:1,DELIVERED:2};
-      const delta=rank[a.deliveryStatus]-rank[b.deliveryStatus];
-      if(delta)return delta
-      if(a.deliveryStatus==='SCHEDULED'){
-        const date=(a.deliveryDate??'9999').localeCompare(b.deliveryDate??'9999');
-        if(date)return date;
+      const rank = { SCHEDULED: 0, PENDING: 1, DELIVERED: 2 };
+      const delta = rank[a.deliveryStatus] - rank[b.deliveryStatus];
+      if (delta) return delta;
+      if (a.deliveryStatus === 'SCHEDULED') {
+        const date = (a.deliveryDate ?? '9999').localeCompare(b.deliveryDate ?? '9999');
+        if (date) return date;
       }
     }
     let av: number;
@@ -270,12 +270,13 @@ export async function listSales(params: ListSalesParams): Promise<ListSalesResul
 
   const total = enriched.length;
   const items = enriched.slice((page - 1) * pageSize, page * pageSize);
-  if(params.followUp==='1' && params.state!=='CANCELLED' && items.length){
+  if (params.followUp === '1' && params.state !== 'CANCELLED' && items.length) {
     const rows = await prisma.sale.findMany({
-      where:{id:{in:items.map(item=>item.id)},cancelledAt:null},select:progressFields
-    })
-    const byId=new Map(rows.map(row=>[row.id,saleProgress(row)]))
-    for(const item of items) item.progress = byId.get(item.id)
+      where: { id: { in: items.map((item) => item.id) }, cancelledAt: null },
+      select: progressFields,
+    });
+    const byId = new Map(rows.map((row) => [row.id, saleProgress(row)]));
+    for (const item of items) item.progress = byId.get(item.id);
   }
 
   return {
@@ -819,7 +820,7 @@ export async function updateSaleDelivery(
       type: 'SALE_UPDATED',
       entityType: 'sale',
       entityId: saleId,
-      message: `Entrega atualizada · ${existing.vehicle.brand} ${existing.vehicle.model} → ${({PENDING:'Por marcar',SCHEDULED:'Agendada',DELIVERED:'Entregue'})[payload.deliveryStatus]}`,
+      message: `Entrega atualizada · ${existing.vehicle.brand} ${existing.vehicle.model} → ${{ PENDING: 'Por marcar', SCHEDULED: 'Agendada', DELIVERED: 'Entregue' }[payload.deliveryStatus]}`,
       metadata: { from: existing.deliveryStatus, to: payload.deliveryStatus },
     });
   });

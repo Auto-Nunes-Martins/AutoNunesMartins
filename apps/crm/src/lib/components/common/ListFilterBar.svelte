@@ -627,9 +627,16 @@
       max-width: 44%;
     }
   }
-  @container list-controls (max-width:260px){
-    .filter-search .search-field{padding-inline:7px;gap:4px}
-    .filter-search .search-field :global(svg){display:none}
-    .filter-search .search-field input{padding-inline:1px}
+  @container list-controls (max-width:260px) {
+    .filter-search .search-field {
+      padding-inline: 7px;
+      gap: 4px;
+    }
+    .filter-search .search-field :global(svg) {
+      display: none;
+    }
+    .filter-search .search-field input {
+      padding-inline: 1px;
+    }
   }
 </style>

@@ -48,20 +48,28 @@
                 ]
               : []),
           ];
-    if (isAdmin) actions.push({
-      label: vehicle.status === 'DRAFT' ? 'Eliminar rascunho' : 'Eliminar viatura',
-      icon: Trash2,
-      danger: true,
-      disabled: !!vehicle.sale,
-      title: vehicle.sale ? 'Esta viatura tem uma venda associada.' : undefined,
-      onselect: (trigger) => {
-        deleteOpener = trigger;
-        deleteTarget = vehicle;
-        deleteOpen = true;
-      },
-    });
-    if ($page.data?.access?.editCatalog && ['AVAILABLE','RESERVED','DOCS_PENDING'].includes(vehicle.status)) {
-      actions.splice(1,0,{label:'Alterar preço', href:crmPath('/viaturas/'+vehicle.id+'/editar#preco'),icon:Tag})
+    if (isAdmin)
+      actions.push({
+        label: vehicle.status === 'DRAFT' ? 'Eliminar rascunho' : 'Eliminar viatura',
+        icon: Trash2,
+        danger: true,
+        disabled: !!vehicle.sale,
+        title: vehicle.sale ? 'Esta viatura tem uma venda associada.' : undefined,
+        onselect: (trigger) => {
+          deleteOpener = trigger;
+          deleteTarget = vehicle;
+          deleteOpen = true;
+        },
+      });
+    if (
+      $page.data?.access?.editCatalog &&
+      ['AVAILABLE', 'RESERVED', 'DOCS_PENDING'].includes(vehicle.status)
+    ) {
+      actions.splice(1, 0, {
+        label: 'Alterar preço',
+        href: crmPath('/viaturas/' + vehicle.id + '/editar#preco'),
+        icon: Tag,
+      });
     }
     return actions;
   }

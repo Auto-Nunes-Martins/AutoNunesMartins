@@ -4,7 +4,18 @@
   import { dark } from '@clerk/themes';
   import { theme } from '$lib/stores/theme';
   import { invalidateAll } from '$app/navigation';
-  import { ArrowUpRight, Check, ChevronDown, Eye, EyeOff, Monitor, Smartphone, RotateCw, Plus, Trash2 } from 'lucide-svelte';
+  import {
+    ArrowUpRight,
+    Check,
+    ChevronDown,
+    Eye,
+    EyeOff,
+    Monitor,
+    Smartphone,
+    RotateCw,
+    Plus,
+    Trash2,
+  } from 'lucide-svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
@@ -55,7 +66,10 @@
   let lastName = $state('');
   let username = $state('');
   let busy = $state('');
-  const disclosure = $derived({ duration: prefersReducedMotion.current ? 0 : 190, easing: cubicOut });
+  const disclosure = $derived({
+    duration: prefersReducedMotion.current ? 0 : 190,
+    easing: cubicOut,
+  });
   let success = $state('');
   let feedbackFor = $state('');
   let passwordOpen = $state(false);
@@ -199,7 +213,8 @@
       return await action();
     } catch (error) {
       if (!needsReverification(error)) throw error;
-      if (!(await verify.verify(verificationLevel(error)))) throw new Error('Verification cancelled');
+      if (!(await verify.verify(verificationLevel(error))))
+        throw new Error('Verification cancelled');
       return await action(); // Clerk still authorizes the retried request; never skip its checks.
     }
   }
@@ -472,23 +487,32 @@
   }
 </script>
 
-<svelte:window onkeydown={e => {
-  if (e.key !== 'Escape' || !(e.target instanceof Element)) return;
-  const form = e.target.closest('form');
-  if (form === passwordForm && passwordOpen) cancelOnEscape(e, togglePassword);
-  if (form === emailForm && emailOpen) cancelOnEscape(e, toggleEmail);
-  if (form === profileForm && profileDirty) cancelOnEscape(e, cancelName);
-}} />
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || !(e.target instanceof Element)) return;
+    const form = e.target.closest('form');
+    if (form === passwordForm && passwordOpen) cancelOnEscape(e, togglePassword);
+    if (form === emailForm && emailOpen) cancelOnEscape(e, toggleEmail);
+    if (form === profileForm && profileDirty) cancelOnEscape(e, cancelName);
+  }}
+/>
 
 {#snippet feedback(key: string)}
   {#if feedbackFor === key && pendingConfirmation}
     <div class="account-notice" transition:slide={disclosure}>
-      <p role="alert">A alteração foi enviada. Confirme o estado da conta para atualizar os dados sem repetir o pedido.</p>
+      <p role="alert">
+        A alteração foi enviada. Confirme o estado da conta para atualizar os dados sem repetir o
+        pedido.
+      </p>
       {#if success}<p role="status">{success}</p>{/if}
-      <Button variant="outline" loading={busy === 'confirm'} onclick={confirmCurrentAccount}>Confirmar estado da conta</Button>
+      <Button variant="outline" loading={busy === 'confirm'} onclick={confirmCurrentAccount}
+        >Confirmar estado da conta</Button
+      >
     </div>
   {:else if feedbackFor === key && success}
-    <p class="account-success" role="status" transition:slide={disclosure}><Check size={16} aria-hidden="true"/>{success}</p>
+    <p class="account-success" role="status" transition:slide={disclosure}>
+      <Check size={16} aria-hidden="true" />{success}
+    </p>
   {/if}
 {/snippet}
 
@@ -498,73 +522,173 @@
     <span class="sr-only" role="status">A carregar a sua conta…</span>
     <div class="account-pair" aria-hidden="true">
       <div class="account-panel account-placeholder">
-        <div class="account-person"><Skeleton width="68px" height="68px" class="account-circle" /><Skeleton width="53%" height="16px" /></div>
+        <div class="account-person">
+          <Skeleton width="68px" height="68px" class="account-circle" /><Skeleton
+            width="53%"
+            height="16px"
+          />
+        </div>
         <div class="account-field-grid"><Skeleton height="44px" /><Skeleton height="44px" /></div>
-        <Skeleton height="44px" /><Skeleton width="118px" height="44px"/>
+        <Skeleton height="44px" /><Skeleton width="118px" height="44px" />
       </div>
-      <div class="account-panel account-placeholder"><Skeleton width="50%" height="18px" /><Skeleton width="65%" /><Skeleton width="42%" height="18px"/><Skeleton width="78%" /></div>
+      <div class="account-panel account-placeholder">
+        <Skeleton width="50%" height="18px" /><Skeleton width="65%" /><Skeleton
+          width="42%"
+          height="18px"
+        /><Skeleton width="78%" />
+      </div>
     </div>
   {:else if !user}
     <p role="status">A sessão terminou. Entre novamente para gerir a sua conta.</p>
   {:else}
     {#if !settings}
-      <p role="alert" class="account-notice">Não foi possível obter as opções da sua conta. A edição está temporariamente indisponível. Recarregue a página para tentar novamente.</p>
+      <p role="alert" class="account-notice">
+        Não foi possível obter as opções da sua conta. A edição está temporariamente indisponível.
+        Recarregue a página para tentar novamente.
+      </p>
     {/if}
     <div class="account-pair account-identity">
       <section class="account-panel" aria-label="Identificação e fotografia">
-        <form bind:this={avatarForm} class="account-form account-photo-form" onsubmit={saveAvatar} novalidate>
+        <form
+          bind:this={avatarForm}
+          class="account-form account-photo-form"
+          onsubmit={saveAvatar}
+          novalidate
+        >
           <div class="account-person">
             <div class="account-avatar">
               {#if preview || (user.hasImage && user.imageUrl && failedPhoto !== user.imageUrl)}
-                <img src={preview || user.imageUrl} alt={preview ? 'Pré-visualização da nova fotografia' : 'A sua fotografia'} onerror={(e) => failedPhoto = e.currentTarget.getAttribute('src') ?? ''} />
+                <img
+                  src={preview || user.imageUrl}
+                  alt={preview ? 'Pré-visualização da nova fotografia' : 'A sua fotografia'}
+                  onerror={(e) => (failedPhoto = e.currentTarget.getAttribute('src') ?? '')}
+                />
               {:else}<span aria-hidden="true">{initials}</span>{/if}
             </div>
-            <div><h3>{displayName}</h3>
-              <p id="photo-guidance">{preview ? 'Pré-visualização · por guardar' : 'JPEG, PNG ou WebP, até 5 MB.'}</p>
+            <div>
+              <h3>{displayName}</h3>
+              <p id="photo-guidance">
+                {preview ? 'Pré-visualização · por guardar' : 'JPEG, PNG ou WebP, até 5 MB.'}
+              </p>
             </div>
           </div>
-          <fieldset disabled={locked||!settings}>
+          <fieldset disabled={locked || !settings}>
             <div class="account-actions">
-              <label class="account-upload" for="account-avatar-file">{user.hasImage || preview ? 'Escolher outra fotografia' : 'Escolher fotografia'}</label>
-              <input id="account-avatar-file" class="sr-only" type="file" name="avatar" aria-describedby="photo-guidance" accept="image/jpeg,image/png,image/webp" onchange={chooseAvatar} />
+              <label class="account-upload" for="account-avatar-file"
+                >{user.hasImage || preview
+                  ? 'Escolher outra fotografia'
+                  : 'Escolher fotografia'}</label
+              >
+              <input
+                id="account-avatar-file"
+                class="sr-only"
+                type="file"
+                name="avatar"
+                aria-describedby="photo-guidance"
+                accept="image/jpeg,image/png,image/webp"
+                onchange={chooseAvatar}
+              />
               {#if user.hasImage && !preview}
-                <button class="account-link account-remove-picture" type="button" aria-label="Remover fotografia"
+                <button
+                  class="account-link account-remove-picture"
+                  type="button"
+                  aria-label="Remover fotografia"
                   onclick={async () => {
-                    await run(avatarForm, 'avatar', account => account.setProfileImage({ file: null }), 'Fotografia removida.', clearPreview);
+                    await run(
+                      avatarForm,
+                      'avatar',
+                      (account) => account.setProfileImage({ file: null }),
+                      'Fotografia removida.',
+                      clearPreview,
+                    );
                     await tick();
                     if (document.activeElement === document.body && !locked)
-                      document.getElementById('account-avatar-file')?.focus({preventScroll:true});
-                  }}><Trash2 size={16} aria-hidden="true"/><span>Remover</span></button>
+                      document
+                        .getElementById('account-avatar-file')
+                        ?.focus({ preventScroll: true });
+                  }}><Trash2 size={16} aria-hidden="true" /><span>Remover</span></button
+                >
               {/if}
             </div>
             {#if preview}
               <div class="account-actions" transition:slide={disclosure}>
                 <Button type="submit" loading={busy === 'avatar'}>Guardar fotografia</Button>
-                <Button variant="ghost" onclick={() => {clearFormErrors(avatarForm);clearPreview();document.getElementById('account-avatar-file')?.focus({preventScroll:true});}}>Descartar</Button>
+                <Button
+                  variant="ghost"
+                  onclick={() => {
+                    clearFormErrors(avatarForm);
+                    clearPreview();
+                    document.getElementById('account-avatar-file')?.focus({ preventScroll: true });
+                  }}>Descartar</Button
+                >
               </div>
             {/if}
           </fieldset>
           {@render feedback('avatar')}
         </form>
-        <form bind:this={profileForm} class="account-form account-info" onsubmit={saveProfile} oninput={() => editFeedback('profile')} novalidate>
+        <form
+          bind:this={profileForm}
+          class="account-form account-info"
+          onsubmit={saveProfile}
+          oninput={() => editFeedback('profile')}
+          novalidate
+        >
           <fieldset disabled={locked || !settings}>
             {#if enabled('first_name') || enabled('last_name')}
               <div class="account-field-grid">
-                {#if enabled('first_name')}<div><label for="account-first-name">Nome {required('first_name') ? '*' : ''}</label><input id="account-first-name" name="firstName" autocomplete="given-name" required={required('first_name')} bind:value={firstName} /></div>{/if}
-                {#if enabled('last_name')}<div><label for="account-last-name">Apelido {required('last_name') ? '*' : ''}</label><input id="account-last-name" name="lastName" autocomplete="family-name" required={required('last_name')} bind:value={lastName} /></div>{/if}
+                {#if enabled('first_name')}<div>
+                    <label for="account-first-name">Nome {required('first_name') ? '*' : ''}</label
+                    ><input
+                      id="account-first-name"
+                      name="firstName"
+                      autocomplete="given-name"
+                      required={required('first_name')}
+                      bind:value={firstName}
+                    />
+                  </div>{/if}
+                {#if enabled('last_name')}<div>
+                    <label for="account-last-name">Apelido {required('last_name') ? '*' : ''}</label
+                    ><input
+                      id="account-last-name"
+                      name="lastName"
+                      autocomplete="family-name"
+                      required={required('last_name')}
+                      bind:value={lastName}
+                    />
+                  </div>{/if}
               </div>
             {:else if settings}<p>O nome é gerido pelo fornecedor de acesso da sua conta.</p>{/if}
             {#if enabled('username')}
               <div class="account-field">
-                <label for="account-username">Nome de utilizador {required('username') ? '*' : ''}</label>
-                <input id="account-username" name="username" autocomplete="username" required={required('username')} minlength={settings?.usernameSettings.min_length} maxlength={settings?.usernameSettings.max_length} bind:value={username} aria-describedby="username-limits" />
-                <p id="username-limits">Entre {settings?.usernameSettings.min_length} e {settings?.usernameSettings.max_length} caracteres. A disponibilidade é confirmada ao guardar.</p>
+                <label for="account-username"
+                  >Nome de utilizador {required('username') ? '*' : ''}</label
+                >
+                <input
+                  id="account-username"
+                  name="username"
+                  autocomplete="username"
+                  required={required('username')}
+                  minlength={settings?.usernameSettings.min_length}
+                  maxlength={settings?.usernameSettings.max_length}
+                  bind:value={username}
+                  aria-describedby="username-limits"
+                />
+                <p id="username-limits">
+                  Entre {settings?.usernameSettings.min_length} e {settings?.usernameSettings
+                    .max_length} caracteres. A disponibilidade é confirmada ao guardar.
+                </p>
               </div>
             {:else if settings}<p>O nome de utilizador não está disponível nesta conta.</p>{/if}
             {#if enabled('first_name') || enabled('last_name') || enabled('username')}
               <div class="account-actions">
-                <Button type="submit" disabled={!profileDirty || locked} loading={busy === 'profile'} class="save-identity">Guardar perfil</Button>
-                {#if profileDirty}<Button variant="ghost" onclick={cancelName}>Cancelar</Button>{/if}
+                <Button
+                  type="submit"
+                  disabled={!profileDirty || locked}
+                  loading={busy === 'profile'}
+                  class="save-identity">Guardar perfil</Button
+                >
+                {#if profileDirty}<Button variant="ghost" onclick={cancelName}>Cancelar</Button
+                  >{/if}
               </div>
             {/if}
           </fieldset>
@@ -572,150 +696,375 @@
         </form>
       </section>
       <div class="account-access-stack">
-      <section id="acesso" tabindex="-1" class="account-panel account-access" aria-label="Acesso e segurança">
-        <form bind:this={emailForm} class="account-form" onsubmit={verifyingEmail ? confirmEmail : addEmail} oninput={() => editFeedback('email')} novalidate>
-          <div class="account-section-head">
-            <h3>Email</h3>
-            {#if enabled('email_address') && emailCodeEnabled}
-              <button type="button" class="account-link" bind:this={emailToggle} disabled={locked} aria-expanded={emailOpen} aria-controls="email-editor" onclick={toggleEmail} >
-              <Plus size={16} aria-hidden="true" /><span>{emailOpen ? 'Fechar' : 'Adicionar email'}</span>
-              </button>
-            {/if}
-          </div>
-          <ul class="account-list">
-            {#each user.emailAddresses as address (address.id)}
-              <li>
-                <div>
-                  <strong>{address.emailAddress}</strong>
-                  <p>{address.id === user.primaryEmailAddressId ? 'Principal · ' : ''}{address.verification.status === 'verified' ? 'Verificado' : 'Por verificar'}</p>
-                </div>
-                {#if address.verification.status !== 'verified' && emailCodeEnabled && address.id !== verifyingEmail?.id}
-                  <Button size="sm" variant="outline" disabled={locked} onclick={() => sendCode(address)}>Verificar email</Button>
-                {:else if address.verification.status === 'verified' && address.id !== user.primaryEmailAddressId}
-                  <Button size="sm" variant="outline" disabled={locked} onclick={() => run(emailForm, 'email', account => account.update({ primaryEmailAddressId: address.id }), 'Email principal atualizado.')}>Definir como principal</Button>
-                {/if}
-              </li>
-            {:else}<li><p>Sem email associado.</p></li>{/each}
-          </ul>
-          {#if !(enabled('email_address') && emailCodeEnabled) && settings}
-            <p>{extraOptions.some(option => option.key === 'email') ? 'Para alterar o email, use «Gerir email de acesso» nas opções de segurança.' : 'O email de acesso não pode ser alterado nesta conta.'}</p>
-          {/if}
-          <div id="email-editor" class="account-editor" inert={!emailOpen}>
-            {#if emailOpen}
-              <fieldset disabled={locked || !settings || !emailOpen} transition:slide={disclosure}>
-                {#if verifyingEmail}
-                  <div class="account-field">
-                    <label for="account-email-code">Código para {verifyingEmail.emailAddress}</label>
-                    <input id="account-email-code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" bind:value={code} />
+        <section
+          id="acesso"
+          tabindex="-1"
+          class="account-panel account-access"
+          aria-label="Acesso e segurança"
+        >
+          <form
+            bind:this={emailForm}
+            class="account-form"
+            onsubmit={verifyingEmail ? confirmEmail : addEmail}
+            oninput={() => editFeedback('email')}
+            novalidate
+          >
+            <div class="account-section-head">
+              <h3>Email</h3>
+              {#if enabled('email_address') && emailCodeEnabled}
+                <button
+                  type="button"
+                  class="account-link"
+                  bind:this={emailToggle}
+                  disabled={locked}
+                  aria-expanded={emailOpen}
+                  aria-controls="email-editor"
+                  onclick={toggleEmail}
+                >
+                  <Plus size={16} aria-hidden="true" /><span
+                    >{emailOpen ? 'Fechar' : 'Adicionar email'}</span
+                  >
+                </button>
+              {/if}
+            </div>
+            <ul class="account-list">
+              {#each user.emailAddresses as address (address.id)}
+                <li>
+                  <div>
+                    <strong>{address.emailAddress}</strong>
+                    <p>
+                      {address.id === user.primaryEmailAddressId ? 'Principal · ' : ''}{address
+                        .verification.status === 'verified'
+                        ? 'Verificado'
+                        : 'Por verificar'}
+                    </p>
                   </div>
-                  <div class="account-actions"><Button type="submit" loading={busy === 'email'}>Confirmar email</Button><Button variant="outline" onclick={() => sendCode(verifyingEmail!)}>Reenviar código</Button><Button variant="ghost" onclick={() => { verifyingEmail = null; code = ''; clearFormErrors(emailForm); success=''; if (!enabled('email_address')) emailOpen = false; }}>Voltar</Button></div>
-                {:else}
-                  <div class="account-field">
-                    <label for="account-new-email">Adicionar novo email</label>
-                    <input id="account-new-email" name="email" type="email" autocomplete="email" required bind:value={email} />
-                    <p>O email atual mantém-se até verificar o novo endereço e o definir como principal.</p>
-                  </div>
-                  <div class="account-actions">
-                    <Button type="submit" loading={busy === 'email'}>Enviar código de verificação</Button>
-                    <Button variant="ghost" onclick={toggleEmail}>Cancelar</Button>
-                  </div>
-                {/if}
-              </fieldset>
+                  {#if address.verification.status !== 'verified' && emailCodeEnabled && address.id !== verifyingEmail?.id}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={locked}
+                      onclick={() => sendCode(address)}>Verificar email</Button
+                    >
+                  {:else if address.verification.status === 'verified' && address.id !== user.primaryEmailAddressId}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={locked}
+                      onclick={() =>
+                        run(
+                          emailForm,
+                          'email',
+                          (account) => account.update({ primaryEmailAddressId: address.id }),
+                          'Email principal atualizado.',
+                        )}>Definir como principal</Button
+                    >
+                  {/if}
+                </li>
+              {:else}<li><p>Sem email associado.</p></li>{/each}
+            </ul>
+            {#if !(enabled('email_address') && emailCodeEnabled) && settings}
+              <p>
+                {extraOptions.some((option) => option.key === 'email')
+                  ? 'Para alterar o email, use «Gerir email de acesso» nas opções de segurança.'
+                  : 'O email de acesso não pode ser alterado nesta conta.'}
+              </p>
             {/if}
-          </div>
-          {@render feedback('email')}
-        </form>
-
-        <form bind:this={passwordForm} onsubmit={savePassword} class="account-form" novalidate autocomplete="on">
-          <div class="account-section-head">
-            <h3>Palavra-passe</h3>
-            {#if enabled('password')}
-              <button class="account-link" type="button" bind:this={passwordToggle}
-                aria-label={passwordOpen ? 'Fechar edição de palavra-passe' : user.passwordEnabled ? 'Alterar palavra-passe' : 'Criar palavra-passe'}
-                aria-expanded={passwordOpen} aria-controls="password-editor" onclick={togglePassword} disabled={locked}>
-                <span>{passwordOpen ? 'Fechar' : user.passwordEnabled ? 'Alterar' : 'Criar'}</span><ChevronDown size={16} aria-hidden="true" />
-              </button>
-            {/if}
-          </div>
-          {#if enabled('password')}
-            {#if !user.passwordEnabled}<p>A sua conta ainda não tem palavra-passe. Ao criar uma, poderá ser necessário confirmar a sua identidade.</p>{/if}
-            <div id="password-editor" class="account-editor" inert={!passwordOpen}>
-              {#if passwordOpen}
-                <fieldset disabled={locked || !settings || !passwordOpen} transition:slide={disclosure}>
-                  {#if user.passwordEnabled}
+            <div id="email-editor" class="account-editor" inert={!emailOpen}>
+              {#if emailOpen}
+                <fieldset
+                  disabled={locked || !settings || !emailOpen}
+                  transition:slide={disclosure}
+                >
+                  {#if verifyingEmail}
                     <div class="account-field">
-                      <label for="account-current-password">Palavra-passe atual</label>
-                      <input id="account-current-password" name="currentPassword" type={visiblePasswords ? 'text' : 'password'} autocomplete="current-password" bind:value={currentPassword} />
+                      <label for="account-email-code"
+                        >Código para {verifyingEmail.emailAddress}</label
+                      >
+                      <input
+                        id="account-email-code"
+                        name="code"
+                        type="text"
+                        autocomplete="one-time-code"
+                        inputmode="numeric"
+                        bind:value={code}
+                      />
+                    </div>
+                    <div class="account-actions">
+                      <Button type="submit" loading={busy === 'email'}>Confirmar email</Button
+                      ><Button variant="outline" onclick={() => sendCode(verifyingEmail!)}
+                        >Reenviar código</Button
+                      ><Button
+                        variant="ghost"
+                        onclick={() => {
+                          verifyingEmail = null;
+                          code = '';
+                          clearFormErrors(emailForm);
+                          success = '';
+                          if (!enabled('email_address')) emailOpen = false;
+                        }}>Voltar</Button
+                      >
+                    </div>
+                  {:else}
+                    <div class="account-field">
+                      <label for="account-new-email">Adicionar novo email</label>
+                      <input
+                        id="account-new-email"
+                        name="email"
+                        type="email"
+                        autocomplete="email"
+                        required
+                        bind:value={email}
+                      />
+                      <p>
+                        O email atual mantém-se até verificar o novo endereço e o definir como
+                        principal.
+                      </p>
+                    </div>
+                    <div class="account-actions">
+                      <Button type="submit" loading={busy === 'email'}
+                        >Enviar código de verificação</Button
+                      >
+                      <Button variant="ghost" onclick={toggleEmail}>Cancelar</Button>
                     </div>
                   {/if}
-                  <div class="account-field">
-                    <label for="account-new-password">Nova palavra-passe</label><input id="account-new-password" name="newPassword" type={visiblePasswords ? 'text' : 'password'} autocomplete="new-password" bind:value={newPassword} aria-describedby="account-password-policy" />
-                    <div id="account-password-policy" class="account-policy"><p>Requisitos da sua conta</p><ul>{#if settings}{#each passwordRequirements(settings) as requirement}<li>{requirement}</li>{/each}{/if}</ul></div>
-                  </div>
-                  <div class="account-field"><label for="account-confirm-password">Confirmar nova palavra-passe</label><input id="account-confirm-password" name="confirmation" type={visiblePasswords ? 'text' : 'password'} autocomplete="new-password" bind:value={confirmation} /></div>
-                  <button class="account-text-action" type="button" aria-pressed={visiblePasswords} onclick={() => visiblePasswords = !visiblePasswords}>{#if visiblePasswords}<EyeOff size={16} />{:else}<Eye size={16} />{/if}{visiblePasswords ? 'Ocultar palavras-passe' : 'Mostrar palavras-passe'}</button>
-                  <label class="account-check"><input type="checkbox" bind:checked={signOutOthers} />Terminar as outras sessões ao guardar</label>
-                  <div class="account-actions"><Button type="submit" loading={busy === 'password'}>{user.passwordEnabled ? 'Alterar palavra-passe' : 'Criar palavra-passe'}</Button><Button variant="ghost" onclick={togglePassword}>Cancelar</Button></div>
                 </fieldset>
               {/if}
             </div>
-          {:else if settings}<p>Esta conta usa {user.externalAccounts.map(a => a.provider).join(', ') || 'outro método de acesso'}. A palavra-passe não está disponível. Continue a usar o seu fornecedor de acesso.</p>{/if}
-          {@render feedback('password')}
-        </form>
+            {@render feedback('email')}
+          </form>
 
-        <div class="account-security">
-          <h3>Segurança</h3>
-          <p>{user.twoFactorEnabled ? 'Autenticação de dois fatores ativa.' : 'A autenticação de dois fatores ainda não está ativa.'}</p>
-          {#if user.externalAccounts.length}<p>Contas associadas · {user.externalAccounts.map(a => a.provider).join(', ')}</p>{/if}
-          {#if extraOptions.length}
-            <div class="account-options">
-              {#each extraOptions as option (option.key)}
-                <button class="account-link" type="button" disabled={locked} onclick={() => openSecurity(option.path)}>{option.label}<ArrowUpRight size={15} aria-hidden="true"/></button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </section>
-
-    <section id="sessoes" tabindex="-1" class="account-panel account-sessions" aria-labelledby="account-sessions-title">
-      <form bind:this={securityForm} class="account-form" onsubmit={e => e.preventDefault()}>
-        <div class="account-section-head">
-          <h3 id="account-sessions-title">Sessões ativas</h3>
-          <button type="button" class="account-link" aria-label="Atualizar sessões" aria-busy={sessionsLoading}
-            aria-disabled={sessionsLoading} disabled={locked} onclick={loadSessions}>
-            <RotateCw size={16} aria-hidden="true" /><span>Atualizar</span>
-          </button>
-        </div>
-        {#if sessionsLoading && !sessions.length}<div class="session-progress" role="status"><span class="sr-only">A carregar sessões…</span><Skeleton width="44%" /><Skeleton width="65%"/></div>{/if}
-        {#if sessionsError}<p class="account-session-error" role="status">{sessionsError}</p>{/if}
-        <ul class="account-list">
-          {#each sessions as session (session.id)}
-            {@const device = (session.latestActivity?.browserName || 'Navegador')+' · '+(session.latestActivity?.deviceType || (session.latestActivity?.isMobile ? 'Telemóvel' : 'Computador'))}
-            <li>
-              <div class="account-device">
-                {#if session.latestActivity?.isMobile || /mobile|phone|telemóvel/i.test(session.latestActivity?.deviceType ?? '')}<Smartphone size={19} aria-hidden="true"/>{:else}<Monitor size={19} aria-hidden="true"/>{/if}
-                <div>
-                  <strong>{device}</strong>
-                  <p>{session.id === ctx.session?.id ? 'Esta sessão · ' : ''}Última atividade · {new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short', timeStyle: 'short' }).format(session.lastActiveAt)}</p>
-                </div>
-              </div>
-              {#if session.id !== ctx.session?.id}
-                <Button variant="outline" neutralFeedback={false} size="sm" disabled={locked || sessionsLoading} onclick={() => run(securityForm, 'session', () => session.revoke(), 'Sessão terminada.', () => { sessions = sessions.filter(s => s.id !== session.id); })}>Terminar sessão<span class="sr-only"> em {device}</span></Button>
+          <form
+            bind:this={passwordForm}
+            onsubmit={savePassword}
+            class="account-form"
+            novalidate
+            autocomplete="on"
+          >
+            <div class="account-section-head">
+              <h3>Palavra-passe</h3>
+              {#if enabled('password')}
+                <button
+                  class="account-link"
+                  type="button"
+                  bind:this={passwordToggle}
+                  aria-label={passwordOpen
+                    ? 'Fechar edição de palavra-passe'
+                    : user.passwordEnabled
+                      ? 'Alterar palavra-passe'
+                      : 'Criar palavra-passe'}
+                  aria-expanded={passwordOpen}
+                  aria-controls="password-editor"
+                  onclick={togglePassword}
+                  disabled={locked}
+                >
+                  <span>{passwordOpen ? 'Fechar' : user.passwordEnabled ? 'Alterar' : 'Criar'}</span
+                  ><ChevronDown size={16} aria-hidden="true" />
+                </button>
               {/if}
-            </li>
-          {:else}
-            {#if !sessionsLoading && !sessionsError}<li><p>Não foram encontradas sessões ativas.</p></li>{/if}
-          {/each}
-        </ul>
-        {@render feedback('session')}
-      </form>
-    </section>
-    </div>
+            </div>
+            {#if enabled('password')}
+              {#if !user.passwordEnabled}<p>
+                  A sua conta ainda não tem palavra-passe. Ao criar uma, poderá ser necessário
+                  confirmar a sua identidade.
+                </p>{/if}
+              <div id="password-editor" class="account-editor" inert={!passwordOpen}>
+                {#if passwordOpen}
+                  <fieldset
+                    disabled={locked || !settings || !passwordOpen}
+                    transition:slide={disclosure}
+                  >
+                    {#if user.passwordEnabled}
+                      <div class="account-field">
+                        <label for="account-current-password">Palavra-passe atual</label>
+                        <input
+                          id="account-current-password"
+                          name="currentPassword"
+                          type={visiblePasswords ? 'text' : 'password'}
+                          autocomplete="current-password"
+                          bind:value={currentPassword}
+                        />
+                      </div>
+                    {/if}
+                    <div class="account-field">
+                      <label for="account-new-password">Nova palavra-passe</label><input
+                        id="account-new-password"
+                        name="newPassword"
+                        type={visiblePasswords ? 'text' : 'password'}
+                        autocomplete="new-password"
+                        bind:value={newPassword}
+                        aria-describedby="account-password-policy"
+                      />
+                      <div id="account-password-policy" class="account-policy">
+                        <p>Requisitos da sua conta</p>
+                        <ul>
+                          {#if settings}{#each passwordRequirements(settings) as requirement}<li>
+                                {requirement}
+                              </li>{/each}{/if}
+                        </ul>
+                      </div>
+                    </div>
+                    <div class="account-field">
+                      <label for="account-confirm-password">Confirmar nova palavra-passe</label
+                      ><input
+                        id="account-confirm-password"
+                        name="confirmation"
+                        type={visiblePasswords ? 'text' : 'password'}
+                        autocomplete="new-password"
+                        bind:value={confirmation}
+                      />
+                    </div>
+                    <button
+                      class="account-text-action"
+                      type="button"
+                      aria-pressed={visiblePasswords}
+                      onclick={() => (visiblePasswords = !visiblePasswords)}
+                      >{#if visiblePasswords}<EyeOff size={16} />{:else}<Eye
+                          size={16}
+                        />{/if}{visiblePasswords
+                        ? 'Ocultar palavras-passe'
+                        : 'Mostrar palavras-passe'}</button
+                    >
+                    <label class="account-check"
+                      ><input type="checkbox" bind:checked={signOutOthers} />Terminar as outras
+                      sessões ao guardar</label
+                    >
+                    <div class="account-actions">
+                      <Button type="submit" loading={busy === 'password'}
+                        >{user.passwordEnabled
+                          ? 'Alterar palavra-passe'
+                          : 'Criar palavra-passe'}</Button
+                      ><Button variant="ghost" onclick={togglePassword}>Cancelar</Button>
+                    </div>
+                  </fieldset>
+                {/if}
+              </div>
+            {:else if settings}<p>
+                Esta conta usa {user.externalAccounts.map((a) => a.provider).join(', ') ||
+                  'outro método de acesso'}. A palavra-passe não está disponível. Continue a usar o
+                seu fornecedor de acesso.
+              </p>{/if}
+            {@render feedback('password')}
+          </form>
+
+          <div class="account-security">
+            <h3>Segurança</h3>
+            <p>
+              {user.twoFactorEnabled
+                ? 'Autenticação de dois fatores ativa.'
+                : 'A autenticação de dois fatores ainda não está ativa.'}
+            </p>
+            {#if user.externalAccounts.length}<p>
+                Contas associadas · {user.externalAccounts.map((a) => a.provider).join(', ')}
+              </p>{/if}
+            {#if extraOptions.length}
+              <div class="account-options">
+                {#each extraOptions as option (option.key)}
+                  <button
+                    class="account-link"
+                    type="button"
+                    disabled={locked}
+                    onclick={() => openSecurity(option.path)}
+                    >{option.label}<ArrowUpRight size={15} aria-hidden="true" /></button
+                  >
+                {/each}
+              </div>
+            {/if}
+          </div>
+        </section>
+
+        <section
+          id="sessoes"
+          tabindex="-1"
+          class="account-panel account-sessions"
+          aria-labelledby="account-sessions-title"
+        >
+          <form bind:this={securityForm} class="account-form" onsubmit={(e) => e.preventDefault()}>
+            <div class="account-section-head">
+              <h3 id="account-sessions-title">Sessões ativas</h3>
+              <button
+                type="button"
+                class="account-link"
+                aria-label="Atualizar sessões"
+                aria-busy={sessionsLoading}
+                aria-disabled={sessionsLoading}
+                disabled={locked}
+                onclick={loadSessions}
+              >
+                <RotateCw size={16} aria-hidden="true" /><span>Atualizar</span>
+              </button>
+            </div>
+            {#if sessionsLoading && !sessions.length}<div class="session-progress" role="status">
+                <span class="sr-only">A carregar sessões…</span><Skeleton width="44%" /><Skeleton
+                  width="65%"
+                />
+              </div>{/if}
+            {#if sessionsError}<p class="account-session-error" role="status">
+                {sessionsError}
+              </p>{/if}
+            <ul class="account-list">
+              {#each sessions as session (session.id)}
+                {@const device =
+                  (session.latestActivity?.browserName || 'Navegador') +
+                  ' · ' +
+                  (session.latestActivity?.deviceType ||
+                    (session.latestActivity?.isMobile ? 'Telemóvel' : 'Computador'))}
+                <li>
+                  <div class="account-device">
+                    {#if session.latestActivity?.isMobile || /mobile|phone|telemóvel/i.test(session.latestActivity?.deviceType ?? '')}<Smartphone
+                        size={19}
+                        aria-hidden="true"
+                      />{:else}<Monitor size={19} aria-hidden="true" />{/if}
+                    <div>
+                      <strong>{device}</strong>
+                      <p>
+                        {session.id === ctx.session?.id ? 'Esta sessão · ' : ''}Última atividade · {new Intl.DateTimeFormat(
+                          'pt-PT',
+                          { dateStyle: 'short', timeStyle: 'short' },
+                        ).format(session.lastActiveAt)}
+                      </p>
+                    </div>
+                  </div>
+                  {#if session.id !== ctx.session?.id}
+                    <Button
+                      variant="outline"
+                      neutralFeedback={false}
+                      size="sm"
+                      disabled={locked || sessionsLoading}
+                      onclick={() =>
+                        run(
+                          securityForm,
+                          'session',
+                          () => session.revoke(),
+                          'Sessão terminada.',
+                          () => {
+                            sessions = sessions.filter((s) => s.id !== session.id);
+                          },
+                        )}>Terminar sessão<span class="sr-only"> em {device}</span></Button
+                    >
+                  {/if}
+                </li>
+              {:else}
+                {#if !sessionsLoading && !sessionsError}<li>
+                    <p>Não foram encontradas sessões ativas.</p>
+                  </li>{/if}
+              {/each}
+            </ul>
+            {@render feedback('session')}
+          </form>
+        </section>
+      </div>
     </div>
   {/if}
 </section>
 
 <AccountVerification bind:this={verify} />
-<AccountDeletion disabled={locked} onbusychange={(deleting) => { if (deleting) busy = 'delete-account'; else if (busy === 'delete-account') busy = ''; }} />
+<AccountDeletion
+  disabled={locked}
+  onbusychange={(deleting) => {
+    if (deleting) busy = 'delete-account';
+    else if (busy === 'delete-account') busy = '';
+  }}
+/>
 
 <div class="account-security-portal" bind:this={portalHost}></div>

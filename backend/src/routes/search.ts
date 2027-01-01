@@ -66,7 +66,15 @@ router.get(
         res.json({ thumbnails: [] });
         return;
       }
-      res.json({ q, vehicles: [], customers: [], tasks: [], opportunities: [], invoices: [], total: 0 } satisfies SearchPayload);
+      res.json({
+        q,
+        vehicles: [],
+        customers: [],
+        tasks: [],
+        opportunities: [],
+        invoices: [],
+        total: 0,
+      } satisfies SearchPayload);
       return;
     }
 
@@ -74,15 +82,27 @@ router.get(
     const cacheKey = `search:${JSON.stringify([actorId, needle.toLowerCase(), limit])}`;
     // Both phases share the same actor-scoped result. Only the server keeps
     // the storage paths. Typing never waits for manifests or URL signing.
-    const { covers, ...payload } = await cache.wrap<SearchPayload & {
-      covers: { id: string; path: string }[];
-    }>(cacheKey, SEARCH_TTL_MS, async () => {
+    const { covers, ...payload } = await cache.wrap<
+      SearchPayload & {
+        covers: { id: string; path: string }[];
+      }
+    >(cacheKey, SEARCH_TTL_MS, async () => {
       const [invoices, vehicles, customers, tasks, opportunities] = await Promise.all([
         prisma.saleInvoice.findMany({
           where: { numberKey: { contains: needle.toUpperCase().replace(/\s+/g, ' ') } },
-          select: { officialNumber: true, saleId: true, sale: { select: { vehicle: {
-            select: { brand: true, model: true, licensePlate: true },
-          } } } }, orderBy: { linkedAt: 'desc' }, take: limit,
+          select: {
+            officialNumber: true,
+            saleId: true,
+            sale: {
+              select: {
+                vehicle: {
+                  select: { brand: true, model: true, licensePlate: true },
+                },
+              },
+            },
+          },
+          orderBy: { linkedAt: 'desc' },
+          take: limit,
         }),
         prisma.vehicle.findMany({
           where: {
@@ -155,27 +175,37 @@ router.get(
           select: { id: true, title: true, status: true, priority: true },
         }),
         prisma.opportunity.findMany({
-          where: {state:'OPEN', OR:[
-            {buyerName:{contains:needle,mode:'insensitive'}},
-            {buyerEmail:{contains:needle,mode:'insensitive'}},
-            {subject:{contains:needle,mode:'insensitive'}},
-            {vehicleLabel:{contains:needle,mode:'insensitive'}},
-            {vehicle:{licensePlate:{contains:needle,mode:'insensitive'}}},
-            {customer:{phone:{contains:needle}}}
-          ]},
-          select:{id:true,buyerName:true,subject:true,vehicleLabel:true,needsReply:true},
-          take:limit,orderBy:[{needsReply:'desc'},{lastActivity:'desc'},{id:'desc'}],
+          where: {
+            state: 'OPEN',
+            OR: [
+              { buyerName: { contains: needle, mode: 'insensitive' } },
+              { buyerEmail: { contains: needle, mode: 'insensitive' } },
+              { subject: { contains: needle, mode: 'insensitive' } },
+              { vehicleLabel: { contains: needle, mode: 'insensitive' } },
+              { vehicle: { licensePlate: { contains: needle, mode: 'insensitive' } } },
+              { customer: { phone: { contains: needle } } },
+            ],
+          },
+          select: {
+            id: true,
+            buyerName: true,
+            subject: true,
+            vehicleLabel: true,
+            needsReply: true,
+          },
+          take: limit,
+          orderBy: [{ needsReply: 'desc' }, { lastActivity: 'desc' }, { id: 'desc' }],
         }),
       ]);
 
-      const covers = vehicles.flatMap(v => {
+      const covers = vehicles.flatMap((v) => {
         const path = vehiclePrincipalPath(v);
         return path ? [{ id: v.id, path }] : [];
       });
       const vHits: SearchHit[] = vehicles.map((v) => ({
         id: v.id,
         brand: v.brand,
-        hasPhoto: covers.some(cover => cover.id === v.id),
+        hasPhoto: covers.some((cover) => cover.id === v.id),
         primary: `${v.brand} ${v.model}`,
         // Prefer the license plate when set; staff use it to identify cars daily.
         // VIN stays as a secondary fact when no plate is registered yet.
@@ -201,14 +231,22 @@ router.get(
         vehicles: vHits,
         customers: cHits,
         tasks: tHits,
-        opportunities:opportunities.map(o=>({
-          id:o.id, primary:o.buyerName,
-          secondary:[o.needsReply?'Por responder':null,o.vehicleLabel,o.subject].filter(Boolean).join(' · '),
-          href:'/oportunidades?id='+encodeURIComponent(o.id)
+        opportunities: opportunities.map((o) => ({
+          id: o.id,
+          primary: o.buyerName,
+          secondary: [o.needsReply ? 'Por responder' : null, o.vehicleLabel, o.subject]
+            .filter(Boolean)
+            .join(' · '),
+          href: '/oportunidades?id=' + encodeURIComponent(o.id),
         })),
-        invoices: invoices.map(row => ({ id: row.saleId, primary: row.officialNumber!,
-          secondary: [row.sale.vehicle.brand, row.sale.vehicle.model, row.sale.vehicle.licensePlate].filter(Boolean).join(' '),
-          href: '/vendas/' + row.saleId })),
+        invoices: invoices.map((row) => ({
+          id: row.saleId,
+          primary: row.officialNumber!,
+          secondary: [row.sale.vehicle.brand, row.sale.vehicle.model, row.sale.vehicle.licensePlate]
+            .filter(Boolean)
+            .join(' '),
+          href: '/vendas/' + row.saleId,
+        })),
         total: vHits.length + cHits.length + tHits.length + opportunities.length + invoices.length,
       };
     });
@@ -219,7 +257,7 @@ router.get(
         res.json({ thumbnails: [] });
         return;
       }
-      const urls = await signedThumbnails(covers.map(cover => cover.path));
+      const urls = await signedThumbnails(covers.map((cover) => cover.path));
       res.json({
         thumbnails: covers.map(({ id, path }) => ({
           id,

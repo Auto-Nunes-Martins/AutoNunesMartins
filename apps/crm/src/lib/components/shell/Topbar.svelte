@@ -2,11 +2,16 @@
   import { crmPath, crmRoute } from '$lib/paths';
   import { page, navigating } from '$app/stores';
   import { flushSync, onMount } from 'svelte';
-  import { afterNavigate,beforeNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate } from '$app/navigation';
   import { Menu, X } from 'lucide-svelte';
   import ContextBack from './ContextBack.svelte';
   import { transitionLocation } from './locationTransition';
-  import { listContext, recordTarget,returnStep,type ReturnStep } from '$lib/lists/navigationContext';
+  import {
+    listContext,
+    recordTarget,
+    returnStep,
+    type ReturnStep,
+  } from '$lib/lists/navigationContext';
   import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
   import BrandSearch from '$lib/components/brand/icons/BrandSearch.svelte';
 
@@ -15,7 +20,7 @@
   import GlobalSearch from '$lib/components/shell/GlobalSearch.svelte';
   import type { SearchHit } from './searchNavigation';
   import { mobileDrawer } from '$lib/stores/sidebar';
-  import {CarFront,ListPlus,UserPlus} from 'lucide-svelte';
+  import { CarFront, ListPlus, UserPlus } from 'lucide-svelte';
   import { quickTask } from '$lib/stores/quickTask';
 
   interface Props {
@@ -30,54 +35,78 @@
   // Kit publishes the destination after the leave guards, before page data arrives.
   // Keep the same trail through the commit, even when the new page takes a while.
   const destination = $derived($navigating?.to?.route.id ? $navigating.to : null);
-  const route = $derived(destination ? crmRoute(destination.url.pathname).replace(/\/$/, '') : currentPath);
+  const route = $derived(
+    destination ? crmRoute(destination.url.pathname).replace(/\/$/, '') : currentPath,
+  );
   let lists = $state<Record<string, string>>({});
-  let trail=$state<ReturnStep[]>([])
-  let leaving:ReturnStep|undefined
-  let stopRestore:(()=>void)|undefined
-  beforeNavigate(({from,to})=>{
-    stopRestore?.()
-    const active=document.activeElement?.closest<HTMLAnchorElement>('a[href]')
-    leaving=from&&to?.route.id?returnStep(crmRoute(from.url.pathname),from.url.search+from.url.hash,window.scrollY,active?.href):undefined
-  })
-  function restore(step:ReturnStep){
-    const events=new AbortController()
-    const observer=new ResizeObserver(apply)
-    const timeout=setTimeout(stop,1800)
-    function stop(){
-      events.abort()
-      observer.disconnect()
-      clearTimeout(timeout)
+  let trail = $state<ReturnStep[]>([]);
+  let leaving: ReturnStep | undefined;
+  let stopRestore: (() => void) | undefined;
+  beforeNavigate(({ from, to }) => {
+    stopRestore?.();
+    const active = document.activeElement?.closest<HTMLAnchorElement>('a[href]');
+    leaving =
+      from && to?.route.id
+        ? returnStep(
+            crmRoute(from.url.pathname),
+            from.url.search + from.url.hash,
+            window.scrollY,
+            active?.href,
+          )
+        : undefined;
+  });
+  function restore(step: ReturnStep) {
+    const events = new AbortController();
+    const observer = new ResizeObserver(apply);
+    const timeout = setTimeout(stop, 1800);
+    function stop() {
+      events.abort();
+      observer.disconnect();
+      clearTimeout(timeout);
     }
-    function apply(){
-      if(events.signal.aborted)return
-      const root=document.scrollingElement??document.documentElement
-      const target=Math.min(step.top,root.scrollHeight-window.innerHeight)
-      if(target>0)window.scrollTo({top:target,behavior:'instant'})
-      if(target>=step.top){
-        if(step.link)Array.from(document.links).find(el=>el.href===step.link&&el.getClientRects().length)?.focus({preventScroll:true})
-        stop()
+    function apply() {
+      if (events.signal.aborted) return;
+      const root = document.scrollingElement ?? document.documentElement;
+      const target = Math.min(step.top, root.scrollHeight - window.innerHeight);
+      if (target > 0) window.scrollTo({ top: target, behavior: 'instant' });
+      if (target >= step.top) {
+        if (step.link)
+          Array.from(document.links)
+            .find((el) => el.href === step.link && el.getClientRects().length)
+            ?.focus({ preventScroll: true });
+        stop();
       }
     }
-    for(const name of ['pointerdown','wheel','keydown','touchstart'])window.addEventListener(name,stop,{signal:events.signal,passive:true})
-    observer.observe(document.body)
-    requestAnimationFrame(apply)
-    return stop
+    for (const name of ['pointerdown', 'wheel', 'keydown', 'touchstart'])
+      window.addEventListener(name, stop, { signal: events.signal, passive: true });
+    observer.observe(document.body);
+    requestAnimationFrame(apply);
+    return stop;
   }
   let fromCancelledSales = $state(false);
   $effect(() => {
     userKey;
-    lists = {};trail=[];leaving=undefined;stopRestore?.()
+    lists = {};
+    trail = [];
+    leaving = undefined;
+    stopRestore?.();
   });
   const parent = $derived.by(() => {
-    const search=destination?.url.search??$page.url.search
-    const target=recordTarget(route,search)
-    const prev=trail.at(-1)
-    if(!destination && prev && target) return {title:target.title,label:prev.label,compact:prev.label.startsWith('Ficha')?'Voltar':undefined,href:prev.href}
-    if(route==='/oportunidades')return null
-    const fromCancelled = destination && $navigating?.from && $navigating.from.url.pathname !== destination.url.pathname
-      ? crmRoute($navigating.from.url.pathname) === '/vendas/anuladas'
-      : fromCancelledSales;
+    const search = destination?.url.search ?? $page.url.search;
+    const target = recordTarget(route, search);
+    const prev = trail.at(-1);
+    if (!destination && prev && target)
+      return {
+        title: target.title,
+        label: prev.label,
+        compact: prev.label.startsWith('Ficha') ? 'Voltar' : undefined,
+        href: prev.href,
+      };
+    if (route === '/oportunidades') return null;
+    const fromCancelled =
+      destination && $navigating?.from && $navigating.from.url.pathname !== destination.url.pathname
+        ? crmRoute($navigating.from.url.pathname) === '/vendas/anuladas'
+        : fromCancelledSales;
     if (fromCancelled && target?.href === '/vendas' && route !== '/vendas/anuladas')
       return { ...target, href: '/vendas/anuladas', label: 'Vendas anuladas', compact: 'Anuladas' };
     return target;
@@ -96,8 +125,7 @@
     if (route.startsWith('/guia')) return ['Guia de Fluxo'];
     if (route.startsWith('/site/reviews')) return ['Site público', 'Avaliações'];
     if (route === '/site/campanhas') return ['Site público', 'Campanhas'];
-    if (route.startsWith('/site'))
-      return ['Site público', 'Destaques'];
+    if (route.startsWith('/site')) return ['Site público', 'Destaques'];
     if (route.startsWith('/equipa')) return ['Equipa e acessos'];
     if (route.startsWith('/definicoes')) return ['Definições'];
     return ['Hoje'];
@@ -129,26 +157,30 @@
   let restoringNavigation = $state(false);
   let navigationFrame = 0;
   let searchScroll: { x: number; y: number; until: number } | undefined;
-  let adding=$state(false)
-  let addButton:HTMLButtonElement
-  let createMenu:HTMLDivElement
-  $effect(()=>{
-    if(!adding)return
-    function outside(event:Event){
-      if(event.target instanceof Node && !createMenu.contains(event.target))adding=false
+  let adding = $state(false);
+  let addButton: HTMLButtonElement;
+  let createMenu: HTMLDivElement;
+  $effect(() => {
+    if (!adding) return;
+    function outside(event: Event) {
+      if (event.target instanceof Node && !createMenu.contains(event.target)) adding = false;
     }
-    function key(event:KeyboardEvent){
-      if(event.key==='Escape'){event.preventDefault();adding=false;addButton.focus({preventScroll:true})}
+    function key(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        adding = false;
+        addButton.focus({ preventScroll: true });
+      }
     }
-    document.addEventListener('keydown',key)
-    document.addEventListener('pointerdown',outside)
-    document.addEventListener('focusin',outside)
-    return ()=>{
-      document.removeEventListener('keydown',key)
-      document.removeEventListener('pointerdown',outside)
-      document.removeEventListener('focusin',outside)
-    }
-  })
+    document.addEventListener('keydown', key);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  });
   const pinned = $derived(adding || mobileSearchOpen || $mobileDrawer || notificationsOpen);
 
   function syncSearchTrigger() {
@@ -196,20 +228,20 @@
     }
   }
 
-  afterNavigate(({ from,to,type }) => {
-    const currentHref=currentPath+$page.url.search+$page.url.hash
-    const prior=trail.map(s=>s.href).lastIndexOf(currentHref)
-    if(prior>=0){
-      const step=trail[prior]!
-      trail=trail.slice(0,prior)
-      if(type!=='popstate')stopRestore=restore(step)
-    }else if(from && to && from.url.pathname!==to.url.pathname){
-      if(!recordTarget(currentPath,to.url.search))trail=[]
-      else if(leaving && type!=='form')trail=[...trail.slice(-7),leaving]
-      else trail=[]
-    }else if(currentPath==='/oportunidades'&&!$page.url.searchParams.get('id'))trail=[]
-    leaving=undefined
-    adding=false;
+  afterNavigate(({ from, to, type }) => {
+    const currentHref = currentPath + $page.url.search + $page.url.hash;
+    const prior = trail.map((s) => s.href).lastIndexOf(currentHref);
+    if (prior >= 0) {
+      const step = trail[prior]!;
+      trail = trail.slice(0, prior);
+      if (type !== 'popstate') stopRestore = restore(step);
+    } else if (from && to && from.url.pathname !== to.url.pathname) {
+      if (!recordTarget(currentPath, to.url.search)) trail = [];
+      else if (leaving && type !== 'form') trail = [...trail.slice(-7), leaving];
+      else trail = [];
+    } else if (currentPath === '/oportunidades' && !$page.url.searchParams.get('id')) trail = [];
+    leaving = undefined;
+    adding = false;
     const previousPath = from && crmRoute(from.url.pathname);
     fromCancelledSales = previousPath === '/vendas/anuladas';
     const previous = from && listContext(crmRoute(from.url.pathname), from.url.search);
@@ -248,7 +280,10 @@
         return;
       }
       // Establish the fixed-header geometry before the new route restores its scroll.
-      flushSync(() => { restoringNavigation = true; scrollHidden = false; });
+      flushSync(() => {
+        restoringNavigation = true;
+        scrollHidden = false;
+      });
       ignoreScrollUntil = Infinity;
     });
     const mobile = window.matchMedia('(max-width: 767px)');
@@ -278,9 +313,11 @@
     const viewport = window.visualViewport;
     const syncViewport = () => {
       if (!viewport || viewport.scale !== 1) return;
-      const keyboard = mobile.matches && innerHeight - viewport.height > 125 &&
+      const keyboard =
+        mobile.matches &&
+        innerHeight - viewport.height > 125 &&
         !!document.activeElement?.matches('input,textarea,[contenteditable=true]');
-      document.documentElement.toggleAttribute('data-keyboard',keyboard);
+      document.documentElement.toggleAttribute('data-keyboard', keyboard);
       header.style.setProperty('--tb-visible-height', `${viewport.height}px`);
       header.style.setProperty('--tb-visible-top', `${Math.max(0, viewport.offsetTop)}px`);
     };
@@ -290,8 +327,8 @@
       restoreSearchScroll();
     };
     viewport?.addEventListener('resize', resizeViewport);
-    document.addEventListener('focusin',syncViewport);
-    document.addEventListener('focusout',syncViewport);
+    document.addEventListener('focusin', syncViewport);
+    document.addEventListener('focusout', syncViewport);
     viewport?.addEventListener('scroll', syncViewport);
     const key = (event: KeyboardEvent) => {
       if (
@@ -333,8 +370,8 @@
       window.removeEventListener('crm:reveal', reveal);
       mobile.removeEventListener('change', onScroll);
       viewport?.removeEventListener('resize', resizeViewport);
-      document.removeEventListener('focusin',syncViewport);
-      document.removeEventListener('focusout',syncViewport);
+      document.removeEventListener('focusin', syncViewport);
+      document.removeEventListener('focusout', syncViewport);
       document.documentElement.removeAttribute('data-keyboard');
       viewport?.removeEventListener('scroll', syncViewport);
     };
@@ -346,7 +383,11 @@
   });
 </script>
 
-<div class="topbar-slot" class:scroll-hidden={scrollHidden && !pinned} class:restoring-navigation={restoringNavigation}>
+<div
+  class="topbar-slot"
+  class:scroll-hidden={scrollHidden && !pinned}
+  class:restoring-navigation={restoringNavigation}
+>
   <header
     class="topbar relative px-4 py-3 border-b border-[var(--color-border)]"
     class:searching={mobileSearchOpen}
@@ -373,7 +414,12 @@
 
       {#if parent}
         <div class="tb-return">
-          <ContextBack {parent} href={trail.at(-1)?.href===parent.href?parent.href:lists[parent.href.slice(1)] ?? parent.href} />
+          <ContextBack
+            {parent}
+            href={trail.at(-1)?.href === parent.href
+              ? parent.href
+              : (lists[parent.href.slice(1)] ?? parent.href)}
+          />
         </div>
       {:else}
         <!-- Breadcrumbs (desktop) -->
@@ -399,9 +445,16 @@
         <!-- Compact headers show the current page title. -->
         <div class="tb-page-title items-center gap-2 flex-1 min-w-0">
           <span
-            data-location-label class="text-[15px] text-[var(--color-text)] font-semibold truncate"
+            data-location-label
+            class="text-[15px] text-[var(--color-text)] font-semibold truncate"
           >
-            {#if pageTitle === 'Oportunidades'}<span class="md:hidden">Pedidos</span><span class="hidden md:inline">Oportunidades</span>{:else}{pageTitle === 'Equipa e acessos'?'Equipa':pageTitle==='Guia de Fluxo'?'Guia':pageTitle}{/if}
+            {#if pageTitle === 'Oportunidades'}<span class="md:hidden">Pedidos</span><span
+                class="hidden md:inline">Oportunidades</span
+              >{:else}{pageTitle === 'Equipa e acessos'
+                ? 'Equipa'
+                : pageTitle === 'Guia de Fluxo'
+                  ? 'Guia'
+                  : pageTitle}{/if}
           </span>
         </div>
       {/if}
@@ -432,19 +485,35 @@
         <NotificationBell bind:isOpen={notificationsOpen} />
 
         <div class="create-menu" bind:this={createMenu}>
-          <button type="button" class="create-trigger" aria-label="Criar" aria-expanded={adding}
-           bind:this={addButton} onclick={()=>adding=!adding}>
-            <BrandPlus class="h-4 w-4"/><span>Criar</span>
+          <button
+            type="button"
+            class="create-trigger"
+            aria-label="Criar"
+            aria-expanded={adding}
+            bind:this={addButton}
+            onclick={() => (adding = !adding)}
+          >
+            <BrandPlus class="h-4 w-4" /><span>Criar</span>
           </button>
           <div class="create-options" class:visible={adding} inert={!adding}>
-           {#if showAddVehicle && currentPath!=='/viaturas/nova' && $page.data?.access?.createVehicle}
-            <a href={crmPath('/viaturas/nova')}><CarFront size={18}/>Adicionar viatura</a>
-           {/if}
-            <button type="button" data-quick-task aria-haspopup="dialog"
-             onclick={()=>{addButton.focus({preventScroll:true});adding=false;quickTask.open()}}>
-             <ListPlus size={18}/>Nova tarefa rápida
+            {#if showAddVehicle && currentPath !== '/viaturas/nova' && $page.data?.access?.createVehicle}
+              <a href={crmPath('/viaturas/nova')}><CarFront size={18} />Adicionar viatura</a>
+            {/if}
+            <button
+              type="button"
+              data-quick-task
+              aria-haspopup="dialog"
+              onclick={() => {
+                addButton.focus({ preventScroll: true });
+                adding = false;
+                quickTask.open();
+              }}
+            >
+              <ListPlus size={18} />Nova tarefa rápida
             </button>
-           {#if currentPath!=='/clientes/novo'}<a href={crmPath('/clientes/novo')}><UserPlus size={18}/>Novo cliente</a>{/if}
+            {#if currentPath !== '/clientes/novo'}<a href={crmPath('/clientes/novo')}
+                ><UserPlus size={18} />Novo cliente</a
+              >{/if}
           </div>
         </div>
       </div>
@@ -468,7 +537,9 @@
 </div>
 
 <style>
-  .restoring-navigation .topbar { transition: none; }
+  .restoring-navigation .topbar {
+    transition: none;
+  }
   .topbar {
     container-type: inline-size;
     --tb-feedback: 170ms ease-out;
@@ -565,7 +636,10 @@
     transition: opacity 130ms ease 95ms;
   }
   .tb-search-expanded :global(.gs-scroll) {
-    max-height: min(var(--gs-list-max-height), max(64px, calc(var(--tb-visible-height, 100dvh) - 150px)));
+    max-height: min(
+      var(--gs-list-max-height),
+      max(64px, calc(var(--tb-visible-height, 100dvh) - 150px))
+    );
   }
   .tb-search-expanded :global(.gs-dropdown) {
     /* Include the close button's column so long results have room on phones. */
@@ -581,7 +655,7 @@
       height: 69px;
     }
     .topbar {
-      background:var(--color-bg-0);
+      background: var(--color-bg-0);
       position: fixed;
       top: 0;
       inset-inline: 0;
@@ -613,7 +687,8 @@
     }
   }
   /* Reserve one label column across routes; text length cannot move search. */
-  .tb-breadcrumbs, .tb-return {
+  .tb-breadcrumbs,
+  .tb-return {
     flex: 0 0 clamp(260px, 22cqw, 280px);
     min-width: 0;
   }
@@ -631,7 +706,7 @@
   }
   .crumb-trail > [aria-current] {
     font-weight: 650;
-    letter-spacing: -.01em;
+    letter-spacing: -0.01em;
   }
   .tb-return {
     display: flex;
@@ -640,24 +715,85 @@
     white-space: nowrap;
     font-size: 13px;
   }
-  .create-menu{position:relative}
-  .create-menu :is(button,a){display:flex;align-items:center;gap:10px;min-height:44px;min-width:44px;border-radius:var(--radius-btn);font:600 14px/1.4 var(--font-sans)}
-  .create-trigger{justify-content:center;padding:0 16px;background:var(--color-text);color:var(--color-bg-0)}
-  .create-trigger:is(:hover,[aria-expanded=true]){background:var(--color-red);color:white}
-  .create-options{position:absolute;top:calc(100% + 6px);right:0;display:grid;min-width:220px;z-index:10;background:var(--color-bg-1);border:1px solid var(--color-border);border-radius:8px;box-shadow:var(--shadow-floating);padding:6px;max-height:calc(100dvh - 96px);overflow:auto;visibility:hidden;opacity:0;transform:translateY(-5px)}
-  .create-options.visible{visibility:visible;opacity:1;transform:none}
-  .create-options :is(a,button){padding-inline:12px;color:var(--color-text)}
-  .create-options :is(a,button):is(:hover,:focus-visible){background:var(--color-interaction-hover)}
-  .create-options :is(a,button):focus-visible{outline-offset:-2px}
-  @media(prefers-reduced-motion:no-preference){
-    .create-trigger,.create-trigger :global(svg){transition:background .16s,rotate .24s var(--ease-brand)}
-    .create-trigger[aria-expanded=true] :global(svg){rotate:45deg}
-    .create-options{transition:visibility .18s,opacity .18s,transform .2s var(--ease-brand)}
+  .create-menu {
+    position: relative;
+  }
+  .create-menu :is(button, a) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    min-width: 44px;
+    border-radius: var(--radius-btn);
+    font: 600 14px/1.4 var(--font-sans);
+  }
+  .create-trigger {
+    justify-content: center;
+    padding: 0 16px;
+    background: var(--color-text);
+    color: var(--color-bg-0);
+  }
+  .create-trigger:is(:hover, [aria-expanded='true']) {
+    background: var(--color-red);
+    color: white;
+  }
+  .create-options {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    display: grid;
+    min-width: 220px;
+    z-index: 10;
+    background: var(--color-bg-1);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-floating);
+    padding: 6px;
+    max-height: calc(100dvh - 96px);
+    overflow: auto;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  .create-options.visible {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+  .create-options :is(a, button) {
+    padding-inline: 12px;
+    color: var(--color-text);
+  }
+  .create-options :is(a, button):is(:hover, :focus-visible) {
+    background: var(--color-interaction-hover);
+  }
+  .create-options :is(a, button):focus-visible {
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .create-trigger,
+    .create-trigger :global(svg) {
+      transition:
+        background 0.16s,
+        rotate 0.24s var(--ease-brand);
+    }
+    .create-trigger[aria-expanded='true'] :global(svg) {
+      rotate: 45deg;
+    }
+    .create-options {
+      transition:
+        visibility 0.18s,
+        opacity 0.18s,
+        transform 0.2s var(--ease-brand);
+    }
   }
   .tb-theme :global(button.crm-round-icon),
   .tb-actions :global(.alert-anchor > button.crm-round-icon) {
     border-color: transparent;
-    transition: background-color var(--tb-feedback), color var(--tb-feedback), border-color var(--tb-feedback);
+    transition:
+      background-color var(--tb-feedback),
+      color var(--tb-feedback),
+      border-color var(--tb-feedback);
   }
   .tb-theme :global(button.crm-round-icon:hover),
   .tb-actions :global(.alert-anchor > button.crm-round-icon:is(:hover, [aria-expanded='true'])) {
@@ -689,13 +825,17 @@
     border-radius: 50%;
   }
   @container (max-width: 900px) {
-    .tb-return { flex: 1; }
+    .tb-return {
+      flex: 1;
+    }
     .tb-breadcrumbs,
     .tb-search-inline,
     .create-trigger span {
       display: none;
     }
-    .create-trigger{padding:0}
+    .create-trigger {
+      padding: 0;
+    }
     .tb-page-title {
       display: flex;
     }
@@ -751,9 +891,17 @@
   :global([data-theme='light']) .tb-icbtn:hover {
     background: rgba(0, 0, 0, 0.025);
   }
-  @media (max-width:360px) {
-    .topbar{padding-inline:8px}
-    .tb-normal,.tb-actions{gap:4px}
-    .tb-page-title span{font-size:14px;letter-spacing:-.025em}
+  @media (max-width: 360px) {
+    .topbar {
+      padding-inline: 8px;
+    }
+    .tb-normal,
+    .tb-actions {
+      gap: 4px;
+    }
+    .tb-page-title span {
+      font-size: 14px;
+      letter-spacing: -0.025em;
+    }
   }
 </style>

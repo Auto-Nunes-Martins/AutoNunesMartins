@@ -259,7 +259,7 @@
     gap: 8px;
     font-size: 15px;
     font-weight: 650;
-    color:var(--status-foreground);
+    color: var(--status-foreground);
     margin: 0 0 6px;
   }
   .account-danger-zone p {

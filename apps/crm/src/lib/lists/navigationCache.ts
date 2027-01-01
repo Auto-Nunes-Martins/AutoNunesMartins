@@ -50,7 +50,8 @@ export function createNavigationCache(limit = 30, maxAge = 30 * 60_000) {
     const saved = remember ? entries.get(key) : undefined;
     const cached = saved && Date.now() - saved.at < maxAge ? saved : undefined;
     const previous = remember && pendingGroup ? previousByGroup.get(pendingGroup) : undefined;
-    const pending = cached ?? (previous && Date.now() - previous.at < maxAge ? previous : undefined);
+    const pending =
+      cached ?? (previous && Date.now() - previous.at < maxAge ? previous : undefined);
     const initial: ListView<T> = {
       value: pending?.value as T | undefined,
       updatedAt: pending?.at,

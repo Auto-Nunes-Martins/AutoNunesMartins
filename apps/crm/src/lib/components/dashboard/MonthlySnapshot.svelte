@@ -21,15 +21,17 @@
   const shadeId = $props.id();
   const trend = $derived(salesChartGeometry(kpis.sparklines.faturacao));
   const maxSales = $derived(Math.max(1, ...kpis.sparklines.vendas));
-  const calendar = new Intl.DateTimeFormat('pt-PT',{month:'short',timeZone:'UTC'})
-  const start = $derived(new Date(month+'-01T00:00:00Z'))
-  const last = $derived(new Date(start.getTime()-86400000))
-  const previous = $derived('1–'+last.getUTCDate()+' '+calendar.format(last))
-  const elapsed=$derived.by(()=>{
-    const today = new Date()
-    if(today.toISOString().slice(0,7)!==month)return calendar.format(start)
-    return (today.getUTCDate()===1?'1':'1–'+today.getUTCDate())+' '+calendar.format(start)
-  })
+  const calendar = new Intl.DateTimeFormat('pt-PT', { month: 'short', timeZone: 'UTC' });
+  const start = $derived(new Date(month + '-01T00:00:00Z'));
+  const last = $derived(new Date(start.getTime() - 86400000));
+  const previous = $derived('1–' + last.getUTCDate() + ' ' + calendar.format(last));
+  const elapsed = $derived.by(() => {
+    const today = new Date();
+    if (today.toISOString().slice(0, 7) !== month) return calendar.format(start);
+    return (
+      (today.getUTCDate() === 1 ? '1' : '1–' + today.getUTCDate()) + ' ' + calendar.format(start)
+    );
+  });
 </script>
 
 <section class="snapshot" aria-label="Este mês e stock atual" class:nostock={stock === undefined}>
@@ -98,7 +100,6 @@
     <span>Margem <small>· {elapsed}</small></span>
     <div class="amount margin">
       <strong>{margin === null ? '—' : percentage.format(margin) + '%'}</strong>
-
     </div>
     <small class="context"
       >{previous} · {kpis.margemMedia.previous == null

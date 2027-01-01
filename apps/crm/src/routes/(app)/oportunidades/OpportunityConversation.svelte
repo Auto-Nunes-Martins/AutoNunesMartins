@@ -730,17 +730,31 @@
         {#if item.owner}<span>{item.owner.name}</span>{:else if open}<span>Sem responsável</span
           >{/if}
       </div>
-      {#if item.state==='WON'&&item.sale&&!item.sale.cancelledAt}
-        <a class="won" href={crmPath('/vendas/'+item.sale.id)}>
-          <strong>Venda registada</strong><span>Consultar entrega e recebimentos <ArrowUpRight size={15}/></span>
+      {#if item.state === 'WON' && item.sale && !item.sale.cancelledAt}
+        <a class="won" href={crmPath('/vendas/' + item.sale.id)}>
+          <strong>Venda registada</strong><span
+            >Consultar entrega e recebimentos <ArrowUpRight size={15} /></span
+          >
         </a>
       {:else if latest?.body && !latest.unavailable}
-        <a class="quote" href={detail+'&mensagem='+encodeURIComponent(latest.id)+'#history-title'} aria-label="Ler a conversa completa"
-           onclick={(event)=>{
-             if (!messages || !latest || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-             event.preventDefault();
-             void messages.showMessage(latest.id);
-           }}>
+        <a
+          class="quote"
+          href={detail + '&mensagem=' + encodeURIComponent(latest.id) + '#history-title'}
+          aria-label="Ler a conversa completa"
+          onclick={(event) => {
+            if (
+              !messages ||
+              !latest ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.altKey ||
+              event.shiftKey
+            )
+              return;
+            event.preventDefault();
+            void messages.showMessage(latest.id);
+          }}
+        >
           <span>{latest.body}</span><ArrowDown size={16} />
         </a>
       {/if}
@@ -778,15 +792,27 @@
       {/if}
 
       {#if task}
-        <div class="task-summary" class:archived={!open} class:urgent={item.overdue} bind:this={taskSummary} tabindex="-1">
+        <div
+          class="task-summary"
+          class:archived={!open}
+          class:urgent={item.overdue}
+          bind:this={taskSummary}
+          tabindex="-1"
+        >
           <div class="commitment">
-            {#if !open}<span class="closed-context">{task.status==='DONE'?'Histórico · Tarefa concluída':'Tarefa ainda aberta · Rever seguimento'}</span>{/if}
+            {#if !open}<span class="closed-context"
+                >{task.status === 'DONE'
+                  ? 'Histórico · Tarefa concluída'
+                  : 'Tarefa ainda aberta · Rever seguimento'}</span
+              >{/if}
             <strong>{task.title}</strong>
             <span>
-              {#if task.status==='DONE'}{open?'Concluída':'Histórico'}
+              {#if task.status === 'DONE'}{open ? 'Concluída' : 'Histórico'}
               {:else if item.overdue}<span class="overdue">Em atraso</span>
               {:else if item.dueToday}Hoje{:else if !task.dueDate}Sem prazo{/if}
-              {#if task.dueDate && !item.dueToday && task.status!=='DONE'}{item.overdue ? ' · ' : 'Prazo · '}{calendar.format(new Date(task.dueDate))}{/if}
+              {#if task.dueDate && !item.dueToday && task.status !== 'DONE'}{item.overdue
+                  ? ' · '
+                  : 'Prazo · '}{calendar.format(new Date(task.dueDate))}{/if}
               {#if task.assignee}
                 · {task.assignee.name}{/if}
             </span>
@@ -1121,7 +1147,15 @@
       {/if}
       <OpportunityMessages
         bind:this={messages}
-        previewed={open && emails.length===1 && latest?.body && !latest.unavailable && !latest.attachments?.length && !history.conversa && !olderHistory ? latest.id : undefined}
+        previewed={open &&
+        emails.length === 1 &&
+        latest?.body &&
+        !latest.unavailable &&
+        !latest.attachments?.length &&
+        !history.conversa &&
+        !olderHistory
+          ? latest.id
+          : undefined}
         entries={emails}
         recentOnly={!!options.email.inbox}
         buyer={item.buyerName}
@@ -2157,7 +2191,8 @@
   }
 
   .heading .summary h2 {
-    width:fit-content;max-width:100%;
+    width: fit-content;
+    max-width: 100%;
     font-size: clamp(26px, 6.45cqi, 40px);
     letter-spacing: -0.032em;
   }
@@ -2433,27 +2468,61 @@
   }
   @container detail (max-width:510px) {
     .action-bar:has(.headline-actions > :global(.crm-action:nth-child(2))) {
-      display:grid;
-      grid-template-columns:repeat(2,minmax(0,1fr));
-      gap:4px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
     }
-    .headline-actions {display:contents}
-    .manual > :global(.disclosure-body) { grid-column:1/-1 }
+    .headline-actions {
+      display: contents;
+    }
+    .manual > :global(.disclosure-body) {
+      grid-column: 1/-1;
+    }
     .action-bar:has(.headline-actions > :global(.crm-action:nth-child(2))) :global(.crm-action),
-    .action-bar:has(.headline-actions > :global(.crm-action:nth-child(2))) .manual > :global(button) {
-      width:100%;
-      justify-content:center;
-      min-height:44px;
+    .action-bar:has(.headline-actions > :global(.crm-action:nth-child(2)))
+      .manual
+      > :global(button) {
+      width: 100%;
+      justify-content: center;
+      min-height: 44px;
     }
   }
   @container detail (max-width:344px) {
-    .action-bar:has(.headline-actions > :global(.crm-action:nth-child(2))) .manual > :global(button .short-label) {display:inline}
+    .action-bar:has(.headline-actions > :global(.crm-action:nth-child(2)))
+      .manual
+      > :global(button .short-label) {
+      display: inline;
+    }
   }
-  .won{display:grid;gap:4px;padding-block:10px;font:550 14px/1.35 var(--font-sans)}
-  .won strong{color:var(--color-success);font-size:18px}
-  .won span{display:flex;align-items:center;gap:6px}
-  .won:hover span{text-decoration:underline;text-underline-offset:3px}
-  .heading .task-summary.archived{background:none;border-top:1px solid var(--color-border);padding:10px 0}
-  .heading .task-summary.archived strong{font:500 14px/1.4 var(--font-sans)}
-  .archived .closed-context{font-weight:600;color:var(--color-text-muted)}
+  .won {
+    display: grid;
+    gap: 4px;
+    padding-block: 10px;
+    font: 550 14px/1.35 var(--font-sans);
+  }
+  .won strong {
+    color: var(--color-success);
+    font-size: 18px;
+  }
+  .won span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .won:hover span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .heading .task-summary.archived {
+    background: none;
+    border-top: 1px solid var(--color-border);
+    padding: 10px 0;
+  }
+  .heading .task-summary.archived strong {
+    font: 500 14px/1.4 var(--font-sans);
+  }
+  .archived .closed-context {
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
 </style>

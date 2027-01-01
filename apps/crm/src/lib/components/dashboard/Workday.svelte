@@ -167,7 +167,11 @@
       <a class="heading" href={crmPath('/tarefas')}>Outras tarefas<CalendarCheck size={18} /></a>
       {#each agenda.slice(0, 3) as row}
         <a class="delivery" href={crmPath('/tarefas/' + row.id + '/editar')}
-          ><strong>{row.opportunity && row.opportunity.state!=='OPEN'?'Rever tarefa · ':''}{row.title}</strong>
+          ><strong
+            >{row.opportunity && row.opportunity.state !== 'OPEN'
+              ? 'Rever tarefa · '
+              : ''}{row.title}</strong
+          >
           <p>{row.dueDate ? 'Prazo · ' + date.format(new Date(row.dueDate)) : 'Sem prazo'}</p></a
         >
       {:else}<a class="line" href={crmPath('/tarefas/nova')}>Criar tarefa<ArrowRight size={16} /></a

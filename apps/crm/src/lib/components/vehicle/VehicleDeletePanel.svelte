@@ -25,7 +25,11 @@
 
 <section class="vehicle-deletion status-surface" data-tone="danger" aria-label="Eliminar viatura">
   <div>
-    <h2><TriangleAlert size={16} aria-hidden="true" />{draftOnly ? 'Eliminar rascunho' : 'Eliminar viatura'}</h2>
+    <h2>
+      <TriangleAlert size={16} aria-hidden="true" />{draftOnly
+        ? 'Eliminar rascunho'
+        : 'Eliminar viatura'}
+    </h2>
     <p>
       {blocked
         ? 'A eliminação está indisponível enquanto existir uma venda associada.'

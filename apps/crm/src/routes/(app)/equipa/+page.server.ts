@@ -19,13 +19,16 @@ type Member = {
 export const load: PageServerLoad = async (event) => {
   await event.parent();
   try {
-    const [team,policy]=await Promise.all([
-      apiJson<{items: Member[]}>(event,'/api/team'),
-      apiJson<{items: {role:Role;access:RoleAccess}[]}>(event,'/api/team/policies')
-        .then(result=>result.items.find(p=>p.role==='MANAGER')?.access??null)
-        .catch((err)=>{if(err instanceof ApiError && (err.status===401||err.status===403)) throw err;return null})
-    ])
-    return {...team,policy};
+    const [team, policy] = await Promise.all([
+      apiJson<{ items: Member[] }>(event, '/api/team'),
+      apiJson<{ items: { role: Role; access: RoleAccess }[] }>(event, '/api/team/policies')
+        .then((result) => result.items.find((p) => p.role === 'MANAGER')?.access ?? null)
+        .catch((err) => {
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) throw err;
+          return null;
+        }),
+    ]);
+    return { ...team, policy };
   } catch (err) {
     if (err instanceof ApiError) error(err.status, apiErrorMessage(err.status));
     throw err;
@@ -33,15 +36,22 @@ export const load: PageServerLoad = async (event) => {
 };
 
 export const actions: Actions = {
-  remove: async event => {
+  remove: async (event) => {
     const data = await event.request.formData();
     const id = String(data.get('id') ?? '');
     try {
-      await apiJson(event, '/api/team/accounts/members/'+encodeURIComponent(id)+'/remove',{method:'POST',body:JSON.stringify({email:data.get('email')})});
-      return {removed:true,id,message:'Conta eliminada. O histórico está em Desativados.'};
-    } catch(err) {
+      await apiJson(event, '/api/team/accounts/members/' + encodeURIComponent(id) + '/remove', {
+        method: 'POST',
+        body: JSON.stringify({ email: data.get('email') }),
+      });
+      return { removed: true, id, message: 'Conta eliminada. O histórico está em Desativados.' };
+    } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      return fail(err.status,{id,message:(err.body as {error?:string})?.error ?? 'Não foi possível confirmar a eliminação.'});
+      return fail(err.status, {
+        id,
+        message:
+          (err.body as { error?: string })?.error ?? 'Não foi possível confirmar a eliminação.',
+      });
     }
   },
   role: async (event) => {

@@ -98,7 +98,7 @@ export interface StockAgedRow {
 }
 
 export interface TodayTaskRow {
-  opportunity?:{id:string;state:string}|null;
+  opportunity?: { id: string; state: string } | null;
   id: string;
   title: string;
   priority: string;
@@ -566,10 +566,10 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
     },
     // Over-fetch then sort in-memory: status enum doesn't have a natural order
     // suitable for "in-progress first" in Prisma; doing it client-side is cheap.
-    orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }, {id:'asc'}],
+    orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }, { id: 'asc' }],
     take: 30,
     include: {
-      opportunity:{select:{id:true,state:true}},
+      opportunity: { select: { id: true, state: true } },
       assignee: { select: { id: true, name: true } },
       vehicle: { select: { brand: true, model: true } },
     },
@@ -602,7 +602,7 @@ export async function loadTodayTasks(actorId: string): Promise<TodayTaskRow[]> {
   return top.map((t) => ({
     id: t.id,
     title: t.title,
-    opportunity:t.opportunity,
+    opportunity: t.opportunity,
     priority: t.priority,
     status: t.status,
     dueDate: t.dueDate?.toISOString() ?? null,

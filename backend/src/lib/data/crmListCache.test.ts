@@ -30,7 +30,14 @@ it('invalidates real PostgreSQL row versions on insert, edit, sale and deletion 
     const oldCustomers = await revision('customers');
     await db.exec(`INSERT INTO "Sale" VALUES ('fake-sale')`);
     expect(await revision('customers')).not.toBe(oldCustomers);
-    for (const table of ['VehicleExpense', 'TradeIn', 'SaleReceipt','SaleInvoice','Opportunity','OpportunityEvent']) {
+    for (const table of [
+      'VehicleExpense',
+      'TradeIn',
+      'SaleReceipt',
+      'SaleInvoice',
+      'Opportunity',
+      'OpportunityEvent',
+    ]) {
       const before = await revision('sales');
       await db.exec(`INSERT INTO "${table}" VALUES ('fake-related-row')`);
       expect(await revision('sales')).not.toBe(before);

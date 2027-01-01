@@ -30,18 +30,40 @@
   import type { DashboardHighlight,StockAgedRow } from '$lib/server/dashboard';
   import { formatEUR, formatKm } from '$lib/utils/format';
   import type { LayoutId } from './layouts';
-  let { highlights, selectedId=$bindable(), unavailable=false,refreshing=false,onRefresh,ages=[],canManage = false, view = 'original' }: { highlights: DashboardHighlight[];selectedId?:string;unavailable?:boolean;refreshing?:boolean;onRefresh?:()=>void;ages?:StockAgedRow[]; canManage?: boolean; view?: LayoutId } =
-    $props();
+  let {
+    highlights,
+    selectedId = $bindable(),
+    unavailable = false,
+    refreshing = false,
+    onRefresh,
+    ages = [],
+    canManage = false,
+    view = 'original',
+  }: {
+    highlights: DashboardHighlight[];
+    selectedId?: string;
+    unavailable?: boolean;
+    refreshing?: boolean;
+    onRefresh?: () => void;
+    ages?: StockAgedRow[];
+    canManage?: boolean;
+    view?: LayoutId;
+  } = $props();
   let backdrops = $state<Record<string, string>>({});
-  const index=$derived(Math.max(0,highlights.findIndex(r=>r.id===selectedId)));
-  const detailsId=$props.id();
-  let exploring=$state(false);
-  let visited=$state(false);
-  let originY:number|undefined;
-  async function exploreAlbum(next:boolean){
-    playing=false;
-    if(next)visited=true;
-    exploring=next;
+  const index = $derived(
+    Math.max(
+      0,
+      highlights.findIndex((r) => r.id === selectedId),
+    ),
+  );
+  const detailsId = $props.id();
+  let exploring = $state(false);
+  let visited = $state(false);
+  let originY: number | undefined;
+  async function exploreAlbum(next: boolean) {
+    playing = false;
+    if (next) visited = true;
+    exploring = next;
     await tick();
     if(!room?.isConnected || exploring!==next)return;
     const target=room.querySelector<HTMLElement>(next?'.inspection .return':'.explore');

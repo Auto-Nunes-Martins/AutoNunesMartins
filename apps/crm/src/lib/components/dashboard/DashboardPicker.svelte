@@ -85,13 +85,25 @@
 
 <div class="chooser" bind:this={holder}>
   <button
-    type="button" class="trigger" class:changed={value !== 'original'}
-    aria-haspopup="menu" aria-expanded={open} aria-controls={id}
-    aria-label={'Escolher dashboard · '+ active.name} title={'Escolher dashboard · ' + active.name}
-    onclick={() => open ? close() : show()} onkeydown={(e) => {if(!open)keydown(e)}} bind:this={trigger}>
-    <PanelsTopLeft size={17} strokeWidth={1.7} aria-hidden="true"/>
-    <span>{#key value}<b>{value==='original'?'Vista':active.name}</b>{/key}</span>
-    <ChevronDown size={14} aria-hidden="true"/>
+    type="button"
+    class="trigger"
+    class:changed={value !== 'original'}
+    aria-haspopup="menu"
+    aria-expanded={open}
+    aria-controls={id}
+    aria-label={'Escolher dashboard · ' + active.name}
+    title={'Escolher dashboard · ' + active.name}
+    onclick={() => (open ? close() : show())}
+    onkeydown={(e) => {
+      if (!open) keydown(e);
+    }}
+    bind:this={trigger}
+  >
+    <PanelsTopLeft size={17} strokeWidth={1.7} aria-hidden="true" />
+    <span
+      >{#key value}<b>{value === 'original' ? 'Vista' : active.name}</b>{/key}</span
+    >
+    <ChevronDown size={14} aria-hidden="true" />
   </button>
   <div {id} class="choices" class:open bind:this={menu} role="menu" aria-label="Versões da dashboard" aria-hidden={!open} inert={!open}>
     <div class="title">Escolher dashboard <span>{layouts.indexOf(active)+1} / {layouts.length}</span></div>
