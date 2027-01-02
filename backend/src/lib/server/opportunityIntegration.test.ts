@@ -1033,6 +1033,60 @@ describe.skipIf(!dbUrl)('commercial enquiries across HTTP and PostgreSQL', () =>
     });
     expect(await get('/api/sales?origin=WALK_IN')).toMatchObject({ total: 0 });
   });
+  it('counts outstanding deliveries beyond the first four, without sharing the total with a seller', async () => {
+    const path = '/api/dashboard/workday';
+    type Day = {
+      deliveryCount: number;
+      deliveries: { id: string; deliveryStatus: string; remaining: number | null }[];
+    };
+    const before = await get<Day>(path);
+    const actor = await prisma.user.findUniqueOrThrow({ where: { clerkId: alice } });
+    const models = ['A', 'B', 'C', 'D', 'E', 'Concluída', 'Anulada'];
+    const scheduled: string[] = [];
+    for (const [index, model] of models.entries()) {
+      const delivered = index === 5;
+      const cancelled = index === 6;
+      const v = await prisma.vehicle.create({
+        data: {
+          brand: 'Marca ' + suffix,
+          model,
+          year: 2020,
+          fuel: 'DIESEL',
+          status: delivered ? 'DELIVERED' : cancelled ? 'AVAILABLE' : 'SOLD',
+          purchasePrice: 10000,
+          acquisitionDate: new Date('2020-01-01'),
+        },
+      });
+      const sale = await prisma.sale.create({
+        data: {
+          vehicleId: cancelled ? null : v.id,
+          originalVehicleId: v.id,
+          customerId: buyerId,
+          salePrice: 13500,
+          vatAmount: 0,
+          realProfit: 3500,
+          saleDate: new Date('2020-06-01'),
+          deliveryStatus: delivered ? 'DELIVERED' : 'SCHEDULED',
+          deliveryDate: new Date(Date.UTC(2020, 5, index + 1)),
+          cancelledAt: cancelled ? new Date() : null,
+          ...(cancelled && { cancelledBy: actor.id, cancellationReason: 'Exemplo anulado' }),
+        },
+      });
+      if (!delivered && !cancelled) scheduled.push(sale.id);
+    }
+    const day = await get<Day>(path);
+    expect(day.deliveryCount).toBe(before.deliveryCount + 5);
+    expect(day.deliveries.map((s) => s.id)).toEqual(scheduled.slice(0, 4));
+    expect(
+      day.deliveries.every((s) => s.deliveryStatus === 'SCHEDULED' && s.remaining === null),
+    ).toBe(true);
+    const personal = await call(path, 'GET', undefined, bruno);
+    expect(personal.status).toBe(200);
+    const data = await personal.json();
+    expect(data).not.toHaveProperty('deliveries');
+    expect(data).not.toHaveProperty('deliveryCount');
+  });
+
   it('ranks an old actionable commitment before pagination, keeps dates private and handles one concurrent resolution', async () => {
     const actor = await prisma.user.findUniqueOrThrow({ where: { clerkId: alice } });
     const task = await prisma.task.create({
