@@ -211,7 +211,12 @@ export async function intakeJourney({ p, go, shot, button }) {
   await expect(p.locator('.appointment').last()).toContainText('A seguir');
   await at('21:00');
   await expect(p.locator('.brief .appointment.passed')).toHaveCount(3);
-  await expect(p.locator('.brief .agenda h2')).toContainText('Por recuperar');
+  // The agenda also contains the separate “Próximas entregas” section.
+  await expect(
+    p
+      .locator('.brief .agenda')
+      .getByRole('heading', { name: 'Por recuperar', level: 2, exact: true }),
+  ).toBeVisible();
   await shot('noite');
   await focus.click();
   await expect(card).toContainText(person);
