@@ -2,7 +2,6 @@
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as httpServer } from 'node:http';
@@ -17,11 +16,6 @@ before(async () => {
   console.log('REVIEW CAPTURES ' + directory);
   const write = (name, value) => writeFile(path.join(directory, name), value);
   await write('package.json', '{"type":"module"}');
-  for (const [file, name] of [['src/routes/(app)/guia/+page.svelte', 'GuideBefore.svelte']])
-    await write(
-      name,
-      execFileSync('git', ['show', 'HEAD:apps/crm/' + file], { cwd: root, encoding: 'utf8' }),
-    );
   await write('styles.css', '@import "../../src/app.css";\n@source "../../src";');
   await write('paths.js', "export const base='';");
   await write('environment.js', 'export const browser=true; export const dev=true;');
@@ -29,6 +23,10 @@ before(async () => {
   await write(
     'public.js',
     "export const PUBLIC_BACKEND_URL=location.origin;export const PUBLIC_WEBSITE_URL='https://website.example.test';",
+  );
+  await write(
+    'state.js',
+    "export const page={url:new URL(typeof window==='undefined'?'http://fixture/dashboard':location.href),data:{access:{editCatalog:true}}};export const navigating={to:null,from:null};",
   );
   await write(
     'stores.js',
@@ -43,19 +41,19 @@ before(async () => {
     `<script>
     import {onMount,tick} from 'svelte';import {writable} from 'svelte/store';
     import Hero from '$lib/components/dashboard/FeaturedVehicleHero.svelte';
-    import Guide from '$guide';import GuideBefore from './GuideBefore.svelte';import Clients from '$clients';
+    import Guide from '$guide';import Clients from '$clients';
     let mode=new URL(location.href).searchParams.get('mode')||'hero';let scenario=$state('normal');
     const item=(index=0)=>({id:'c00000000000000000000000'+index,licensePlate:'AA-00-AA',photoIndex:0,vehicle:{brand:'Dacia',model:index?'Jogger Extreme 1.0 TCe ECO-G 7 lugares edição de demonstração com equipamento adicional':'Jogger',year:2022,fuel:index?'HYBRID':'GASOLINE',mileage:42000,price:index?null:'23900',availability:index?'RESERVED':'AVAILABLE',slug:index?null:'dacia-jogger-aaaaaaaaaaaa',description:'Revisão e manutenção confirmadas. Viatura de demonstração com histórico e equipamento registados.',photos:[index?'/portrait.svg':'/demo.jpg'],galleryFraming:[{desktop:{x:50,y:65},mobile:{x:50,y:60}}]}});
     const highlights=$derived(scenario==='empty'?[]:scenario==='single'?[item()]:scenario==='missing'?[{...item(),vehicle:{...item().vehicle,photos:['/missing.jpg']}}]:[item(),item(1)]);
     const list={items:[],total:0,page:1,pageSize:25,totalPages:0};const clientData={filters:{q:''},list:Promise.resolve(list),listView:writable({value:list,updating:false})};
     onMount(()=>{window.fixtureSet=async value=>{scenario=value;await tick();};window.fixtureReady=true;});
   </script><main class="fixture-content">
-    {#if mode==='guide'}<Guide/>{:else if mode==='guide-before'}<GuideBefore/>{:else if mode==='clients'}<Clients data={clientData}/>{:else}<Hero {highlights} canManage/>{/if}
-  </main><style>.fixture-content{margin-left:240px;padding:24px;min-width:0;max-width:1768px}@media(max-width:767px){.fixture-content{margin-left:0;padding:16px}}</style>`,
+    {#if mode==='guide'}<Guide/>{:else if mode==='clients'}<Clients data={clientData}/>{:else}<Hero {highlights} canManage/>{/if}
+  </main><style>.fixture-content{box-sizing:border-box;padding:24px;min-width:0;margin-inline:auto;max-width:1768px}@media(max-width:767px){.fixture-content{margin-left:0;padding:16px}}</style>`,
   );
   await write(
     'client.js',
-    "import './styles.css';import{mount}from'svelte';import App from'./App.svelte';mount(App,{target:document.querySelector('main')});",
+    "import './styles.css';import '../../test/fixtures/brand.ts';import{mount}from'svelte';import App from'./App.svelte';mount(App,{target:document.querySelector('main')});",
   );
   const demo = await readFile(
     path.resolve(root, '../../.cache/demo-cover-sources/dacia.jpg'),
@@ -108,6 +106,7 @@ before(async () => {
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
         { find: '$app/environment', replacement: path.join(directory, 'environment.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
+        { find: '$app/state', replacement: path.join(directory, 'state.js') },
         { find: '$app/stores', replacement: path.join(directory, 'stores.js') },
         { find: '$env/static/public', replacement: path.join(directory, 'public.js') },
         { find: '$lib', replacement: path.join(root, 'src/lib') },
@@ -160,35 +159,56 @@ test(
             assert.ok(
               await photo.evaluate((el) => {
                 const img = el.querySelector('img.is-active');
-                const a = img.getBoundingClientRect(),
-                  b = el.getBoundingClientRect();
+                const a = img.getBoundingClientRect();
+                const b = el.getBoundingClientRect();
+                // The chosen crop has to remain intact in wide and tall frames alike.
+                const clip = getComputedStyle(img)
+                  .clipPath.match(/-?[\d.]+(?=px)/g)
+                  ?.map(Number) ?? [0];
+                const [top, right = top, bottom = top, left = right] = clip;
+                const crop = {
+                  x: a.x + left,
+                  y: a.y + top,
+                  right: a.right - right,
+                  bottom: a.bottom - bottom,
+                };
+                const fullWidth = Math.abs(crop.x - b.x) < 1 && Math.abs(crop.right - b.right) < 1;
+                const fullHeight =
+                  Math.abs(crop.y - b.y) < 1 && Math.abs(crop.bottom - b.bottom) < 1;
+                const contained =
+                  crop.x >= b.x - 1 &&
+                  crop.right <= b.right + 1 &&
+                  crop.y >= b.y - 1 &&
+                  crop.bottom <= b.bottom + 1;
                 return (
                   Math.abs(a.width / a.height - img.naturalWidth / img.naturalHeight) < 0.01 &&
-                  ((a.left <= b.left + 1 &&
-                    a.right >= b.right - 1 &&
-                    a.top <= b.top + 1 &&
-                    a.bottom >= b.bottom - 1) ||
-                    (el.dataset.dashboardFit === 'safe' &&
-                      Math.abs(a.width - b.width) <= 1 &&
-                      getComputedStyle(el, '::before').backgroundImage !== 'none'))
+                  contained &&
+                  (fullWidth || fullHeight) &&
+                  (el.dataset.dashboardFit === 'safe'
+                    ? getComputedStyle(el, '::before').backgroundImage !== 'none'
+                    : fullWidth && fullHeight)
                 );
               }),
             );
           };
           await checkFit();
           await expect(title).toContainText('Jogger');
-          if (width === 1440 && theme === 'dark' && await page.evaluate(()=>document.fullscreenEnabled)) {
-            await carousel.getByRole('button',{name:'Ver montra em ecrã inteiro'}).click();
-            await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);
+          if (
+            width === 1440 &&
+            theme === 'dark' &&
+            (await page.evaluate(() => document.fullscreenEnabled))
+          ) {
+            await carousel.getByRole('button', { name: 'Ver montra em ecrã inteiro' }).click();
+            await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
             await page.keyboard.press('ArrowRight');
             await expect(title).toContainText('Extreme');
             await page.keyboard.press('ArrowLeft');
-            await expect(title).toHaveText('DaciaJogger');
-            await carousel.getByRole('button',{name:'Sair do ecrã inteiro'}).click();
-            await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(false);
+            await expect(title).toHaveText('Dacia Jogger');
+            await carousel.getByRole('button', { name: 'Sair do ecrã inteiro' }).click();
+            await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
           }
           await expect(carousel.locator('.vehicle-plate')).toContainText('AA-00-AA');
-          await expect(carousel.getByRole('link', { name: 'Ver ficha pública' })).toHaveAttribute(
+          await expect(carousel.getByRole('link', { name: 'Ver no site' })).toHaveAttribute(
             'target',
             '_blank',
           );
@@ -204,15 +224,17 @@ test(
           });
           const frame = await photo.boundingBox();
           const control = await next.boundingBox();
-          await carousel.getByRole('button',{name:'Reproduzir destaques'}).click();
-          await expect(carousel.getByRole('button',{name:'Pausar apresentação'})).toBeVisible();
+          await carousel.getByRole('button', { name: 'Reproduzir destaques' }).click();
+          await expect(carousel.getByRole('button', { name: 'Pausar apresentação' })).toBeVisible();
           await next.click();
-          await expect(carousel.getByRole('button',{name:'Reproduzir destaques'})).toBeVisible();
+          await expect(
+            carousel.getByRole('button', { name: 'Reproduzir destaques' }),
+          ).toBeVisible();
           await page.waitForTimeout(100);
           assert.deepEqual(await next.boundingBox(), control);
           await checkFit();
           await expect(title).toContainText('edição de demonstração');
-          await expect(carousel.getByRole('link', { name: 'Ver ficha pública' })).toHaveCount(0);
+          await expect(carousel.getByRole('link', { name: 'Ver no site' })).toHaveCount(0);
           await expect(
             carousel.getByRole('link', { name: 'Ver ficha', exact: true }),
           ).toHaveAttribute('href', '/viaturas/c000000000000000000000001');
@@ -223,18 +245,19 @@ test(
             path: path.join(directory, theme + '-' + width + '-long.png'),
           });
           await carousel.getByRole('button', { name: 'Destaque anterior' }).press('Enter');
-          await expect(title).toHaveText('DaciaJogger');
+          await expect(title).toHaveText('Dacia Jogger');
           await next.click();
-          const first = carousel.getByRole('button', { name: 'Mostrar Dacia Jogger', exact: true });
+          const strip = page.getByRole('group', { name: 'Escolher viatura' });
+          const first = strip.getByRole('button', { name: 'Mostrar Dacia Jogger', exact: true });
           await first.click();
-          await expect(title).toHaveText('DaciaJogger');
+          await expect(title).toHaveText('Dacia Jogger');
           await first.press('End');
-          const last = carousel.locator('.previews button').last();
+          const last = strip.getByRole('button').last();
           await expect(last).toBeFocused();
           await expect(last).toHaveAttribute('aria-pressed', 'true');
           await last.press('ArrowRight');
           await expect(first).toBeFocused();
-          await expect(title).toHaveText('DaciaJogger');
+          await expect(title).toHaveText('Dacia Jogger');
           for (const scenario of ['single', 'missing', 'empty']) {
             await page.evaluate((v) => window.fixtureSet(v), scenario);
             if (scenario === 'single') await expect(next).toHaveCount(0);
@@ -254,28 +277,29 @@ test(
   },
 );
 test(
-  'guide shares the Clients frame and remains readable in both themes and widths',
+  'guide shares the Clients centreline and remains readable in both themes and widths',
   { timeout: 90000 },
   async () => {
     for (const width of [1920, 1366, 768, 390])
       for (const theme of ['dark', 'light']) {
         const { context, page, errors } = await open(width, theme, 'clients');
         try {
-          const clients = await page.locator('.list-frame').boundingBox();
-          await page.goto(origin + '/?mode=guide-before');
-          await page.waitForFunction(() => window.fixtureReady);
-          await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-          await page
-            .locator('.flow-guide')
-            .screenshot({ path: path.join(directory, theme + '-' + width + '-guide-before.png') });
+          const clients = await page.locator('.directory').boundingBox();
           await page.goto(origin + '/?mode=guide');
           await page.waitForFunction(() => window.fixtureReady);
           await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-          const guide = await page.locator('.flow-guide').boundingBox();
-          assert.equal(guide.x, clients.x);
-          assert.equal(guide.width, clients.width);
-          assert.equal(await page.locator('.guide-stage').count(), 4);
-          await expect(page.getByRole('link', { name: 'Abrir vendas' })).toHaveAttribute(
+          const guide = await page.locator('.guide').boundingBox();
+          assert.ok(Math.abs(guide.x + guide.width / 2 - (clients.x + clients.width / 2)) < 1);
+          assert.ok(guide.width <= clients.width + 1);
+          await expect(
+            page.getByRole('list', { name: 'Passos no CRM' }).getByRole('listitem'),
+          ).toHaveCount(4);
+          const due = page.getByRole('link', { name: 'Vendas por receber' });
+          await expect(due).toHaveAttribute('href', '/vendas?balance=DUE');
+          await expect(
+            page.getByRole('link', { name: 'Rever saldos por confirmar' }),
+          ).toHaveAttribute('href', '/vendas?balance=UNVERIFIED');
+          await expect(page.getByRole('link', { name: 'Vendas', exact: true })).toHaveAttribute(
             'href',
             '/vendas',
           );
@@ -284,7 +308,7 @@ test(
             false,
           );
           await page
-            .locator('.flow-guide')
+            .locator('.guide')
             .screenshot({ path: path.join(directory, theme + '-' + width + '-guide-after.png') });
           assert.deepEqual(errors, []);
           console.log(JSON.stringify({ width, theme, clients, guide }));

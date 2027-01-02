@@ -72,8 +72,8 @@ describe('Oportunidades', () => {
     expect(initials(row.buyerName)).toBe('JC');
     expect(initials('  Álvaro  ')).toBe('Á');
     expect(stageLabel({ ...row, state: 'VOID' })).toBe('Venda sem efeito');
-    expect(stageLabel({ ...row, state: 'WON' })).toBe('Ganha');
-    expect(stageLabel({ ...row, state: 'LOST' })).toBe('Perdida');
+    expect(stageLabel({ ...row, state: 'WON' })).toBe('Ganho');
+    expect(stageLabel({ ...row, state: 'LOST' })).toBe('Perdido');
     expect(stageLabel(row)).toBe('Contacto');
   });
 });

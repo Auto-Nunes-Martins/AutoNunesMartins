@@ -152,11 +152,33 @@ export function performanceFor(data: DashboardPayload, period: Period) {
         title: monthLabel(row.key, true),
         ...totals([row]),
       }));
+  // A full earlier month is not a like-for-like growth baseline while the
+  // last month is still in progress. Keep both series available for inspection.
+  const asOf = analytics?.asOf;
+  const partial =
+    asOf?.startsWith(last + '-') && Number(asOf.slice(-2)) < daysIn(last)
+      ? Number(asOf.slice(-2)) + ' ' + monthLabel(last, true)
+      : null;
+  const taxReview = chart.taxReview?.slice(stop - length, stop);
   return {
     period,
+    partial,
+    taxReview:
+      taxReview?.length === rows.length && taxReview.every(Number.isFinite)
+        ? taxReview.reduce((total, count) => total + count, 0)
+        : null,
     daily,
     series,
     label: rangeLabel(rows),
+    span: partial
+      ? (first === last
+          ? 'Até '
+          : monthLabel(first, first.slice(0, 4) !== last.slice(0, 4)).replaceAll(' ', '\u00a0') +
+            ' a ') + partial.replaceAll(' ', '\u00a0')
+      : rangeLabel(rows)
+          .split(' – ')
+          .map((s) => s.replaceAll(' ', '\u00a0'))
+          .join(' – '),
     current: totals(rows),
     previous: before.length ? totals(before) : null,
     previousLabel: before.length ? rangeLabel(before) : '',
@@ -166,3 +188,19 @@ export function performanceFor(data: DashboardPayload, period: Period) {
   };
 }
 export type Performance = ReturnType<typeof performanceFor>;
+
+/** When no date has been chosen, lead with the last movement of this measure.
+ * An explicit date (including zero activity) always wins. */
+export function readingIndex(
+  report: Pick<Performance, 'series' | 'daily'>,
+  metric: Metric,
+  selected: string,
+) {
+  const { series, daily } = report;
+  const picked = series.findIndex((row) => row.key === selected);
+  if (picked >= 0) return picked;
+  if (daily) {
+    for (let i = series.length - 1; i >= 0; i--) if (series[i]![metric] !== 0) return i;
+  }
+  return series.length - 1;
+}

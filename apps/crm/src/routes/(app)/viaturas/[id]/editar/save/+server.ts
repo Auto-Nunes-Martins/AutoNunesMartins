@@ -5,7 +5,7 @@ import { vehiclesApi } from '$lib/server/vehicles';
 
 export const GET: RequestHandler = async (event) => {
   try {
-    const vehicle = await vehiclesApi.get(event, event.params.id);
+    const vehicle = await vehiclesApi.get(event, event.params.id, true);
     const { photos: signedPhotos } = await vehiclesApi.signedPhotos(event, event.params.id);
     return json({ vehicle, signedPhotos }, { headers: { 'cache-control': 'private, no-store' } });
   } catch (error) {

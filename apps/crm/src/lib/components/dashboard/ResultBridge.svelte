@@ -1,6 +1,6 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
-  import { ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-svelte';
+  import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-svelte';
   import { bucketQuery, chartMoney, resultBridge, type Performance } from './performance';
   import Amount from '../sale/SaleSummaryAmount.svelte';
   let {
@@ -17,15 +17,15 @@
   const shape = $derived(resultBridge(point.profit, point.result));
   const idle = $derived(!point.profit && !point.expenses);
   const fields = $derived([
-    { name: 'Lucro', value: point.profit },
-    { name: 'Despesas', value: point.expenses },
+    { name: 'Lucro das vendas', value: point.profit },
+    { name: 'Despesas gerais', value: point.expenses },
     { name: 'Resultado', value: point.result },
   ]);
 </script>
 
 <section class="bridge" aria-label="Resultado de {point.title}">
   <header>
-    <h3>Resultado do {report.daily ? 'dia' : 'mês'}</h3>
+    <h3>Resultado <span>do {report.daily ? 'dia' : 'mês'}</span></h3>
     <div class="date">
       <button
         aria-label="Ponto anterior"
@@ -40,6 +40,9 @@
       >
     </div>
   </header>
+  {#if !report.daily && report.partial && position === report.series.length - 1}
+    <span class="asof">Mês em curso · {report.partial}</span>
+  {/if}
   <div class="steps" data-draw aria-hidden="true">
     <i class="zero" style:bottom={shape.zero + '%'}></i>
     {#each shape.bars as bar, i}
@@ -57,7 +60,11 @@
     {/each}
     {#if idle}<p>Sem lucro ou despesas</p>{/if}
   </div>
-  <dl aria-live="polite" aria-atomic="true">
+  <dl
+    class:wide={fields.some((field) => chartMoney(field.value).length > 12)}
+    aria-live="polite"
+    aria-atomic="true"
+  >
     {#each fields as item}
       <div>
         <dt>{item.name}</dt>
@@ -67,16 +74,16 @@
   </dl>
   <div class="links">
     <a
-      href={crmPath('/vendas' + bucketQuery(point.key))}
+      href={crmPath('/vendas' + bucketQuery(point.key) + '&vista=analise')}
       aria-label={'Ver vendas de ' + point.title}
       >{point.count}
       {point.count === 1 ? 'venda' : 'vendas'}
-      <ArrowUpRight size={14} aria-hidden="true" /></a
+      <ArrowRight size={14} aria-hidden="true" /></a
     >
     <a
       href={crmPath('/financeiro' + bucketQuery(point.key))}
       aria-label={'Ver despesas de ' + point.title}
-      >Ver despesas <ArrowUpRight size={14} aria-hidden="true" /></a
+      >Ver despesas <ArrowRight size={14} aria-hidden="true" /></a
     >
   </div>
 </section>
@@ -88,15 +95,8 @@
     container: bridge/inline-size;
     padding: clamp(14px, 1.56cqi, 26px);
     padding-bottom: 8px;
-    background:
-      radial-gradient(
-        ellipse at 100% -30%,
-        color-mix(in srgb, var(--color-text) 7%, transparent),
-        transparent 80%
-      ),
-      var(--color-bg-1);
-    border-radius: var(--radius-card);
-    box-shadow: inset 0 1px var(--line);
+    background: var(--color-bg-1);
+    border-radius: 21px;
     min-width: 0;
   }
   header,
@@ -111,8 +111,8 @@
     gap: 0 6px;
   }
   h3 {
-    font: 600 clamp(16px, 4.8cqi, 19px)/1.3 var(--font-sans);
-    letter-spacing: -0.03em;
+    font: 720 clamp(16px, 4.8cqi, 19px)/1.3 var(--font-display);
+    letter-spacing: -0.018em;
   }
   .date {
     margin-left: auto;
@@ -124,8 +124,8 @@
     text-align: center;
   }
   button {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     box-shadow: none;
     justify-content: center;
@@ -147,7 +147,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 42px;
+    min-height: 44px;
     font: 500 13px/1.35 var(--font-sans);
     color: var(--color-text-muted);
   }
@@ -176,52 +176,34 @@
     height: 1px;
     background: var(--color-border-strong);
   }
+  .asof {
+    font: 540 12px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+    align-self: flex-end;
+    margin-bottom: -13px;
+  }
   .bar {
     inset-inline: 20%;
-    opacity: 0.9;
-    background: linear-gradient(
-      to bottom,
-      currentColor,
-      color-mix(in srgb, currentColor 40%, transparent)
-    );
+    border-radius: 5px;
+    background: color-mix(in srgb, currentColor 77%, var(--color-bg-1));
   }
-  .bar:not(.flat)::before,
-  .bar:not(.flat)::after {
-    content: '';
-    position: absolute;
+  .bar:not(.flat) {
+    box-shadow: inset 0 2px 0 currentColor;
   }
-  .bar::before {
-    height: 7px;
-    inset: auto 0 100%;
-    transform-origin: bottom;
-    transform: skewX(-46deg);
-    background: color-mix(in srgb, currentColor 87%, var(--color-bg-1));
-  }
-  .bar::after {
-    inset: 0 auto 0 100%;
-    width: 7.25px;
-    transform-origin: left;
-    transform: skewY(-44deg);
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, currentColor 56%, var(--color-bg-1)),
-      color-mix(in srgb, currentColor 12%, var(--color-bg-1))
-    );
-  }
-  .bar:not(.expense, .loss) {
-    color: color-mix(in srgb, var(--color-text) 85%, var(--color-bg-1));
-  }
-  .bar:last-child:not(.loss) {
-    color: var(--color-text);
+  .bar.flat {
+    box-shadow: none;
   }
   .expense {
-    color: var(--color-red-soft);
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, currentColor 65%, var(--color-bg-0)),
-      color-mix(in srgb, currentColor 32%, var(--color-bg-0))
+    color: var(--color-text-muted);
+    background: repeating-linear-gradient(
+      -50deg,
+      color-mix(in srgb, currentColor 38%, transparent) 0 3px,
+      transparent 3px 6px
     );
-    box-shadow: inset 0 -1px 0 currentColor;
+  }
+  .bar:last-child:not(.loss) {
+    color: var(--action-edge);
+    background: var(--action-edge);
   }
   .loss {
     color: var(--color-danger);
@@ -247,54 +229,99 @@
     min-width: 0;
   }
   dt {
-    font: 440 13px/1.35 var(--font-sans);
+    font: 540 12px/1.33 var(--font-sans);
     color: var(--color-text-muted);
+  }
+  dl {
+    margin-top: 16px;
+    align-items: end;
+    gap: 6px;
+    min-height: auto;
+    padding-bottom: 14px;
   }
   dd {
     margin-top: 4px;
-    font: 470 clamp(14px, 4.35cqi, 21px)/1.35 var(--font-sans);
-    letter-spacing: -0.036em;
-    overflow-wrap: anywhere;
-  }
-  dl div:last-child {
-    border-left: 1px solid var(--line);
-    padding-left: clamp(7px, 3cqi, 18px);
-    align-self: start;
+    font: 580 clamp(14px, 4.2cqi, 20px)/1.28 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   dl div:last-child dd {
-    font-weight: 600;
+    font-weight: 690;
+  }
+  dl.wide {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  dl.wide div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  dl.wide dd {
+    margin-top: 0;
   }
   @container business (width < 839px) {
     .steps {
-      min-height: clamp(102px, 24cqi, 150px);
+      min-height: clamp(84px, 22cqi, 138px);
     }
   }
-  @container bridge (width < 375px) {
-    h3 {
-      font-size: 16px;
-    }
+  @container bridge (width < 376px) {
     .date {
-      font-size: 11px;
+      font-size: 12px;
     }
     time {
-      min-width: 69px;
+      min-width: 68px;
     }
-    button {
-      width: 26px;
+    h3 span {
+      display: none;
+    }
+    dl {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    dl div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      column-gap: 5px;
+      flex-wrap: wrap;
+    }
+    dt {
+      font-size: 13px;
+    }
+    dd {
+      font-size: 16px;
+      margin: 0;
+    }
+    dl div:last-child {
+      padding-top: 6px;
+      border-top: 1px solid var(--dash-line);
+    }
+    dl div:last-child dt {
+      font-weight: 650;
+      color: var(--color-text);
+    }
+    dl div:last-child dd {
+      font-size: 19px;
     }
   }
-  @media (pointer: coarse) {
-    button {
-      width: 40px;
-      height: 40px;
+  @container bridge (width<254px) {
+    .date {
+      width: 100%;
+      justify-content: space-between;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
     a:where(:hover, :focus-visible) :global(svg) {
-      translate: 2px -2px;
+      translate: 2px 0;
     }
     .steps:not([data-waiting]) .bar {
-      animation: raise 710ms var(--ease-brand) backwards;
+      animation: raise 420ms var(--ease-brand) backwards;
       transform-origin: bottom;
     }
     .steps div:nth-of-type(2) .bar {

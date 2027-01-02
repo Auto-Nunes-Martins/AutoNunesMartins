@@ -12,6 +12,7 @@ export function readTaskForm(form: FormData) {
     assigneeId: field('assigneeId') || undefined,
     startDate: field('startDate') || undefined,
     dueDate: field('dueDate') || undefined,
+    ...(field('dueTime') && { dueTime: field('dueTime') }),
     reminderDate: field('reminderDate') || undefined,
     recurrence: field('recurrence') || 'NONE',
   };

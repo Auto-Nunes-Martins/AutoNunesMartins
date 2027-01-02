@@ -26,8 +26,8 @@ test('highlights wait for thumbnail pixels, then load galleries and keep the des
     'paths.js': "export const base = '';",
     'forms.js': `export function enhance(form, submit) {const handler=async event=>{event.preventDefault();let cancelled=false;const callback=await submit({formElement:form,formData:new FormData(form),cancel(){cancelled=true}});if(!cancelled)await callback?.({result:{type:'success',status:200,data:{revision:String(Date.now())}},update:async()=>{}})};form.addEventListener('submit',handler);return {destroy(){form.removeEventListener('submit',handler)}}}; export const applyAction = async () => {};`,
     'index.html': '<meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module" src="/client.js"></script>',
-    'review.css': "@import '../../src/app.css';\n@source '../../src';",
-    'client.js': "import './review.css'; import { mount } from 'svelte'; import App from './App.svelte'; mount(App, {target:document.querySelector('#app')});",
+    'review.css': "@import '../../src/app.css';\n@import '../../src/lib/styles/showcase.css';\n@source '../../src';",
+    'client.js': "import './review.css';import '../../test/fixtures/brand.ts'; import { mount } from 'svelte'; import App from './App.svelte'; mount(App, {target:document.querySelector('#app')});",
     'App.svelte': `<script>import {Toaster} from 'svelte-sonner';import Editor from '$lib/components/vehicle/HomepageHighlightsEditor.svelte'; import {bindCrmSession} from '$lib/auth/session'; bindCrmSession(async () => 'fixture-token', () => 'fixture');</script><Editor editor={${JSON.stringify(editor)}} selectedVehicleId={new URLSearchParams(location.search).get('viatura')}/><Toaster closeButton/>`,
   }).map(([name, data]) => writeFile(path.join(directory, name), data)));
 
@@ -126,7 +126,7 @@ test('highlights wait for thumbnail pixels, then load galleries and keep the des
     await search.clear();
     await page.setViewportSize({ width: 1400, height: 1050 });
 
-    const toggle = (id, name) => row(id).getByRole('button', { name, exact: true });
+    const toggle = (id, name) => row(id).getByRole('button', { name:name==='Enquadrar'?/^Enquadrar /:name, exact:true });
     const photoAction = toggle(a, 'Enquadrar');
     await photoAction.hover();
     const hover = await photoAction.evaluate((button) => {
@@ -141,8 +141,8 @@ test('highlights wait for thumbnail pixels, then load galleries and keep the des
     assert.equal(await page.getByRole('button', { name: 'Escolher fotografia', exact: true }).count(), 0);
     assert.equal(await row(a).locator('.photo-picker').count(), 0);
     const actionBox = await photoAction.boundingBox(), photoBox = await row(a).locator('.cover').boundingBox();
-    assert.ok(actionBox.y >= photoBox.y + photoBox.height);
-    assert.equal(Math.round(actionBox.width), Math.round(photoBox.width));
+    assert.ok(actionBox.x>=photoBox.x+photoBox.width || actionBox.y>=photoBox.y+photoBox.height);
+    assert.ok(actionBox.width>=44&&actionBox.height>=44,JSON.stringify(actionBox));
     await photoAction.focus();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
@@ -224,7 +224,7 @@ test('highlights wait for thumbnail pixels, then load galleries and keep the des
     assert.equal(await page.locator('[data-highlight-vehicle]').evaluateAll(nodes=>nodes.some(n=>n.getAnimations().some(a=>a.effect.getTiming().duration>0))),false);
     await page.emulateMedia({reducedMotion:'no-preference'});
 
-    await row(a).getByRole('button', {name:'Guardar enquadramento',exact:true}).click();
+    await page.getByRole('button',{name:'Guardar destaques',exact:true}).click();
     const savedToast=page.locator('[data-site-save="highlight"]').last();
     await savedToast.waitFor();
     await expect(savedToast).toHaveAttribute('data-tone', 'success');

@@ -14,6 +14,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
 export interface SaleListItem {
+  taxReview?: boolean;
   /** Reviewed balances are integer cents. No figure means it has not been verified. */
   progress?: {
     documents: string[] | null;
@@ -53,6 +54,7 @@ export interface SaleListItem {
 }
 
 export interface SaleListTotals {
+  taxReview?: number;
   count: number;
   revenue: string;
   vat: string;
@@ -62,7 +64,11 @@ export interface SaleListTotals {
   avgMarginPct: number;
 }
 
+export type BalanceFilter = 'DUE' | 'UNVERIFIED' | 'CREDIT' | 'SETTLED';
+
 export interface SaleListResponse {
+  /** All active sales in the search, before filtering by balance or paginating. */
+  collections?: { count: Record<BalanceFilter, number>; amountDue: string | null };
   items: SaleListItem[];
   total: number;
   page: number;
@@ -73,6 +79,7 @@ export interface SaleListResponse {
 
 export interface SaleListParams {
   followUp?: '1';
+  balance?: BalanceFilter;
   origin?: SaleOrigin;
   websiteContact?: '1';
   state?: 'ACTIVE' | 'CANCELLED';
@@ -302,11 +309,14 @@ export const salesApi = {
       body: JSON.stringify(body),
     });
   },
-  list(event: Ev, params: SaleListParams = {}): Promise<SaleListResponse> {
-    return apiJson<SaleListResponse>(
+  async list(event: Ev, params: SaleListParams = {}): Promise<SaleListResponse> {
+    const list = await apiJson<SaleListResponse>(
       event,
       `/api/sales${toQuery(params as Record<string, unknown>)}`,
     );
+    // Never label or export unfiltered results if an older API ignored this criterion.
+    if (params.balance && !list.collections) throw new Error('Filtro de saldo indisponível.');
+    return list;
   },
   async listAll(event: Ev, params: SaleListParams = {}): Promise<SaleListResponse> {
     const first = await salesApi.list(event, { ...params, page: 1, pageSize: 100 });

@@ -33,6 +33,10 @@ export interface SalesChartData {
   received?: number[];
   due?: number[];
   unreviewed?: number[];
+  unreviewedValue?: number[];
+  tradeIns?: number[];
+  credits?: number[];
+  taxReview?: number[];
   ytdSold: number;
   ytdRevenue: string;
   ytdAvgMarginPct: number | null;
@@ -86,6 +90,7 @@ export interface TodayTaskRow {
   priority: string;
   status: string;
   dueDate: string | null;
+  dueTime?: string | null;
   reminderDate?: string | null;
   vehicle?: { brand: string; model: string } | null;
   assignee: { id: string; name: string } | null;
@@ -118,6 +123,10 @@ export interface DashboardBucket {
   received?: number;
   due?: number;
   unreviewed?: number;
+  unreviewedValue?: number;
+  tradeIns?: number;
+  credits?: number;
+  taxReview?: number;
   profit: number;
   commission: number;
   operatingExpenses: number;
@@ -199,8 +208,10 @@ type Ev = Pick<RequestEvent, 'locals' | 'fetch'>;
 export interface Workday {
   requests: import('@anm/types').OpportunitySummary[];
   open: number;
+  deliveryCount?: number;
   deliveries?: {
     id: string;
+    deliveryStatus?: 'PENDING' | 'SCHEDULED';
     deliveryDate: string | null;
     vehicle: string;
     customer: string;

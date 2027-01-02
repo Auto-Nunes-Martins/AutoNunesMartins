@@ -2,7 +2,10 @@
 
 declare global {
   namespace App {
-    // interface Error {}
+    interface Locals {
+      /** A local identity provider can explicitly disable remote account operations. */
+      accountNotice?: string;
+    }
     // interface PageData {}
     // interface PageState {}
     // interface Platform {}

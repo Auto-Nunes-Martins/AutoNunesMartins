@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { ChevronDown, ArrowUpRight } from 'lucide-svelte';
+  import { ChevronDown, ArrowRight } from 'lucide-svelte';
   import { enhance } from '$lib/components/sale/enhanceSaleSection';
   import NumericInput from '$lib/components/common/NumericInput.svelte';
   import Button from '$lib/components/common/Button.svelte';
@@ -241,7 +241,7 @@
       <a href={crmPath('/vendas/' + origin.id)}
         >Venda original · {origin.vehicle.brand}
         {origin.vehicle.model} · {origin.customer.name}
-        <ArrowUpRight size={14} aria-hidden="true" /></a
+        <ArrowRight size={14} aria-hidden="true" /></a
       >
       <dl>
         <div>

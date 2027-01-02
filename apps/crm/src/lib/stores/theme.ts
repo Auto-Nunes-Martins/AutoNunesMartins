@@ -4,7 +4,7 @@ import { writable } from 'svelte/store';
 export type Theme = 'dark' | 'light';
 
 const STORAGE_KEY = 'app-theme';
-const DEFAULT_THEME: Theme = 'dark';
+const DEFAULT_THEME: Theme = 'light';
 
 function readInitial(): Theme {
   if (!browser) return DEFAULT_THEME;

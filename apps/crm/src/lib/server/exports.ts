@@ -80,6 +80,7 @@ interface PdfTableOptions {
 export async function buildPdfTable(opts: PdfTableOptions): Promise<Uint8Array> {
   // CSV and text sanitization do not need to load the PDF engine.
   const { PDFDocument, StandardFonts, rgb, PageSizes } = await import('pdf-lib');
+  const { printBrand, titleSize } = await import('./printBrand');
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -96,21 +97,23 @@ export async function buildPdfTable(opts: PdfTableOptions): Promise<Uint8Array> 
     y: height - 60,
     width,
     height: 60,
-    color: rgb(0.89, 0.024, 0.075),
+    color: rgb(...printBrand.banner),
   });
-  page.drawText('AUTO NUNES MARTINS', {
+  const name = sanitizeForWinAnsi(printBrand.title);
+  page.drawText(name, {
     x: margin,
     y: height - 30,
-    size: 18,
+    size: titleSize(bold, name, 18, width - 2 * margin - 145),
     font: bold,
-    color: rgb(1, 1, 1),
+    color: rgb(...printBrand.onBanner),
   });
-  page.drawText('Comércio de Automóveis', {
+  const caption = sanitizeForWinAnsi(printBrand.caption);
+  page.drawText(caption, {
     x: margin,
     y: height - 48,
-    size: 8,
+    size: titleSize(font, caption, 8, width - 2 * margin - 145),
     font,
-    color: rgb(1, 1, 1),
+    color: rgb(...printBrand.onBanner),
   });
   const date = new Date().toLocaleDateString('pt-PT');
   page.drawText(`Exportado: ${date}`, {
@@ -118,7 +121,7 @@ export async function buildPdfTable(opts: PdfTableOptions): Promise<Uint8Array> 
     y: height - 30,
     size: 9,
     font,
-    color: rgb(1, 1, 1),
+    color: rgb(...printBrand.onBanner),
   });
 
   y = height - 90;
@@ -152,7 +155,7 @@ export async function buildPdfTable(opts: PdfTableOptions): Promise<Uint8Array> 
     y: y - 4,
     width: width - margin * 2 + 8,
     height: 18,
-    color: rgb(0.95, 0.95, 0.93),
+    color: rgb(0.95, 0.95, 0.96),
   });
   for (let i = 0; i < opts.headers.length; i++) {
     page.drawText(sanitizeForWinAnsi(opts.headers[i] ?? ''), {

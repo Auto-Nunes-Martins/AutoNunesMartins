@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CarFront, RotateCw, Globe } from 'lucide-svelte';
+  import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, CarFront, RotateCw, Globe } from 'lucide-svelte';
   import { PUBLIC_BACKEND_URL, PUBLIC_WEBSITE_URL } from '$env/static/public';
   import { publicVehiclePhotoUrl } from '$lib/photos/publicVehiclePhoto';
   import { publicVehicleUrl } from '$lib/utils/publicVehicleUrl';
@@ -195,7 +195,7 @@
       </div>
     {/if}
     <div class="actions">
-      <a class="record" href={crmPath('/viaturas/'+current.id)}>Ver ficha <ArrowUpRight size={16}/></a>
+      <a class="record" href={crmPath('/viaturas/'+current.id)}>Ver ficha <ArrowRight size={16}/></a>
       {#if car.slug}<a class="public" href={publicVehicleUrl(PUBLIC_WEBSITE_URL,car.slug)} target="_blank" rel="noopener noreferrer"><Globe size={16}/>Ver no site</a>{/if}
     </div>
   </div>
@@ -203,14 +203,14 @@
 
 <style>
   .inside{
-    --hot:#ff434f;
-    --muted:#b0b0b4;
+    --hot:var(--brand-bright);
+    --muted:var(--night-muted);
     --space:clamp(20px,3cqi,64px);
     display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);
     grid-template-areas:'links links' 'film details';
     grid-template-rows:auto minmax(0,1fr);align-content:start;
     min-width:0;gap:14px var(--space);padding:16px var(--space) var(--space);
-    color:#f8f8f8;background:#0a0a0c;
+    color:var(--night-text);background:var(--night);
     font:510 14px/1.35 var(--font-sans);font-variant-numeric:tabular-nums;
     --color-text:#f9f9f9;--color-text-muted:#b1b1b4;--color-border:#ffffff25;
   }
@@ -251,7 +251,7 @@
   .meta:not(:empty){margin-bottom:20px;}
   .attributes{margin-top:14px;}
   .attributes span+span::before{content:'·';margin-right:14px;}
-  .meta .reserved{color:#efc38b;}
+  .meta .reserved{color:var(--night-warning);}
   .asking {margin-top:clamp(18px,2.1cqi,42px);gap:12px;flex-wrap:wrap;}
   .asking strong{font:600 clamp(24px,2.6cqi,54px)/1.12 var(--font-sans);letter-spacing:-.038em;}
   s{color:var(--muted);font-size:clamp(13px,1.3cqi,24px);}
@@ -261,13 +261,13 @@
   .ruler b{height:13px;width:4px;background:var(--hot);box-shadow:0 0 0 3px #0a0a0c;}
   .ends{justify-content:space-between;gap:16px;}
   .actions {gap:14px clamp(16px,2.4cqi,45px);flex-wrap:wrap;}
-  .record {background:#eee;color:#101013;min-height:45px;padding:0 17px;border-radius:var(--radius-btn);font-weight:620;}
-  .public{color:#d4d4d6;}
+  .record {background:var(--action);color:var(--action-ink);min-height:45px;padding:0 17px;border-radius:var(--radius-btn);font-weight:620;}
+  .public{color:var(--night-muted);}
   .public:hover {color:#fff;}
-  .record:hover{background:#fff;}
+  .record:hover{background:var(--action-hover);}
   .prev:hover,.next:hover {background:#0b0b0cdc;border-color:#ffffff96;}
-  .inside[data-design=panorama] h3{font-weight:800;font-family:var(--racing);text-transform:uppercase;font-style:italic;letter-spacing:-.01em;}
-  @container showroom (width>=960px) { .inside[data-design=panorama]{padding-top:96px;} }
+  .inside[data-design=panorama] h3{font-weight:730;font-family:var(--font-sans);letter-spacing:-.02em;}
+  @container showroom (width>=960px) { .inside[data-design=panorama]{padding-top:26px;} }
   @container showroom (width < 820px){
     .inside {grid-template-columns:minmax(0,1fr);grid-template-areas:'links' 'film' 'details';grid-template-rows:auto auto 1fr;align-self:stretch;gap:12px;--space:0px;padding-top:0;}
     header,.about{padding-inline:16px;}
@@ -306,7 +306,7 @@
     button :global(svg),a :global(svg) {transition:translate .42s var(--ease-brand);}
     .prev:hover :global(svg),.return:hover :global(svg){translate:-2px 0;}
     .next:hover :global(svg){translate:2px 0;}
-    .record:hover :global(svg){translate:1px -1px;}
+    .record:hover :global(svg){translate:2px 0;}
     .ruler b{transition:left .58s cubic-bezier(.15,.83,.21,1);}
     .exposure{transition:translate .5s var(--ease-brand);}
     .dragging .exposure{transition:none;}

@@ -1,38 +1,39 @@
 <script lang="ts">
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
+  import { brand } from '$lib/brand/config';
   import TaskForm from '$lib/components/task/TaskForm.svelte';
+  import { taskReturn } from '../taskReturn.svelte';
   import type { PageData } from './$types';
-
-  interface Props {
-    data: PageData;
-  }
-
-  let { data }: Props = $props();
+  let { data }: { data: PageData } = $props();
+  const back = taskReturn();
 </script>
 
-<svelte:head>
-  <title>Nova Tarefa · Auto Nunes Martins</title>
-</svelte:head>
-
-<section class="crm-form-page pt-8 pb-12 space-y-6">
-  <div>
-    <PageTitle text="Nova" accent=" Tarefa" size="lg" />
-  </div>
-
-  <Panel>
-    <div class="p-6">
-      {#key data.contactKey ?? data.noticeId}
-        <TaskForm
-          creating
-          initial={data.draft ?? {}}
-          vehicle={data.draft?.vehicle}
-          contactKey={data.contactKey}
-          users={data.users}
-          currentUserId={data.currentUser?.id ?? null}
-          submitLabel="Criar Tarefa"
-        />
-      {/key}
-    </div>
-  </Panel>
+<svelte:head><title>Nova tarefa · {brand.name}</title></svelte:head>
+<section class="task-composer">
+  <h1>Nova tarefa</h1>
+  {#key data.currentUser.id + ':' + (data.contactKey ?? data.noticeId ?? '')}
+    <TaskForm
+      creating
+      initial={data.draft ?? {}}
+      back={back()}
+      vehicle={data.draft?.vehicle}
+      contactKey={data.contactKey}
+      users={data.users}
+      currentUserId={data.currentUser?.id ?? null}
+      submitLabel="Criar tarefa"
+    />
+  {/key}
 </section>
+
+<style>
+  .task-composer {
+    margin: 14px auto 42px;
+    max-width: 980px;
+    color: var(--color-text);
+    letter-spacing: 0;
+  }
+  h1 {
+    font: 740 clamp(29px, 3.8vw, 48px)/1.18 var(--font-display);
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+  }
+</style>

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardPayload } from '$lib/server/dashboard';
-import { bucketQuery, chartMoney, performanceFor, resultBridge, totals } from './performance';
+import {
+  bucketQuery,
+  chartMoney,
+  performanceFor,
+  readingIndex,
+  resultBridge,
+  totals,
+} from './performance';
 import { salesChartGeometry } from './salesChartGeometry';
 
 const bucket = {
@@ -34,6 +41,17 @@ const data = {
 } as unknown as DashboardPayload;
 
 describe('dashboard analysis', () => {
+  it('starts on the last relevant day without overriding a chosen day or turning a month into a day', () => {
+    const month = performanceFor(data, 'month');
+    expect(readingIndex(month, 'revenue', '')).toBe(0);
+    expect(readingIndex(month, 'revenue', '2024-03-03')).toBe(2);
+    month.series[1]!.result = -1;
+    expect(readingIndex(month, 'result', '')).toBe(1);
+    expect(readingIndex(month, 'count', '')).toBe(0);
+    month.series[0]!.count = 0;
+    expect(readingIndex(month, 'count', '')).toBe(2);
+    expect(readingIndex({ ...month, daily: false }, 'result', '')).toBe(2);
+  });
   it('keeps expense bridges connected across the baseline including losses, refunds and zero', () => {
     for (const [profit, result] of [
       [100, 60],
@@ -75,6 +93,17 @@ describe('dashboard analysis', () => {
   it('stops at today, fills missing days and handles leap days', () => {
     const month = performanceFor(data, 'month');
     expect(month.series.map((p) => p.count)).toEqual([1, 0, 0]);
+    expect(month.partial).toBe('3 Mar 2024');
+    expect(performanceFor(data, 'six').partial).toBe(month.partial);
+    expect(performanceFor(data, 'last').partial).toBeNull();
+    expect(month.taxReview).toBeNull();
+    const counts = Array(12).fill(0);
+    counts[5] = 3;
+    counts[11] = 1;
+    const known = { ...data, salesChart: { ...data.salesChart, taxReview: counts } };
+    expect(performanceFor(known, 'six').taxReview).toBe(1);
+    expect(performanceFor(known, 'all').taxReview).toBe(4);
+    expect(performanceFor(known, 'last').taxReview).toBe(0);
     const last = performanceFor(data, 'last');
     expect(last.series).toHaveLength(29);
     expect(last.series.at(-1)?.result).toBe(1.28);

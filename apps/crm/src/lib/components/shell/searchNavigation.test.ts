@@ -1,25 +1,65 @@
 import { describe, expect, it } from 'vitest';
-import { rememberSearchHit, safeSearchHit, searchDetail, searchShortcuts, vehicleResult } from './searchNavigation';
+import {
+  matchingAreas,
+  rememberSearchHit,
+  safeSearchHit,
+  searchDetail,
+  searchShortcuts,
+  vehicleResult,
+} from './searchNavigation';
 describe('search context', () => {
   it('distinguishes vehicle identity, multi-word makes and the VIN fallback from other results', () => {
-    const bmw = { id: 'one', brand: 'BMW', primary: 'BMW Série 3', secondary: '2022 · Matrícula 52-PA-15 · AVAILABLE', href: '/viaturas/one' };
-    expect(vehicleResult(bmw)).toMatchObject({ brand: 'BMW', year: '2022', plate: '52-PA-15', label: 'Disponível' });
-    expect(vehicleResult({ ...bmw, brand: 'Land Rover', primary: 'Land Rover Discovery', secondary: '2020 · VIN ABC123 · RESERVED' }))
-      .toMatchObject({ brand: 'Land Rover', plate: '', vin: 'ABC123', label: 'Reservado' });
+    const bmw = {
+      id: 'one',
+      brand: 'BMW',
+      primary: 'BMW Série 3',
+      secondary: '2022 · Matrícula 52-PA-15 · AVAILABLE',
+      href: '/viaturas/one',
+    };
+    expect(vehicleResult(bmw)).toMatchObject({
+      brand: 'BMW',
+      year: '2022',
+      plate: '52-PA-15',
+      label: 'Disponível',
+    });
+    expect(
+      vehicleResult({
+        ...bmw,
+        brand: 'Land Rover',
+        primary: 'Land Rover Discovery',
+        secondary: '2020 · VIN ABC123 · RESERVED',
+      }),
+    ).toMatchObject({ brand: 'Land Rover', plate: '', vin: 'ABC123', label: 'Reservada' });
     expect(vehicleResult({ ...bmw, secondary: '52-PA-15' })).toBeUndefined();
     expect(vehicleResult({ ...bmw, href: '/vendas/one' })).toBeUndefined();
   });
   it('translates status codes only in the corresponding result type', () => {
-    const hit = { id: 'one', primary: 'BMW Série 3', secondary: '2022 · Matrícula 52-PA-15 · AVAILABLE' };
-    expect(searchDetail({ ...hit, href: '/viaturas/one' })).toBe('2022 · Matrícula 52-PA-15 · Disponível');
+    const hit = {
+      id: 'one',
+      primary: 'BMW Série 3',
+      secondary: '2022 · Matrícula 52-PA-15 · AVAILABLE',
+    };
+    expect(searchDetail({ ...hit, href: '/viaturas/one' })).toBe(
+      '2022 · Matrícula 52-PA-15 · Disponível',
+    );
     expect(searchDetail({ ...hit, href: '/vendas/one' })).toBe(hit.secondary);
-    expect(searchDetail({ ...hit, href: '/tarefas/one/editar', secondary: 'HIGH · IN PROGRESS' }))
-      .toBe('Em curso · Prioridade alta');
+    expect(
+      searchDetail({ ...hit, href: '/tarefas/one/editar', secondary: 'HIGH · IN PROGRESS' }),
+    ).toBe('Em curso · Prioridade alta');
     expect(searchDetail({ ...hit, href: '/clientes/one', secondary: null })).toBe('');
   });
   it('offers real internal navigation without inventing records', () => {
     expect(searchShortcuts.length).toBeGreaterThan(0);
     expect(searchShortcuts.every(safeSearchHit)).toBe(true);
+  });
+  it('keeps the previous name discoverable through the normal, labelled destination', () => {
+    for (const term of ['oportunidade', ' OPORTUNIDADES ', 'Pedidos']) {
+      expect(matchingAreas(term)).toEqual([
+        expect.objectContaining({ primary: 'Pedidos', href: '/oportunidades' }),
+      ]);
+    }
+    expect(matchingAreas('oportunidade de compra')).toEqual([]);
+    expect(matchingAreas('/viaturas')).toEqual([]);
   });
   it('rejects external, protocol-relative and backslash routes', () => {
     for (const href of ['https://outside.invalid', '//outside.invalid', '/viaturas\\other'])

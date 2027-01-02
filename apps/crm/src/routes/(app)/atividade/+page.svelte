@@ -6,9 +6,10 @@
   import { activityHref as hrefFor } from '$lib/activity/activityNavigation';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { page } from '$app/stores';
+  import { page, navigating } from '$app/stores';
   import {
     Activity,
+    ArrowRight,
     ArrowRightLeft,
     Car,
     CheckCircle2,
@@ -21,7 +22,10 @@
     UserPlus,
     Wallet,
   } from 'lucide-svelte';
-  import ListHeading from '$lib/components/common/ListHeading.svelte';
+  import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
+  import { brand } from '$lib/brand/config';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
+  import '$lib/styles/register.css';
   import DatePresets from '$lib/components/common/DatePresets.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
@@ -41,22 +45,7 @@
 
   let { data }: Props = $props();
 
-  function humanEvent(message: string) {
-    const status: Record<string, string> = {
-      PENDING: 'Por marcar',
-      SCHEDULED: 'Agendada',
-      DELIVERED: 'Entregue',
-      TODO: 'A fazer',
-      IN_PROGRESS: 'Em curso',
-      DONE: 'Concluída',
-    };
-    return message
-      .replace(/^Entrega actualizada/, 'Entrega atualizada')
-      .replace(
-        /→ (PENDING|SCHEDULED|DELIVERED|TODO|IN_PROGRESS|DONE)$/,
-        (_, key) => '→ ' + status[key],
-      );
-  }
+  import { humanEvent } from '$lib/activity/humanEvent';
   const clock = new Intl.DateTimeFormat('pt-PT', {
     timeZone: 'Europe/Lisbon',
     hour: '2-digit',
@@ -89,6 +78,11 @@
     else selectedTypes.add(t);
     selectedTypes = new Set(selectedTypes); // trigger reactivity
   }
+
+  const switching = $derived(
+    $navigating?.to?.url.pathname === $page.url.pathname &&
+      $navigating.to.url.search !== $page.url.search,
+  );
 
   function applyFilters() {
     const usp = new URLSearchParams();
@@ -157,6 +151,7 @@
     { value: 'customer', label: 'Cliente' },
     { value: 'task', label: 'Tarefa' },
     { value: 'expense', label: 'Despesa' },
+    { value: 'contact', label: 'Contacto' },
   ];
 
   const hasAnyFilter = $derived(
@@ -165,19 +160,18 @@
 </script>
 
 <svelte:head>
-  <title>Atividade · Auto Nunes Martins</title>
+  <title>Atividade · {brand.name}</title>
 </svelte:head>
 
-<section class="list-frame registry journal pb-12">
-  <ListHeading
-    title="Atividade"
-    detail={data.result.total + (data.result.total === 1 ? ' evento' : ' eventos')}
-  />
-
+<section class="list-frame work-register journal">
+  <header>
+    <CollectionTitle title="Atividade">{data.result.total}</CollectionTitle>
+  </header>
   <ListFilterBar
     compact
     label="Pesquisar atividade"
     placeholder="Pesquisar por viatura, cliente ou ação…"
+    shortPlaceholder="Pesquisar"
     searchId="actv-q"
     value={q}
     onSearch={(value) => (q = value)}
@@ -316,55 +310,62 @@
   </ListFilterBar>
 
   <!-- Activity list -->
-  <Panel>
-    <div class="streams" role="group" aria-label="Atividade por assunto">
-      {#each [{ value: '', label: 'Tudo' }, ...entities.filter( (e) => ['vehicle', 'sale', 'task'].includes(e.value), )] as choice}
-        <button
-          type="button"
-          aria-pressed={choice.value === entityType}
-          onclick={() => {
-            entityType = choice.value;
-            applyFilters();
-          }}>{choice.label}</button
-        >
-      {/each}
-    </div>
+  <div
+    use:selectionTrack
+    class="crm-filter-line streams"
+    role="group"
+    aria-label="Atividade por assunto"
+  >
+    {#each [{ value: '', label: 'Tudo' }, ...entities.filter( (e) => ['vehicle', 'sale', 'task'].includes(e.value), )] as choice}
+      <button
+        type="button"
+        aria-pressed={choice.value === entityType}
+        onclick={() => {
+          entityType = choice.value;
+          applyFilters();
+        }}>{choice.label}</button
+      >
+    {/each}
+  </div>
 
+  <Panel results busy={switching} {switching}>
+    {#snippet header()}{/snippet}
     {#if data.result.items.length === 0}
       <EmptyState
         icon={Activity}
-        title="Sem eventos"
+        title={hasAnyFilter ? 'Sem correspondências' : 'Sem atividade registada'}
         description={hasAnyFilter
-          ? 'Nenhum evento corresponde aos filtros ativos.'
-          : 'O registo de atividade está vazio.'}
+          ? 'Escolha outro período ou retire um dos filtros.'
+          : 'As próximas alterações ficarão visíveis aqui.'}
       />
     {:else}
       {#each groups as group (group.bucket)}
-        <h2>{group.bucket} <span>{group.rows.length}</span></h2>
-        <ul class="crm-list-stack">
-          {#each group.rows as item (item.id)}
-            {@const s = styleFor(item.type, item.semanticAction)}
-            {@const Icon = s.icon}
-            {@const href = hrefFor(item)}
-            {@const actorLabel = item.actor?.name ?? 'Sistema'}
-            {#snippet eventText()}
-              <time datetime={item.createdAt}>{clock.format(new Date(item.createdAt))}</time>
-              <div>
-                <strong>{humanEvent(item.message)}</strong>
-                {#if activityContextText(item)}<p>{activityContextText(item)}</p>{/if}
-                <p class="by">
-                  <Icon size={14} aria-hidden="true" />{actorLabel}<span class="sr-only">
-                    · {s.label}</span
-                  >
-                </p>
-              </div>
-            {/snippet}
-            <li>
-              {#if href}<a {href} class="event row-link">{@render eventText()}</a>
-              {:else}<div class="event">{@render eventText()}</div>{/if}
-            </li>
-          {/each}
-        </ul>
+        <section class="day">
+          <h2>{group.bucket} <span title="Eventos nesta página">{group.rows.length}</span></h2>
+          <ul>
+            {#each group.rows as item (item.id)}
+              {@const s = styleFor(item.type, item.semanticAction)}
+              {@const Icon = s.icon}
+              {@const href = hrefFor(item)}
+              {@const actorLabel = item.actor?.name ?? 'Sistema'}
+              {#snippet eventText()}
+                <time datetime={item.createdAt}>{clock.format(new Date(item.createdAt))}</time>
+                <span class="marker" aria-hidden="true"><Icon size={16} /></span>
+                <div class="description">
+                  <strong>{humanEvent(item.message)}</strong>
+                  {#if activityContextText(item)}<p>{activityContextText(item)}</p>{/if}
+                </div>
+                <p class="by">{actorLabel}</p>
+                {#if href}<span class="direction"><ArrowRight size={17} aria-hidden="true" /></span
+                  >{/if}
+              {/snippet}
+              <li>
+                {#if href}<a {href} class="event">{@render eventText()}</a>
+                {:else}<div class="event">{@render eventText()}</div>{/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
       {/each}
 
       <Pagination
@@ -379,74 +380,150 @@
 
 <style>
   .streams {
-    display: flex;
-    align-items: center;
-    gap: clamp(14px, 4vw, 32px);
-    border-bottom: 1px solid var(--color-border);
+    justify-content: flex-start;
+    gap: clamp(12px, 4vw, 36px);
+    max-width: 100%;
   }
-  .streams button {
-    min-height: 44px;
-    font: 600 14px var(--font-sans);
-    color: var(--color-text-muted);
-  }
-  .streams button[aria-pressed='true'] {
-    color: var(--color-text);
-    box-shadow: inset 0 -2px var(--color-red);
-  }
-  .streams button:hover {
-    color: var(--color-text);
+  .day {
+    display: grid;
+    grid-template-columns: clamp(170px, 20%, 240px) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+    border-top: 1px solid var(--color-border);
+    padding-block: 12px 20px;
   }
   h2 {
     display: flex;
-    gap: 12px;
     align-items: baseline;
-    font: 640 21px/1.3 var(--font-sans);
-    letter-spacing: -0.025em;
-    margin-top: 22px;
+    gap: 10px;
+    flex-wrap: wrap;
+    font: 695 20px/1.34 var(--font-display);
+    letter-spacing: -0.02em;
+    padding-block-start: 14px;
+  }
+  h2 span {
+    font: 550 14px/1.3 var(--font-numeric);
+    color: var(--color-text-muted);
+  }
+  li + li {
+    border-top: 1px solid var(--color-border);
   }
   .event {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr);
-    gap: 10px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--color-border);
+    align-items: center;
+    grid-template-columns: 52px 32px minmax(0, 1fr) clamp(130px, 21%, 250px) 25px;
+    gap: 12px;
+    min-height: 65px;
+    padding: 12px 10px;
+    border-radius: 14px;
     overflow-wrap: anywhere;
   }
-  a.event:is(:focus-visible, :hover, :global([data-crm-press])) {
-    background: var(--color-interaction-hover);
-    outline-offset: -2px;
-  }
-  .event time {
-    font: 550 14px/1.55 var(--font-sans);
+  .marker {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--color-bg-1);
     color: var(--color-text-muted);
+  }
+  time {
+    font: 515 15px/1.5 var(--font-numeric);
     font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+  }
+  .description {
+    min-width: 0;
   }
   strong {
-    font: 570 15px/1.4 var(--font-sans);
+    display: block;
+    font: 610 15px/1.45 var(--font-sans);
   }
-  p,
-  h2 span {
-    font: 470 13px/1.45 var(--font-sans);
+  p {
+    font: 510 13px/1.46 var(--font-sans);
     color: var(--color-text-muted);
-    margin-top: 4px;
+  }
+  .description p {
+    margin-block-start: 4px;
   }
   .by {
-    display: flex;
-    gap: 7px;
-    align-items: center;
+    text-align: right;
   }
-  @media (min-width: 1120px) {
-    .event > div {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
-      gap: 0 20px;
+  .direction {
+    display: grid;
+    place-items: center;
+    color: var(--color-text-muted);
+  }
+  a.event:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: -2px;
+  }
+  a.event:global([data-crm-press]) {
+    background: var(--brand-faint);
+  }
+  a.event:global([data-crm-press]) .direction {
+    translate: 2px 0;
+    color: var(--brand-text);
+  }
+  @media (hover: hover) {
+    a.event:hover {
+      background: var(--color-interaction-hover);
     }
-    .event p {
-      grid-column: 1;
+    a.event:hover .direction {
+      translate: 3px 0;
+      color: var(--color-text);
     }
-    .event .by {
-      grid-area: 1/2;
-      margin: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .direction,
+    a.event {
+      transition:
+        background 0.16s,
+        translate 0.18s var(--ease-brand),
+        color 0.18s;
+    }
+  }
+  @media (max-width: 960px) {
+    .day {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+      padding-block: 0 12px;
+    }
+  }
+  @media (max-width: 680px) {
+    .event {
+      grid-template-columns: 43px minmax(0, 1fr) 21px;
+      grid-template-areas: 'time copy jump' 'type by jump';
+      gap: 4px 12px;
+      padding: 12px 1px;
+    }
+    time {
+      grid-area: time;
+      align-self: start;
+      text-align: center;
+    }
+    .marker {
+      grid-area: type;
+      justify-self: center;
+      width: 26px;
+      height: 20px;
+      background: none;
+    }
+    .description {
+      grid-area: copy;
+    }
+    .direction {
+      grid-area: jump;
+    }
+    .by {
+      grid-area: by;
+      text-align: start;
+    }
+    h2 {
+      font-size: 18px;
+    }
+    .streams {
+      justify-content: space-between;
     }
   }
 </style>

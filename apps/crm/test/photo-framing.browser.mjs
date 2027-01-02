@@ -69,7 +69,7 @@ const stock=$derived({...emptyStock('ready'),catalog:{...emptyStock('ready').cat
     );
     await write(
       'client.js',
-      "import './review.css';import {mount} from 'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});",
+      "import './review.css';import '../../test/fixtures/brand.ts';import {mount} from 'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});",
     );
     await write(
       'index.html',

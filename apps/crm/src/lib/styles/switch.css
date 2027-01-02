@@ -1,0 +1,277 @@
+.crm-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  isolation: isolate;
+}
+.crm-switch::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--track-width, 0px);
+  height: var(--track-height, 0px);
+  transform: translate(var(--track-x, 0px), var(--track-y, 0px));
+  border-radius: 100px;
+  background: var(--color-text);
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0;
+}
+.crm-switch[data-selected]::before {
+  opacity: 1;
+}
+.crm-switch > :is(a, button) {
+  border-radius: 100px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 16px;
+  flex-shrink: 0;
+  gap: 7px;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font: 650 14px/1.3 var(--font-sans);
+  letter-spacing: -0.006em;
+  white-space: nowrap;
+  position: relative;
+}
+.crm-switch > :is([aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+  color: var(--color-bg-1);
+}
+.crm-switch:not([data-travel])
+  > :is([aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+  background: var(--color-text);
+}
+.crm-switch > :is(a, button):focus-visible {
+  outline: 2px solid var(--brand-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .crm-switch
+    > :is(a, button):not(
+      [aria-current='page'],
+      [aria-pressed='true'],
+      [aria-selected='true']
+    ):hover {
+    background: var(--color-interaction-hover);
+    color: var(--color-text);
+  }
+}
+.crm-switch > :is(a, button)[data-crm-press] {
+  box-shadow: inset 0 0 0 30px var(--color-interaction-active);
+  filter: contrast(1.13);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .crm-switch[data-travel]::before {
+    transition:
+      transform 0.28s var(--ease-brand),
+      width 0.28s var(--ease-brand),
+      height 0.28s var(--ease-brand),
+      opacity 0.15s ease;
+  }
+  .crm-switch > :is(a, button) {
+    transition:
+      background 0.16s ease,
+      color 0.16s ease,
+      filter 0.18s ease;
+  }
+}
+
+/* A view changes how the same records are laid out. Let the moving
+ * surface pass under both labels without ever reversing their contrast. */
+.crm-switch.crm-mode {
+  --selection-surface: var(--color-bg-1);
+  --selection-well: var(--color-bg-3);
+  background: var(--selection-well);
+  border-radius: 28px;
+  gap: 0;
+}
+[data-theme='dark'] .crm-mode {
+  --selection-surface: color-mix(in srgb, var(--color-bg-1) 81%, var(--color-text));
+  --selection-well: var(--color-bg-1);
+}
+.crm-switch.crm-mode::before {
+  background: var(--selection-surface);
+  box-shadow:
+    0 1px 5px #09091514,
+    inset 0 0 0 1px color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.crm-switch.crm-mode > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true']) {
+  color: var(--color-text);
+}
+.crm-switch.crm-mode:not([data-travel])
+  > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true']) {
+  background: var(--selection-surface);
+}
+.crm-switch.crm-mode
+  > :is(a, button):not([aria-pressed='true'], [aria-current='page'], [aria-selected='true']) {
+  font-weight: 600;
+}
+.crm-switch.crm-mode > :is(a, button)[data-crm-press] {
+  filter: none;
+}
+.crm-filter-line {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  position: relative;
+  isolation: isolate;
+}
+.crm-filter-line > :is(a, button, .more-stock) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  white-space: nowrap;
+  cursor: pointer;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font: 615 14px/1.35 var(--font-sans);
+  letter-spacing: 0;
+  padding-inline: 0;
+  text-decoration: none;
+}
+.crm-filter-line > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true']) {
+  color: var(--color-text);
+  font-weight: 615;
+}
+.crm-filter-line::before,
+.crm-filter-line:not([data-selected])
+  > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true'])::after {
+  content: '';
+  position: absolute;
+  inset: auto auto 0 0;
+  background: var(--action-edge);
+  height: 3px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.crm-filter-line::before {
+  inset: 0 auto auto 0;
+  width: var(--track-width, 0px);
+  translate: var(--track-x, 0) calc(var(--track-y, 0px) + var(--track-height, 0px) - 3px);
+}
+.crm-filter-line:not([data-selected])::before {
+  display: none;
+}
+.crm-filter-line:not([data-selected])
+  > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true'])::after {
+  width: 100%;
+}
+.crm-filter-line > :is(a, button, .more-stock):focus-visible {
+  outline: 2px solid var(--brand-focus);
+  outline-offset: 1px;
+  border-radius: 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .crm-filter-line > :is(a, button, .more-stock):hover {
+    color: var(--brand-text);
+  }
+}
+.crm-filter-line > :is(a, button, .more-stock)[data-crm-press] {
+  color: var(--brand-text);
+  background: transparent;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .crm-filter-line[data-travel]::before {
+    transition:
+      translate 0.26s var(--ease-brand),
+      width 0.26s var(--ease-brand);
+  }
+  .crm-filter-line > :is(a, button, .more-stock) {
+    transition: color 0.15s;
+  }
+  .crm-filter-line > :is(a, button, .more-stock)::before {
+    content: '';
+    position: absolute;
+    inset: 5px -3px;
+    pointer-events: none;
+    z-index: -1;
+    background: var(--brand-faint);
+    border-radius: 8px;
+    opacity: 0;
+    scale: 0.98;
+    transition:
+      opacity 0.15s,
+      scale 0.17s var(--ease-brand);
+  }
+  .crm-filter-line > :is(a, button, .more-stock)[data-crm-press]::before {
+    transition-duration: 65ms;
+    opacity: 1;
+    scale: 1.04;
+  }
+}
+@media (max-width: 767px) {
+  .crm-filter-line {
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    max-width: 535px;
+  }
+  .crm-filter-line > :is(a, button, .more-stock) {
+    font-size: clamp(12.5px, 3.55vw, 14px);
+  }
+}
+@media (forced-colors: active) {
+  :is(.crm-filter-line, .crm-mode)
+    > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true']) {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+
+.main-content .crm-lookup {
+  color: var(--color-text-muted);
+  border-radius: 24px;
+}
+.main-content .crm-lookup input[type='search'] {
+  min-width: 0;
+  height: 44px;
+  font: 500 15px/1.3 var(--font-sans);
+  letter-spacing: 0;
+}
+.main-content .crm-lookup input[type='search']::placeholder {
+  color: var(--color-text-muted);
+  font: 500 14px/1.3 var(--font-sans);
+  opacity: 1;
+}
+.main-content .crm-lookup:focus-within {
+  outline: 2px solid var(--brand-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .main-content .crm-lookup input[type='search'] {
+    font-size: 16px;
+  }
+}
+@media (max-width: 354px) {
+  .main-content .crm-lookup input[type='search']::placeholder {
+    font-size: 13px;
+  }
+}
+
+.crm-scroll-cues:is([data-scroll-before], [data-scroll-after]) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--edge-top, 0px),
+    #000 calc(100% - var(--edge-bottom, 0px)),
+    transparent 100%
+  );
+}
+.crm-scroll-cues[data-scroll-before] {
+  --edge-top: 12px;
+}
+.crm-scroll-cues[data-scroll-after] {
+  --edge-bottom: 24px;
+}
+@media (forced-colors: active) {
+  .crm-scroll-cues:is([data-scroll-before], [data-scroll-after]) {
+    mask-image: none;
+  }
+}

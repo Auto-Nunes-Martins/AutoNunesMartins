@@ -8,6 +8,8 @@
     allowed: (date: string) => boolean;
     oncommit?: (iso: string) => void;
   };
+  // This Svelte component forwards native input attributes. Only the linter compiles it as a custom element.
+  // svelte-ignore custom_element_props_identifier
   let { value = $bindable(''), input = $bindable(), allowed, oncommit, ...props }: Props = $props();
   const uid = $props.id();
   const format = (iso: string) => iso.split('-').reverse().join('/');
@@ -17,7 +19,7 @@
   let ready = $state(false);
   let focused = $state(false);
   let caret = $state(0);
-  const divider = '\u2004/\u2004';
+  const divider = '\u2002/\u2002';
   const compact = (entry: string) => entry.replace(/\s/g, '');
   const spaced = (entry: string) => entry.replaceAll('/', divider);
   function displayOffset(display: string, logical: number) {
@@ -180,7 +182,7 @@
 
 <style>
   .date-entry, .entry-guide {
-    font: 400 var(--crm-field-text-size)/1.5 var(--font-sans);
+    font: 530 var(--crm-field-text-size)/1.5 var(--font-sans);
     font-variant-numeric: tabular-nums;
     letter-spacing: normal;
   }

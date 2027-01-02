@@ -6,6 +6,7 @@ type Pending = { items: { id: string; email: string; createdAt: number }[]; tota
 export const load: PageServerLoad = async (event) => {
   await event.parent();
   const page = Math.min(10000, Math.max(1, Number(event.url.searchParams.get('pagina')) || 1));
+  if (event.locals.accountNotice) return { page, pending: null };
   try {
     return {
       page,
@@ -18,6 +19,7 @@ export const load: PageServerLoad = async (event) => {
 };
 export const actions: Actions = {
   default: async (event) => {
+    if (event.locals.accountNotice) return fail(503, { message: event.locals.accountNotice });
     const f = await event.request.formData();
     const mode = f.get('mode'),
       email = f.get('email');

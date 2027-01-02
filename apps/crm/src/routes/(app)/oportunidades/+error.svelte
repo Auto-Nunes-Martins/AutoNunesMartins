@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { brand as dealership } from '$lib/brand/config';
   import { page } from '$app/state';
   import { ArrowLeft, RefreshCw } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
@@ -20,9 +21,9 @@
   });
 </script>
 
-<svelte:head><title>{page.status} · Oportunidades | Auto Nunes Martins</title></svelte:head>
+<svelte:head><title>{page.status} · Pedidos | {dealership.name}</title></svelte:head>
 <section aria-labelledby="queue-issue" class="list-frame">
-  <p>Oportunidades · {page.status}</p>
+  <p>Pedidos · {page.status}</p>
   <h1 id="queue-issue">
     {#if page.status === 401}Sessão expirada
     {:else if denied}Acesso reservado
@@ -44,7 +45,7 @@
       <ErrorRecovery status={page.status} />
     {/if}
     {#if denied}
-      <Button variant="outline" href={crmPath('/dashboard')}>Voltar ao Dashboard</Button>
+      <Button variant="outline" href={crmPath('/dashboard')}>Voltar a Hoje</Button>
     {:else if detail || mail || page.url.search}
       <Button variant="outline" href={detail ? queue : root}>
         <ArrowLeft size={16} aria-hidden="true" />

@@ -33,7 +33,7 @@ async function submitReservation(event: RequestEvent, cancel: boolean) {
 
 export const load: PageServerLoad = async (event) => {
   try {
-    const vehicle = await vehiclesApi.get(event, event.params.id);
+    const vehicle = await vehiclesApi.get(event, event.params.id, true);
 
     // Keep storage off the navigation's critical path.
     const signedPhotos =

@@ -525,7 +525,7 @@
     color: var(--color-text-muted);
   }
   .choices button:hover:not(:disabled) {
-    border-color: var(--color-red);
+    border-color: var(--color-danger);
   }
   button:disabled {
     opacity: 0.5;
@@ -535,7 +535,7 @@
   input:focus-visible,
   textarea:focus-visible,
   summary:focus-visible {
-    outline: 2px solid var(--color-red);
+    outline: 2px solid var(--brand-focus);
     outline-offset: 3px;
   }
   .field-pair {
@@ -597,9 +597,9 @@
   .error {
     margin: 0;
     padding: 12px;
-    border: 1px solid var(--color-red);
+    border: 1px solid var(--color-danger);
     border-radius: 6px;
-    color: var(--color-red);
+    color: var(--color-danger);
     font-size: 13px;
     line-height: 1.6;
   }
@@ -620,11 +620,11 @@
   }
   .destructive {
     padding: 14px;
-    border: 1px solid color-mix(in srgb, var(--color-red) 40%, var(--color-border));
+    border: 1px solid color-mix(in srgb, var(--color-danger) 40%, var(--color-border));
     border-radius: 7px;
   }
   .destructive h3 {
-    color: var(--color-red);
+    color: var(--color-danger);
   }
   .destructive p {
     font-size: 12px;

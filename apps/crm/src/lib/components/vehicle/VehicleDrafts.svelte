@@ -63,8 +63,8 @@
       {/if}
       <InfoTip
         label="Sobre os rascunhos"
-        text="Completa a ficha para disponibilizar a viatura em stock."
-        note="A publicação no site é uma ação separada."
+        text="A viatura entra no stock ao concluir a ficha."
+        note="A publicação no site é opcional."
       />
       <button
         type="button"
@@ -390,6 +390,7 @@
     }
   }
   .drafts header {
+    justify-content: flex-start;
     padding: 0;
     gap: 8px;
     min-height: 48px;
@@ -415,7 +416,7 @@
     font-weight: 600;
   }
   .resume-link {
-    margin-left: auto;
+    margin-left: 5px;
     color: var(--color-text);
     font-size: 13px;
     overflow: hidden;
@@ -430,6 +431,7 @@
     text-underline-offset: 4px;
   }
   .drafts .fold {
+    margin-left: 0;
     background: none;
     min-width: 44px;
     min-height: 44px;
@@ -443,6 +445,31 @@
     }
     .drafts header {
       gap: 4px;
+    }
+  }
+  @container drafts (max-width:600px) {
+    .drafts .fold {
+      margin-left: auto;
+    }
+    .drafts .resume-link {
+      margin-left: 6px;
+      color: var(--brand-text);
+    }
+  }
+  @container drafts (min-width:601px) {
+    .drafts header {
+      border: 0;
+      gap: 12px;
+    }
+    .drafts .resume-link {
+      background: var(--color-bg-1);
+      border-radius: 24px;
+      padding: 0 15px;
+      color: var(--color-text);
+      font-size: 14px;
+    }
+    .drafts .resume-link:hover {
+      color: var(--brand-text);
     }
   }
 </style>

@@ -6,6 +6,7 @@
   import { invalidateAll } from '$app/navigation';
   import {
     ArrowUpRight,
+    Camera,
     Check,
     ChevronDown,
     Eye,
@@ -108,7 +109,7 @@
   const emailCodeEnabled = $derived(
     settings?.attributes.email_address?.verifications?.includes('email_code') ?? false,
   );
-  const displayName = $derived(user?.fullName || user?.username || 'A sua conta');
+  const displayName = $derived(user?.fullName || user?.username || 'A tua conta');
   const initials = $derived(
     displayName
       .split(/\s+/)
@@ -245,8 +246,7 @@
         await ctx.session?.getToken({ skipCache: true });
         await invalidateAll();
       } catch {
-        success +=
-          ' Os dados foram guardados; não foi possível atualizar o restante painel. Recarregue a página.';
+        success += ' Dados guardados. Recarrega a página para atualizar o restante painel.';
       }
     } catch (error) {
       if (active && ctx.user?.id === account.id) {
@@ -277,11 +277,11 @@
         await ctx.session?.getToken({ skipCache: true });
         await invalidateAll();
       } catch {
-        success += ' Recarregue a página para atualizar o restante painel.';
+        success += ' Recarrega a página para atualizar o restante painel.';
       }
     } catch {
       success =
-        'Ainda não foi possível confirmar os dados atuais. Verifique a ligação e repita a confirmação.';
+        'Ainda não foi possível confirmar os dados atuais. Verifica a ligação e repete a confirmação.';
     } finally {
       busy = '';
     }
@@ -338,7 +338,7 @@
         issues: [
           {
             path: ['avatar'],
-            message: 'Não foi possível abrir esta fotografia. Escolha outra imagem válida.',
+            message: 'Não foi possível abrir esta fotografia. Escolhe outra imagem válida.',
           },
         ],
       });
@@ -364,7 +364,7 @@
     clearFormErrors(passwordForm);
     const issues: { path: string[]; message: string }[] = [];
     if (user?.passwordEnabled && !currentPassword)
-      issues.push({ path: ['currentPassword'], message: 'Introduza a palavra-passe atual.' });
+      issues.push({ path: ['currentPassword'], message: 'Introduz a palavra-passe atual.' });
     const problem = passwordProblem(newPassword, settings);
     if (problem) issues.push({ path: ['newPassword'], message: problem });
     if (newPassword !== confirmation || !confirmation)
@@ -405,7 +405,7 @@
         verifyingEmail = address;
         await address.prepareVerification({ strategy: 'email_code' });
       },
-      'Código enviado. Confirme o email para o poder utilizar.',
+      'Código enviado. Confirma o email para o poder utilizar.',
       () => {
         code = '';
       },
@@ -446,7 +446,7 @@
     clearFormErrors(emailForm);
     if (!code.trim()) {
       showFormErrors(emailForm, {
-        issues: [{ path: ['code'], message: 'Introduza o código recebido por email.' }],
+        issues: [{ path: ['code'], message: 'Introduz o código recebido por email.' }],
       });
       return;
     }
@@ -458,7 +458,7 @@
         const result = await address.attemptVerification({ code: code.trim() });
         if (result.verification.status !== 'verified') throw new Error('Email not verified');
       },
-      'Email verificado. Pode agora defini-lo como principal.',
+      'Email verificado. Já podes defini-lo como principal.',
       () => {
         verifyingEmail = null;
         code = '';
@@ -480,7 +480,7 @@
         sessions = result.filter((s) => s.status === 'active');
     } catch {
       if (active && request === sessionRequest)
-        sessionsError = 'Não foi possível carregar as sessões. Tente novamente.';
+        sessionsError = 'Não foi possível carregar as sessões. Tenta de novo.';
     } finally {
       if (request === sessionRequest) sessionsLoading = false;
     }
@@ -501,7 +501,7 @@
   {#if feedbackFor === key && pendingConfirmation}
     <div class="account-notice" transition:slide={disclosure}>
       <p role="alert">
-        A alteração foi enviada. Confirme o estado da conta para atualizar os dados sem repetir o
+        A alteração foi enviada. Confirma o estado da conta para atualizar os dados sem repetir o
         pedido.
       </p>
       {#if success}<p role="status">{success}</p>{/if}
@@ -516,10 +516,15 @@
   {/if}
 {/snippet}
 
-<section id="perfil" tabindex="-1" class="account-profile" aria-labelledby="profile-title">
-  <h2 id="profile-title">O seu perfil</h2>
+<section
+  id="perfil"
+  tabindex="-1"
+  class="account-profile crm-entry"
+  aria-labelledby="profile-title"
+>
+  <h2 id="profile-title">Perfil e acesso</h2>
   {#if !ctx.isLoaded}
-    <span class="sr-only" role="status">A carregar a sua conta…</span>
+    <span class="sr-only" role="status">A carregar a tua conta…</span>
     <div class="account-pair" aria-hidden="true">
       <div class="account-panel account-placeholder">
         <div class="account-person">
@@ -539,12 +544,12 @@
       </div>
     </div>
   {:else if !user}
-    <p role="status">A sessão terminou. Entre novamente para gerir a sua conta.</p>
+    <p role="status">A sessão terminou. Volta a entrar para gerir a tua conta.</p>
   {:else}
     {#if !settings}
       <p role="alert" class="account-notice">
-        Não foi possível obter as opções da sua conta. A edição está temporariamente indisponível.
-        Recarregue a página para tentar novamente.
+        Não foi possível obter as opções da tua conta. A edição está temporariamente indisponível.
+        Recarrega a página para tentar novamente.
       </p>
     {/if}
     <div class="account-pair account-identity">
@@ -560,7 +565,7 @@
               {#if preview || (user.hasImage && user.imageUrl && failedPhoto !== user.imageUrl)}
                 <img
                   src={preview || user.imageUrl}
-                  alt={preview ? 'Pré-visualização da nova fotografia' : 'A sua fotografia'}
+                  alt={preview ? 'Pré-visualização da nova fotografia' : 'A tua fotografia'}
                   onerror={(e) => (failedPhoto = e.currentTarget.getAttribute('src') ?? '')}
                 />
               {:else}<span aria-hidden="true">{initials}</span>{/if}
@@ -575,7 +580,7 @@
           <fieldset disabled={locked || !settings}>
             <div class="account-actions">
               <label class="account-upload" for="account-avatar-file"
-                >{user.hasImage || preview
+                ><Camera size={18} aria-hidden="true" />{user.hasImage || preview
                   ? 'Escolher outra fotografia'
                   : 'Escolher fotografia'}</label
               >
@@ -657,7 +662,7 @@
                     />
                   </div>{/if}
               </div>
-            {:else if settings}<p>O nome é gerido pelo fornecedor de acesso da sua conta.</p>{/if}
+            {:else if settings}<p>O nome é gerido pelo fornecedor de acesso da tua conta.</p>{/if}
             {#if enabled('username')}
               <div class="account-field">
                 <label for="account-username"
@@ -865,8 +870,8 @@
             </div>
             {#if enabled('password')}
               {#if !user.passwordEnabled}<p>
-                  A sua conta ainda não tem palavra-passe. Ao criar uma, poderá ser necessário
-                  confirmar a sua identidade.
+                  A tua conta ainda não tem palavra-passe. Ao criar uma, poderá ser necessário
+                  confirmar a tua identidade.
                 </p>{/if}
               <div id="password-editor" class="account-editor" inert={!passwordOpen}>
                 {#if passwordOpen}
@@ -896,7 +901,7 @@
                         aria-describedby="account-password-policy"
                       />
                       <div id="account-password-policy" class="account-policy">
-                        <p>Requisitos da sua conta</p>
+                        <p>Requisitos da tua conta</p>
                         <ul>
                           {#if settings}{#each passwordRequirements(settings) as requirement}<li>
                                 {requirement}
@@ -941,8 +946,8 @@
               </div>
             {:else if settings}<p>
                 Esta conta usa {user.externalAccounts.map((a) => a.provider).join(', ') ||
-                  'outro método de acesso'}. A palavra-passe não está disponível. Continue a usar o
-                seu fornecedor de acesso.
+                  'outro método de acesso'}. A palavra-passe não está disponível. Continua a usar o
+                teu fornecedor de acesso.
               </p>{/if}
             {@render feedback('password')}
           </form>

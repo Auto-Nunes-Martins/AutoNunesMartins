@@ -8,6 +8,7 @@ export function trackSaleDocuments(
   setCompact: (value: boolean) => void,
 ) {
   const form = column.closest('form')!;
+  const heading = root.querySelector<HTMLElement>('.sale-heading');
   const sticky = root.parentElement!;
   const fields = form.querySelector<HTMLElement>('.sale-fields')!;
   const toolbar = root.querySelector<HTMLElement>('.toolbar')!;
@@ -70,6 +71,10 @@ export function trackSaleDocuments(
   function follow() {
     // One column always uses the same tray. Keep the buyer search above the fold.
     if (stacked.matches) {
+      sticky.toggleAttribute(
+        'data-pinned',
+        sticky.getBoundingClientRect().top <= parseFloat(getComputedStyle(sticky).top) + 1,
+      );
       clearTimeout(settle);
       cancelAnimationFrame(frame);
       frame = 0;
@@ -86,6 +91,7 @@ export function trackSaleDocuments(
     if (Math.abs(travel - lastTravel) < 0.1) return;
     lastTravel = travel;
     const pinned = travel > 0;
+    sticky.toggleAttribute('data-pinned', pinned);
     clearTimeout(settle);
     if (reduced) {
       target = Number(pinned);
@@ -128,11 +134,17 @@ export function trackSaleDocuments(
 
   function measure() {
     gap = parseFloat(getComputedStyle(form).rowGap);
-    const fullWidth = root.getBoundingClientRect().width;
+    const fullWidth = expanded.offsetWidth || root.getBoundingClientRect().width;
     const width = column.getBoundingClientRect().width;
-    height = expanded.offsetHeight + 2;
+    height = Math.max(
+      expanded.offsetHeight + 2,
+      stacked.matches ? 0 : (heading?.offsetHeight ?? 0),
+    );
     root.style.setProperty('--column-width', width + 'px');
-    root.style.setProperty('--shrink', String(1 - width / (fullWidth || width || 1)));
+    root.style.setProperty(
+      '--shrink',
+      String(1 - (toolbar.offsetWidth || width) / (fullWidth || width || 1)),
+    );
     compactHeight = toolbar.offsetHeight + 2;
     measureHeadings();
     paint(stacked.matches ? 1 : progress);
@@ -156,6 +168,7 @@ export function trackSaleDocuments(
   });
   menuResize.observe(root.querySelector('.dock-reveal')!);
   resize.observe(expanded);
+  if (heading) resize.observe(heading);
   for (const [heading] of identities) resize.observe(heading);
   expanded.addEventListener('scroll', measureHeadings, { passive: true });
   // Changes before the document row can move its threshold without scrolling.

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ExportMenu from '../common/ExportMenu.svelte';
+  import { crmPath } from '$lib/paths';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
   import { ChevronDown, CalendarRange, Gauge } from 'lucide-svelte';
   import NumericInput from '$lib/components/common/NumericInput.svelte';
   import FilterChoice from '$lib/components/common/FilterChoice.svelte';
@@ -9,6 +12,7 @@
   import type { Fuel, VehicleStatus } from '@anm/types';
 
   interface Props {
+    query: string;
     filters: {
       agedStock?: boolean;
       brand?: string;
@@ -23,7 +27,7 @@
     };
   }
 
-  let { filters }: Props = $props();
+  let { filters, query }: Props = $props();
   const activeRanges = $derived(
     [
       { label: 'Ano mín.', value: filters.yearMin, key: 'yearMin' },
@@ -51,7 +55,7 @@
     { value: 'RESERVED', label: 'Reservado' },
     { value: 'SOLD', label: 'Vendido' },
     { value: 'DELIVERED', label: 'Entregue' },
-    { value: 'DOCS_PENDING', label: 'Docs Pendentes' },
+    { value: 'DOCS_PENDING', label: 'Documentação em falta' },
     { value: 'DRAFT', label: 'Rascunho' },
     { value: 'RETURNED', label: 'Devolvidas' },
   ];
@@ -87,14 +91,16 @@
 
 <ListFilterBar
   compact
+  resetInside
+  shortPlaceholder="Marca, modelo ou matrícula"
   label="Pesquisar viaturas por marca, modelo, matrícula ou VIN"
-  placeholder="Pesquisar por marca, modelo, matrícula ou VIN…"
+  placeholder="Marca, modelo, matrícula ou VIN"
   value={filters.q ?? ''}
   onSearch={(value) => navigation.set('q', value, true)}
   onCommit={navigation.flush}
   active={[
     [
-      extraStatus?.value === 'DOCS_PENDING' && 'Documentos pendentes',
+      extraStatus?.value === 'DOCS_PENDING' && 'Documentação em falta',
       () => setFilter('status', 'ALL'),
     ],
     [FUELS.find((f) => f.value === filters.fuel)?.label, () => setFilter('fuel', undefined)],
@@ -111,8 +117,7 @@
   {#if filters.agedStock}<div
       class="flex flex-wrap items-center gap-2 text-[12px] text-[var(--color-text-muted)]"
     >
-      <span>Filtro do dashboard: stock disponível acima do limite de antiguidade definido.</span
-      ><button
+      <span>Stock disponível acima do limite de antiguidade definido.</span><button
         type="button"
         class="text-[var(--color-red)] underline"
         onclick={() => setFilter('agedStock', undefined)}>Retirar filtro</button
@@ -219,17 +224,29 @@
       </div>
     </div>
   </div>
+  <div class="scope">
+    <ExportMenu
+      inFlow
+      label="Exportar lista"
+      baseHref={crmPath('/viaturas/export')}
+      extraQuery={query}
+    />
+  </div>
 </ListFilterBar>
 
-<nav class="stock-states" aria-label="Estado do inventário">
+<nav class="crm-filter-line stock-states" use:selectionTrack aria-label="Estado do inventário">
   {#each [{ value: 'AVAILABLE', label: 'Disponíveis' }, { value: 'RESERVED', label: 'Reservadas' }, { value: undefined, label: 'Todas' }] as tab}
     <button
       aria-pressed={tab.value === filters.status}
       onclick={() => setFilter('status', tab.value ?? 'ALL')}>{tab.label}</button
     >
   {/each}
-  <label class="more-stock" class:active={!!extraStatus}>
-    <span>{extraStatus?.value === 'DOCS_PENDING' ? 'Docs' : (extraStatus?.label ?? 'Mais')}</span
+  <div
+    class="more-stock"
+    aria-current={extraStatus ? 'page' : undefined}
+    class:active={!!extraStatus}
+  >
+    <span>{extraStatus?.value === 'DOCS_PENDING' ? 'Mais' : (extraStatus?.label ?? 'Mais')}</span
     ><ChevronDown size={14} aria-hidden="true" />
     <select
       value={filters.status && !['AVAILABLE', 'RESERVED'].includes(filters.status)
@@ -241,10 +258,25 @@
       <option value="" disabled>Mais</option>
       {#each STATUSES.slice(2) as opt}<option value={opt.value}>{opt.label}</option>{/each}
     </select>
-  </label>
+  </div>
 </nav>
 
 <style>
+  .scope {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .scope {
+      display: grid;
+      grid-template-columns: 100%;
+      padding-block: 9px 5px;
+    }
+    .scope :global(button) {
+      width: 100%;
+      height: 44px;
+    }
+  }
+
   .categories {
     display: grid;
     gap: 12px;
@@ -354,28 +386,15 @@
       transition: transform 300ms var(--ease-brand);
     }
   }
-  .stock-states {
-    display: flex;
-    align-items: center;
-    gap: clamp(12px, 3vw, 32px);
-    border-bottom: 1px solid var(--color-border);
-  }
-  .stock-states :is(button, select) {
-    min-height: 44px;
-    font: 600 14px/1.3 var(--font-sans);
-    color: var(--color-text-muted);
-    background: transparent;
-  }
-  .stock-states label.more-stock {
+
+  .stock-states .more-stock {
+    gap: 4px;
     position: relative;
-    display: inline-flex !important;
-    flex-direction: row;
-    align-items: center;
-    gap: 3px;
-    white-space: nowrap;
-    min-height: 44px;
-    font: 600 14px/1.3 var(--font-sans);
-    color: var(--color-text-muted);
+  }
+  .more-stock:focus-within {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 1px;
+    border-radius: 8px;
   }
   .more-stock select {
     position: absolute;
@@ -385,51 +404,29 @@
     min-width: 0;
     opacity: 0;
   }
-  .more-stock.active {
-    color: var(--color-text);
-    box-shadow: inset 0 -2px var(--color-red);
-  }
-  .more-stock:focus-within {
-    outline: 2px solid currentColor;
-    outline-offset: 1px;
-  }
-  .more-stock:hover {
-    color: var(--color-text);
-  }
   .stock-states option {
     background: var(--color-bg-1);
     color: var(--color-text);
   }
-  .stock-states button[aria-pressed='true'],
-  .stock-states select:has(option:not(:disabled):checked) {
-    color: var(--color-text);
-    box-shadow: inset 0 -2px var(--color-red);
-  }
-  .stock-states :is(button, select):hover {
-    color: var(--color-text);
-  }
-  @media (max-width: 600px) {
+  @media (max-width: 1150px) {
     .stock-states {
-      justify-content: space-between;
-      gap: 4px;
-    }
-    .stock-states :is(button, .more-stock) {
-      font-size: clamp(12px, 3.3vw, 14px);
-    }
-    .more-stock {
-      gap: 0;
+      gap: 16px;
     }
   }
-  @media (max-width: 380px) {
-    .more-stock.active {
-      max-width: 82px;
-      white-space: normal;
+  @media (max-width: 767px) {
+    .stock-states {
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      width: 100%;
     }
-    .more-stock :global(svg) {
-      flex: none;
+  }
+  @media (max-width: 354px) {
+    .stock-states {
+      gap: 2px;
     }
-    .stock-states:has(.active) button {
-      font-size: 11.5px;
+    .stock-states .more-stock.active :global(svg) {
+      display: none;
     }
   }
 </style>

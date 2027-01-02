@@ -45,7 +45,14 @@ export const actions: Actions = {
       });
     }
     try {
-      await customersApi.update(event, event.params.id, parsed.data);
+      // Missing inputs and empty fields that were empty on entry are not
+      // instructions to remove information another editor may have added.
+      const fields = { ...parsed.data } as Omit<import('@anm/types').CustomerUpdate, 'id'>;
+      for (const field of ['email', 'address', 'notes'] as const) {
+        if (fd.get('had-' + field) === '1' && fd.has(field) && !parsed.data[field])
+          fields[field] = null;
+      }
+      await customersApi.update(event, event.params.id, fields);
       return { id: event.params.id };
     } catch (err) {
       if (err instanceof ApiError) {
@@ -56,7 +63,8 @@ export const actions: Actions = {
         return fail(err.status, {
           field: feedback?.field,
           issues: feedback?.issues,
-          error: (err.body as { error?: string } | null)?.error ?? 'Falha ao actualizar.',
+          error:
+            (err.body as { error?: string } | null)?.error ?? 'Não foi possível guardar a ficha.',
         });
       }
       throw err;

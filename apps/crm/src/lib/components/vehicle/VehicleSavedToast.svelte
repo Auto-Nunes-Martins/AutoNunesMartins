@@ -53,14 +53,6 @@
       width: 488px;
     }
   }
-  :global(body:has(.qt-bubble) [data-sonner-toaster][data-y-position='bottom']:has(.vehicle-success)) {
-    bottom: max(90px, env(safe-area-inset-bottom));
-  }
-  @media (max-width: 767px) {
-    :global(body:has(.bottom-nav) [data-sonner-toaster][data-y-position='bottom']:has(.vehicle-success)) {
-      bottom: calc(68px + env(safe-area-inset-bottom));
-    }
-  }
   .vehicle-success {
     --saved-preview-size: clamp(72px, 22vw, 112px);
     --status-fade-strength: 4%;

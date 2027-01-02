@@ -1,21 +1,23 @@
 <script lang="ts">
   import {
-    CarFront,
-    ArrowUpRight,
-    Calendar,
-    CalendarClock,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    Clock3,
     GripVertical,
-    Pencil,
+    KeyRound,
+    Ellipsis,
     RotateCw,
-    Trash2,
+    LoaderCircle,
     UsersRound,
-    X,
+    CalendarPlus,
   } from 'lucide-svelte';
-  import StaffAvatar from '$lib/components/common/StaffAvatar.svelte';
+  import Portrait from '$lib/components/common/Portrait.svelte';
+  import ModuleIcon from '$lib/components/shell/ModuleIcon.svelte';
   import { crmPath } from '$lib/paths';
-  import { linkedRow } from '$lib/lists/linkedRow';
   import { formatDate } from '$lib/utils/format';
   import { agendaToday } from './agenda';
+  import { appointmentState, lisbonClock, todayLabel } from './lisbonClock';
   import { taskPriority, TASK_STATUS_LABELS } from './presentation';
   import type { TaskDto } from '$lib/server/tasks';
   import type { Recurrence, TaskStatus } from '@anm/types';
@@ -28,8 +30,9 @@
     pending = false,
     disabled = false,
     movementDisabled = false,
-    ondelete,
+    onoptions,
     onstatuschange,
+    oncheck,
   }: {
     task: TaskDto;
     standby?: boolean;
@@ -38,545 +41,763 @@
     pending?: boolean;
     disabled?: boolean;
     movementDisabled?: boolean;
-    ondelete?: () => void;
+    onoptions?: (deadline: boolean) => void;
     onstatuschange?: (status: TaskStatus) => void;
+    oncheck?: () => void;
   } = $props();
 
   const priority = $derived(taskPriority(task.priority));
-  const deleteLabel = $derived(standby ? 'Cancelar próxima ocorrência' : 'Eliminar tarefa');
-  const recurrenceLabels: Record<Recurrence, string> = {
+  const cycle: Record<Recurrence, string> = {
     NONE: '',
     WEEKLY: 'Semanal',
     MONTHLY: 'Mensal',
     ANNUAL: 'Anual',
   };
-  const overdue = $derived(
-    Boolean(task.dueDate && task.status !== 'DONE' && task.dueDate.slice(0, 10) < today),
+  const done = $derived(task.status === 'DONE');
+  const due = $derived(task.dueDate?.slice(0, 10));
+  const overdue = $derived(!done && !!due && due < today);
+  const phase = $derived(appointmentState(task, $lisbonClock));
+  const month = new Intl.DateTimeFormat('pt-PT', { month: 'short', timeZone: 'UTC' });
+  const otherYear = $derived(due && due.slice(0, 4) !== today.slice(0, 4) ? due.slice(0, 4) : '');
+  const dayLabel = $derived(
+    due && due !== today
+      ? Number(due.slice(8)) + ' ' + month.format(new Date(due + 'T00:00:00Z')).replace('.', '')
+      : due
+        ? 'Hoje'
+        : 'Sem prazo',
+  );
+  const prominent = $derived(!!task.dueTime);
+  const description = $derived(
+    [
+      due ? formatDate(due) : 'Sem prazo',
+      task.dueTime,
+      phase === 'past' ? 'Hora passada' : overdue ? 'Em atraso' : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+  const assignee = $derived(task.assignee?.name ?? 'Geral');
+  const action = $derived(done ? 'Reabrir' : 'Concluir');
+  const destination = $derived(crmPath('/tarefas/' + encodeURIComponent(task.id) + '/editar'));
+  const sale = $derived(
+    task.documentSale && !task.documentSale.cancelledAt ? task.documentSale : null,
   );
 
-  // Native controls retain their own pointer and keyboard behavior inside the draggable wrapper.
+  // Give native controls their own keyboard and pointer events inside dndzone.
   function preventDrag(node: HTMLElement) {
+    if (timeline) return;
+    const controller = new AbortController();
     const stop = (event: Event) => event.stopPropagation();
-    node.addEventListener('mousedown', stop);
-    node.addEventListener('touchstart', stop, { passive: true });
-    node.addEventListener('keydown', stop);
-    return {
-      destroy() {
-        node.removeEventListener('mousedown', stop);
-        node.removeEventListener('touchstart', stop);
-        node.removeEventListener('keydown', stop);
-      },
-    };
+    for (const name of ['mousedown', 'touchstart', 'keydown'])
+      node.addEventListener(name, stop, { passive: true, signal: controller.signal });
+    return { destroy: () => controller.abort() };
   }
 </script>
 
 <article
-  class="task-card linked-row"
+  class="task-card"
   class:timeline
-  class:is-standby={standby}
-  class:is-pending={pending}
+  class:done
+  class:standby
+  class:pending
   aria-busy={pending}
-  use:linkedRow
   style:--task-priority={priority.color}
 >
-  <div class="subject">
-    <h3>{task.title}</h3>
-    {#if !standby && !timeline}
-      <span class="grip-handle" data-row-action aria-hidden="true"><GripVertical size={17} /></span>
+  <button
+    type="button"
+    class="when"
+    class:urgent={overdue || phase === 'past'}
+    class:now={phase === 'now'}
+    class:timed={prominent}
+    aria-label={(done ? 'Ver prazo de ' : due ? 'Alterar prazo de ' : 'Marcar prazo de ') +
+      task.title +
+      ' · ' +
+      description}
+    title={(done ? 'Prazo' : 'Alterar prazo') + ' · ' + description}
+    onclick={() => onoptions?.(!done)}
+    {disabled}
+    use:preventDrag
+  >
+    {#if task.dueTime}
+      <time datetime={due + 'T' + task.dueTime}>{task.dueTime}</time>
+      <span
+        >{due === today && !done ? todayLabel(phase) : dayLabel}{otherYear
+          ? ' ' + otherYear
+          : ''}</span
+      >
+      {#if overdue}<span class="overdue-label">Em atraso</span>{/if}
+    {:else if due}
+      <time datetime={due}>{dayLabel}</time>
+      <span
+        >{otherYear ||
+          (standby ? 'Agendada' : overdue ? 'Em atraso' : done ? 'Prazo' : 'Sem hora')}</span
+      >
+      {#if otherYear && overdue && !timeline}<span>Em atraso</span>{/if}
+    {:else}
+      <CalendarPlus size={17} aria-hidden="true" /><span>Sem prazo</span>
     {/if}
+  </button>
+  <div class="subject">
+    <h3>
+      <a
+        class="edit-task"
+        href={destination}
+        aria-label={'Editar tarefa: ' + task.title}
+        title="Editar tarefa"
+        use:preventDrag>{task.title}</a
+      >
+    </h3>
+    {#if task.description}<p class="description">{task.description}</p>{/if}
+    {#if task.recurrence !== 'NONE'}<span class="recurrence"
+        ><RotateCw size={14} aria-hidden="true" />{standby ? 'Próxima ocorrência · ' : ''}{cycle[
+          task.recurrence
+        ]}</span
+      >{/if}
   </div>
-  {#if task.description}<p class="description">{task.description}</p>{/if}
-  <div class="card-meta">
-    <span class="priority">
-      <span class="sr-only">Prioridade </span>{priority.label}
-    </span>
-    {#if task.dueDate}
-      <span class="due" class:overdue>
-        {#if standby}<CalendarClock size={14} aria-hidden="true" />{:else}<Calendar
+  {#if task.opportunity || sale || task.vehicle}
+    <div class="links" use:preventDrag>
+      {#if task.opportunity}
+        <a
+          class="source"
+          href={crmPath('/oportunidades?id=' + encodeURIComponent(task.opportunity.id))}
+        >
+          <ModuleIcon type="oportunidades" size={17} />
+          <span
+            ><span class:sr-only={task.opportunity.state === 'OPEN'}
+              >{task.opportunity.state === 'OPEN' ? 'Pedido' : 'Pedido encerrado'} ·
+            </span>{task.opportunity.buyerName}</span
+          >
+          <ChevronRight size={14} aria-hidden="true" />
+        </a>
+      {:else if sale}
+        <a class="source" href={crmPath('/vendas/' + encodeURIComponent(sale.id) + '#entrega')}
+          ><KeyRound size={16} aria-hidden="true" /><span>Consultar entrega</span><ChevronRight
             size={14}
             aria-hidden="true"
-          />{/if}
-        {#if standby}<span>Agendada</span>{:else if overdue && !timeline}<span>Em atraso</span>{/if}
-        <time datetime={task.dueDate}>{formatDate(task.dueDate)}</time>
-      </span>
-    {/if}
-  </div>
-  {#if task.opportunity}
-    <a
-      class="source"
-      href={crmPath('/oportunidades?id=' + encodeURIComponent(task.opportunity.id))}
-      use:preventDrag
-    >
-      {task.opportunity.state === 'OPEN' ? 'Pedido' : 'Pedido encerrado'} · {task.opportunity
-        .buyerName}
-      <ArrowUpRight size={16} />
-    </a>
-  {:else if task.documentSale && !task.documentSale.cancelledAt}
-    <a
-      class="source"
-      href={crmPath('/vendas/' + encodeURIComponent(task.documentSale.id))}
-      use:preventDrag
-    >
-      Consultar entrega <ArrowUpRight size={16} />
-    </a>
-  {/if}
-  {#if task.vehicle || task.recurrence !== 'NONE'}
-    <div class="details">
-      {#if task.vehicle}
-        <a
-          class="task-vehicle"
-          href={crmPath(`/viaturas/${encodeURIComponent(task.vehicle.id)}`)}
-          use:preventDrag
+          /></a
         >
-          <CarFront size={15} aria-hidden="true" />
-          <span>{task.vehicle.brand} {task.vehicle.model}</span>
+      {/if}
+      {#if task.vehicle}
+        <a class="task-vehicle" href={crmPath('/viaturas/' + encodeURIComponent(task.vehicle.id))}>
+          <ModuleIcon type="viaturas" size={18} /><span
+            ><span class="sr-only">Viatura · </span>{task.vehicle.brand} {task.vehicle.model}</span
+          ><ChevronRight size={14} aria-hidden="true" />
         </a>
       {/if}
-      {#if task.recurrence !== 'NONE'}
-        <span><RotateCw size={13} aria-hidden="true" />{recurrenceLabels[task.recurrence]}</span>
-      {/if}
     </div>
   {/if}
-  <div class="card-footer">
-    <span class="assignee" title={task.assignee?.name ?? 'Geral · Sem responsável'}>
-      {#if task.assignee}
-        <StaffAvatar name={task.assignee.name} imageUrl={task.assignee.imageUrl} size={25} />
-      {:else}
-        <span class="general"><UsersRound size={15} aria-hidden="true" /></span>
-      {/if}
-      <span class="assignee-name">{task.assignee?.name ?? 'Geral'}</span>
+  <div class="identity">
+    <span
+      class="assignee"
+      title={task.assignee ? 'Responsável · ' + assignee : 'Geral · Visível para toda a equipa'}
+    >
+      {#if task.assignee}<Portrait name={assignee} src={task.assignee.imageUrl} size={24} />
+      {:else}<UsersRound size={17} aria-hidden="true" />{/if}
+      <span class="responsible">{assignee}</span>{#if task.assignee}<span
+          class="short-name"
+          aria-hidden="true">{assignee.split(' ')[0]}</span
+        >{/if}
     </span>
+    <span class="priority"><span class="sr-only">Prioridade </span>{priority.label}</span>
+  </div>
+  <div class="status-control" use:preventDrag>
     {#if onstatuschange && !standby}
-      <div class="status-control" use:preventDrag>
+      <label class:working={task.status === 'IN_PROGRESS'} class:finished={done}>
+        {#if task.status === 'IN_PROGRESS'}<Clock3 size={15} aria-hidden="true" />{/if}
+        <span>{TASK_STATUS_LABELS[task.status]}</span><ChevronDown size={15} aria-hidden="true" />
         <select
-          aria-label={`Estado de ${task.title}`}
+          aria-label={'Estado de ' + task.title}
           value={task.status}
           disabled={movementDisabled}
-          onchange={(event) => onstatuschange?.(event.currentTarget.value as TaskStatus)}
+          onchange={(e) => {
+            const desired = e.currentTarget.value as TaskStatus;
+            e.currentTarget.value = task.status;
+            if (desired !== task.status) onstatuschange?.(desired);
+          }}
         >
-          {#each Object.entries(TASK_STATUS_LABELS) as [value, label] (value)}
-            <option {value}>{label}</option>
-          {/each}
+          {#each Object.entries(TASK_STATUS_LABELS) as [value, label]}<option {value}
+              >{label}</option
+            >{/each}
         </select>
-      </div>
-    {:else if standby}
-      <span class="scheduled-label">Próxima ocorrência</span>
-    {/if}
-    <div class="task-actions" data-row-action>
-      <a
-        class="row-link edit-task"
-        href={crmPath(`/tarefas/${task.id}/editar`)}
-        aria-label={`Editar tarefa: ${task.title}`}
-        title="Editar tarefa"
-        use:preventDrag
-      >
-        <Pencil size={15} aria-hidden="true" />
-      </a>
-      {#if ondelete}
-        <button
-          type="button"
-          class:cancel-task={standby}
-          class:delete-task={!standby}
-          use:preventDrag
-          onclick={ondelete}
-          disabled={disabled || pending}
-          aria-label={`${deleteLabel}: ${task.title}`}
-          title={deleteLabel}
-        >
-          {#if standby}<X size={17} aria-hidden="true" />{:else}<Trash2
-              size={15}
-              aria-hidden="true"
-            />{/if}
-        </button>
-      {/if}
-    </div>
+      </label>
+    {:else}<span>Agendada</span>{/if}
   </div>
+  {#if oncheck && !standby}
+    <button
+      class="finish"
+      type="button"
+      onclick={oncheck}
+      use:preventDrag
+      disabled={movementDisabled || pending}
+      aria-label={action + ' tarefa: ' + task.title}
+      title={action + ' tarefa'}
+    >
+      <span
+        >{#if pending}<LoaderCircle
+            class="saving-icon"
+            size={20}
+            aria-hidden="true"
+          />{:else if done}<Check size={18} strokeWidth={2.3} aria-hidden="true" />{/if}</span
+      >
+      <b>{pending ? 'A guardar' : action}</b>
+    </button>
+  {/if}
+  <button
+    class="options"
+    type="button"
+    aria-label={'Opções da tarefa: ' + task.title}
+    title="Opções da tarefa"
+    aria-haspopup="dialog"
+    disabled={disabled || pending}
+    onclick={() => onoptions?.(false)}
+    use:preventDrag><Ellipsis size={20} aria-hidden="true" /></button
+  >
+  {#if !timeline && !standby}<span class="grip-handle" aria-hidden="true"
+      ><GripVertical size={18} /></span
+    >{/if}
+  {#if pending}<span class="sr-only" role="status">A guardar…</span>{/if}
 </article>
 
 <style>
   .task-card {
-    position: relative;
+    --muted: var(--color-text-muted);
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-width: 0;
-    container: task / inline-size;
-    background: var(--color-bg-1);
-    color: var(--color-text);
-    border: 1px solid color-mix(in srgb, var(--color-border) 28%, transparent);
-    border-radius: var(--radius-card);
-    padding: 15px 16px 8px;
-    overflow-wrap: anywhere;
-    font: 500 13px/1.45 var(--font-sans);
-    font-variant-numeric: tabular-nums;
-  }
-  .card-meta,
-  .priority,
-  .due,
-  .details,
-  .details > *,
-  .card-footer,
-  .assignee,
-  .task-actions {
-    display: flex;
+    grid-template-columns: 74px minmax(0, 1fr) max-content 44px;
+    grid-template-areas: 'when subject subject finish' 'links links links links' 'identity identity status options';
     align-items: center;
+    padding: 12px 0 8px;
+    column-gap: 9px;
     min-width: 0;
-    gap: 6px;
-  }
-  .card-meta,
-  .details,
-  .card-footer {
-    flex-wrap: wrap;
-  }
-  .card-meta {
     position: relative;
-    gap: 3px 14px;
-    min-height: 24px;
-    font-size: 12px;
-    color: var(--color-text-muted);
-    line-height: 1.55;
-    margin-top: 10px;
-  }
-  .priority {
-    font-weight: 570;
+    isolation: isolate;
+    font: 550 14px/1.4 var(--font-sans);
     color: var(--color-text);
-  }
-  .priority::before {
-    content: '';
-    border-radius: 50%;
-    width: 7px;
-    height: 7px;
-    background: var(--task-priority);
-  }
-  .overdue {
-    color: var(--color-priority-urgent);
-    font-weight: 575;
-  }
-  .due {
-    flex-wrap: wrap;
-    gap: 2px 6px;
-  }
-  .due :is(time, span) {
-    white-space: nowrap;
-  }
-  .grip-handle {
-    display: grid;
-    place-items: center;
-    position: absolute;
-    top: -6px;
-    right: -12px;
-    width: 36px;
-    height: 36px;
-    color: var(--color-text-faint);
-    cursor: grab;
-  }
-  .grip-handle:active {
-    cursor: grabbing;
+    letter-spacing: 0;
+    border-bottom: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
   }
   .subject {
-    position: relative;
-  }
-  .subject:has(.grip-handle) {
-    padding-right: 26px;
+    grid-area: subject;
+    min-width: 0;
   }
   h3 {
     margin: 0;
-    font: 645 17px/1.31 var(--font-sans);
-    letter-spacing: -0.016em;
+    font: 710 16px/1.32 var(--font-display);
+    letter-spacing: -0.012em;
+  }
+  button,
+  a,
+  select {
+    cursor: pointer;
+    scroll-margin-block: 96px 118px;
+  }
+  a,
+  button,
+  .status-control label {
+    border-radius: 14px;
+  }
+  button:disabled {
+    cursor: wait;
+  }
+  .options:disabled {
+    opacity: 0.55;
+  }
+  :is(a, button):focus-visible,
+  .status-control label:has(select:focus-visible) {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 2px;
+  }
+  .edit-task {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 4px;
+    line-height: inherit;
+    border-radius: 6px;
   }
   .description {
-    margin: 6px 0 0;
-    font-size: 14px;
-    color: var(--color-text-muted);
-    font-weight: 425;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 510;
+    margin: 0 0 4px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    white-space: pre-line;
   }
-  .details {
-    margin-top: 3px;
-    gap: 4px 14px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-  }
-  .due :global(svg) {
-    width: 14px;
-    height: 14px;
-  }
-  .details > * {
-    max-width: 100%;
-    min-height: 24px;
-  }
-  .details :global(svg),
-  .due :global(svg) {
-    flex: none;
-  }
-  .task-vehicle {
-    color: inherit;
-    text-underline-offset: 3px;
-  }
-  .task-vehicle:focus-visible {
-    text-decoration: underline;
-    color: var(--color-text);
-  }
-  .card-footer {
-    color: var(--color-text-muted);
-    gap: 3px 5px;
-    margin-top: 10px;
-    padding-top: 5px;
-    border-top: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
-  }
-  .assignee {
-    flex: 1 1 5em;
-    gap: 7px;
-    font-size: 13px;
-  }
-  .assignee-name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .general {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 25px;
-    height: 25px;
-    background: var(--color-bg-3);
-    border-radius: 50%;
-  }
-  .task-actions {
-    margin-inline: 0 -8px;
-    gap: 1px;
-  }
-  .task-actions > * {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    color: var(--color-text-muted);
-    border: none;
-    background: transparent;
-    box-shadow: none;
-    padding: 0;
-    border-radius: var(--radius-btn);
-  }
-  .task-card:has(:focus-visible) {
-    border-color: var(--color-border-strong);
-  }
-  .task-actions button:disabled {
-    opacity: 0.55;
-  }
-  .status-control {
-    display: none;
-  }
-  .status-control select {
-    scroll-margin: 105px 10px 91px;
-    max-width: 100%;
-    height: 44px;
-    background-color: var(--color-control);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    padding: 4px 26px 4px 9px;
-    color: var(--color-text);
-    font-size: 16px;
-  }
-  .scheduled-label {
-    font-size: 12px;
-  }
-  .is-standby {
-    border: 1px dashed var(--color-border-strong);
-  }
-  .is-pending .grip-handle {
-    color: var(--color-text-muted);
-  }
-  @media (hover: hover) {
-    .task-card:hover {
-      background: var(--color-bg-2);
-      border-color: var(--color-border);
-    }
-    .task-vehicle:hover {
-      text-decoration: underline;
-      color: var(--color-text);
-    }
-    .task-card:hover .grip-handle,
-    .task-actions a:hover {
-      color: var(--color-text);
-    }
-    .task-actions :is(a, button:not(:disabled)):hover {
-      background: var(--color-bg-3);
-      box-shadow: none;
-    }
-    .task-actions button:not(:disabled):hover {
-      color: var(--color-priority-urgent);
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .task-card,
-    .grip-handle,
-    .task-vehicle,
-    .task-actions > * {
-      transition:
-        background-color 140ms,
-        border-color 140ms,
-        color 140ms;
-    }
-  }
-  @media (max-width: 767px), (pointer: coarse) {
-    .status-control {
-      display: block;
-    }
-    .task-actions > * {
-      width: 44px;
-      height: 44px;
-    }
-    .task-vehicle {
-      min-height: 44px;
-    }
-    .grip-handle {
-      width: 44px;
-      height: 44px;
-      top: -10px;
-      right: -14px;
-    }
-    .subject:has(.grip-handle) {
-      padding-right: 31px;
-    }
-    .card-footer {
-      margin-top: 7px;
-    }
-    .details {
-      margin-top: 0;
-    }
-    .assignee {
-      flex-basis: 84px;
-    }
-  }
-  @container task (width < 281px) {
-    .card-meta {
-      gap: 2px 9px;
-    }
-    .assignee {
-      flex-basis: 70px;
-    }
-    .due.overdue :global(svg) {
-      display: none;
-    }
-    @media (max-width: 767px), (pointer: coarse) {
-      .card-footer:has(.status-control) .assignee {
-        flex-basis: 100%;
-      }
-    }
-    .status-control {
-      margin-right: auto;
-    }
-    .scheduled-label {
-      margin-right: auto;
-    }
-    .task-actions {
-      margin-inline-start: auto;
-    }
-  }
-  @media (min-width: 768px) {
-    @container records (width < 635px) {
-      .status-control {
-        display: block;
-      }
-      .card-footer:has(.status-control) .assignee {
-        flex-basis: 100%;
-      }
-    }
-  }
-  @container task (width < 197px) {
-    .assignee {
-      flex-basis: 65px;
-    }
-    .status-control {
-      max-width: 100%;
-    }
-  }
-  .source {
+  .recurrence {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    font-weight: 600;
-    justify-self: start;
+    gap: 6px;
+    color: var(--muted);
+    font: 580 12px/1.38 var(--font-sans);
   }
-  .source :global(svg) {
-    color: var(--color-red-soft);
+  .when {
+    grid-area: when;
+    display: flex;
+    min-height: 49px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px 2px;
+    color: var(--muted);
+    font: 570 12px/1.26 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    text-align: center;
+    background: var(--color-bg-1);
+  }
+  time {
+    color: var(--color-text);
+    font: 660 16px/1.14 var(--font-numeric);
+  }
+  .timed time {
+    font-size: 21px;
+    font-weight: 620;
+    letter-spacing: -0.018em;
+  }
+  .urgent {
+    background: color-mix(in srgb, var(--color-danger) 9%, transparent);
+    color: var(--color-danger);
+  }
+  .urgent time {
+    color: inherit;
+  }
+  .now {
+    color: var(--action-ink);
+    background: var(--action);
+  }
+  .now time {
+    color: inherit;
+  }
+  .links {
+    grid-area: links;
+    min-width: 0;
+    display: flex;
+    gap: 0 14px;
+    align-items: center;
+  }
+  .links a {
+    flex: 1 1 54%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    line-height: 1.36;
+    font-weight: 580;
+    font-size: 13px;
+  }
+  .links a :global(svg),
+  .source :global(.module) {
     flex: none;
   }
-  .source:hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  .links a :global(svg:last-child) {
+    opacity: 0.7;
+    margin-left: auto;
   }
-  .task-card .subject h3 {
-    font: 600 16px/1.35 var(--font-sans);
-    letter-spacing: -0.02em;
+  .links .source {
+    flex: 1 1 42%;
+    color: var(--color-text);
+    font-weight: 620;
   }
-  @media (max-width: 767px) {
-    .task-card:not(.is-pending) {
-      background: none;
-      border-radius: 0;
-      border: none;
-      border-bottom: 1px solid var(--color-border);
-      padding: 12px 4px 8px;
-    }
-    .task-card .grip-handle {
-      right: 0;
-    }
-    .task-card .card-footer {
-      padding-block: 3px;
-      margin-top: 3px;
-      border: 0;
-    }
+  .source :global(svg:first-child) {
+    color: var(--muted);
   }
-  .timeline {
-    border-radius: 0;
-    border: 0;
-    border-bottom: 1px solid var(--color-border);
-    padding: 16px 0 8px;
+  .task-vehicle {
+    color: var(--muted);
+  }
+  .identity {
+    grid-area: identity;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px 13px;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+  .priority,
+  .assignee,
+  .status-control label,
+  .options,
+  .finish,
+  .finish span,
+  .grip-handle {
+    display: inline-flex;
+    align-items: center;
+  }
+  .assignee {
+    gap: 7px;
+    min-height: 26px;
+    min-width: 0;
+  }
+  .short-name {
+    display: none;
+  }
+  .priority {
+    gap: 6px;
+    font-weight: 610;
+  }
+  .priority::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--task-priority);
+  }
+  .status-control {
+    grid-area: status;
+    min-width: 0;
+    justify-self: end;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .status-control label {
+    position: relative;
+    flex-direction: row;
+    white-space: nowrap;
+    min-height: 44px;
+    gap: 5px;
+    padding: 5px 6px;
+    justify-content: center;
+    font: 650 13px/1.32 var(--font-sans);
+    color: var(--color-text);
+  }
+  .status-control label.working {
+    color: var(--color-info);
+  }
+  .status-control label.finished {
+    color: var(--color-success);
+  }
+  select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    font-size: 16px;
+  }
+  .finish {
+    grid-area: finish;
+    justify-content: center;
+    gap: 7px;
+    min-width: 44px;
+    min-height: 48px;
+    color: var(--color-text);
+    border-radius: 26px;
+    font-weight: 690;
+    font-size: 13px;
+  }
+  .finish span {
+    justify-content: center;
+    border-radius: 50%;
+    width: 35px;
+    height: 35px;
+    border: 1.75px solid var(--color-text-muted);
+    color: var(--color-text);
     background: transparent;
   }
-  .timeline .card-footer {
+  .finish:not(:disabled) span:empty::after {
+    content: '';
+    display: block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--brand-text);
+    opacity: 0;
+  }
+  .pending .finish {
+    opacity: 1;
+    color: var(--brand-text);
+    cursor: wait;
+  }
+  .pending .finish span {
+    border: none;
+  }
+  .finish b {
+    display: none;
+    font-weight: inherit;
+  }
+  .options {
+    grid-area: options;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    color: var(--muted);
+    border-radius: 50%;
+  }
+  .done .finish span {
+    border-color: transparent;
+    color: var(--color-success);
+    background: color-mix(in srgb, var(--color-success) 9%, transparent);
+  }
+  .done h3,
+  .done .when {
+    color: var(--muted);
+  }
+  .standby {
+    grid-template-areas: 'when subject subject options' 'links links links links' 'identity identity status status';
+  }
+  .task-card:not(.timeline) {
+    padding: 22px 14px 7px;
     border: 0;
-    margin: 0;
-    padding: 0;
+    border-radius: 22px;
+    background: var(--color-bg-1);
   }
-  .timeline .card-meta {
-    margin-top: 4px;
+  .task-card:not(.timeline) .when:not(.urgent, .now) {
+    background: var(--color-bg-2);
   }
-  .timeline .source,
-  .timeline .task-vehicle {
-    min-height: 42px;
+  .grip-handle {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    justify-self: center;
+    cursor: grab;
+    height: 25px;
+    color: var(--muted);
+    position: absolute;
+    inset: 0 auto auto 50%;
+    translate: -50% -21px;
   }
-  @media (min-width: 1120px) {
+  .grip-handle :global(svg) {
+    rotate: 90deg;
+  }
+  .pending {
+    border-radius: 16px;
+  }
+  .status-control select:disabled {
+    opacity: 0 !important;
+  }
+  .status-control label:has(select:disabled) {
+    opacity: 0.6;
+  }
+  .pending::before {
+    z-index: -1;
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--brand-faint);
+    pointer-events: none;
+  }
+  @container agenda (width >= 730px) {
     .timeline {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.95fr) minmax(305px, 1fr);
-      column-gap: 18px;
-      padding: 17px 0;
+      grid-template-columns: 85px minmax(0, 1.3fr) minmax(136px, 1fr) minmax(
+          92px,
+          0.63fr
+        ) auto 44px 44px;
+      grid-template-areas: 'when subject links identity status finish options';
+      gap: clamp(7px, 1cqi, 21px);
+      padding-block: 10px;
+    }
+    .timeline.standby {
+      grid-template-areas: 'when subject links identity status status options';
+    }
+    .timeline .links {
+      display: grid;
+      grid-template-columns: 100%;
       align-items: center;
     }
-    .timeline .subject,
-    .timeline .description,
-    .timeline .card-meta {
-      grid-column: 1;
+    .timeline .links a {
+      justify-content: flex-start;
+      min-height: 40px;
+      padding-inline: 5px;
     }
-    .timeline .source,
-    .timeline .details {
-      grid-column: 2;
-      grid-row: 1/4;
+    .timeline .links a :global(svg:last-child) {
+      margin-left: 2px;
     }
-    .timeline .source:has(+ .details) {
-      grid-row: 1/2;
+    .timeline .status-control {
+      justify-self: center;
+      min-width: 86px;
     }
-    .timeline .source + .details {
-      grid-row: 2/4;
+    .timeline .identity {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 5px;
     }
-    .timeline .card-footer {
-      grid-column: 3;
-      grid-row: 1/4;
+    .timeline .priority {
+      margin-left: 6px;
+    }
+    .timeline .when {
+      min-height: 62px;
+      padding: 7px 4px;
+    }
+    .timeline .responsible {
+      display: inline;
+    }
+    .timeline h3 {
+      font-size: 16.5px;
+    }
+    .timeline .description {
+      margin-top: -5px;
+    }
+  }
+  @container agenda (width >= 935px) {
+    .timeline {
+      grid-template-columns: 92px minmax(0, 1.36fr) minmax(165px, 1.07fr) minmax(
+          122px,
+          0.65fr
+        ) minmax(95px, 0.48fr) 100px 44px;
+    }
+    .timeline .finish {
+      gap: 7px;
+    }
+    .timeline .finish b {
+      display: inline;
+    }
+    .timeline .finish span {
+      width: 26px;
+      height: 26px;
+    }
+    .timeline .links a {
+      min-height: 42px;
+    }
+  }
+  @media (pointer: coarse) {
+    .timeline .links a {
+      min-height: 44px;
+    }
+  }
+  @container taskspace (width < 383px) {
+    .task-card {
+      column-gap: 5px;
+      grid-template-columns: 69px minmax(0, 1fr) max-content 44px;
+    }
+    .identity {
+      gap: 5px 9px;
+    }
+    .assignee:has(.short-name) .responsible {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .short-name {
+      display: inline;
+    }
+    .assignee {
+      gap: 5px;
+    }
+    .links {
+      gap: 0 9px;
+    }
+    .links a {
+      font-size: 12.5px;
+      gap: 5px;
+    }
+    .links a :global(svg:last-child) {
+      display: none;
+    }
+    .status-control label {
+      font-size: 12.5px;
+      gap: 4px;
+      padding-inline: 3px;
+    }
+    .status-control label :global(svg:first-child) {
+      display: none;
+    }
+    .when {
+      font-size: 11.5px;
+    }
+    .links .source {
+      flex-basis: 45%;
+    }
+    .when time {
+      font-size: 15px;
+    }
+    .timed time {
+      font-size: 19px;
+    }
+  }
+  @container taskspace (width < 310px) {
+    h3 {
+      font-size: 15px;
+    }
+    .task-card {
+      padding: 9px 0 4px;
+    }
+    .task-card:not(.timeline) {
+      padding-inline: 9px;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .links a:hover,
+    .edit-task:hover {
+      color: var(--brand-text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .when:hover:not(:disabled),
+    .status-control label:hover,
+    .options:hover:not(:disabled) {
+      background: var(--color-interaction-hover);
+      color: var(--color-text);
+    }
+    .finish:hover:not(:disabled) span {
+      background: color-mix(in srgb, var(--color-success) 9%, transparent);
+      border-color: var(--color-success);
+    }
+    .finish:hover:not(:disabled) {
+      color: var(--color-success);
+    }
+  }
+  :is(.when, .options, .links a):global([data-crm-press]),
+  .status-control label:has(select:global([data-crm-press])) {
+    color: var(--action-ink);
+    background: var(--action-pressed);
+  }
+  .finish:not(:disabled):global([data-crm-press]) span {
+    border-color: var(--brand-text);
+    background: var(--brand-faint);
+  }
+  .finish:not(:disabled):global([data-crm-press]) span:empty::after {
+    opacity: 1;
+  }
+  .edit-task:global([data-crm-press]) {
+    color: var(--brand-text);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .when,
+    .finish,
+    .finish span,
+    .options,
+    .status-control label,
+    a {
+      transition:
+        background 0.16s ease,
+        color 0.16s ease,
+        scale 0.22s var(--ease-brand);
+    }
+    .finish:global([data-crm-press]) span {
+      scale: 0.85;
+      transition-duration: 0.065s;
+    }
+    .finish :global(.saving-icon) {
+      animation: turn 0.8s linear infinite;
+    }
+    @keyframes turn {
+      to {
+        rotate: 1turn;
+      }
+    }
+    .when time,
+    .links a :global(svg) {
+      transition: translate 0.2s var(--ease-brand);
+    }
+    .when:global([data-crm-press]) time {
+      translate: 0 1px;
+    }
+    .links a:global([data-crm-press]) :global(svg:last-child) {
+      translate: 3px 0;
     }
   }
 </style>

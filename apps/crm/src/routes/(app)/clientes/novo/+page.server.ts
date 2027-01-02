@@ -1,10 +1,23 @@
 import { fail } from '@sveltejs/kit';
+import { opportunitiesApi } from '$lib/server/opportunities';
+import { agendaToday } from '$lib/components/task/agenda';
+import { rethrowAuthError } from '$lib/server/api';
 import { customerCreateSchema } from '@anm/types';
 import { customersApi } from '$lib/server/customers';
 import { ApiError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => ({});
+export const load: PageServerLoad = async (event) => {
+  // A server without manual reception must still be able to create a client.
+  const intake = await opportunitiesApi
+    .options(event)
+    .then((o) => o.intake ?? null)
+    .catch((error) => {
+      rethrowAuthError(error);
+      return null;
+    });
+  return { intake, today: agendaToday() };
+};
 
 function parseForm(fd: FormData) {
   const get = (k: string) => (fd.get(k) ?? '').toString().trim();

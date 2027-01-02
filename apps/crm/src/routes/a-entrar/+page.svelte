@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { brand as dealership } from '$lib/brand/config';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { crmPath } from '$lib/paths';
@@ -25,13 +26,13 @@
 </script>
 
 <CrmBrandHead />
-<svelte:head><title>A entrar no CRM — Auto Nunes Martins</title></svelte:head>
+<svelte:head><title>A entrar no CRM — {dealership.name}</title></svelte:head>
 <main class="auth-transition">
   <div class="entry-content">
     <Wordmark size="md" />
     <div class="entry-status" role="status" aria-live="polite">
       {#if !failed}<span class="entry-spinner" aria-hidden="true"></span>{/if}
-      <h1>{failed ? 'Não foi possível abrir o painel.' : 'A preparar o seu painel.'}</h1>
+      <h1>{failed ? 'Não foi possível abrir o painel.' : 'A preparar o dia.'}</h1>
       <p>
         {failed
           ? 'A ligação foi interrompida. Pode tentar novamente.'
@@ -90,14 +91,15 @@
     min-height: 44px;
     padding: 10px 20px;
     border: 0;
-    border-radius: var(--radius-btn);
-    background: var(--color-red);
-    color: white;
+    border-radius: 24px;
+    min-height: 44px;
+    background: var(--action);
+    color: var(--action-ink);
     font: 500 13px var(--font-sans);
     cursor: pointer;
   }
   button:hover {
-    background: var(--color-red-deep);
+    background: var(--action-hover);
   }
   button:focus-visible,
   a:focus-visible {

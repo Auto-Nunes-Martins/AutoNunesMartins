@@ -35,6 +35,7 @@ function parseForm(fd: FormData) {
     assigneeId: opt('assigneeId'),
     startDate: opt('startDate'),
     dueDate: opt('dueDate'),
+    dueTime: opt('dueTime'),
     reminderDate: opt('reminderDate'),
     recurrence: get('recurrence') || 'NONE',
   };
@@ -44,6 +45,9 @@ export const actions: Actions = {
   submit: async (event) => {
     const fd = await event.request.formData();
     const parsed = taskCreateSchema.safeParse(parseForm(fd));
+    const version = fd.get('expectedVersion');
+    if (version !== null && !/^\d+$/.test(String(version)))
+      return fail(400, { error: 'Confirme a versão da tarefa.' });
     if (!parsed.success) {
       return fail(400, {
         error: parsed.error.issues[0]?.message ?? 'Dados inválidos',
@@ -54,15 +58,22 @@ export const actions: Actions = {
       // This form is a complete edit, so an empty field explicitly clears it.
       await tasksApi.update(event, event.params.id, {
         ...parsed.data,
+        ...(version !== null && { expectedVersion: Number(version) }),
         description: parsed.data.description ?? '',
         assigneeId: parsed.data.assigneeId ?? '',
         startDate: parsed.data.startDate ?? null,
         dueDate: parsed.data.dueDate ?? null,
+        ...(fd.has('dueTime') && { dueTime: parsed.data.dueTime ?? null }),
         reminderDate: parsed.data.reminderDate ?? null,
       });
       return { id: event.params.id };
     } catch (err) {
       if (err instanceof ApiError) {
+        if (err.status === 409)
+          return fail(409, {
+            error:
+              'Esta tarefa mudou enquanto a editava. As suas alterações continuam aqui. Consulte a versão mais recente antes de substituir dados.',
+          });
         const feedback = err.body as {
           field?: string;
           issues?: { path: (string | number)[]; message: string }[];

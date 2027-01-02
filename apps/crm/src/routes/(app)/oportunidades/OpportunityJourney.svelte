@@ -241,9 +241,9 @@
     font-weight: 720;
   }
   .current .marker {
-    background: var(--color-red);
-    border-color: var(--color-red);
-    color: white;
+    background: var(--action);
+    border-color: var(--action-edge);
+    color: var(--action-ink);
   }
   .current .marker i {
     width: 9px;

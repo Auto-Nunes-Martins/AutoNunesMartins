@@ -1,3 +1,4 @@
+import { operation } from './destinations';
 import { VEHICLE_LABELS } from '../brand/vehicleLabels';
 import { TASK_PRIORITIES, TASK_STATUS_LABELS } from '../task/presentation';
 
@@ -34,45 +35,58 @@ export function searchDetail(hit: SearchHit) {
   if (!detail) return '';
   const parts = detail.split(' · ');
   const status = parts.at(-1)!;
-  if (hit.href.startsWith('/viaturas/') && parts.length >= 3 && Object.hasOwn(VEHICLE_LABELS, status)) {
+  if (
+    hit.href.startsWith('/viaturas/') &&
+    parts.length >= 3 &&
+    Object.hasOwn(VEHICLE_LABELS, status)
+  ) {
     parts[parts.length - 1] = VEHICLE_LABELS[status as keyof typeof VEHICLE_LABELS];
   }
   if (hit.href.startsWith('/tarefas/') && parts.length === 2) {
     const priority = TASK_PRIORITIES.find((entry) => entry.value === parts[0]);
     const key = status.replace(' ', '_');
     if (priority && Object.hasOwn(TASK_STATUS_LABELS, key)) {
-      return TASK_STATUS_LABELS[key as keyof typeof TASK_STATUS_LABELS] + ' · Prioridade ' + priority.label.toLowerCase();
+      return (
+        TASK_STATUS_LABELS[key as keyof typeof TASK_STATUS_LABELS] +
+        ' · Prioridade ' +
+        priority.label.toLowerCase()
+      );
     }
   }
   return parts.join(' · ');
 }
 
-export const searchShortcuts: SearchHit[] = [
-  { id: 'opportunities', primary: 'Oportunidades', secondary: 'Acompanhar pedidos comerciais', href: '/oportunidades' },
-  { id: 'stock', primary: 'Viaturas', secondary: 'Consultar o stock', href: '/viaturas' },
-  {
-    id: 'new-vehicle',
-    primary: 'Adicionar viatura',
-    secondary: 'Nova entrada no inventário',
-    href: '/viaturas/nova',
-  },
-  {
-    id: 'tasks',
-    primary: 'Tarefas',
-    secondary: 'Consultar e organizar trabalho',
-    href: '/tarefas',
-  },
-  {
-    id: 'customers',
-    primary: 'Clientes',
-    secondary: 'Abrir a lista de clientes',
-    href: '/clientes',
-  },
-  { id: 'sales', primary: 'Vendas', secondary: 'Consultar vendas registadas', href: '/vendas' },
-];
+const shortcutData = {
+  oportunidades: ['opportunities', 'Acompanhar oportunidades'],
+  viaturas: ['stock', 'Consultar o stock'],
+  clientes: ['customers', 'Abrir a lista de clientes'],
+  vendas: ['sales', 'Consultar vendas registadas'],
+  tarefas: ['tasks', 'Consultar e organizar trabalho'],
+} as const;
+
+export const searchShortcuts: SearchHit[] = operation.flatMap(({ key, label }): SearchHit[] => {
+  if (key === 'dashboard') return [];
+  const [id, secondary] = shortcutData[key];
+  return [{ id, primary: label, secondary, href: '/' + key }];
+});
+searchShortcuts.push({
+  id: 'new-vehicle',
+  primary: 'Adicionar viatura',
+  secondary: 'Nova entrada no inventário',
+  href: '/viaturas/nova',
+});
+
+// Keep the old commercial name discoverable without treating arbitrary search
+// strings as routes or changing what Enter does for an ordinary stock query.
+export function matchingAreas(query: string) {
+  const search = query.trim().toLocaleLowerCase('pt-PT');
+  const label = /^oportunidades?$/.test(search) ? 'pedidos' : search;
+  return searchShortcuts.filter((hit) => hit.primary.toLocaleLowerCase('pt-PT') === label);
+}
 export function safeSearchHit(hit: SearchHit) {
   return (
-    /^\/(?:viaturas|clientes|tarefas|vendas|oportunidades)(?:[/?#]|$)/.test(hit.href) && !hit.href.includes('\\')
+    /^\/(?:viaturas|clientes|tarefas|vendas|oportunidades)(?:[/?#]|$)/.test(hit.href) &&
+    !hit.href.includes('\\')
   );
 }
 export function rememberSearchHit(recent: SearchHit[], hit: SearchHit) {

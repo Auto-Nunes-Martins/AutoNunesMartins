@@ -4,7 +4,7 @@
   import SelectionRail from './SelectionRail.svelte';
   import { crmPath } from '$lib/paths';
   import { formatEUR, formatInt } from '$lib/utils/format';
-  import { ArrowUpRight, ChevronRight, ChevronDown } from 'lucide-svelte';
+  import { ArrowRight, ChevronRight, ChevronDown } from 'lucide-svelte';
   import type { DashboardAnalytics } from '$lib/server/dashboard';
   import Amount from '../sale/SaleSummaryAmount.svelte';
 
@@ -13,7 +13,7 @@
   const states = [
     ['AVAILABLE', 'Disponíveis'],
     ['RESERVED', 'Reservadas'],
-    ['DOCS_PENDING', 'Documentos pendentes'],
+    ['DOCS_PENDING', 'Documentação em falta'],
   ] as const;
   const labels = ['0–30 dias', '31–60 dias', '61–90 dias', '+90 dias'];
   const percent = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 1 });
@@ -92,7 +92,7 @@
 <section class="stock" data-design={design} aria-labelledby="stock-heading">
   <header>
     <h2 id="stock-heading">Gestão de stock</h2>
-    <a href={crmPath('/viaturas')}>Ver viaturas<ArrowUpRight size={16} aria-hidden="true" /></a>
+    <a href={crmPath('/viaturas')}>Ver viaturas<ArrowRight size={16} aria-hidden="true" /></a>
   </header>
   <span class="sr-only">{units} {units === 1 ? 'viatura' : 'viaturas'} em stock</span>
   <div class="switch" role="group" aria-label="Distribuição do stock">
@@ -117,6 +117,7 @@
       }}>PVP<span>{' '}por estado</span></button
     >
   </div>
+  {#if ageView}<p class="age-scope">Todo o stock · dias completos desde a aquisição</p>{/if}
   <div class="distribution" class:by-state={!ageView}>
     {#if design === 'cockpit' || design === 'original'}
     <InventoryDial
@@ -210,10 +211,7 @@
     </div>
   </div>
   <div class="values">
-    <span
-      >{focus?.status === 'DOCS_PENDING' ? 'Docs. pendentes' : (focus?.label ?? 'PVP total')} ·
-      <strong><Amount value={formatEUR(amount)} subtle /></strong></span
-    >
+    <span class="valuation"><span>{focus?.label ?? 'PVP total'}</span><strong><Amount value={formatEUR(amount)} subtle /></strong></span>
     <small>
       {#if selected.count > selected.priced}
         {selected.count - selected.priced} sem preço
@@ -225,6 +223,7 @@
 </section>
 
 <style>
+  .age-scope{font:555 12px/1.45 var(--font-sans);margin:10px 0 0;color:var(--color-text-muted)}
   .stock {
     container: stock / inline-size;
     min-width: 0;
@@ -261,6 +260,8 @@
     border-radius: var(--radius-btn);
     margin-top: 12px;
   }
+  .valuation{display:flex;align-items:baseline;gap:3px 8px;flex-wrap:wrap}
+  .stock[data-design="cockpit"] .valuation{display:grid}
   .values strong {
     color: var(--color-text);
     font-weight: 600;
@@ -303,7 +304,7 @@
     overflow-wrap: anywhere;
   }
   .distribution.by-state {
-    --tone-1: #c38d44;
+    --tone-1: var(--color-warning);
     --tone-2: var(--color-red-soft);
   }
   .distribution > :global(.dial) {
@@ -518,7 +519,7 @@
     }
   }
 
-  .stock[data-design="cockpit"] .distribution.by-state {--tone-1:#df9e53;--tone-2:#ff3b4e;}
+  .stock[data-design="cockpit"] .distribution.by-state {--tone-1:var(--color-warning);--tone-2:var(--graphic-a);}
   .stock[data-design="cockpit"] .switch {margin-top:5px;}
   .stock[data-design="cockpit"] .distribution {margin-top:10px;}
   .stock[data-design="cockpit"] .distribution > :global(.dial) {width:100%;max-width:clamp(188px,45cqi,293px);}

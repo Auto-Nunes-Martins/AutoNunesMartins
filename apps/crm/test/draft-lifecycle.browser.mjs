@@ -48,7 +48,7 @@ before(async () => {
     {:else if !$page.url.searchParams.has('viatura')}<NewForm draftOwner="fixture"/>
     {:else}<Wizard vehicle={window.fixtureVehicle} photos={[]} draftOwner="fixture"/>{/if}
   </main><Toaster/>`);
-  await write('client.js',"import '$fixture/styles';import{mount}from'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});window.reviewReady=true;");
+  await write('client.js',"import '$fixture/styles';import '../../test/fixtures/brand.ts';import{mount}from'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});window.reviewReady=true;");
   server=httpServer(async(req,res)=>{
     const url = new URL(req.url,'http://fixture');
     const json = (code,value)=>{res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(value));};
@@ -93,7 +93,7 @@ test('cancel is present in both wizard steps; confirmation keeps edits; server f
   const {context,page}=await setup();
   try{
     await expect(page.getByRole('button',{name:'Cancelar criação',exact:true})).toBeVisible();
-    await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
+    await page.getByRole('navigation',{name:'Etapas da criação de viatura'}).getByRole('button',{name:/Dados/}).click();
     await page.locator('[name=model]').fill('Edição preservada');
     await page.getByRole('button',{name:'Cancelar criação',exact:true}).click();
     await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();
@@ -101,7 +101,7 @@ test('cancel is present in both wizard steps; confirmation keeps edits; server f
     failDelete=409;
     await page.getByRole('button',{name:'Cancelar criação',exact:true}).click();
     await page.getByRole('button',{name:'Descartar criação',exact:true}).click();
-    await expect(page.locator('.creation-errors[role=alert]')).toContainText('já não é um rascunho');
+    await expect(page.locator('.creation-errors[data-creation-failure]')).toContainText('já não é um rascunho');
     await expect(page.locator('[name=model]')).toHaveValue('Edição preservada');
     failDelete=0;
     await page.getByRole('button',{name:'Descartar criação',exact:true}).click();
@@ -116,7 +116,7 @@ test('refresh retains new-creation provenance; leave without saving really delet
       // Remove fixture bootstrap marker before refresh: the production session registry must carry it.
       await page.evaluate(()=>history.replaceState({},'','/viaturas/nova?viatura='+window.fixtureVehicle.id));
       await page.reload();
-      await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
+      await page.getByRole('navigation',{name:'Etapas da criação de viatura'}).getByRole('button',{name:/Dados/}).click();
       await page.evaluate(()=>window.failDraftWrite=true);
       await page.locator('[name=model]').fill('Alteração por descartar');
       await page.getByRole('button',{name:'Ir para a lista',exact:true}).click();
@@ -126,31 +126,32 @@ test('refresh retains new-creation provenance; leave without saving really delet
     }finally{await context.close();}
   }
 });
-test('initial and resumed vehicle creation use a single surface with inset fields', {timeout:120000},async()=>{
+test('initial and resumed vehicle creation group the fields by purpose on one form', {timeout:120000},async()=>{
   for(const resumed of [false,true]){
     const {context,page}=await setup(resumed ? '?viatura='+id : '');
     try{
-      if(resumed) await page.getByRole('button',{name:'Voltar aos dados',exact:true}).click();
+      if(resumed) await page.getByRole('navigation',{name:'Etapas da criação de viatura'}).getByRole('button',{name:/Dados/}).click();
       const surface=page.locator('fieldset.single-details');
       await expect(surface).toHaveCount(1);
-      await expect(surface.getByRole('heading', { level: 2 }).first()).toHaveText('Valores e aquisição');
+      await expect(surface.getByRole('heading', { level: 2 }).first()).toHaveText('Identificação');
+    await expect(surface.getByRole('heading',{name:'Compra'})).toHaveCount(1);
       for(const width of [1280,390]){
         await page.setViewportSize({width,height:900});
-        const heading=surface.getByRole('heading',{name:'Identificação da viatura'});
+        const heading=surface.getByRole('heading',{name:'Identificação'});
         await expect(heading).toBeVisible();
         const layout=await surface.evaluate(node=>{
           const model=node.querySelector('[name=model]');
-          const icon=model.closest('.vehicle-field-panel').querySelector('svg').getBoundingClientRect();
+          const panel=model.closest('.vehicle-field-panel').getBoundingClientRect();
           const input=model.getBoundingClientRect();
           return {
-            contentInset: input.left-icon.left,
+            contentInset: Math.min(input.left-panel.left,panel.right-input.right),
             outline: getComputedStyle(node).borderTopWidth,
             innerOutlines: [...node.children].map(section=>getComputedStyle(section).borderTopWidth)
           };
         });
-        assert.ok(layout.contentInset>=4,'Section icon begins before the field columns.');
-        assert.equal(layout.outline,'1px');
-        assert.ok(layout.innerOutlines.every(border=>border==='0px'),'Sections share one outline.');
+        assert.ok(layout.contentInset>=12,'The field stays inset within the group.');
+        assert.equal(layout.outline,'0px');
+        assert.ok(layout.innerOutlines.every(border=>border==='0px'),'No nested outlines around the field groups.');
         if(!resumed&&process.env.DRAFT_REVIEW_SCREENSHOTS){
           await mkdir(process.env.DRAFT_REVIEW_SCREENSHOTS,{recursive:true});
           await surface.screenshot({path:path.join(process.env.DRAFT_REVIEW_SCREENSHOTS,`adicionar-viatura-dados-${width}.png`)});
@@ -164,11 +165,12 @@ test('second step separates the photo and publication sections on desktop and mo
   try{
     const photos=page.locator('.step-two .photo-draft');
     const publication=page.locator('.step-two .publication-editor');
-    const back=page.getByRole('button',{name:'Voltar aos dados',exact:true});
+    const back=page.getByRole('navigation',{name:'Etapas da criação de viatura'}).getByRole('button',{name:/Dados/});
     const finish=page.getByRole('button',{name:'Concluir',exact:true});
-    await expect(page.getByRole('heading',{name:'Preparar a ficha',exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'BMW One',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/Preparar/,exact:false})).toHaveAttribute('aria-current','step');
     const destinationOpeners=page.locator('#publicacao-facebook .channel-opener');
-    await expect(destinationOpeners).toHaveCount(4);
+    await expect(destinationOpeners).toHaveCount(6);
     await expect(page.locator('#publicacao-facebook .channel-opener[aria-expanded="true"]')).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Eliminar rascunho',exact:true})).toHaveCount(0);
     for(const width of [1280,390]){
@@ -177,7 +179,7 @@ test('second step separates the photo and publication sections on desktop and mo
       await expect(publication).toBeVisible();
       const photoBounds=await photos.boundingBox();
       const publicationBounds=await publication.boundingBox();
-      assert.ok(publicationBounds.y-photoBounds.y-photoBounds.height>=24);
+      assert.ok(publicationBounds.y-photoBounds.y-photoBounds.height>=16);
       assert.ok((await back.boundingBox()).y < photoBounds.y);
       const finishBounds=await finish.boundingBox();
       assert.ok(finishBounds.x>=0&&finishBounds.x+finishBounds.width<=width);
@@ -372,7 +374,7 @@ for (const choice of ['crm', 'website', 'unconfigured', 'both', 'gallery', 'arri
         const publishOnWebsite = choice !== 'crm' && choice !== 'facebook-only';
         if (publishOnWebsite) await website.check();
         if (choice === 'website') {
-          await page.getByRole('button', { name: 'Voltar aos dados' }).click();
+          await page.getByRole('navigation',{name:'Etapas da criação de viatura'}).getByRole('button',{name:/Dados/}).click();
           await page.getByRole('button', { name: 'Continuar', exact: true }).click();
           await expect(website).toBeChecked();
           await expect(page.getByText('Rascunho guardado neste dispositivo')).toBeVisible();
@@ -437,10 +439,11 @@ for (const choice of ['crm', 'website', 'unconfigured', 'both', 'gallery', 'arri
               name: choice === 'gallery' ? 'Anúncio de chegada' : 'Galeria da viatura',
             })
             .uncheck();
-          await expect(page.locator('.timing')).toHaveText('Agora, ao confirmar');
+          await expect(page.locator('#publicacao-facebook .timing')).toHaveCount(1);
+          await expect(page.locator('#publicacao-facebook .timing')).toHaveText('Agora, ao confirmar');
         }
         assert.equal(writes.length, 0, 'Choosing destinations must not save the vehicle.');
-        await page.getByRole('button', { name: 'Concluir', exact: true }).click();
+        await page.getByRole('button', { name: choice === 'crm'?'Concluir':'Concluir e publicar', exact: true }).click();
         await expect.poll(() => writes.length).toBe(1);
         assert.equal(writes[0].publication.published, publishOnWebsite);
         if (choice === 'crm' || choice === 'website' || choice === 'unconfigured') {

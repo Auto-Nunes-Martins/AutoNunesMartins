@@ -1,17 +1,17 @@
 .account-eyebrow {
-  font: 600 10px var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  font: 640 13px/1.4 var(--font-sans);
+  padding-right: 34px;
   color: var(--color-text-muted);
 }
 .account-verification h2 {
-  font: italic 700 30px/1.15 var(--font-display);
-  margin: 6px 0 8px;
+  font: 725 clamp(21px, 4.7vw, 25px)/1.2 var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0;
 }
 .account-profile p,
 .account-verification p {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
@@ -32,25 +32,27 @@
 .account-form label,
 .account-form legend {
   display: block;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 620;
   color: var(--color-text);
 }
 .account-form input:not([type='checkbox']):not([type='file']) {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
-  background: var(--color-bg-1);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-btn);
-  font-size: 14px;
+  min-height: 48px;
+  padding: 10px 14px;
+  background: var(--color-control);
+  border: 1px solid var(--color-control-border);
+  border-radius: 14px;
+  font-size: 16px;
+  line-height: 1.4;
+  scroll-margin-block: 22px;
   color: var(--color-text);
 }
 .account-form input:focus-visible,
 .account-form button:focus-visible,
 .account-upload:has(+ input:focus-visible) {
-  outline: 2px solid var(--color-red);
+  outline: 2px solid var(--brand-focus);
   outline-offset: 3px;
 }
 .account-form input[aria-invalid='true'] {
@@ -89,19 +91,67 @@
   text-underline-offset: 3px;
   justify-self: start;
 }
+.account-factor-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
 .account-factor-options button {
-  padding: 10px 12px;
-  min-height: 44px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-btn);
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  min-height: 48px;
+  padding: 10px 15px;
+  background: var(--color-control);
+  border: 1px solid var(--color-control-border);
+  color: var(--color-text);
+  border-radius: 14px;
+  font: 640 14px/1.4 var(--font-sans);
+  text-align: left;
+}
+.account-factor-options button small {
+  color: var(--color-text-muted);
+  font: 500 13px/1.4 var(--font-sans);
+}
+@media (hover: hover) {
+  .account-factor-options button:hover:not(:disabled) {
+    background: var(--color-bg-2);
+    border-color: var(--color-border-strong);
+  }
 }
 .account-factor-options button[aria-pressed='true'] {
-  border-color: var(--color-red);
-  background: color-mix(in srgb, var(--color-red) 10%, transparent);
+  border-color: var(--action-edge);
+  background: var(--brand-faint);
+}
+.account-factor-options button[data-crm-press] {
+  box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
 }
 .account-verification .account-form {
   padding: 0;
+  gap: 13px;
+}
+.account-verification legend {
+  margin: 0 0 8px;
+}
+.account-verification [role='status'] {
+  font-weight: 625;
+  color: var(--color-text);
+}
+.account-verification .account-text-action {
+  font-weight: 620;
+  font-size: 14px;
+}
+.account-verification fieldset {
+  gap: 9px;
+}
+.account-verification .account-actions {
+  margin-top: 4px;
+}
+.account-verification .account-form input {
+  scroll-margin-bottom: 56px;
 }
 /* The root already keeps a stable gutter. Clerk's own scroll lock also adds
    scrollbar-width padding to body; reserve it only once for our owned portal. */
@@ -148,7 +198,7 @@
   padding-inline: clamp(16px, 2.1cqi, 26px);
 }
 .account-panel h3 {
-  font: 625 15px/1.35 var(--font-sans);
+  font: 665 16px/1.35 var(--font-sans);
   letter-spacing: -0.012em;
   overflow-wrap: anywhere;
 }
@@ -239,7 +289,7 @@
   gap: 6px;
   text-align: left;
   justify-content: flex-start;
-  font: 600 13px/1.3 var(--font-sans);
+  font: 610 14px/1.3 var(--font-sans);
   border: 0;
   background: none;
   cursor: pointer;
@@ -276,9 +326,7 @@
   clip-path: inset(0 100% 0 0);
   transition: clip-path 150ms var(--ease-brand);
 }
-.account-form .account-upload::after {
-  inset: auto 7px 10px;
-}
+
 :root:not([data-crm-feedback])
   .account-panel
   :is(.account-link, .account-upload, .account-text-action):active:hover:not(:disabled),
@@ -294,6 +342,39 @@
 }
 .account-form .account-upload {
   color: var(--color-text);
+  margin: 0;
+  background: var(--color-control);
+  border: 1px solid var(--color-control-border);
+  padding: 10px 15px;
+  min-height: 46px;
+  border-radius: 24px;
+  gap: 9px;
+  font: 635 14px/1.35 var(--font-sans);
+}
+.account-form .account-upload svg {
+  color: var(--brand-text);
+  flex-shrink: 0;
+}
+.account-form .account-upload::after {
+  display: none;
+}
+@media (hover: hover) {
+  .account-form .account-upload:hover {
+    background: var(--color-bg-2);
+    border-color: var(--color-border-strong);
+  }
+}
+.account-form .account-upload[data-crm-press] {
+  opacity: 1;
+  background: var(--color-bg-3);
+}
+.account-form .account-upload:has(+ input:focus-visible) {
+  outline: 2px solid var(--brand-focus);
+  outline-offset: 3px;
+}
+.account-form .account-upload:has(+ input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 .account-section-head {
   justify-content: space-between;
@@ -544,7 +625,7 @@
   }
   .account-panel .account-link,
   .account-panel .account-upload {
-    font-size: 12px;
+    font-size: 13px;
   }
   .account-avatar {
     width: 54px;

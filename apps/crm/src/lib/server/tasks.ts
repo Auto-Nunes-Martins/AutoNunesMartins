@@ -33,6 +33,7 @@ export interface TaskDto {
   assigneeId: string | null;
   startDate: string | null;
   dueDate: string | null;
+  dueTime?: string | null;
   reminderDate: string | null;
   recurrence: Recurrence;
   recurrenceParentId: string | null;

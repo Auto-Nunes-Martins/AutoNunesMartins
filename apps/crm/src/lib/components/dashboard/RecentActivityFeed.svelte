@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { humanEvent } from '$lib/activity/humanEvent';
   import type { Snippet } from 'svelte';
   import { activityHref as hrefFor } from '$lib/activity/activityNavigation';
   import { Activity, User as UserIcon } from 'lucide-svelte';
@@ -133,7 +134,7 @@
                 <span
                   class="activity-message text-[13px] text-[var(--color-text-muted)] min-w-0 break-words flex-1"
                 >
-                  {item.message}{#if activityContextText(item)}<span
+                  {humanEvent(item.message)}{#if activityContextText(item)}<span
                       class="block text-[12px] font-normal text-[var(--color-text-muted)] mt-1"
                       >{activityContextText(item)}</span
                     >{/if}
@@ -162,7 +163,7 @@
                 <span
                   class="activity-message text-[13px] text-[var(--color-text-muted)] min-w-0 break-words flex-1"
                 >
-                  {item.message}{#if activityContextText(item)}<span
+                  {humanEvent(item.message)}{#if activityContextText(item)}<span
                       class="block text-[12px] font-normal text-[var(--color-text-muted)] mt-1"
                       >{activityContextText(item)}</span
                     >{/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    ArrowUpRight,
+    ArrowRight,
     ChevronDown,
     Mail,
     Pencil,
@@ -10,9 +10,12 @@
     ChevronRight,
   } from 'lucide-svelte';
   import { page } from '$app/state';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
+  import Portrait from '$lib/components/common/Portrait.svelte';
+  import SaleRibbon from './SaleRibbon.svelte';
   import { saleBalance } from '$lib/components/sale/saleBalance';
   import { crmPath } from '$lib/paths';
-  import { formatDate, formatEUR, formatKm } from '$lib/utils/format';
+  import { formatDate, formatKm } from '$lib/utils/format';
   import VehiclePlate from '$lib/components/vehicle/VehiclePlate.svelte';
   import SaleVehiclePhoto from '$lib/components/sale/SaleVehiclePhoto.svelte';
   import SaleDocuments from '$lib/components/vehicle/SaleDocuments.svelte';
@@ -31,6 +34,10 @@
   const buyer = $derived(sale.customer);
   const trade = $derived(sale.tradeIn);
   const mayEditCar = $derived(data.access?.editCatalog !== false);
+  let projection = $state<number | null | 'check'>(null);
+  function showProjection(value: number | null | 'check') {
+    projection = value;
+  }
   let resolutionOpen = $state(false);
   const fuels: Record<string, string> = {
     GASOLINE: 'Gasolina',
@@ -51,7 +58,12 @@
   type Tab = (typeof tabs)[number]['id'];
   const current = $derived.by(() => {
     if (page.url.hash === '#historico-do-negocio') return 'historico';
-    if (page.url.hash === '#documentos' || page.url.hash === '#recebimentos') return 'resumo';
+    if (
+      page.url.hash === '#documentos' ||
+      page.url.hash === '#recebimentos' ||
+      page.url.hash === '#entrega'
+    )
+      return 'resumo';
     if (page.url.hash === '#ficheiros') return 'documentos';
     const name = page.url.searchParams.get('secao');
     return (
@@ -74,7 +86,7 @@
 
 <svelte:head><title>Venda · {car.brand} {car.model}</title></svelte:head>
 
-{#key sale.id}
+{#key JSON.stringify([sale.id, page.data.currentUser?.id ?? page.data.clerkUserId])}
   <article class="sale-record" aria-labelledby="sale-car">
     {#if sale.cancelledAt}
       <section class="void" aria-label="Venda anulada">
@@ -89,14 +101,14 @@
         <div class="cover">
           <SaleVehiclePhoto
             cover={data.coverPhoto}
-            targetWidth={960}
+            targetWidth={560}
             brand={car.brand}
             model={car.model}
             year={car.year}
           />
         </div>
       {/if}
-      <div class="hero-body">
+      <div class="car">
         <div class="byline">
           <span
             >Venda de <time datetime={sale.saleDate.slice(0, 10)}>{formatDate(sale.saleDate)}</time
@@ -106,77 +118,68 @@
             <a
               href={crmPath('/viaturas/' + car.id + '/editar')}
               aria-label="Editar viatura e preços"
+              title="Editar viatura e preços"
             >
-              <Pencil size={15} aria-hidden="true" /><span
-                >Editar viatura<span class="tail">{' '}e preços</span></span
-              >
+              <Pencil size={16} aria-hidden="true" /><span>Editar viatura</span>
             </a>
           {/if}
         </div>
-        <div class="car">
-          <h1 id="sale-car">
-            <a href={crmPath('/viaturas/' + car.id)} title="Ver viatura"
-              ><span>{car.brand} {car.model}</span><ArrowUpRight size={20} aria-hidden="true" /></a
-            >
-          </h1>
-          <div class="spec">
-            {#if car.licensePlate}<VehiclePlate plate={car.licensePlate} />{/if}
+        <h1 id="sale-car">
+          <a href={crmPath('/viaturas/' + car.id)} title="Ver viatura">
             <span
-              >{[car.year, fuels[car.fuel] ?? car.fuel, formatKm(car.mileage)]
-                .filter(Boolean)
-                .join(' · ')}</span
+              >{car.brand}
+              {#each car.model.split(' ') as word, i}{#if i}{' '}{/if}<span class="piece"
+                  >{word}</span
+                >{/each}</span
             >
-          </div>
+            <ArrowRight size={19} aria-hidden="true" />
+          </a>
+        </h1>
+        <div class="spec">
+          {#if car.licensePlate}<VehiclePlate plate={car.licensePlate} />{/if}
+          <span class="specs"
+            >{#each [car.year, fuels[car.fuel] ?? car.fuel, car.mileage != null ? formatKm(car.mileage) : null].filter(Boolean) as item}
+              <span>{item}</span>
+            {/each}</span
+          >
         </div>
-        <div class="transaction">
-          <section aria-label="Comprador" class="buyer">
-            <span class="caption">Comprador</span>
-            <a class="buyer-link" href={crmPath('/clientes/' + buyer.id)} title="Ver cliente"
-              ><span>{buyer.name}</span><ArrowUpRight size={16} aria-hidden="true" /></a
-            >
-            {#if buyer.phone || buyer.email}
-              <div class="contacts">
-                {#if buyer.phone}<a href={'tel:' + buyer.phone.replace(/[^\d+]/g, '')}
-                    ><Phone size={14} aria-hidden="true" />{buyer.phone}</a
-                  >{/if}
-                {#if buyer.email}<a href={'mailto:' + buyer.email} title={buyer.email}
-                    ><Mail size={15} aria-hidden="true" /><span>{buyer.email}</span></a
-                  >{/if}
-              </div>
-            {/if}
-          </section>
-          <div class="amounts">
-            <div class="price" class:long={formatEUR(sale.salePrice).length > 12}>
-              <span class="caption">Preço de venda</span>
-              <strong>{formatEUR(sale.salePrice)}</strong>
-            </div>
-            {#if !sale.cancelledAt}
+      </div>
+      <section aria-label="Comprador" class="buyer">
+        <a class="buyer-link" href={crmPath('/clientes/' + buyer.id)} title="Ver cliente">
+          <Portrait name={buyer.name} size={40} priority />
+          <b>{buyer.name}</b>
+          <ArrowRight size={17} aria-hidden="true" />
+        </a>
+        {#if buyer.phone || buyer.email}
+          <div class="contacts">
+            {#if buyer.phone}
               <a
-                class="balance-link"
-                href={route('resumo') + '#recebimentos'}
-                title="Ver recebimentos"
+                href={'tel:' + buyer.phone.replace(/[^\d+]/g, '')}
+                aria-label={'Ligar ' + buyer.phone}
+                title={buyer.phone}
               >
-                <span class="caption"
-                  >{sale.receiptsReviewed && balance.remaining === 0 ? 'Saldo' : balance.title}
-                  <ChevronDown size={14} aria-hidden="true" /></span
-                >
-                <b
-                  >{sale.receiptsReviewed
-                    ? balance.remaining === 0
-                      ? 'Liquidado'
-                      : formatEUR(Math.abs(balance.remaining) / 100)
-                    : 'Rever registos'}</b
-                >
+                <Phone size={17} aria-hidden="true" /><span>{buyer.phone}</span>
+              </a>
+            {/if}
+            {#if buyer.email}
+              <a
+                href={'mailto:' + buyer.email}
+                aria-label={'Enviar email para ' + buyer.email}
+                title={buyer.email}
+              >
+                <Mail size={18} aria-hidden="true" /><span>{buyer.email}</span>
               </a>
             {/if}
           </div>
-        </div>
-      </div>
+        {/if}
+      </section>
     </header>
+    <SaleRibbon {sale} {balance} projection={current === 'resumo' ? projection : null} />
 
     <nav
-      class="tabs"
+      class="tabs crm-switch"
       aria-label="Secções da venda"
+      use:selectionTrack
       data-sveltekit-noscroll
       data-sveltekit-keepfocus
     >
@@ -191,7 +194,13 @@
 
     <div class="section" hidden={current !== 'resumo'}>
       <div class="overview" class:cancelled={!!sale.cancelledAt} style="reading-flow: grid-rows">
-        <SaleReceipts {sale} {balance}>
+        <SaleReceipts
+          actor={page.data.currentUser?.id ?? page.data.clerkUserId ?? ''}
+          {sale}
+          {balance}
+          onpreview={showProjection}
+          documentsHref={route('documentos') + '#ficheiros'}
+        >
           {#snippet tradeDetails()}
             {#if trade}
               <section class="trade" aria-label="Detalhes da retoma">
@@ -220,7 +229,7 @@
                 {#if trade.notes}<p class="notes">{trade.notes}</p>{/if}
                 {#if trade.disposition === 'STOCK' && trade.resultingVehicleId}
                   <a href={crmPath('/viaturas/' + trade.resultingVehicleId)}
-                    >Ver viatura no stock <ArrowUpRight size={15} aria-hidden="true" /></a
+                    >Ver viatura no stock <ArrowRight size={15} aria-hidden="true" /></a
                   >
                 {/if}
               </section>
@@ -244,46 +253,60 @@
               </a>
             </div>
           {/if}
-          <button
-            type="button"
-            class="more"
-            aria-controls="sale-information"
-            aria-expanded={expanded}
-            onclick={() => (expanded = !expanded)}
-          >
-            Dados do negócio <ChevronDown size={17} aria-hidden="true" />
-          </button>
-          <div id="sale-information" inert={!expanded}>
-            <div>
-              <dl>
-                <div>
-                  <dt>Comprador</dt>
-                  <dd>{sale.buyerType === 'COMERCIANTE' ? 'Comerciante' : 'Particular'}</dd>
-                </div>
-                {#if buyer.nif}<div>
-                    <dt>NIF</dt>
-                    <dd>{buyer.nif}</dd>
-                  </div>{/if}
-                {#if car.vin}<div>
-                    <dt>VIN</dt>
-                    <dd class="vin">{car.vin}</dd>
-                  </div>{/if}
-              </dl>
-              <SaleOriginEditor {sale} error={form?.attributionError} />
+          <div class="extra">
+            <button
+              type="button"
+              class="more"
+              aria-controls="sale-information"
+              aria-expanded={expanded}
+              onclick={() => (expanded = !expanded)}
+            >
+              Dados do negócio <ChevronDown size={17} aria-hidden="true" />
+            </button>
+            <div id="sale-information" inert={!expanded}>
+              <div>
+                <dl>
+                  <div>
+                    <dt>Viatura</dt>
+                    <dd>
+                      {[
+                        car.year,
+                        fuels[car.fuel] ?? car.fuel,
+                        car.mileage != null ? formatKm(car.mileage) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Comprador</dt>
+                    <dd>{sale.buyerType === 'COMERCIANTE' ? 'Comerciante' : 'Particular'}</dd>
+                  </div>
+                  {#if buyer.nif}<div>
+                      <dt>NIF</dt>
+                      <dd>{buyer.nif}</dd>
+                    </div>{/if}
+                  {#if car.vin}<div>
+                      <dt>VIN</dt>
+                      <dd class="vin">{car.vin}</dd>
+                    </div>{/if}
+                </dl>
+                <SaleOriginEditor {sale} error={form?.attributionError} />
+              </div>
             </div>
+            {#if incompleteTax || Number(sale.realProfit) < 0}
+              <a class="caution" href={route('resultado') + '#resultado'}>
+                <span
+                  >{[
+                    incompleteTax ? 'Faltam dados de IVA' : '',
+                    Number(sale.realProfit) < 0 ? 'Resultado estimado negativo' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}</span
+                ><ChevronRight size={17} aria-hidden="true" />
+              </a>
+            {/if}
           </div>
-          {#if incompleteTax || Number(sale.realProfit) < 0}
-            <a class="caution" href={route('resultado') + '#resultado'}>
-              <span
-                >{[
-                  incompleteTax ? 'Faltam dados de IVA' : '',
-                  Number(sale.realProfit) < 0 ? 'Resultado estimado negativo' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}</span
-              ><ChevronRight size={17} aria-hidden="true" />
-            </a>
-          {/if}
         </aside>
       </div>
     </div>
@@ -326,177 +349,228 @@
   .sale-record {
     --rule: 1px solid var(--color-border);
     --muted: var(--color-text-muted);
-    --ease: cubic-bezier(0.2, 0.7, 0.24, 1);
-    --gutter: clamp(16px, 1.55vw, 26px);
+    --ease: var(--ease-brand);
+    --gutter: clamp(16px, 2.4vw, 36px);
     --pad: clamp(16px, 1.55vw, 24px);
-    width: 100%;
-    max-width: 1376px;
-    min-width: 0;
+    width: min(100%, 1260px);
     margin-inline: auto;
-    padding: 24px 0 calc(64px + env(safe-area-inset-bottom));
+    min-width: 0;
+    padding: 16px 0 42px;
     color: var(--color-text);
-    font: 450 14px/1.5 var(--font-sans);
+    font: 500 14px/1.5 var(--font-sans);
     font-variant-numeric: tabular-nums;
     container: sale / inline-size;
     overflow-wrap: anywhere;
   }
-  @media (min-width: 768px) {
-    .sale-record {
-      width: min(1376px, 100% - 60px);
-      margin-left: max(0px, min(100% - 1436px, (100% - 1376px)/2));
+  .sale-record :global(:is(#recebimentos, #documentos, #historico-do-negocio, #entrega)),
+  #ficheiros,
+  #resultado {
+    scroll-margin-top: calc(var(--sale-ribbon, 61px) + 14px);
+  }
+  .sale-record :global(:is(button, a, input, select, textarea):focus) {
+    scroll-margin-block: calc(var(--sale-ribbon, 61px) + 18px) 25px;
+  }
+  /* Keep the full customer and vehicle in view when both payment actions fit below them. */
+  @media (min-width: 1024px) and (min-height: 800px) {
+    .sale-record :global(#recebimentos) {
+      scroll-margin-top: min(380px, calc(100dvh - 500px));
     }
-  }
-  .sale-record :global(h2) {
-    font: 700 21px/1.2 var(--font-display);
-    letter-spacing: -0.015em;
-  }
-  .sale-record :global(:is(#recebimentos, #documentos, #historico-do-negocio)),
-  #ficheiros {
-    scroll-margin-top: 114px;
   }
   .sale-record :global(button),
   .sale-record a {
     -webkit-tap-highlight-color: transparent;
   }
-
+  .sale-record :global(:where(h2)) {
+    font: 700 21px/1.23 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  .void {
+    border-radius: 16px;
+    padding: 18px;
+    background: var(--color-bg-1);
+    margin-bottom: 20px;
+  }
+  .void h2 {
+    color: var(--color-danger);
+  }
+  .void p {
+    margin-top: 5px;
+  }
   .hero {
     display: grid;
     align-items: center;
-    gap: clamp(22px, 3cqi, 46px);
+    gap: 12px clamp(18px, 2cqi, 30px);
+    grid-template-columns: 1fr minmax(270px, 0.68fr);
   }
   .hero.with-photo {
-    grid-template-columns: 39% minmax(0, 1fr);
+    grid-template-columns: clamp(190px, 23cqi, 288px) minmax(0, 1.3fr) minmax(245px, 0.86fr);
   }
   .cover {
     position: relative;
     isolation: isolate;
     width: 100%;
-    aspect-ratio: 1.55;
-    border-radius: calc(var(--radius-card) + 3px);
+    height: 100%;
+    min-height: 145px;
+    border-radius: 22px;
     overflow: hidden;
     background: var(--color-bg-1);
+  }
+  .car {
+    min-width: 0;
+    padding-block: 4px 10px;
   }
   .byline,
   .byline a,
   .spec,
-  .transaction,
+  .specs,
+  .specs span,
+  h1 a,
   .contacts,
   .contacts a,
-  h1 a,
   .buyer-link,
   .trade-head,
   .trade a,
   .correct,
   .invoice-link,
   .more,
-  .caution,
-  dl > div {
+  .caution {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
   }
-  .byline,
-  .transaction,
-  .more,
-  dl > div {
+  .byline {
+    min-height: 44px;
     justify-content: space-between;
-  }
-  .byline,
-  .spec,
-  .contacts,
-  .trade-head,
-  dl > div {
-    flex-wrap: wrap;
-  }
-  .byline,
-  .spec,
-  .byline a,
-  .contacts a,
-  .caption,
-  .correct,
-  .trade,
-  dt {
-    font-size: 14px;
+    font-size: 13px;
+    font-weight: 600;
     color: var(--muted);
   }
-  .byline {
-    font-weight: 525;
-    margin-block: -7px 12px;
-    gap: 0 12px;
+  .byline a {
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    font-weight: 620;
+    border-radius: 28px;
   }
-  .byline a,
-  .contacts a,
-  .trade a {
-    min-height: 38px;
-    text-underline-offset: 4px;
-    font-weight: 550;
-    max-width: 100%;
+  h1 a {
+    justify-content: space-between;
+    min-height: 44px;
   }
   h1 {
-    font: 770 clamp(32px, 3.8cqi, 52px)/1.05 var(--font-display);
-    letter-spacing: -0.032em;
+    font: 730 clamp(23px, 2.52cqi, 33px)/1.16 var(--font-display);
+    letter-spacing: -0.027em;
   }
-  h1 a,
-  .buyer-link {
-    width: fit-content;
+  h1 a > span {
+    text-wrap: balance;
+  }
+  .piece {
+    display: inline-block;
     max-width: 100%;
   }
-  .hero :global(svg),
-  .trade :global(svg),
-  aside :global(svg) {
-    flex: none;
-  }
-  .hero-body,
-  .hero a span,
-  .buyer,
-  .contacts,
-  .overview > *,
-  #ficheiros > * {
-    min-width: 0;
-  }
-  h1 :global(svg),
+  h1 a :global(svg),
   .buyer-link :global(svg) {
     color: var(--muted);
+    flex: none;
   }
   .spec {
-    margin-top: 14px;
-    gap: 8px 16px;
+    flex-wrap: wrap;
+    gap: 7px 12px;
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 12px;
   }
-  .spec :global(.plate) {
-    font-size: 16px;
+  .specs {
+    flex-wrap: wrap;
+    gap: 3px 12px;
   }
-  .transaction {
-    margin-top: clamp(20px, 2.4cqi, 34px);
-    padding-top: clamp(16px, 1.8cqi, 26px);
-    border-top: var(--rule);
-    gap: 10px 24px;
-    align-items: flex-start;
+  .specs span {
+    white-space: nowrap;
+  }
+  .buyer {
+    border-left: var(--rule);
+    padding: 4px 0 4px var(--gutter);
+    min-width: 0;
   }
   .buyer-link {
-    font: 660 clamp(18px, 2.1cqi, 26px)/1.22 var(--font-display);
-    margin-top: 4px;
+    gap: 10px;
+    font-size: clamp(17px, 1.5cqi, 21px);
+    line-height: 1.26;
+    min-height: 44px;
+  }
+  .buyer-link b {
+    font-weight: 690;
   }
   .contacts {
-    gap: 0 18px;
-    margin-block: 4px -8px;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    margin-top: 6px;
   }
   .contacts a {
-    font-size: 14px;
-    min-height: 32px;
+    padding-right: 4px;
+    min-height: 40px;
+    color: var(--muted);
   }
-  .amounts {
+  .contacts :global(svg) {
     flex: none;
-    max-width: 100%;
   }
-  .price {
-    text-align: right;
+  .tabs {
+    margin-block: 20px 24px;
+    gap: 6px;
   }
-  .balance-link {
-    display: none;
+  .tabs > a {
+    min-height: 44px;
+    padding-inline: 20px;
   }
-  #resultado {
-    scroll-margin-top: 114px;
+  .section {
+    min-width: 0;
+  }
+  .overview {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.92fr);
+    gap: 0 var(--gutter);
+  }
+  .overview :global(.ledger) {
+    grid-area: 1/1;
+  }
+  aside {
+    grid-area: 1/2;
+    min-width: 0;
+  }
+  .follow {
+    background: var(--color-bg-1);
+    padding: var(--pad) var(--pad) 6px;
+    border-radius: 22px;
+  }
+  .invoice-link,
+  .more,
+  .caution {
+    min-height: 50px;
+    font-weight: 620;
+    font-size: 14px;
+  }
+  .invoice-link {
+    border-top: var(--rule);
+    gap: 10px;
+    justify-content: start;
+  }
+  .invoice-link :global(svg:last-child),
+  .caution :global(svg) {
+    margin-left: auto;
+    flex: none;
+    color: var(--muted);
+  }
+  .more {
+    width: 100%;
+    justify-content: space-between;
+    cursor: pointer;
+    margin-top: 5px;
+    font-weight: 670;
+    font-size: 16px;
+  }
+  .more[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
   #sale-information {
     display: grid;
@@ -504,462 +578,295 @@
   }
   #sale-information[inert] {
     grid-template-rows: 0fr;
+    visibility: hidden;
   }
   #sale-information > div {
-    min-height: 0;
-    overflow: clip;
-    overflow-clip-margin: 4px;
+    overflow: hidden;
   }
-  #sale-information[inert] > div {
-    overflow-clip-margin: 0;
+  #sale-information dl {
+    margin-bottom: 10px;
   }
-  .price strong {
-    display: block;
-    font: 725 clamp(28px, 3.2cqi, 42px)/1.12 var(--font-display);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
-    margin-top: 4px;
-  }
-  .price.long strong {
-    font-size: clamp(23px, 2.6cqi, 34px);
-  }
-  .tabs {
+  dl > div {
     display: flex;
-    align-items: stretch;
-    gap: clamp(28px, 3.2cqi, 44px);
-    margin-top: clamp(18px, 2cqi, 30px);
-    border-bottom: var(--rule);
+    justify-content: space-between;
+    gap: 10px;
+    padding-block: 8px;
+    border-block-start: var(--rule);
   }
-  .tabs a {
-    display: flex;
-    align-items: center;
-    min-height: 54px;
-    font: 600 16px/1.35 var(--font-sans);
-    position: relative;
-    color: var(--muted);
-    letter-spacing: -0.01em;
-  }
-  .tabs a[aria-current] {
-    color: var(--color-text);
-  }
-  .tabs a::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 -1px;
-    height: 2px;
-    background: var(--color-red);
-    transform: scaleX(0);
-  }
-  .tabs a[aria-current]::after {
-    transform: scaleX(1);
-  }
-  .section:not([hidden]) {
-    padding-top: clamp(22px, 2.4cqi, 32px);
-  }
-  .overview,
-  #ficheiros {
-    display: grid;
-    align-items: start;
-    gap: clamp(24px, 3.3cqi, 50px);
-    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
-  }
-  .follow,
-  .billing {
-    padding: clamp(18px, 2.1cqi, 30px);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-1);
-  }
-  .follow :global(.follow-up > h2) {
-    display: flex;
-    align-items: center;
-    min-height: 38px;
-  }
-  .invoice-link,
-  .more,
-  .caution {
-    width: 100%;
-    min-height: 48px;
-    gap: 11px;
-    text-align: left;
-    font: 575 15px/1.45 var(--font-sans);
-  }
-  .invoice-link {
-    border-top: var(--rule);
-    padding-top: 12px;
-    margin: 12px 0 -6px;
-  }
-  .invoice-link :global(svg) {
+  dt {
     color: var(--muted);
   }
-  .invoice-link :global(svg:last-child),
-  .caution :global(svg) {
-    margin-left: auto;
+  dd {
+    text-align: right;
+    font-weight: 600;
   }
-  .more {
-    padding: 0 2px;
-    margin-top: 12px;
-  }
-  .more :global(svg) {
-    color: var(--muted);
-  }
-  .more[aria-expanded='true'] :global(svg) {
-    transform: rotate(180deg);
+  .vin {
+    letter-spacing: 0.03em;
   }
   .caution {
     color: var(--color-warning);
-  }
-  dl {
-    padding: 4px 0 14px;
-    display: grid;
-    gap: 10px;
-  }
-  dd {
-    margin: 0;
-    text-align: right;
-    font-size: 15px;
-    font-weight: 575;
-  }
-  .vin {
-    font: 500 14px/1.35 var(--font-mono);
-  }
-  #ficheiros {
-    grid-template-columns: minmax(300px, 1fr) minmax(0, 1.6fr);
-  }
-  #ficheiros :global(h2) {
-    display: flex;
-    align-items: center;
-    min-height: 42px;
-  }
-  .billing :global(.invoice .row) {
-    gap: 16px;
-  }
-  .billing :global(.invoice small) {
-    font-size: 14px;
-  }
-  .billing :global(.invoice .crm-action) {
-    min-height: 42px;
-  }
-  .attachments :global(.documents.saved) {
-    border: 0;
-    background: transparent;
-    padding: 0;
-    border-radius: 0;
-  }
-  .attachments :global(.archive-head) {
-    padding: 0;
-  }
-  .attachments :global(.archive) {
-    padding: 0;
-    margin-top: 8px;
+    border-top: var(--rule);
   }
   .trade {
-    padding-block: 14px;
-    border-top: var(--rule);
+    padding: 16px 18px;
+    margin-block: 8px 14px;
+    border-radius: 18px;
+    background: var(--color-bg-1);
   }
   .trade-head {
     justify-content: space-between;
-    margin-bottom: 4px;
+    flex-wrap: wrap;
   }
   .trade-head h3 {
-    font: 625 16px/1.35 var(--font-sans);
-    color: var(--color-text);
+    font: 690 18px/1.25 var(--font-display);
   }
-  .trade p + p {
+  .trade p,
+  .trade-head > span {
+    font-size: 13px;
+    color: var(--muted);
     margin-top: 4px;
   }
   .trade .notes {
-    white-space: pre-line;
-    margin-top: 10px;
+    white-space: pre-wrap;
     color: var(--color-text);
   }
   .trade a {
-    width: fit-content;
-    color: var(--color-text);
-    margin-top: 6px;
+    color: var(--brand-text);
+    font-weight: 630;
+    min-height: 44px;
   }
-  .void {
-    margin-bottom: 20px;
-    padding: 14px var(--pad);
-    background: color-mix(in srgb, var(--color-danger) 7%, var(--color-bg-1));
-    border-radius: var(--radius-card);
+  #ficheiros {
+    display: grid;
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.1fr);
+    gap: var(--gutter);
+    align-items: start;
   }
-  .void h2 {
-    color: var(--color-danger);
-    margin-bottom: 6px;
-  }
-  .void p:last-child {
-    font-size: 14px;
-    color: var(--muted);
+  .billing,
+  .attachments {
+    min-width: 0;
   }
   .record-actions {
-    border-top: var(--rule);
-    margin-top: 26px;
-    padding-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 30px;
   }
   .correct {
+    font-size: 13px;
     min-height: 44px;
-    background: transparent;
     cursor: pointer;
+    color: var(--muted);
+  }
+  .sale-record
+    :is(.buyer-link, .contacts a, .byline a, h1 a, .invoice-link, .more, .correct):global(
+      [data-crm-press]
+    ) {
+    color: var(--brand-text);
   }
   @media (hover: hover) and (pointer: fine) {
-    .tabs a:hover,
-    .contacts a:hover,
-    .byline a:hover,
-    .more:hover :global(svg),
-    .invoice-link:hover :global(svg) {
-      color: var(--color-text);
+    :is(.contacts a, .byline a, .invoice-link, .more, .buyer-link, h1 a):hover {
+      color: var(--brand-text);
     }
-    .invoice-link:hover span,
-    .contacts a:hover,
-    .byline a:hover span,
-    .trade a:hover,
-    .more:hover,
-    .caution:hover span {
+    .trade a:hover {
       text-decoration: underline;
       text-underline-offset: 4px;
-    }
-    .buyer-link:hover,
-    h1 a:hover,
-    h1 a:hover :global(svg),
-    .buyer-link:hover :global(svg) {
-      color: var(--color-red-soft);
     }
     .correct:hover {
       color: var(--color-danger);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    a,
-    .correct,
-    .hero :global(svg),
-    aside :global(svg) {
-      transition:
-        color 145ms var(--ease),
-        transform 175ms var(--ease);
-    }
-    .tabs a::after {
-      transition: transform 165ms var(--ease);
-    }
     #sale-information {
-      transition: grid-template-rows 190ms var(--ease);
+      transition:
+        grid-template-rows 0.24s var(--ease),
+        visibility 0.24s ease;
     }
-    .section:not([hidden]) {
-      animation: open-section 175ms var(--ease);
+    .more :global(svg),
+    .invoice-link :global(svg),
+    h1 a :global(svg),
+    .buyer-link :global(svg) {
+      transition: transform 0.19s var(--ease);
     }
-    @keyframes open-section {
-      from {
-        opacity: 0.55;
-        transform: translateY(4px);
-      }
-    }
-  }
-  @container sale (max-width:925px) {
-    .overview,
-    #ficheiros {
-      gap: 22px;
-      grid-template-columns: minmax(0, 1.25fr) minmax(264px, 1fr);
-    }
-    #ficheiros {
-      grid-template-columns: minmax(264px, 1fr) minmax(0, 1.25fr);
-    }
-    .hero.with-photo {
-      grid-template-columns: 36% minmax(0, 1fr);
-    }
-    .cover {
-      aspect-ratio: 1.24;
-    }
-    .buyer-link {
-      font-size: 19px;
-    }
-    .transaction {
-      gap: 8px;
-    }
-    .contacts {
-      gap: 0 10px;
-    }
-    .contacts a {
-      font-size: 13px;
-    }
-    .follow,
-    .billing {
-      padding: 16px;
-    }
-  }
-  @container sale (max-width:710px) {
-    .overview,
-    #ficheiros {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .overview:not(.cancelled) aside {
-      grid-row: 1;
-    }
-    .follow {
-      background: none;
-      padding: 0;
-    }
-    .invoice-link {
-      margin-block: 4px 0;
-      padding: 0;
-      min-height: 44px;
-    }
-    .follow :global(.follow-up > h2) {
-      position: absolute;
-      clip-path: inset(50%);
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-    }
-    .more {
-      margin-top: 0;
-      min-height: 44px;
-    }
-    .transaction {
-      flex-wrap: wrap;
-    }
-    .tabs a {
-      min-height: 48px;
-      font-size: 14px;
-    }
-    .byline a,
-    .contacts a,
-    .trade a {
-      min-height: 44px;
-    }
-    .tail {
-      display: none;
-    }
-    .overview {
-      gap: 18px;
-    }
-    .tabs {
-      justify-content: space-between;
-      gap: 0;
-    }
-    .tabs a {
-      justify-content: center;
-    }
-    .section:not([hidden]) {
-      padding-top: 16px;
-    }
-    .amounts {
-      display: flex;
-      width: 100%;
-      align-items: start;
-      gap: 6px 12px;
-      flex-wrap: wrap;
-      justify-content: space-between;
-    }
-    .balance-link {
-      display: grid;
-      min-height: 44px;
-      margin-left: auto;
-      text-align: right;
-    }
-    .balance-link .caption {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      justify-content: flex-end;
-    }
-    .balance-link b {
-      font: 630 clamp(17px, 5.6cqi, 23px)/1.4 var(--font-display);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .price {
-      text-align: left;
-    }
-    .price strong {
-      font-size: 26px;
-      margin: 0;
-    }
-    .byline,
-    .byline a,
-    .spec,
-    .caption {
-      font-size: 13px;
-    }
-    .transaction {
-      padding-top: 12px;
-      margin-top: 12px;
-    }
-  }
-  @container sale (max-width:600px) {
-    .hero.with-photo {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
-    }
-    .cover {
-      aspect-ratio: 2.45;
-      max-height: 168px;
-    }
-    .byline {
-      margin: 4px 0;
-      min-height: 40px;
-    }
-    h1 {
-      font-size: clamp(26px, 8cqi, 34px);
-    }
-    .spec {
-      gap: 6px 12px;
-      margin-top: 9px;
-    }
-    .transaction {
-      gap: 12px;
-    }
-    .contacts {
-      margin: 0 0 -5px;
-      gap: 0 14px;
-    }
-    .buyer {
-      width: 100%;
-    }
-    .buyer-link {
-      margin-top: 0;
-      font-size: 20px;
-      min-height: 32px;
-    }
-    .buyer .caption {
-      display: none;
-    }
-    .amounts {
-      order: -1;
-    }
-    .price.long strong {
-      font-size: clamp(21px, 6.6cqi, 26px);
-    }
+    a,
+    .more,
     .correct {
-      font-size: 13px;
-    }
-  }
-  @container sale (max-width:350px) {
-    .tabs a {
-      font-size: 12px;
-      letter-spacing: -0.02em;
-    }
-    .byline a,
-    .contacts a {
-      font-size: 12px;
-    }
-    .contacts {
-      gap: 0 10px;
-    }
-    .spec {
-      font-size: 12px;
-    }
-    .price strong {
-      font-size: 22px;
-    }
-    .price .caption {
-      font-size: 13px;
+      transition: color 0.18s ease;
     }
   }
   @media (max-width: 767px) {
     .sale-record {
-      padding-top: 12px;
-      --pad: 15px;
-      --gutter: 16px;
+      padding: 8px 0 18px;
+      --gutter: 18px;
+    }
+    .sale-record :global(:is(#recebimentos, #documentos, #historico-do-negocio, #entrega)),
+    #ficheiros,
+    #resultado {
+      scroll-margin-top: calc(var(--sale-ribbon, 61px) + 78px);
+    }
+    .sale-record :global(:is(button, a, input, select, textarea):focus) {
+      scroll-margin-block: calc(var(--sale-ribbon, 61px) + 78px) var(--dock-clearance);
+    }
+    .sale-record :global(form) {
+      scroll-margin-top: calc(var(--sale-ribbon, 61px) + 78px);
+    }
+    .sale-record:has(:global(.ribbon.keyboard)) {
+      padding-bottom: max(55dvh, 310px);
+    }
+  }
+  @container sale (max-width:850px) {
+    .hero {
+      grid-template-columns: 1fr;
+      gap: 10px 15px;
+    }
+    .hero.with-photo {
+      grid-template-columns: clamp(97px, 30cqi, 185px) minmax(0, 1fr);
+    }
+    .cover {
+      min-height: 110px;
+      border-radius: 18px;
+    }
+    .car {
+      padding: 0 0 6px;
+    }
+    .byline {
+      margin-block: -8px -2px;
+      gap: 2px;
+    }
+    .byline a {
+      margin-right: -8px;
+    }
+    .buyer {
+      grid-column: 1/-1;
+      display: flex;
+      align-items: center;
+      gap: 6px 12px;
+      justify-content: space-between;
+      padding: 0;
+      border-left: 0;
+    }
+    .buyer-link {
+      font-size: 17px;
+    }
+    .contacts {
+      margin: 0;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .contacts a {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 50px;
+      background: var(--color-bg-1);
+      color: var(--color-text);
+    }
+    .contacts a span {
+      display: none;
+    }
+    .spec {
+      margin-top: 7px;
+    }
+    .tabs {
+      margin-block: 14px 18px;
+      justify-content: space-between;
+      gap: 0;
+    }
+    .tabs > a {
+      padding-inline: clamp(4px, 2.1cqi, 15px);
+      font-size: clamp(12px, 3.8cqi, 14px);
+    }
+    .overview,
+    #ficheiros {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    aside {
+      display: contents;
+    }
+
+    .overview :global(.ledger) {
+      grid-area: 2/1;
+    }
+    .follow {
+      display: contents;
+    }
+    .follow :global(.follow-up) {
+      grid-area: 1/1;
+    }
+    .cancelled :global(.ledger) {
+      grid-area: 1/1;
+    }
+    .invoice-link,
+    .more,
+    .caution {
+      margin: 0;
+      min-height: 44px;
+    }
+    .extra {
+      margin-top: -11px;
+    }
+    .record-actions {
+      justify-content: flex-start;
+      margin-top: 16px;
+    }
+  }
+  @container sale (max-width:549px) {
+    .byline a span,
+    .specs {
+      display: none;
+    }
+    h1 {
+      font-size: clamp(18px, 5.55cqi, 23px);
+    }
+    h1 a {
+      gap: 6px;
+      justify-content: flex-start;
+    }
+    h1 a :global(svg) {
+      width: 16px;
+    }
+    .byline {
+      font-size: 12px;
+    }
+  }
+  @container sale (max-width:347px) {
+    .hero {
+      gap: 6px 11px;
+    }
+    .tabs {
+      margin-block: 8px;
+    }
+    .overview {
+      gap: 10px;
+    }
+    .cover {
+      min-height: 96px;
+    }
+    .byline {
+      margin-block: -10px -8px;
+    }
+    .car {
+      padding-bottom: 2px;
+    }
+    .spec {
+      margin-top: 5px;
+    }
+    .hero.with-photo {
+      grid-template-columns: clamp(78px, 27cqi, 95px) minmax(0, 1fr);
+    }
+    .tabs {
+      margin-inline: -6px;
+    }
+    .tabs > a {
+      padding-inline: 5px;
+      font-size: 12px;
+    }
+    .contacts {
+      gap: 4px;
+    }
+    .buyer-link {
+      gap: 7px;
+      font-size: 16px;
     }
   }
 </style>

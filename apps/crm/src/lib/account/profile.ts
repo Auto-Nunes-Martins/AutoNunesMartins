@@ -97,34 +97,34 @@ export function accountFailure(error: unknown, fallbackField?: string): FormFail
     const code = e.code ?? '';
     const param = e.meta?.paramName ?? e.meta?.param_name ?? '';
     let field = fields[param] ?? fallbackField;
-    let message = 'Não foi possível confirmar a alteração. Verifique a ligação e tente novamente.';
+    let message = 'Não foi possível confirmar a alteração. Verifica a ligação e tenta de novo.';
     if (code === 'form_password_incorrect') {
       field = fallbackField === 'verification' ? 'verification' : 'currentPassword';
       message = 'A palavra-passe atual não está correta.';
     } else if (code.includes('password_pwned')) {
       field ??= 'newPassword';
-      message = 'Esta palavra-passe apareceu numa fuga de dados. Escolha outra.';
+      message = 'Esta palavra-passe apareceu numa fuga de dados. Escolhe outra.';
     } else if (code.includes('password')) {
       field ??= 'newPassword';
       message =
         'A palavra-passe não cumpre a política de segurança. Consulte os requisitos e escolha outra.';
     } else if (code === 'form_identifier_exists' || code.includes('username_taken'))
-      message = 'Este identificador já está a ser utilizado. Escolha outro.';
+      message = 'Este identificador já está a ser utilizado. Escolhe outro.';
     else if (code.includes('verification_failed') || code.includes('code_incorrect'))
-      message = 'O código não está correto. Verifique-o e tente novamente.';
+      message = 'O código não está correto. Verifica-o e tenta de novo.';
     else if (code.includes('expired'))
       message = 'O código ou a confirmação expirou. Peça um novo código.';
     else if (code.includes('rate_limit') || code.includes('too_many'))
       message = 'Foram feitas demasiadas tentativas. Aguarde um pouco antes de repetir.';
     else if (code.includes('file_size'))
-      message = 'A fotografia excede o tamanho permitido. Escolha um ficheiro mais pequeno.';
+      message = 'A fotografia excede o tamanho permitido. Escolhe um ficheiro mais pequeno.';
     else if (code.includes('file_type') || code.includes('image'))
       message =
-        'Não foi possível usar esta imagem. Escolha uma fotografia JPEG, PNG ou WebP válida.';
+        'Não foi possível usar esta imagem. Escolhe uma fotografia JPEG, PNG ou WebP válida.';
     else if (code.includes('not_allowed') || code.includes('forbidden'))
-      message = 'Esta alteração não está disponível para a sua conta.';
+      message = 'Esta alteração não está disponível para a tua conta.';
     else if (code.includes('invalid') || code.includes('format'))
-      message = 'O formato não é válido. Reveja este campo.';
+      message = 'O formato não é válido. Revê este campo.';
     return { path: field ? [field] : [], message };
   });
   return {
@@ -134,8 +134,7 @@ export function accountFailure(error: unknown, fallbackField?: string): FormFail
       : [
           {
             path: fallbackField ? [fallbackField] : [],
-            message:
-              'Não foi possível confirmar a alteração. Verifique a ligação e tente novamente.',
+            message: 'Não foi possível confirmar a alteração. Verifica a ligação e tenta de novo.',
           },
         ],
   };
@@ -180,7 +179,7 @@ export function passwordProblem(password: string, settings: AccountSettings): st
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 export function avatarProblem(file: Pick<File, 'size' | 'type'>): string | null {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
-    return 'Escolha uma fotografia JPEG, PNG ou WebP.';
-  if (!file.size || file.size > AVATAR_MAX_BYTES) return 'Escolha uma fotografia até 5 MB.';
+    return 'Escolhe uma fotografia JPEG, PNG ou WebP.';
+  if (!file.size || file.size > AVATAR_MAX_BYTES) return 'Escolhe uma fotografia até 5 MB.';
   return null;
 }

@@ -4,6 +4,7 @@
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
 
   interface Props {
+    hasOffer?:boolean;
     purchasePrice: string;
     salePrice: string | null;
     expensesTotal: string;
@@ -13,6 +14,7 @@
   }
 
   let {
+    hasOffer=false,
     purchasePrice,
     salePrice,
     expensesTotal,
@@ -47,7 +49,7 @@
     ? 'color-mix(in oklab, var(--color-red) 40%, transparent)'
     : 'var(--color-border)'};"
 >
-  <PanelHeader icon={Receipt} title="Margem · IVA" meta={sale ? 'Venda registada' : 'Projeção'} />
+  <PanelHeader icon={Receipt} title="Margem e IVA" meta={sale ? 'Venda registada' : hasOffer?'Projeção ao preço base':'Projeção'} />
 
   <div class="profit-summary">
     <div>
@@ -68,7 +70,7 @@
     </div>
     <div>
       <div class="crm-field-caption mb-1.5">
-        Venda
+        {hasOffer?"Preço base":"Venda"}
       </div>
       <div class="num-value">
         {salePrice ? formatEUR(salePrice) : '—'}
@@ -103,7 +105,7 @@
 </section>
 
 <style>
-  .profit-card { container-type: inline-size; }
+  .profit-card { container-type: inline-size; border:0; }
   .profit-summary, .profit-results {
     display: grid;
     gap: 18px;
@@ -124,7 +126,7 @@
   .result .crm-field-caption { font-size: 14px; font-weight: 600; color: var(--color-text); }
   .result .num-value { font-size: 27px; letter-spacing: -.025em; line-height: 1.2; }
   .known .result .num-value { color: var(--color-success); }
-  .loss .result .num-value { color: var(--color-red-soft); }
+  .loss .result .num-value { color: var(--color-danger); }
   @container (width < 790px) {
     .profit-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .profit-summary .num-value { font-size: 17px; }

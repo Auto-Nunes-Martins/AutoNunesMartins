@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ArrowUpRight, CarFront, ChevronLeft, ChevronRight, RotateCw } from 'lucide-svelte';
+  import { ArrowRight, CarFront, ChevronLeft, ChevronRight, RotateCw } from 'lucide-svelte';
   import { sessionFetch } from '$lib/auth/session';
   import { crmPath } from '$lib/paths';
   import { photoFallback } from '$lib/photos/vehicleImage';
@@ -98,7 +98,7 @@
         <button type="button" aria-disabled={number>=pages} aria-label="Vendas seguintes" onclick={()=>change(number+1)}><ChevronRight size={17}/></button>
       </div>
     {/if}
-    <a class="out" href={crmPath('/vendas'+bucketQuery(point.key))}>Lista de vendas <ArrowUpRight size={15}/></a>
+    <a class="out" href={crmPath('/vendas'+bucketQuery(point.key))}>Lista de vendas <ArrowRight size={15}/></a>
   </header>
   <div class="results" aria-busy={waiting}>
     {#if pageData && active}
@@ -124,7 +124,7 @@
       </div>
       <div class="reading" aria-live="polite" aria-atomic="true">
         <a href={crmPath('/vendas/'+active.id)}>
-          <span>{#key active.id}<b>{active.car.brand} <em>{active.car.model}</em></b>{/key}Ver venda</span><ArrowUpRight size={18} aria-hidden="true"/>
+          <span>{#key active.id}<b>{active.car.brand} <em>{active.car.model}</em></b>{/key}Ver venda</span><ArrowRight size={18} aria-hidden="true"/>
         </a>
         <dl>
           {#each [['Venda',active.price],['Aquisição',active.purchase],['Despesas',active.costs],['IVA',active.tax],['Comissão',active.commission],['Lucro',active.profit]] as [title,raw]}

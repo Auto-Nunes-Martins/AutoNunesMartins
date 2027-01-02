@@ -437,10 +437,14 @@
     grid-area: 1/1;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    padding: 10px 12px;
+    /* The invisible grid twin measures the same lines as the editor, including
+       the larger type used by touch devices. */
+    padding: 8px 12px;
     margin: 0;
-    border: 1px solid var(--color-border-strong);
-    font: 400 14px/1.55 var(--font-sans);
+    border: 1px solid var(--crm-field-edge);
+    font: var(--crm-value-weight, 400) var(--crm-field-text-size)/1.5 var(--font-sans);
+    letter-spacing: normal;
+    text-transform: none;
     min-height: 6.5em;
   }
   .caption-input::after {

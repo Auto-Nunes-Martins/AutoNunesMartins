@@ -33,7 +33,7 @@
     <p>
       {blocked
         ? 'A eliminação está indisponível enquanto existir uma venda associada.'
-        : 'Elimina permanentemente a ficha, as despesas e as fotografias associadas, incluindo os tamanhos derivados. O histórico de atividade é preservado. Para a retirar apenas do website, desative a publicação.'}
+        : 'Elimina permanentemente a ficha, as despesas e as fotografias associadas, incluindo os tamanhos derivados. O histórico de atividade é preservado. Para retirar apenas o anúncio, basta desativar a publicação no site.'}
     </p>
   </div>
   <button
@@ -84,7 +84,8 @@
   p {
     font-size: 13px;
     line-height: 1.7;
-    max-width: 94ch;
+    color: var(--color-text-muted);
+    max-width: 86ch;
     margin: 0;
   }
   @media (max-width: 600px) {

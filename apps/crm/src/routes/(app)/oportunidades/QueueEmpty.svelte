@@ -192,11 +192,11 @@
     background-color: var(--color-interaction-hover);
   }
   .call {
-    color: white;
-    background: var(--color-red);
+    color: var(--action-ink);
+    background: var(--action);
   }
   .call:hover {
-    background: var(--color-red-deep);
+    background: var(--action-hover);
   }
   @container queue (max-width: 380px) {
     .vacant {

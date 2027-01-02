@@ -5,6 +5,9 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
 export interface VehicleListItem {
+  offer?:{price:string;validUntil:string};
+  basePriceOnly?:boolean;
+  publicPriceOnRequest?:boolean;
   isTradeIn?: boolean;
   webPublished?: boolean;
   publicSlug?: string | null;
@@ -52,6 +55,8 @@ export interface VehicleExpenseDto {
 }
 
 export interface VehicleDetailResponse {
+  offer?:{price:string;validUntil:string};
+  basePriceOnly?:boolean;
   reservation?: { id: string; deposit: string; customer: { id: string; name: string; nif: string } } | null;
   galleryFraming?: Record<string, import('@anm/types').GalleryPhotoFraming>;
   webPublished: boolean;
@@ -122,6 +127,7 @@ export interface VehicleDetailResponse {
 }
 
 export type VehicleListParams = VehicleFilter & {
+  catalogue?:1;
   page?: number;
   pageSize?: number;
   sortBy?: 'createdAt' | 'acquisitionDate' | 'salePrice' | 'purchasePrice' | 'mileage' | 'year';
@@ -169,8 +175,8 @@ export const vehiclesApi = {
   list(event: Ev, params: VehicleListParams = {}): Promise<VehicleListResponse> {
     return apiJson<VehicleListResponse>(event, `/api/vehicles${toQuery(params)}`);
   },
-  get(event: Ev, id: string): Promise<VehicleDetailResponse> {
-    return apiJson<VehicleDetailResponse>(event, `/api/vehicles/${id}`);
+  get(event: Ev, id: string, catalogue=false): Promise<VehicleDetailResponse> {
+    return apiJson<VehicleDetailResponse>(event, `/api/vehicles/${encodeURIComponent(id)}${catalogue?"?catalogue=1":""}`);
   },
   create(event: Ev, body: VehicleCreate, requestKey?: string): Promise<{ id: string; status?: string }> {
     return apiJson<{ id: string; status?: string }>(event, '/api/vehicles', {

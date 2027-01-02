@@ -92,7 +92,7 @@
 {/if}
 
 <style>
-  .place { display: inline-block; position: relative; width: .94ch; text-align: center; }
+  .place { display: inline-block; position: relative; width: 1.01ch; text-align: center; }
   .track { display: inline-block; position: relative; width: 100%; }
 
   @media (prefers-reduced-motion: no-preference) {

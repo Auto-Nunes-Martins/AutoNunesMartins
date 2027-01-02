@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { logoLight, logoDark, logoLightSrcset, logoDarkSrcset } from '$lib/localAssets';
+  import { brand } from '$lib/brand/config';
   let {
     size = 'md',
     showCaption = false,
@@ -14,23 +14,23 @@
 <div class="wordmark" data-size={size} data-surface={surface}>
   <img
     class="light-logo"
-    src={logoLight}
-    srcset={logoLightSrcset}
+    src={brand.light.logo}
+    srcset={brand.light.srcset}
     sizes={size === 'lg' ? '240px' : size === 'sm' ? '146px' : '190px'}
-    alt="Auto Nunes Martins"
+    alt={brand.name}
     width="1881"
     height="836"
   />
   <img
     class="dark-logo"
-    src={logoDark}
-    srcset={logoDarkSrcset}
+    src={brand.dark.logo}
+    srcset={brand.dark.srcset}
     sizes={size === 'lg' ? '240px' : size === 'sm' ? '146px' : '190px'}
-    alt="Auto Nunes Martins"
+    alt={brand.name}
     width="1881"
     height="836"
   />
-  {#if showCaption}<span>Comércio de Automóveis</span>{/if}
+  {#if showCaption && brand.caption}<span>{brand.caption}</span>{/if}
 </div>
 
 <style>
@@ -48,6 +48,8 @@
     display: block;
     width: 100%;
     height: auto;
+    /* Preserve the header's slot with square, wide or tall artwork. */
+    aspect-ratio: 1881 / 836;
     object-fit: contain;
   }
   .dark-logo {

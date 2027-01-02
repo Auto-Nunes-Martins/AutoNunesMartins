@@ -2,9 +2,6 @@
   import { tick } from 'svelte';
   import ShowroomDetails from './ShowroomDetails.svelte';
   import { GalleryHorizontalEnd } from 'lucide-svelte';
-  import SpeedLines from './SpeedLines.svelte';
-  import GalleryWall from './GalleryWall.svelte';
-  import DayCover from './DayCover.svelte';
   import ShowcaseLineup from './ShowcaseLineup.svelte';
   import ShowroomLight from './ShowroomLight.svelte';
   import { crmPath } from '$lib/paths';
@@ -18,7 +15,6 @@
   import {
     ArrowLeft,
     ArrowRight,
-    ArrowUpRight,
     Globe,
     SlidersHorizontal,
     CarFront,
@@ -27,7 +23,7 @@
     Play,
     Pause,
   } from 'lucide-svelte';
-  import type { DashboardHighlight,StockAgedRow } from '$lib/server/dashboard';
+  import type { DashboardHighlight, StockAgedRow } from '$lib/server/dashboard';
   import { formatEUR, formatKm } from '$lib/utils/format';
   import type { LayoutId } from './layouts';
   let {
@@ -65,39 +61,36 @@
     if (next) visited = true;
     exploring = next;
     await tick();
-    if(!room?.isConnected || exploring!==next)return;
-    const target=room.querySelector<HTMLElement>(next?'.inspection .return':'.explore');
-    target?.focus({preventScroll:true});
-    const top=room.getBoundingClientRect().top;
-    const inset=room.closest('.dashboard')?.querySelector('.intro.docked')?.clientHeight??0;
-    const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
-    if(next){
-      const offset=view==='panorama'&&room.clientWidth>=960?0:inset+12;
-      if(top<offset||top>innerHeight*.47){
-        originY=window.scrollY;
-        window.scrollBy({top:top-offset,behavior});
+    if (!room?.isConnected || exploring !== next) return;
+    const target = room.querySelector<HTMLElement>(next ? '.inspection .return' : '.explore');
+    target?.focus({ preventScroll: true });
+    const top = room.getBoundingClientRect().top;
+    const inset = room.closest('.dashboard')?.querySelector('.intro.docked')?.clientHeight ?? 0;
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    if (next) {
+      const offset = view === 'panorama' && room.clientWidth >= 960 ? 0 : inset + 12;
+      if (top < offset || top > innerHeight * 0.47) {
+        originY = window.scrollY;
+        window.scrollBy({ top: top - offset, behavior });
       }
-    }else{
-      if(originY!=null && top>-innerHeight*.5)window.scrollTo({top:originY,behavior});
-      originY=undefined;
+    } else {
+      if (originY != null && top > -innerHeight * 0.5) window.scrollTo({ top: originY, behavior });
+      originY = undefined;
     }
   }
   let playing = $state(false);
   let room: HTMLDivElement;
   let canExpand = $state(false);
   let expanded = $state(false);
-  const AlternateShowcase=$derived(view==='galeria'?GalleryWall:view==='agenda'?DayCover:null);
-  const lineup = $derived(!expanded && highlights.length > 1 && (view === 'galeria' || view === 'panorama'));
+  const lineup = $derived(!expanded && highlights.length > 1);
   function pickEntry(next: number) {
     playing = false;
-    selectedId=highlights[next]?.id;
+    selectedId = highlights[next]?.id;
   }
-  let restorePanel = false;
   async function toggleScreen() {
     try {
       if (document.fullscreenElement === room) await document.exitFullscreen();
       else {
-        restorePanel=!!document.activeElement?.closest('.window');
         await room.requestFullscreen();
       }
     } catch {
@@ -130,13 +123,10 @@
         const wasExpanded = expanded;
         expanded = document.fullscreenElement === room;
         if (!expanded) stop();
-        if (wasExpanded === expanded || !AlternateShowcase) return;
-        // The deck and contact sheet give way to a shared fullscreen stage.
-        // Return to the *current* vehicle after browsing with the keyboard.
+        if (wasExpanded === expanded) return;
         void tick().then(() => {
           if (!node.isConnected || (document.fullscreenElement && !expanded)) return;
-          const control = !expanded && restorePanel ? '.current .window' : 'button.screen';
-          node.querySelector<HTMLElement>(control)?.focus({ preventScroll: true });
+          node.querySelector<HTMLElement>('button.screen')?.focus({ preventScroll: true });
         });
       },
       options,
@@ -144,7 +134,12 @@
     document.addEventListener(
       'keydown',
       (event) => {
-        if (exploring&&event.key==='Escape'&&!event.defaultPrevented&&node.parentElement?.contains(event.target as Node)){
+        if (
+          exploring &&
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          node.parentElement?.contains(event.target as Node)
+        ) {
           event.preventDefault();
           void exploreAlbum(false);
           return;
@@ -219,11 +214,14 @@
     LPG: 'GPL',
   };
   $effect(() => {
-    if(!current){exploring=false;selectedId=undefined;}
-    else if(selectedId && selectedId!==current.id) selectedId=current.id;
+    if (!current) {
+      exploring = false;
+      selectedId = undefined;
+    } else if (selectedId && selectedId !== current.id) selectedId = current.id;
   });
   function move(direction: number) {
-    if (highlights.length) selectedId=highlights[(index + direction + highlights.length) % highlights.length]?.id;
+    if (highlights.length)
+      selectedId = highlights[(index + direction + highlights.length) % highlights.length]?.id;
   }
   let start: { id: number; x: number; y: number } | null = null;
   let pull = $state(0);
@@ -273,16 +271,16 @@
     const count = highlights.length;
     switch (e.key) {
       case 'ArrowRight':
-        pickEntry((from+1)%count);
+        pickEntry((from + 1) % count);
         break;
       case 'ArrowLeft':
-        pickEntry((from+count-1)%count);
+        pickEntry((from + count - 1) % count);
         break;
       case 'Home':
         pickEntry(0);
         break;
       case 'End':
-        pickEntry(count-1);
+        pickEntry(count - 1);
         break;
       default:
         return;
@@ -301,263 +299,389 @@
 {/snippet}
 
 {#snippet explore()}
-  <button type="button" class="explore" aria-label="Explorar viatura" aria-controls={detailsId} aria-expanded={exploring} title="Explorar viatura" onclick={()=>exploreAlbum(true)}>
-    <GalleryHorizontalEnd size={17} strokeWidth={1.7}/><span>Explorar</span>
+  <button
+    type="button"
+    class="explore"
+    aria-label="Explorar viatura"
+    aria-controls={detailsId}
+    aria-expanded={exploring}
+    title="Explorar viatura"
+    onclick={() => exploreAlbum(true)}
+  >
+    <GalleryHorizontalEnd size={17} strokeWidth={1.7} /><span>Explorar</span>
   </button>
 {/snippet}
 <div class="showroom" data-design={view} class:lineup bind:this={room}>
   <div class="scene" class:exploring>
-  <section
-    class="hero-block" class:gallery-wall={AlternateShowcase && !expanded && !!vehicle}
-    use:stage inert={exploring}
-    class:without-highlight={!current}
-    aria-label="Destaques da homepage"
-    aria-roledescription={current ? 'carrossel' : undefined}
-  >
-    {#if AlternateShowcase && !expanded && vehicle}
-      <AlternateShowcase {highlights} {fuelLabels} active={index} onPick={pickEntry} {canManage}
-         {playing} {playingNow} {explore} onPlay={()=>playing=!playing} expand={canExpand?toggleScreen:undefined}/>
-    {:else}
-    {#if current && vehicle}
-      {#each highlights as entry, slide (entry.id)}
-        {#if backdrops[entry.id]}<div
-            class="atmosphere"
-            class:is-active={slide === index}
-            style:background-image={backdrops[entry.id]}
-          ></div>{/if}
-      {/each}
-      <div class="hero-photo" class:dragging={!!pull} style:--pull={pull}>
-        {#each highlights as entry, slide (entry.id)}
-          {@const image = entry.vehicle.photos[entry.photoIndex]}
-          {@const framing = entry.vehicle.galleryFraming?.[entry.photoIndex] ?? undefined}
-          {#if image}<img
-              src={publicVehiclePhotoUrl(PUBLIC_BACKEND_URL, image, 1600)}
-              srcset={[320, 800, 1600, 2560]
-                .map(
-                  (width) => `${publicVehiclePhotoUrl(PUBLIC_BACKEND_URL, image, width)} ${width}w`,
-                )
-                .join(', ')}
-              sizes="(max-width: 950px) 100vw, (min-width: 2000px) 1230px, 66vw"
-              alt={`${entry.vehicle.brand} ${entry.vehicle.model}`}
-              class:is-active={slide === index}
-              style={framingStyle(framing)}
-              use:dashboardPhotoFraming={{ framing, active: slide === index }}
-              aria-hidden={slide !== index}
-              fetchpriority={slide === index ? 'high' : 'low'}
-              onerror={() => (failedImages[entry.id] = true)}
-              onload={(event) => {
-                failedImages[entry.id] = false;
-                if (event.currentTarget instanceof HTMLImageElement)
-                  backdrops[entry.id] = 'url("' + event.currentTarget.currentSrc + '")';
-              }}
-            />{/if}
-        {/each}
-        {#if !vehicle.photos[current.photoIndex] || failedImages[current.id]}
-          <div class="empty-photo">
-            <CarFront size={42} strokeWidth={1.35} />Fotografia indisponível
-          </div>
-        {/if}
-        <a
-          class="photo-link"
-          href={crmPath(`/viaturas/${current.id}`)}
-          aria-label={`Abrir ficha de ${vehicle.brand} ${vehicle.model}`}
-          onpointerdown={startSwipe}
-          onpointermove={drag}
-          onpointerup={endSwipe}
-          onpointercancel={resetSwipe}
-          onlostpointercapture={resetSwipe}
-          ondragstart={(e) => e.preventDefault()}
-          onclick={(e) => {
-            if (e.detail && performance.now() < noClickBefore) e.preventDefault();
-          }}
-        ></a>
-      </div>
-    {/if}
-    {#if view === 'original' || expanded || !current}
-      <ShowroomLight active={inView && visibleTab} slide={current?.id ?? ''} />
-    {/if}
-    {#if view==='panorama' && !expanded && current}<SpeedLines slide={current.id}/>{/if}
-    <div class="hero-copy" class:empty={!current}>
-      <div class="eyebrow">
-        {#if highlights.length > 1}
-          <button
-            type="button"
-            class="play"
-            aria-label={playing ? 'Pausar apresentação' : 'Reproduzir destaques'}
-            title={playing ? 'Pausar apresentação' : 'Reproduzir destaques'}
-            onclick={() => (playing = !playing)}
-          >
-            {#if playing}<Pause size={13} fill="currentColor" />{:else}<Play
-                size={13}
-                fill="currentColor"
-              />{/if}
-            {#if playingNow}
-              {#key current?.id}
-                <svg class="timer" viewBox="0 0 36 36" aria-hidden="true">
-                  <circle cx="18" cy="18" r="16" pathLength="1" />
-                </svg>
-              {/key}
-            {/if}
-          </button>
-        {/if}
-        Montra do site {#if highlights.length > 1}<span>/</span><b
-            >{String(index + 1).padStart(2, '0')} — {String(highlights.length).padStart(2, '0')}</b
-          >{/if}
-      </div>
+    <section
+      class="hero-block"
+      use:stage
+      inert={exploring}
+      class:without-highlight={!current}
+      aria-label="Destaques da homepage"
+      aria-roledescription={current ? 'carrossel' : undefined}
+    >
       {#if current && vehicle}
-        <!-- Reserve the tallest slide so navigation stays under the pointer. -->
-        <div class="identities">
-          {#each highlights as entry (entry.id)}
-            {@const car = entry.vehicle}
-            {@const preview = descriptionPreviewNodes(car.description)}
-            <div
-              class="identity"
-              aria-hidden={entry.id !== current.id}
-              inert={entry.id !== current.id}
-            >
-              <h2 title={car.brand + ' ' + car.model}>
-                {car.brand}<br /><span>{car.model}</span>
-              </h2>
-              <div class="specs">
-                <span>{car.year}</span>
-                {#if car.mileage != null}<span>{formatKm(car.mileage)}</span>{/if}
-                {#if car.fuel}<span>{fuelLabels[car.fuel] ?? car.fuel}</span>{/if}
-                <strong
-                  >{car.price
-                    ? formatEUR(car.price).replace(/,00(?=\s)/, '')
-                    : 'Sob consulta'}</strong
-                >
-                {#if car.availability === 'RESERVED'}<span class="reserved">Reservada</span>{/if}
-              </div>
-              <div class="description">
-                {#if preview.length}
-                  {@render summary(preview)}
-                {:else}
-                  Viatura em destaque na homepage.
-                {/if}
-              </div>
-            </div>
+        {#each highlights as entry, slide (entry.id)}
+          {#if backdrops[entry.id]}<div
+              class="atmosphere"
+              class:is-active={slide === index}
+              style:background-image={backdrops[entry.id]}
+            ></div>{/if}
+        {/each}
+        <div class="hero-photo" class:dragging={!!pull} style:--pull={pull}>
+          {#each highlights as entry, slide (entry.id)}
+            {@const image = entry.vehicle.photos[entry.photoIndex]}
+            {@const framing = entry.vehicle.galleryFraming?.[entry.photoIndex] ?? undefined}
+            {#if image}<img
+                src={publicVehiclePhotoUrl(PUBLIC_BACKEND_URL, image, 1600)}
+                srcset={[320, 800, 1600, 2560]
+                  .map(
+                    (width) =>
+                      `${publicVehiclePhotoUrl(PUBLIC_BACKEND_URL, image, width)} ${width}w`,
+                  )
+                  .join(', ')}
+                sizes="(max-width: 950px) 100vw, (min-width: 2000px) 1230px, 66vw"
+                alt={`${entry.vehicle.brand} ${entry.vehicle.model}`}
+                class:is-active={slide === index}
+                style={framingStyle(framing)}
+                use:dashboardPhotoFraming={{ framing, active: slide === index }}
+                aria-hidden={slide !== index}
+                fetchpriority={slide === index ? 'high' : 'low'}
+                onerror={() => (failedImages[entry.id] = true)}
+                onload={(event) => {
+                  failedImages[entry.id] = false;
+                  if (event.currentTarget instanceof HTMLImageElement)
+                    backdrops[entry.id] = 'url("' + event.currentTarget.currentSrc + '")';
+                }}
+              />{/if}
           {/each}
+          {#if !vehicle.photos[current.photoIndex] || failedImages[current.id]}
+            <div class="empty-photo">
+              <CarFront size={42} strokeWidth={1.35} />Fotografia indisponível
+            </div>
+          {/if}
+          <a
+            class="photo-link"
+            href={crmPath(`/viaturas/${current.id}`)}
+            aria-label={`Abrir ficha de ${vehicle.brand} ${vehicle.model}`}
+            onpointerdown={startSwipe}
+            onpointermove={drag}
+            onpointerup={endSwipe}
+            onpointercancel={resetSwipe}
+            onlostpointercapture={resetSwipe}
+            ondragstart={(e) => e.preventDefault()}
+            onclick={(e) => {
+              if (e.detail && performance.now() < noClickBefore) e.preventDefault();
+            }}
+          ></a>
         </div>
-        <div class="links">
-          <a class="primary" href={crmPath(`/viaturas/${current.id}`)}
-            >Ver ficha <ArrowUpRight size={17} /></a
-          >
-          {#if !expanded}{@render explore()}{/if}
-          {#if vehicle.slug}<a
-              class="external"
-              href={publicVehicleUrl(PUBLIC_WEBSITE_URL, vehicle.slug)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Ver ficha pública">Ver no site <Globe size={16}/></a
-            >{/if}
-          {#if canManage}<a
-              class="manage"
-              href={crmPath('/site/destaques')}
-              aria-label="Gerir destaques"
-              title="Gerir destaques"><SlidersHorizontal size={17} /></a
-            >{/if}
+      {/if}
+      {#if view === 'original' || expanded || !current}
+        <ShowroomLight active={inView && visibleTab} slide={current?.id ?? ''} />
+      {/if}
+      <div class="hero-copy" class:empty={!current}>
+        <div class="eyebrow">
+          {#if highlights.length > 1}
+            <button
+              type="button"
+              class="play"
+              aria-label={playing ? 'Pausar apresentação' : 'Reproduzir destaques'}
+              title={playing ? 'Pausar apresentação' : 'Reproduzir destaques'}
+              onclick={() => (playing = !playing)}
+            >
+              {#if playing}<Pause size={13} fill="currentColor" />{:else}<Play
+                  size={13}
+                  fill="currentColor"
+                />{/if}
+              {#if playingNow}
+                {#key current?.id}
+                  <svg class="timer" viewBox="0 0 36 36" aria-hidden="true">
+                    <circle cx="18" cy="18" r="16" pathLength="1" />
+                  </svg>
+                {/key}
+              {/if}
+            </button>
+          {/if}
+          <span class="caption">Destaques do site</span>{#if highlights.length > 1}
+            <b class="position">{index + 1} de {highlights.length}</b>
+          {/if}
         </div>
-      {:else}
-        {#if unavailable}
+        {#if current && vehicle}
+          <!-- Reserve the tallest slide so navigation stays under the pointer. -->
+          <div class="identities">
+            {#each highlights as entry (entry.id)}
+              {@const car = entry.vehicle}
+              {@const preview = descriptionPreviewNodes(car.description)}
+              <div
+                class="identity"
+                aria-hidden={entry.id !== current.id}
+                inert={entry.id !== current.id}
+              >
+                <h2 aria-label={car.brand + ' ' + car.model} title={car.brand + ' ' + car.model}>
+                  {car.brand}{' '}<span>{car.model}</span>
+                </h2>
+                <div class="specs">
+                  <span>{car.year}</span>
+                  {#if car.mileage != null}<span>{formatKm(car.mileage)}</span>{/if}
+                  {#if car.fuel}<span>{fuelLabels[car.fuel] ?? car.fuel}</span>{/if}
+                  <strong
+                    >{car.price
+                      ? formatEUR(car.price).replace(/,00(?=\s)/, '')
+                      : 'Sob consulta'}</strong
+                  >
+                  {#if car.availability === 'RESERVED'}<span class="reserved">Reservada</span>{/if}
+                </div>
+                {#if preview.length}<div class="description">{@render summary(preview)}</div>{/if}
+              </div>
+            {/each}
+          </div>
+          <div class="links">
+            <a class="primary" href={crmPath(`/viaturas/${current.id}`)}
+              >Ver ficha <ArrowRight size={17} /></a
+            >
+            {#if !expanded}{@render explore()}{/if}
+            {#if vehicle.slug}<a
+                class="external"
+                href={publicVehicleUrl(PUBLIC_WEBSITE_URL, vehicle.slug)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ver no site"
+                title="Ver no site">Ver no site <Globe size={16} /></a
+              >{/if}
+            {#if canManage}<a
+                class="manage"
+                href={crmPath('/site/destaques')}
+                aria-label="Gerir destaques"
+                title="Gerir destaques"><SlidersHorizontal size={17} /></a
+              >{/if}
+          </div>
+        {:else if unavailable}
           <div class="identity" role="status">
             <h2>Montra <span>indisponível</span></h2>
             <p>Não foi possível consultar os destaques do site.</p>
           </div>
-          <div class="links"><button class="explore" type="button" aria-busy={refreshing} onclick={onRefresh}>{refreshing?'A atualizar…':'Tentar novamente'}</button></div>
-        {:else}
-        <div class="identity">
-          <h2>Sem <span>destaques</span></h2>
-          <p>
-            {canManage
-              ? 'Escolha as viaturas que aparecem na página inicial do site.'
-              : 'Ainda não há viaturas em destaque no site.'}
-          </p>
-        </div>
-        {#if canManage}<div class="links">
-            <a class="primary" href={crmPath('/site/destaques')}
-              >Escolher destaques <ArrowRight size={16} /></a
-            >
-          </div>{/if}
-        {/if}
-      {/if}
-    </div>
-    {#if current}
-      {#if current.licensePlate && !expanded && (view === 'cockpit' || view === 'pulso')}
-        <div class="overprint" class:with-screen={canExpand}><VehiclePlate plate={current.licensePlate}/></div>
-      {/if}
-      {#if canExpand}
-        {@const action = expanded ? 'Sair do ecrã inteiro' : 'Ver montra em ecrã inteiro'}
-        <button
-          type="button"
-          class="screen"
-          aria-label={action}
-          title={action}
-          onclick={toggleScreen}
-        >
-          {#if expanded}<Minimize size={19} aria-hidden="true" />{:else}<Maximize
-              size={18}
-              aria-hidden="true"
-            />{/if}
-        </button>
-      {/if}
-      <footer>
-        {#if current.licensePlate && (expanded || (view!=='cockpit'&&view!=='pulso'))}<div class="plate">
-            <VehiclePlate plate={current.licensePlate} />
-          </div>{/if}
-        {#if highlights.length > 1}
-          <div class="carousel-controls">
-            <button aria-label="Destaque anterior" onclick={() => move(-1)}
-              ><ArrowLeft size={22} strokeWidth={1.6} /></button
-            >
-            {#if !lineup}<div bind:this={strip} class="previews">
-              {#each highlights as entry, i (entry.id)}
-                <button
-                  class:chosen={index === i}
-                  style:--thumbnail={failedImages[entry.id] ? undefined : backdrops[entry.id]}
-                  aria-pressed={i === index}
-                  aria-label={'Mostrar ' + entry.vehicle.brand + ' ' + entry.vehicle.model}
-                  title={entry.vehicle.brand + ' ' + entry.vehicle.model}
-                  onkeydown={(e) => chooseWithKeys(e, i)}
-                  onclick={() => pickEntry(i)}
-                ></button>
-              {/each}
-            </div>{/if}
-            <button aria-label="Destaque seguinte" onclick={() => move(1)}
-              ><ArrowRight size={22} strokeWidth={1.6} /></button
+          <div class="links">
+            <button class="explore" type="button" aria-busy={refreshing} onclick={onRefresh}
+              >{refreshing ? 'A atualizar…' : 'Tentar novamente'}</button
             >
           </div>
+        {:else}
+          <div class="identity">
+            <h2>Sem <span>destaques</span></h2>
+            <p>
+              {canManage
+                ? 'Escolha as viaturas que aparecem na página inicial do site.'
+                : 'Ainda não há viaturas em destaque no site.'}
+            </p>
+          </div>
+          {#if canManage}<div class="links">
+              <a class="primary" href={crmPath('/site/destaques')}
+                >Escolher destaques <ArrowRight size={16} /></a
+              >
+            </div>{/if}
         {/if}
-      </footer>
-    {/if}
-    <p class="sr-only" aria-live={playing ? 'off' : 'polite'} aria-atomic="true">
-      {#if vehicle}Destaque {index + 1} de {highlights.length}: {vehicle.brand} {vehicle.model}{/if}
-    </p>
-    {/if}
-  </section>
+      </div>
+      {#if current}
+        {#if canExpand}
+          {@const action = expanded ? 'Sair do ecrã inteiro' : 'Ver montra em ecrã inteiro'}
+          <button
+            type="button"
+            class="screen"
+            aria-label={action}
+            title={action}
+            onclick={toggleScreen}
+          >
+            {#if expanded}<Minimize size={19} aria-hidden="true" />{:else}<Maximize
+                size={18}
+                aria-hidden="true"
+              />{/if}
+          </button>
+        {/if}
+        <footer>
+          {#if current.licensePlate}<div class="plate">
+              <VehiclePlate plate={current.licensePlate} />
+            </div>{/if}
+          {#if highlights.length > 1}
+            <div class="carousel-controls">
+              <button aria-label="Destaque anterior" onclick={() => move(-1)}
+                ><ArrowLeft size={22} strokeWidth={1.6} /></button
+              >
+              {#if !lineup}<div bind:this={strip} class="previews">
+                  {#each highlights as entry, i (entry.id)}
+                    <button
+                      class:chosen={index === i}
+                      style:--thumbnail={failedImages[entry.id] ? undefined : backdrops[entry.id]}
+                      aria-pressed={i === index}
+                      aria-label={'Mostrar ' + entry.vehicle.brand + ' ' + entry.vehicle.model}
+                      title={entry.vehicle.brand + ' ' + entry.vehicle.model}
+                      onkeydown={(e) => chooseWithKeys(e, i)}
+                      onclick={() => pickEntry(i)}
+                    ></button>
+                  {/each}
+                </div>{/if}
+              <button aria-label="Destaque seguinte" onclick={() => move(1)}
+                ><ArrowRight size={22} strokeWidth={1.6} /></button
+              >
+            </div>
+          {/if}
+        </footer>
+      {/if}
+      <p class="sr-only" aria-live={playing ? 'off' : 'polite'} aria-atomic="true">
+        {#if vehicle}Destaque {index + 1} de {highlights.length}: {vehicle.brand}
+          {vehicle.model}{/if}
+      </p>
+    </section>
     <div class="inspection" id={detailsId} inert={!exploring}>
       <div>
         {#if visited && current}
-          <ShowroomDetails {current} items={highlights} {ages} {view} labels={fuelLabels} onPick={pickEntry} onBack={()=>exploreAlbum(false)} open={exploring}/>
+          <ShowroomDetails
+            {current}
+            items={highlights}
+            {ages}
+            {view}
+            labels={fuelLabels}
+            onPick={pickEntry}
+            onBack={() => exploreAlbum(false)}
+            open={exploring}
+          />
         {/if}
       </div>
     </div>
   </div>
   {#if lineup}
-    <ShowcaseLineup {highlights} {fuelLabels} active={index} images={backdrops} failures={failedImages} gallery={view === 'galeria'} onPick={pickEntry}/>
+    <ShowcaseLineup
+      {highlights}
+      active={index}
+      images={backdrops}
+      failures={failedImages}
+      onPick={pickEntry}
+    />
   {/if}
 </div>
 
 <style>
-  .showroom { min-width:0; }
-  .overprint{position:absolute;z-index:1;right:var(--pad);top:var(--pad);pointer-events:none;transform-origin:top right;scale:.88;}
-  .overprint.with-screen{right:calc(var(--pad) + 60px);}
-  @container showroom (width < 490px){
-    .overprint{scale:.8;}
-    .overprint.with-screen{right:calc(var(--pad) + 50px);}
+  .showroom {
+    min-width: 0;
   }
-  @container showroom (width < 353px){
-    .overprint{scale:.75;top:calc(var(--pad) + 45px);right:auto;left:var(--pad);transform-origin:top left;}
+  .showroom:not(:fullscreen) .hero-block {
+    border-radius: clamp(18px, 2.1cqi, 30px);
+  }
+  .showroom:not(:fullscreen).lineup .hero-block {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .showroom .hero-copy h2 {
+    overflow-wrap: anywhere;
+  }
+  .showroom .scene .hero-block .play {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    margin: 0;
+    background: #101014aa;
+  }
+  .showroom .hero-block .play:hover {
+    background: #101014e0;
+  }
+  .showroom .scene .hero-copy .links :is(.manage, .external, .explore) {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  @container showroom (width < 710px) {
+    .showroom[data-design='panorama']:not(:fullscreen) .scene .hero-block:not(.without-highlight) {
+      --pad: clamp(13px, 4cqi, 21px);
+    }
+    .showroom .scene .hero-block .hero-copy:not(.empty) .eyebrow {
+      inset: 8px auto auto 9px;
+      min-height: 44px;
+      color: white;
+      font: 650 clamp(10px, 2.7cqi, 12px)/1.25 var(--font-sans);
+      letter-spacing: 0.015em;
+      text-shadow: 0 1px 5px #000;
+      gap: 8px;
+    }
+    .showroom .scene .hero-block:not(.without-highlight)::after {
+      background: linear-gradient(
+        0deg,
+        #101013 0%,
+        transparent 24%,
+        transparent 69%,
+        #060609b5 95%
+      );
+    }
+    .showroom .scene .hero-block .links {
+      flex-wrap: nowrap;
+    }
+    .showroom .scene .hero-block .hero-copy .links .primary {
+      padding-inline: 13px;
+      border: 0;
+      box-shadow: none;
+      white-space: nowrap;
+      gap: 6px;
+    }
+    .showroom .scene .hero-block .hero-copy .links .external {
+      padding-inline: 0;
+      color: #fff;
+    }
+    .showroom .scene .hero-block .hero-copy .links .explore {
+      padding-inline: 0;
+      border-radius: 50%;
+    }
+    .showroom .scene .hero-block .hero-copy:not(.empty) {
+      padding-bottom: 14px;
+    }
+    .showroom .scene .hero-block footer .plate {
+      transform: translateY(3px);
+      transform-origin: top right;
+    }
+    .showroom .scene .hero-block .hero-copy .specs {
+      --space: 16px;
+    }
+    .showroom .scene .hero-block .hero-copy:not(.empty) .eyebrow {
+      background: #101014cf;
+      padding-right: 14px;
+      border-radius: 26px;
+      gap: 7px;
+      letter-spacing: 0;
+      text-transform: none;
+      text-shadow: none;
+    }
+    .showroom .scene .hero-block .eyebrow .caption {
+      display: none;
+    }
+    .showroom .scene .hero-block .eyebrow .position {
+      display: inline;
+      font: 620 14px/1 var(--font-numeric);
+      letter-spacing: 0;
+    }
+    .showroom .scene .hero-block .eyebrow:empty,
+    .showroom .scene .hero-block .eyebrow:not(:has(.position)) {
+      display: none;
+    }
+    .showroom .scene .hero-block .hero-copy:not(.empty) .eyebrow .play {
+      background: #ffffff18;
+    }
+    .showroom .scene .hero-block .hero-copy:not(.empty) .eyebrow .play:is(:hover, :focus-visible) {
+      background: #ffffff38;
+    }
+  }
+  @container showroom (width < 333px) {
+    .showroom .scene .hero-block footer .plate {
+      scale: 0.86;
+    }
+    .showroom .scene .hero-block .hero-copy:not(.empty) .eyebrow {
+      gap: 4px;
+      letter-spacing: 0;
+    }
+    .showroom .scene .hero-block .hero-copy .links {
+      gap: 4px;
+    }
+    .showroom .scene .hero-block .hero-copy .links .primary {
+      padding-inline: 10px;
+      font-size: 13px;
+    }
   }
   .scene {
     container: showroom / inline-size;
@@ -651,7 +775,13 @@
     isolation: isolate;
     overflow: clip;
     color: #fafaf9;
-    background: radial-gradient(ellipse at 38% 95%, #52172077, transparent 47%), var(--base);
+    background:
+      radial-gradient(
+        ellipse at 38% 95%,
+        color-mix(in srgb, var(--action) 18%, transparent),
+        transparent 47%
+      ),
+      var(--base);
   }
   .hero-block .play {
     position: relative;
@@ -808,7 +938,7 @@
     font-variant-numeric: tabular-nums;
   }
   .eyebrow span {
-    color: #b4b4ba;
+    color: #fafafa;
   }
   .eyebrow b {
     font-weight: 500;
@@ -830,7 +960,7 @@
     color: var(--color-red-soft);
   }
   :global([data-theme='light']) .identities h2 span {
-    color: #ff5963;
+    color: var(--brand-bright);
   }
   .specs {
     --space: clamp(20px, 2cqi, 44px);
@@ -1168,12 +1298,7 @@
       letter-spacing: -0.025em;
       text-wrap: pretty;
     }
-    h2 br {
-      display: none;
-    }
-    h2 span::before {
-      content: ' ';
-    }
+
     .specs {
       margin-top: 7px;
       --space: 18px;
@@ -1237,7 +1362,7 @@
   }
   @media (max-width: 700px) {
     .hero-block {
-      --photo-height: 76.923cqi;
+      --photo-height: 66.667cqi;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -1342,165 +1467,284 @@
   }
 
   /* The photo is always a projection of the public crop. Only its surround moves. */
-  .showroom[data-design]:not([data-design='original'],:fullscreen) .hero-block {
-    background:radial-gradient(ellipse at 42% 70%,#27272c 0%,transparent 60%),#09090a;
+  .showroom[data-design]:not([data-design='original'], :fullscreen) .hero-block {
+    background: radial-gradient(ellipse at 42% 70%, #27272c 0%, transparent 60%), #09090a;
   }
-  .showroom[data-design]:not([data-design='original'],:fullscreen) .hero-block:not(.without-highlight)::before {
-    content:'';inset:0;pointer-events:none;position:absolute;z-index:1;
-    background:radial-gradient(ellipse at calc(36% + var(--shift-x) * 2) calc(75% + var(--shift-y) * 2),#ffede909,transparent 52%);
+  .showroom[data-design]:not([data-design='original'], :fullscreen)
+    .hero-block:not(.without-highlight)::before {
+    content: '';
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: 1;
+    background: radial-gradient(
+      ellipse at calc(36% + var(--shift-x) * 2) calc(75% + var(--shift-y) * 2),
+      #ffffff09,
+      transparent 52%
+    );
   }
   .showroom[data-design='panorama']:not(:fullscreen) .hero-block:not(.without-highlight) {
-    --pad:clamp(24px,4cqi,74px);
-    background:linear-gradient(112deg,#0b0b0e 0%,#151216 50%,#0a0a0a 98%);
+    --pad: clamp(24px, 4cqi, 74px);
+    background: linear-gradient(112deg, #0b0b0e 0%, #151518 50%, #0a0a0a 98%);
   }
-  .showroom[data-design='panorama']:not(:fullscreen) .atmosphere.is-active {opacity:.5;}
-  .showroom[data-design='panorama']:not(:fullscreen) h2 {font-weight:770;letter-spacing:-.04em;}
-  .showroom[data-design='panorama']:not(:fullscreen) .eyebrow {font:500 clamp(11px,.88cqi,15px)/1.4 var(--font-mono);letter-spacing:.065em;}
-  .showroom[data-design='panorama']:not(:fullscreen) .hero-copy::before {
-    content:'';background:linear-gradient(90deg,#ff3543,#ff354344 64%,transparent);height:2px;width:clamp(50px,7cqi,136px);position:absolute;top:0;left:var(--pad);
+  .showroom[data-design='panorama']:not(:fullscreen) .atmosphere.is-active {
+    opacity: 0.5;
+  }
+  .showroom[data-design='panorama']:not(:fullscreen) h2 {
+    font-weight: 770;
+    letter-spacing: -0.04em;
+  }
+  .showroom[data-design='panorama']:not(:fullscreen) .eyebrow {
+    font: 500 clamp(11px, 0.88cqi, 15px)/1.4 var(--font-mono);
+    letter-spacing: 0.065em;
   }
   @container showroom (width >= 710px) {
-    .showroom[data-design='panorama']:not(:fullscreen) .hero-block:not(.without-highlight) {min-height:clamp(355px,38cqi,680px);}
-    .showroom[data-design='panorama']:not(:fullscreen) .hero-copy:not(.empty) {gap:clamp(18px,2.1cqi,37px);width:47%;padding-block:3.1cqi;}
-    .showroom[data-design='panorama']:not(:fullscreen) .hero-copy:not(.empty) h2 {font-size:clamp(40px,5.25cqi,102px);line-height:.98;}
-    .showroom[data-design='panorama']:not(:fullscreen) .hero-photo {height:min(100%,46cqi);right:0;mask-image:linear-gradient(90deg,transparent 0%,#0004 10%,black 33%);}
-    .showroom[data-design='panorama']:not(:fullscreen) .hero-block::after {background:linear-gradient(90deg,#070709b8,#08070955 36%,transparent 58%),linear-gradient(0deg,#060607ab,transparent 26%);}
-    .showroom[data-design='panorama']:not(:fullscreen) .links {gap:clamp(18px,2.3cqi,54px);}
-    .showroom[data-design='panorama']:not(:fullscreen) .links .primary {min-height:46px;padding-inline:20px;}
-    .showroom[data-design='panorama']:not(:fullscreen) footer {right:clamp(18px,2cqi,38px);gap:20px;}
-  }
-
-  /* Agenda, cockpit and pulse share the same gallery controls. The amount of
-     photo above the fold depends on the work occupying the neighbouring column. */
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .scene {height:100%;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .hero-block:not(.without-highlight) {
-    --pad:clamp(16px,3.8cqi,30px);
-    --photo-height:clamp(180px,66.667cqi,480px);
-    height:100%;min-height:0;
-    justify-content:flex-start;background:#0d0d10;
-  }
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .hero-block:not(.without-highlight)::after {background:linear-gradient(180deg,#060608a6,transparent 25%,transparent 66%,#07070998 92%,#09090ae6);height:var(--photo-height);}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .hero-photo {position:absolute;inset:0 0 auto;translate:0;aspect-ratio:auto;width:100%;height:var(--photo-height);mask-image:none;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .hero-block .screen {inset:calc(var(--photo-height) - 58px) auto auto var(--pad);}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) footer {inset:calc(var(--photo-height) - 58px) var(--pad) auto auto;max-width:calc(100% - 2*var(--pad) - 50px);}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .plate {position:absolute;top:calc(73px - var(--photo-height));right:0;transform-origin:top right;scale:.86;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .hero-copy:not(.empty) {
-    margin-top:var(--photo-height);padding:clamp(12px,3.5cqi,26px) var(--pad) 14px;gap:12px;width:100%;flex:1;
-    justify-content:center;
-    background:linear-gradient(132deg,#1d1e22cf,#111114 86%);
-    box-shadow:inset 0 1px #ffffff18;
-  }
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .hero-copy:not(.empty) .eyebrow {position:absolute;inset:15px auto auto var(--pad);height:24px;gap:10px;font-size:10px;text-shadow:0 1px 5px #000;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) h2 {font:700 clamp(24px,6.3cqi,44px)/1.08 var(--font-display);letter-spacing:-.028em;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) h2 br {display:none;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) h2 span::before {content:' ';}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .description {display:none;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .specs {margin-top:7px;--space:18px;font-size:clamp(12px,2.8cqi,15px);}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .links .manage {margin-left:auto;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .links {gap:16px;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .links .primary {border:0;background:transparent;color:#fff;box-shadow:none;padding:0;}
-  .showroom:is([data-design='pulso'],[data-design='cockpit']):not(:fullscreen) .links .primary :global(svg) {color:#ff5963;}
-  .showroom[data-design='cockpit']:not(:fullscreen) .hero-copy:not(.empty) {background:linear-gradient(115deg,#16171bf2,#0e0e10e8);padding-block:16px 10px;gap:5px;}
-  @container showroom (width >= 540px){
-    .showroom[data-design='cockpit']:not(:fullscreen) .hero-block:not(.without-highlight) {--photo-height:clamp(272px,54cqi,440px);}
-    .showroom[data-design='cockpit']:not(:fullscreen) .hero-copy:not(.empty) {padding-top:0;background:linear-gradient(180deg,transparent,#101012);box-shadow:none;}
-    .showroom[data-design='cockpit']:not(:fullscreen) .hero-photo {mask-image:linear-gradient(0deg,transparent,black 28%);}
-    .showroom[data-design='cockpit']:not(:fullscreen) .hero-block .screen,.showroom[data-design='cockpit']:not(:fullscreen) footer {top:calc(var(--photo-height) - 72px);}
-    .showroom[data-design='cockpit']:not(:fullscreen) .plate {top:calc(88px - var(--photo-height));}
-    .showroom[data-design='cockpit']:not(:fullscreen) .hero-block .hero-copy h2 {font-size:clamp(30px,5.4cqi,60px);}
-  }
-
-  .showroom:is([data-design='agenda'],[data-design='galeria']):not(:fullscreen) .scene section.hero-block.gallery-wall:not(.without-highlight) {
-    display:block; min-height:0; height:auto; isolation:isolate; color:var(--color-text); background:none; overflow:visible; padding:0;
-  }
-  .showroom:is([data-design='agenda'],[data-design='galeria']):not(:fullscreen) .hero-block.gallery-wall::before,
-  .showroom:is([data-design='agenda'],[data-design='galeria']):not(:fullscreen) .hero-block.gallery-wall::after {display:none;}
-  @container showroom (width < 400px){
-    .showroom:not([data-design='original'],:fullscreen) .plate {scale:.8;}
-    .showroom:not([data-design='original'],:fullscreen) .hero-block .links {gap:11px;}
-    .showroom[data-design='panorama']:not(:fullscreen) .hero-block {--pad:16px;}
-  }
-  @container showroom (width < 328px){
-    .showroom:not([data-design='original'],:fullscreen) .hero-block .plate {scale:.69;}
-    .showroom:not([data-design='original'],:fullscreen) .hero-block .eyebrow {font-size:9px;gap:7px;}
-    .showroom:not([data-design='original'],:fullscreen) .hero-block .links {gap:8px;}
-    .showroom:not([data-design='original'],:fullscreen) .links a {font-size:12px;gap:5px;}
-  }
-  @media (prefers-reduced-motion:no-preference) {
-    .showroom:not([data-design='original'],:fullscreen) .hero-block:not(.without-highlight)::before {transition:opacity .42s;}
-    .showroom:not([data-design='original'],:fullscreen) .hero-photo > img {transition:opacity .69s var(--ease-brand),filter .78s var(--ease-brand),translate .48s var(--ease-brand),scale .4s var(--ease-brand),clip-path .82s var(--ease-brand);}
-    .showroom:not([data-design='original'],:fullscreen) .identity h2 span {display:inline;transition:opacity .39s ease;}
-    .showroom:not([data-design='original'],:fullscreen) .identity[inert] h2 span {opacity:.25}
-    .showroom:not([data-design='original'],:fullscreen) .specs {transition:opacity .46s .12s,translate .48s .12s var(--ease-brand);}
-    .showroom:not([data-design='original'],:fullscreen) .identity[inert] .specs {transition-delay:0s;opacity:0;translate:0 -4px;}
-    @supports (animation-timeline:view()) {
-      .showroom[data-design='panorama']:not(:fullscreen) .atmosphere {animation:light-travel linear both;animation-timeline:view();animation-range:exit 0% exit 100%;}
-      @keyframes light-travel {to {transform:translateY(12%) scale(1.13);}}
+    .showroom[data-design='panorama']:not(:fullscreen) .hero-block:not(.without-highlight) {
+      min-height: clamp(320px, 34cqi, 530px);
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) .hero-copy:not(.empty) {
+      gap: clamp(18px, 2.1cqi, 37px);
+      width: 47%;
+      padding-block: 3.1cqi;
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) .hero-copy:not(.empty) h2 {
+      font-size: clamp(33px, 3.8cqi, 70px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) .hero-photo {
+      height: min(100%, 46cqi);
+      right: 0;
+      mask-image: linear-gradient(90deg, transparent 0%, #0004 10%, black 33%);
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) .hero-block::after {
+      background:
+        linear-gradient(90deg, #070709e0, #080709ab 36%, transparent 61%),
+        linear-gradient(0deg, #060607ab, transparent 26%);
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) .links {
+      gap: clamp(18px, 2.3cqi, 54px);
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) .links .primary {
+      min-height: 46px;
+      padding-inline: 20px;
+    }
+    .showroom[data-design='panorama']:not(:fullscreen) footer {
+      right: clamp(18px, 2cqi, 38px);
+      gap: 20px;
     }
   }
 
-  @container dashboard (width < 940px) {
-    .showroom[data-design='pulso']:not(:fullscreen) .scene .hero-block:not(.without-highlight) {
-      --photo-height:clamp(210px,54cqi,370px);min-height:0;
+  @media (prefers-reduced-motion: no-preference) {
+    .showroom:not([data-design='original'], :fullscreen)
+      .hero-block:not(.without-highlight)::before {
+      transition: opacity 0.42s;
     }
-    .showroom[data-design='pulso']:not(:fullscreen) .scene .hero-copy:not(.empty){gap:2px;padding:12px var(--pad) 4px;}
-    .showroom[data-design='pulso']:not(:fullscreen) .scene .hero-copy h2 {font-size:clamp(21px,5.4cqi,32px);}
-    .showroom[data-design='pulso']:not(:fullscreen) .scene .hero-block .specs {margin-top:4px;}
+    .showroom:not([data-design='original'], :fullscreen) .hero-photo > img {
+      transition:
+        opacity 0.69s var(--ease-brand),
+        filter 0.78s var(--ease-brand),
+        translate 0.48s var(--ease-brand),
+        scale 0.4s var(--ease-brand),
+        clip-path 0.82s var(--ease-brand);
+    }
+    .showroom:not([data-design='original'], :fullscreen) .identity h2 span {
+      display: inline;
+      transition: opacity 0.39s ease;
+    }
+    .showroom:not([data-design='original'], :fullscreen) .identity[inert] h2 span {
+      opacity: 0.25;
+    }
+    .showroom:not([data-design='original'], :fullscreen) .specs {
+      transition:
+        opacity 0.46s 0.12s,
+        translate 0.48s 0.12s var(--ease-brand);
+    }
+    .showroom:not([data-design='original'], :fullscreen) .identity[inert] .specs {
+      transition-delay: 0s;
+      opacity: 0;
+      translate: 0 -4px;
+    }
+    @supports (animation-timeline: view()) {
+      .showroom[data-design='panorama']:not(:fullscreen) .atmosphere {
+        animation: light-travel linear both;
+        animation-timeline: view();
+        animation-range: exit 0% exit 100%;
+      }
+      @keyframes light-travel {
+        to {
+          transform: translateY(12%) scale(1.13);
+        }
+      }
+    }
   }
-
 
   /* The photo and the vehicle dossier share a stage. The larger side
      determines the height, so a change of mode also moves the following row. */
-  .scene{display:grid;grid-template-columns:minmax(0,1fr);}
-  .scene>.hero-block,.inspection {grid-area:1/1;min-width:0;}
-  .inspection{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;min-height:0;pointer-events:none;align-content:stretch;z-index:3;}
-  .inspection>div{display:grid;min-width:0;min-height:0;overflow:clip;}
-  .scene.exploring>.hero-block {opacity:0;visibility:hidden;pointer-events:none;}
-  .scene.exploring>.inspection{opacity:1;visibility:visible;pointer-events:auto;grid-template-rows:1fr;}
-  .explore {position:relative;display:inline-flex;flex:none;width:max-content;align-items:center;justify-content:center;gap:8px;
-    pointer-events:auto;background:none;border:0;box-shadow:none;color:inherit;min-height:44px;min-width:42px;padding:0;
-    font:600 clamp(13px,1cqi,15px)/1.3 var(--font-sans);border-radius:var(--radius-btn);}
-  .explore :global(svg){color:inherit;flex:none;}
-  .links .explore[aria-busy]{padding:0 12px;color:#eee;background:#ffffff14;}
-  .explore:focus-visible {outline:1px solid currentColor;outline-offset:3px;}
-  .explore:hover{color:#fff;}
-  .gallery-wall .explore:hover{color:var(--color-red-soft);}
-  .showroom[data-design='original']:not(:fullscreen) .scene .hero-block:not(.without-highlight)::before {opacity:.42;}
-  .showroom[data-design='original']:not(:fullscreen) .hero-block :global(canvas) {opacity:.46;}
-  .showroom[data-design='original']:not(:fullscreen) .links .primary{background:#f9f9f9;box-shadow:none;}
-  .showroom[data-design='original']:not(:fullscreen) .links .primary:hover{background:#fff;}
-  @container showroom (width>=710px){
-    .showroom[data-design='original']:not(:fullscreen) .hero-block:not(.without-highlight) {--pad:clamp(28px,3.8cqi,88px);min-height:clamp(410px,42cqi,840px);}
-    .showroom[data-design='original']:not(:fullscreen) .hero-photo {height:100%;width:67%;mask-image:linear-gradient(90deg,transparent 0%,#0004 12%,#000 38%);}
-    .showroom[data-design='original']:not(:fullscreen) .hero-block:not(.without-highlight)::after {background:linear-gradient(90deg,#09090af5,#09090a75 33%,transparent 62%),linear-gradient(0deg,#070709c9,transparent 27%);}
-    .showroom[data-design='original']:not(:fullscreen) .hero-copy{gap:clamp(18px,2.1cqi,38px);padding-block:52px 80px;}
-    .showroom[data-design='original']:not(:fullscreen) .hero-copy:not(.empty) h2{font:740 clamp(39px,5.25cqi,122px)/1.02 var(--font-sans);letter-spacing:-.052em;}
-    .showroom[data-design='original']:not(:fullscreen) .hero-copy h2 span{color:#ff404e;}
-    .showroom[data-design='original']:not(:fullscreen) .hero-copy .specs{margin-top:clamp(12px,1.35cqi,26px);}
+  .scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
-  @container showroom (width < 1080px){
-   .hero-copy .links .explore span {display:none;}
-   .hero-copy .links .explore{background:#ffffff0b;}
-   .hero-copy .links .explore:hover{background:#ffffff1a;}
+  .scene > .hero-block,
+  .inspection {
+    grid-area: 1/1;
+    min-width: 0;
   }
-  @container showroom (width < 670px){.hero-block.gallery-wall .explore span{display:none;}}
+  .inspection {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    min-height: 0;
+    pointer-events: none;
+    align-content: stretch;
+    z-index: 3;
+  }
+  .inspection > div {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    overflow: clip;
+  }
+  .scene.exploring > .hero-block {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .scene.exploring > .inspection {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    grid-template-rows: 1fr;
+  }
+  .explore {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    width: max-content;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: auto;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: inherit;
+    min-height: 44px;
+    min-width: 42px;
+    padding: 0;
+    font: 600 clamp(13px, 1cqi, 15px)/1.3 var(--font-sans);
+    border-radius: var(--radius-btn);
+  }
+  .explore :global(svg) {
+    color: inherit;
+    flex: none;
+  }
+  .links .explore[aria-busy] {
+    padding: 0 12px;
+    color: #eee;
+    background: #ffffff14;
+  }
+  .explore:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+  }
+  .explore:hover {
+    color: #fff;
+  }
+  @container showroom (width < 1080px) {
+    .hero-copy .links .explore span {
+      display: none;
+    }
+    .hero-copy .links .explore {
+      background: #ffffff0b;
+    }
+    .hero-copy .links .explore:hover {
+      background: #ffffff1a;
+    }
+  }
   @container showroom (width < 480px) {
-    .showroom:is([data-design='original'],[data-design='panorama']):not(:fullscreen) .hero-copy>.links{gap:clamp(6px,2cqi,12px);}
-    .showroom:is([data-design='original'],[data-design='panorama']):not(:fullscreen) .hero-copy .links .external{font-size:0;gap:0;min-width:42px;justify-content:center;}
-    .showroom:is([data-design='original'],[data-design='panorama']):not(:fullscreen) .hero-copy .links .external :global(svg){width:18px;height:18px;}
-    .showroom:not(:fullscreen) .hero-copy>.links .manage{margin-left:auto;}
+    .showroom:is([data-design='original'], [data-design='panorama']):not(:fullscreen)
+      .hero-copy
+      > .links {
+      gap: clamp(6px, 2cqi, 12px);
+    }
+    .showroom:is([data-design='original'], [data-design='panorama']):not(:fullscreen)
+      .hero-copy
+      .links
+      .external {
+      font-size: 0;
+      gap: 0;
+      min-width: 44px;
+      justify-content: center;
+    }
+    .showroom:is([data-design='original'], [data-design='panorama']):not(:fullscreen)
+      .hero-copy
+      .links
+      .external
+      :global(svg) {
+      width: 18px;
+      height: 18px;
+    }
+    .showroom:not(:fullscreen) .hero-copy > .links .manage {
+      margin-left: auto;
+    }
   }
-  @media(prefers-reduced-motion:no-preference) {
-    .inspection{transition:grid-template-rows .52s var(--ease-brand),opacity .28s,visibility 0s .44s;}
-    .scene.exploring>.inspection{transition:grid-template-rows .54s var(--ease-brand),opacity .4s .055s,visibility 0s;}
-    .scene>.hero-block {transition:opacity .39s .04s,visibility 0s;}
-    .scene.exploring>.hero-block {transition:opacity .3s,visibility 0s .33s;}
-    .inspection :global(.inside .about),.inspection :global(.inside .photos) {transition:opacity .26s,translate .44s var(--ease-brand);opacity:0;translate:0 12px;}
-    .scene.exploring .inspection :global(.inside .about),.scene.exploring .inspection :global(.inside .photos){opacity:1;translate:0 0;transition-duration:.42s,.63s;transition-delay:60ms;}
-    .scene.exploring .inspection :global(.inside .about) {transition-delay:130ms;}
-    .explore :global(svg){transition:rotate .45s var(--ease-brand),translate .4s var(--ease-brand);}
-    .explore:is(:hover,:focus-visible) :global(svg) {rotate:-6deg;translate:0 -1px;}
+  @media (prefers-reduced-motion: no-preference) {
+    .inspection {
+      transition:
+        grid-template-rows 0.52s var(--ease-brand),
+        opacity 0.28s,
+        visibility 0s 0.44s;
+    }
+    .scene.exploring > .inspection {
+      transition:
+        grid-template-rows 0.54s var(--ease-brand),
+        opacity 0.4s 0.055s,
+        visibility 0s;
+    }
+    .scene > .hero-block {
+      transition:
+        opacity 0.39s 0.04s,
+        visibility 0s;
+    }
+    .scene.exploring > .hero-block {
+      transition:
+        opacity 0.3s,
+        visibility 0s 0.33s;
+    }
+    .inspection :global(.inside .about),
+    .inspection :global(.inside .photos) {
+      transition:
+        opacity 0.26s,
+        translate 0.44s var(--ease-brand);
+      opacity: 0;
+      translate: 0 12px;
+    }
+    .scene.exploring .inspection :global(.inside .about),
+    .scene.exploring .inspection :global(.inside .photos) {
+      opacity: 1;
+      translate: 0 0;
+      transition-duration: 0.42s, 0.63s;
+      transition-delay: 60ms;
+    }
+    .scene.exploring .inspection :global(.inside .about) {
+      transition-delay: 130ms;
+    }
+    .explore :global(svg) {
+      transition:
+        rotate 0.45s var(--ease-brand),
+        translate 0.4s var(--ease-brand);
+    }
+    .explore:is(:hover, :focus-visible) :global(svg) {
+      rotate: -6deg;
+      translate: 0 -1px;
+    }
   }
-  @media(prefers-reduced-motion:reduce){.inspection,.scene>.hero-block{transition-property:none!important;}}
-
+  @media (prefers-reduced-motion: reduce) {
+    .inspection,
+    .scene > .hero-block {
+      transition-property: none !important;
+    }
+  }
 </style>

@@ -38,7 +38,7 @@ before(async () => {
   await write('package.json', '{"type":"module"}');
   await write(
     'App.svelte',
-    `<script>import {onMount} from 'svelte';import Table from '$review/VehicleTable.svelte';import Panel from '$review/VehicleDeletePanel.svelte';let {mode='list'}=$props();let items=$state(${JSON.stringify([item, { ...item, id: 'c222222222222222222222222', model: 'Com venda', status: 'SOLD', sale: { id: 'sale' } }])});onMount(()=>{const remove=e=>items=items.filter(v=>v.id!==e.detail);window.addEventListener('fixture-deleted',remove);return()=>window.removeEventListener('fixture-deleted',remove);});</script><main>{#if mode==='panel'}<form id="edit"><input required name="model"/></form><Panel id="${item.id}" brand="BMW" model="Série 3"/>{:else}<Table {items}/>{/if}</main><style>:global(:root){--color-bg-0:#fff;--color-bg-1:#fff;--color-bg-elevated:#fff;--color-text:#171719;--color-text-muted:#666;--color-border:#ddd;--color-border-strong:#bbb;--color-red:#c91020;--color-danger:#c91020;--radius-card:8px;--radius-btn:4px;}main{padding:20px}:global(.hidden){display:none}@media(min-width:768px){:global(.md\\:hidden){display:none}:global(.md\\:block){display:block}}</style>`,
+    `<script>import {onMount} from 'svelte';import Table from '$review/VehicleTable.svelte';import Panel from '$review/VehicleDeletePanel.svelte';let {mode='list'}=$props();let items=$state(${JSON.stringify([item, { ...item, id: 'c222222222222222222222222', model: 'Com venda', status: 'SOLD', sale: { id: 'sale' } }])});onMount(()=>{const remove=e=>items=items.filter(v=>v.id!==e.detail);window.addEventListener('fixture-deleted',remove);return()=>window.removeEventListener('fixture-deleted',remove);});</script><main>{#if mode==='panel'}<form id="edit"><input required name="model"/></form><Panel id="${item.id}" brand="BMW" model="Série 3"/>{:else}<Table {items} selection={[]} mode="list" selecting={false} pick={()=>{}}/>{/if}</main><style>:global(:root){--color-bg-0:#fff;--color-bg-1:#fff;--color-bg-elevated:#fff;--color-text:#171719;--color-text-muted:#666;--color-border:#ddd;--color-border-strong:#bbb;--color-red:#c91020;--color-danger:#c91020;--radius-card:8px;--radius-btn:4px;}main{padding:20px}:global(.hidden){display:none}@media(min-width:768px){:global(.md\\:hidden){display:none}:global(.md\\:block){display:block}}</style>`,
   );
   await write(
     'ssr.js',
@@ -49,6 +49,7 @@ before(async () => {
     `import {hydrate} from 'svelte';import App from './App.svelte';window.fixturePosts=[];window.nativeDialogs=0;window.confirm=window.alert=()=>{window.nativeDialogs++;throw Error('Native dialog forbidden');};hydrate(App,{target:document.querySelector('#app'),props:{mode:new URL(location.href).searchParams.get('mode')||'list'}});`,
   );
   await write('navigation.js', 'export const goto=async()=>{};');
+  await write('stores.js', "import { readable } from 'svelte/store'; export const page=readable({data:{currentUser:{role:'ADMIN'},access:{editCatalog:true}}});");
   await write('paths.js', "export const base='';");
   await write('public.js', "export const PUBLIC_WEBSITE_URL='https://website.invalid';");
   await write('toast.js', 'export const toast={success(){},error(){}};');
@@ -65,6 +66,7 @@ before(async () => {
         { find: '$review', replacement: path.join(root, 'src/lib/components/vehicle') },
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
+        { find: '$app/stores', replacement: path.join(directory,'stores.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
         { find: '$env/static/public', replacement: path.join(directory, 'public.js') },
         { find: 'svelte-sonner', replacement: path.join(directory, 'toast.js') },

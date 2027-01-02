@@ -1,0 +1,222 @@
+.photo-draft .cover-preview {
+  background: var(--color-bg-1);
+  border-color: var(--color-border-strong);
+}
+.photo-draft .cover-preview figcaption {
+  background: var(--color-bg-1);
+}
+.photo-draft .cover-preview figcaption strong {
+  color: var(--color-text);
+}
+/* Keep the gallery controls secondary to the single save action. */
+.photo-draft .photo-workbench.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.photo-draft .single .photo-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.photo-draft .organize-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.photo-draft .add-photo-slot:empty {
+  display: none;
+}
+.photo-draft .photo-card.is-cover {
+  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+}
+@container vehicle-photos (min-width: 720px) {
+  .photo-draft .single .organize-panel {
+    display: grid;
+    grid-template-columns: clamp(245px, 26%, 305px) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 24px;
+  }
+  .photo-draft .single .photo-grid-shell {
+    grid-area: 1 / 1 / 4;
+  }
+  .photo-draft .single .publication-help {
+    grid-area: 3 / 2;
+  }
+  .photo-draft .single .framing-editor,
+  .photo-draft .single .preparation-status {
+    grid-column: 1 / -1;
+  }
+}
+@container vehicle-photos (max-width: 800px) {
+  .photo-draft .cover-slot {
+    display: none;
+  }
+}
+@container vehicle-photos (max-width: 719px) {
+  .photo-draft .single .photo-grid {
+    max-width: 390px;
+    margin-inline: auto;
+  }
+}
+@container vehicle-photos (max-width: 440px) {
+  .photo-draft .organize-heading > div {
+    display: none;
+  }
+  .photo-draft .organize-heading .upload-button {
+    width: 100%;
+  }
+}
+.photo-draft .upload-button,
+.photo-draft .empty-action {
+  color: var(--color-text);
+  background: var(--color-bg-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-btn);
+  font-weight: 660;
+}
+.photo-draft .add-photo-card {
+  background: var(--color-bg-0);
+  border-color: var(--color-border-strong);
+}
+.photo-draft .add-photo-card strong {
+  font-size: 14px;
+}
+.photo-draft .add-photo-card svg {
+  color: var(--color-text-muted);
+  width: 22px;
+}
+.photo-draft .empty-gallery {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 20px;
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: var(--color-bg-0);
+  color: var(--color-text-muted);
+  text-align: left;
+}
+.photo-draft .empty-image {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  width: 64px;
+  height: 48px;
+  flex: none;
+}
+.photo-draft .empty-image::before,
+.photo-draft .empty-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-bg-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+}
+.photo-draft .empty-image::before {
+  transform: translate(-4px, -3px) rotate(-8deg);
+  background: var(--color-bg-2);
+}
+.photo-draft .empty-copy {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.photo-draft .empty-copy strong {
+  font: 650 15px/1.4 var(--font-sans);
+  color: var(--color-text);
+}
+.photo-draft .empty-action {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+.photo-draft .empty-gallery:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .photo-draft .empty-gallery:hover:enabled,
+  .photo-draft .add-photo-card:hover:enabled {
+    background: color-mix(in srgb, var(--color-bg-0) 96%, var(--color-text));
+    border-color: var(--color-text-muted);
+  }
+  .photo-draft .empty-gallery:hover:enabled .empty-action,
+  .photo-draft .upload-button:hover:enabled {
+    background: color-mix(in srgb, var(--color-bg-2) 93%, var(--color-text));
+    border-color: var(--color-text-muted);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo-draft :is(.empty-gallery, .empty-action, .upload-button, .add-photo-card) {
+    transition:
+      background-color 170ms,
+      border-color 170ms;
+  }
+  .photo-draft .empty-image::before {
+    transition: transform 230ms var(--ease-brand);
+  }
+  .photo-draft .empty-gallery:is(:hover, :focus-visible):enabled .empty-image::before {
+    transform: translate(-6px, -5px) rotate(-13deg);
+  }
+}
+
+.photo-draft .empty-action {
+  background: var(--color-text);
+  color: var(--color-bg-1);
+  border-radius: 50px;
+}
+.photo-draft .empty-image {
+  color: var(--brand-text);
+}
+.photo-draft .empty-gallery[data-crm-press] {
+  opacity: 1;
+  background: var(--brand-faint);
+}
+@media (hover: hover) and (pointer: fine) {
+  .photo-draft .empty-gallery:hover:enabled .empty-action {
+    color: var(--action-ink);
+    background: var(--action-hover);
+    border-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo-draft .empty-gallery[data-crm-press] .empty-image::before {
+    transform: none;
+    transition-duration: 65ms;
+  }
+}
+@container vehicle-photos (max-width: 625px) {
+  .photo-draft .empty-gallery {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .photo-draft .empty-action {
+    display: none;
+  }
+  .photo-draft .empty-image {
+    width: 53px;
+    height: 40px;
+  }
+}
+@container vehicle-photos (max-width: 334px) {
+  .photo-draft .empty-gallery {
+    padding: 15px 12px;
+    gap: 12px;
+  }
+  .photo-draft .empty-image {
+    width: 40px;
+    height: 34px;
+  }
+  .photo-draft .empty-image svg {
+    width: 20px;
+    height: 20px;
+  }
+  .photo-draft .empty-copy strong {
+    font-size: 14px;
+  }
+}

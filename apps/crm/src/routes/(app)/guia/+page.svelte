@@ -1,393 +1,349 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import {
     ArrowRight,
-    Check,
-    ClipboardCheck,
-    FileCheck,
-    FileText,
-    Landmark,
-    Stamp,
+    CalendarClock,
+    CalendarCheck,
+    Files,
+    Wallet,
+    ChevronDown,
   } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
-  import Button from '$lib/components/common/Button.svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import { brand } from '$lib/brand/config';
+  import ModuleIcon from '$lib/components/shell/ModuleIcon.svelte';
+  import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
 
-  const stages = [
+  const steps = $derived([
+    {
+      title: 'O que falta na viatura?',
+      icon: Files,
+      text: page.data.access?.editCatalog
+        ? 'Na ficha, abre «Documentos» e escolhe «Atualizar». Em «Documentação e notas», deixa assinalado apenas o que falta, regista o contexto nas notas e guarda.'
+        : 'Na ficha, abre «Documentos» para consultar as pendências. A atualização cabe a quem tem acesso à edição da viatura.',
+      label: 'Stock com documentação em falta',
+      href: '/viaturas?status=DOCS_PENDING',
+    },
+    {
+      title: 'Quanto falta receber?',
+      icon: Wallet,
+      text: 'O total «Por receber» soma os saldos conhecidos. Em «Recebimentos», confere o sinal, a retoma e as partes do cliente e da financeira. Revê à parte as vendas com saldo por confirmar.',
+      label: 'Vendas por receber',
+      href: '/vendas?balance=DUE',
+      review: { label: 'Rever saldos por confirmar', href: '/vendas?balance=UNVERIFIED' },
+    },
+    {
+      title: 'Como marcar a entrega?',
+      icon: CalendarClock,
+      text: 'Em «Por marcar», escolhe «Marcar entrega». Seleciona «Agendada», indica a data combinada e confirma em «Atualizar entrega».',
+      label: 'Entregas por marcar',
+      href: '/vendas?deliveryStatus=PENDING',
+    },
+    {
+      title: 'Como confirmar a entrega?',
+      icon: CalendarCheck,
+      text: 'Na venda, escolhe «Alterar» junto à data da entrega. Seleciona «Entregue» e confere a data antes de escolher «Atualizar entrega». O saldo mantém-se.',
+      label: 'Entregas agendadas',
+      href: '/vendas?deliveryStatus=SCHEDULED',
+    },
+  ]);
+  const topics = [
     {
       title: 'Financiamento',
-      icon: Landmark,
-      summary: 'Confirme o pagamento e guarde o comprovativo.',
-      checks: [
-        'Se houver financiamento, confirme a aprovação e as condições.',
-        'Guarde o comprovativo de aprovação e confirme que o pagamento foi recebido.',
-      ],
+      body: 'Quando se aplica, confirma a aprovação e as condições. Guarda o comprovativo de aprovação e verifica se o pagamento foi recebido.',
     },
     {
       title: 'IMT e importação',
-      icon: Stamp,
-      summary: 'Verifique os documentos de importação, quando aplicável.',
-      checks: [
-        'Confirme o estado da DAV e do ISV, quando aplicáveis.',
-        'Identifique nas notas da viatura os comprovativos que já tem e o que falta reunir.',
-      ],
+      body: 'Quando aplicável, verifica o estado da DAV e do ISV. Regista nas notas da viatura os comprovativos reunidos e os que ainda faltam.',
     },
     {
       title: 'Registo automóvel',
-      icon: FileCheck,
-      summary: 'Acompanhe o registo em nome do cliente.',
-      checks: [
-        'Reúna os documentos necessários e acompanhe o pedido.',
-        'Confirme a emissão do certificado de matrícula em nome do cliente.',
-      ],
+      body: 'Reúne os documentos necessários, acompanha o pedido e confirma a emissão do certificado de matrícula em nome do cliente.',
     },
     {
       title: 'Documentação final',
-      icon: FileText,
-      summary: 'Reúna o que tem de entregar ao cliente.',
-      checks: [
-        'Confirme que tem a fatura, o contrato, os documentos da viatura e a garantia aplicável.',
-        'Entregue as chaves e os documentos e guarde o comprovativo de entrega.',
-      ],
+      body: 'Confere a fatura, o contrato, os documentos da viatura e a garantia aplicável. Entrega as chaves e os documentos ao cliente e guarda o comprovativo de entrega.',
     },
   ];
+  const uid = $props.id();
+  let open = $state<boolean[]>(topics.map(() => false));
 </script>
 
-<svelte:head><title>Guia de Fluxo · Auto Nunes Martins</title></svelte:head>
+<svelte:head><title>Guia de venda e entrega · {brand.name}</title></svelte:head>
 
-<section class="flow-guide list-frame pt-8 pb-12">
-  <header class="guide-header">
+<section class="guide">
+  <header>
     <div>
-      <PageTitle text="Guia de " accent="fluxo" />
-      <p>Da documentação da viatura à confirmação da entrega ao cliente.</p>
+      <span class="guide-context"><ModuleIcon type="guia" size={18} />Guia</span>
+      <CollectionTitle title="Venda e entrega" />
     </div>
-    <Button variant="outline" href={crmPath('/vendas')}>
-      Abrir vendas <ArrowRight size={16} aria-hidden="true" />
-    </Button>
+    <nav aria-label="Consultar registos">
+      <a href={crmPath('/viaturas?status=ALL')}><ModuleIcon type="viaturas" size={19} />Viaturas</a>
+      <a href={crmPath('/vendas')}><ModuleIcon type="vendas" size={19} />Vendas</a>
+    </nav>
   </header>
-
-  <nav class="shortcuts" aria-label="Acompanhar vendas">
-    <a href={crmPath('/vendas?deliveryStatus=PENDING')}>Marcar entregas <ArrowRight size={16} /></a>
-    <a href={crmPath('/vendas?deliveryStatus=SCHEDULED')}
-      >Preparar entregas <ArrowRight size={16} /></a
-    >
-    <a href={crmPath('/viaturas?status=DOCS_PENDING')}
-      >Documentos em falta <ArrowRight size={16} /></a
-    >
-  </nav>
   <div class="guide-layout">
-    <section aria-labelledby="guide-stages">
-      <div class="section-heading">
-        <h2 id="guide-stages">Documentação a acompanhar</h2>
-        <p>
-          Reveja cada tema conforme se aplica à venda. Mantenha assinalado apenas o que falta
-          regularizar.
-        </p>
-      </div>
-      <ol class="guide-stages">
-        {#each stages as stage, index (stage.title)}
-          <li class="guide-stage">
-            <header class="stage-heading">
-              <span class="stage-icon"><stage.icon size={22} aria-hidden="true" /></span>
-              <div class="stage-copy">
-                <h3>{stage.title}</h3>
-                <p>{stage.summary}</p>
-              </div>
-              <span class="stage-number" aria-hidden="true"
-                >{String(index + 1).padStart(2, '0')}</span
+    <ol aria-label="Passos no CRM">
+      {#each steps as step (step.href)}
+        <li>
+          <span class="symbol"><step.icon size={21} aria-hidden="true" /></span>
+          <div>
+            <h2>{step.title}</h2>
+            <p>{step.text}</p>
+            <div class="directions">
+              <a href={crmPath(step.href)}
+                >{step.label}<ArrowRight size={17} aria-hidden="true" /></a
               >
-            </header>
-            <ul class="stage-checks">
-              {#each stage.checks as check (check)}
-                <li><Check size={15} aria-hidden="true" /><span>{check}</span></li>
-              {/each}
-            </ul>
-          </li>
-        {/each}
-      </ol>
-    </section>
-
-    <aside class="guide-aside" aria-label="Registar no CRM">
-      <Panel>
-        <PanelHeader icon={ClipboardCheck} title="Registar no CRM" level={2} />
-        <ol class="guide-instructions">
-          <li>
-            <strong>Abra a ficha da viatura</strong>
-            <p>
-              Em <b>Documentos pendentes</b>, selecione <b>Atualizar</b> para abrir o editor em
-              <b>Documentação e notas</b>.
-            </p>
-          </li>
-          <li>
-            <strong>Atualize o que falta</strong>
-            <p>
-              Deixe assinaladas só as pendências por regularizar, acrescente o contexto necessário
-              nas notas e guarde as alterações.
-            </p>
-          </li>
-          <li>
-            <strong>Confira o saldo</strong>
-            <p>
-              Consulte os recebimentos. Confira o sinal, o valor da retoma e as partes do cliente e
-              da financeira. Um saldo por confirmar requer a verificação dos registos.
-            </p>
-          </li>
-          <li>
-            <strong>Confirme a entrega na venda</strong>
-            <p>
-              Na venda, abra <b>Alterar entrega</b>, selecione <b>Entregue</b>, confira a data e
-              guarde.
-            </p>
-          </li>
-        </ol>
-      </Panel>
-      <section class="guide-context" aria-labelledby="guide-records">
-        <h2 id="guide-records">Cada informação no seu lugar</h2>
-        <dl>
-          <div>
-            <dt>Na viatura</dt>
-            <dd>Pendências documentais e notas internas, disponíveis na ficha e no editor.</dd>
+              {#if step.review}
+                <a class="review" href={crmPath(step.review.href)}
+                  >{step.review.label}<ArrowRight size={17} aria-hidden="true" /></a
+                >
+              {/if}
+            </div>
           </div>
-          <div>
-            <dt>Na venda</dt>
-            <dd>Estado e data de entrega ao cliente.</dd>
+        </li>
+      {/each}
+    </ol>
+    <aside aria-labelledby={uid + '-topics'}>
+      <h2 id={uid + '-topics'}>Documentos a conferir</h2>
+      <p>Consoante o negócio e a viatura.</p>
+      {#each topics as topic, index (topic.title)}
+        <section>
+          <h3>
+            <button
+              type="button"
+              aria-expanded={open[index]}
+              aria-controls={uid + '-' + index}
+              onclick={() => (open[index] = !open[index])}
+            >
+              {topic.title}<ChevronDown size={18} aria-hidden="true" />
+            </button>
+          </h3>
+          <div
+            id={uid + '-' + index}
+            class="description"
+            inert={!open[index]}
+            class:shown={open[index]}
+          >
+            <div><p>{topic.body}</p></div>
           </div>
-        </dl>
-        <a href={crmPath('/viaturas')}
-          >Consultar viaturas <ArrowRight size={15} aria-hidden="true" /></a
-        >
-      </section>
+        </section>
+      {/each}
     </aside>
   </div>
 </section>
 
 <style>
-  .flow-guide {
-    container-type: inline-size;
+  .guide {
+    max-width: 1180px;
+    margin: 0 auto 50px;
+    padding-top: clamp(8px, 1.1vw, 22px);
+    color: var(--color-text);
+    container: guide/inline-size;
   }
-  .guide-header {
+  header,
+  nav,
+  a,
+  button,
+  .guide-context {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 20px 28px;
+    align-items: center;
   }
-  .guide-header p {
-    max-width: 62ch;
-    margin-top: 12px;
-    color: var(--color-text-muted);
-    font-size: 15px;
-    line-height: 1.65;
-  }
-  .guide-layout {
-    display: grid;
-    gap: 32px;
-    margin-top: 34px;
-    align-items: start;
-  }
-  .section-heading {
-    margin-bottom: 20px;
-  }
-  .section-heading h2 {
-    font: 650 18px/1.4 var(--font-sans);
-  }
-  .section-heading p {
-    max-width: 70ch;
-    margin-top: 7px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 1.65;
-  }
-  .guide-stages {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    list-style: none;
-  }
-  .guide-stage {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-1);
-  }
-  .stage-heading {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    align-items: start;
+  header {
     gap: 16px;
-    padding: 26px 24px 24px;
-  }
-  .stage-icon {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-0);
-    color: var(--color-text-muted);
-  }
-  .stage-number {
-    color: var(--color-text-faint);
-    font: 500 11px/1.5 var(--font-mono);
-  }
-  .stage-copy h3 {
-    font: 650 18px/1.35 var(--font-sans);
-  }
-  .stage-copy p {
-    margin-top: 8px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 1.65;
-  }
-  .stage-checks {
-    display: grid;
-    align-content: start;
-    flex: 1;
-    gap: 15px;
-    margin-inline: 24px;
-    padding-block: 22px 26px;
-    border-top: 1px solid var(--color-border);
-    list-style: none;
-  }
-  .stage-checks li {
-    display: grid;
-    grid-template-columns: 15px minmax(0, 1fr);
-    gap: 10px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 1.7;
-  }
-  .stage-checks :global(svg) {
-    margin-top: 4px;
-    color: var(--color-text-faint);
-  }
-  .guide-aside {
-    display: grid;
-    gap: 22px;
-    min-width: 0;
-  }
-  .guide-instructions {
-    display: grid;
-    gap: 26px;
-    padding: 24px 24px 26px 44px;
-    list-style: decimal;
-  }
-  .guide-instructions li {
-    padding-left: 6px;
-  }
-  .guide-instructions li::marker {
-    color: var(--color-text-faint);
-    font: 500 12px var(--font-mono);
-  }
-  .guide-instructions strong {
-    color: var(--color-text);
-    font: 650 14px/1.45 var(--font-sans);
-  }
-  .guide-instructions p {
-    margin-top: 7px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 1.7;
-  }
-  .guide-instructions b {
-    color: var(--color-text);
-    font-weight: 550;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
   }
   .guide-context {
-    padding: 24px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: color-mix(in srgb, var(--color-bg-1) 65%, transparent);
-  }
-  .guide-context h2 {
-    font: 650 15px/1.45 var(--font-sans);
-  }
-  .guide-context dl {
-    display: grid;
-    gap: 18px;
-    margin-top: 20px;
-  }
-  .guide-context dt {
-    color: var(--color-text);
-    font: 600 12px/1.5 var(--font-sans);
-  }
-  .guide-context dd {
-    margin-top: 4px;
+    font: 650 13px/1.4 var(--font-sans);
     color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 1.65;
+    gap: 8px;
+    margin-bottom: 6px;
   }
-  .guide-context a {
-    display: inline-flex;
-    align-items: center;
+  nav {
+    gap: 9px;
+  }
+  a,
+  button {
     gap: 9px;
     min-height: 44px;
-    margin-top: 14px;
+    font: 665 14px/1.35 var(--font-sans);
     color: var(--color-text);
-    font-size: 13px;
-    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
   }
-  .guide-context a:hover {
-    color: var(--color-red-soft);
+  a :global(svg),
+  button :global(svg) {
+    flex: none;
   }
-  .guide-context a:focus-visible {
-    outline: 2px solid var(--color-text-muted);
+  nav a {
+    padding: 10px 15px;
+    border-radius: 22px;
+    background: var(--color-bg-1);
+  }
+  .guide-layout {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.78fr) minmax(282px, 1fr);
+    align-items: start;
+    gap: clamp(28px, 5cqi, 88px);
+  }
+  ol {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  li {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: 46px minmax(0, 1fr);
+    padding-block: 21px 13px;
+    border-top: 1px solid var(--color-border);
+  }
+  .symbol {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    border-radius: 15px;
+    background: var(--color-bg-1);
+    color: var(--color-text);
+  }
+  h2 {
+    font: 720 clamp(18px, 2.1cqi, 23px)/1.24 var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    margin: 7px 0 0;
+    font: 500 14px/1.6 var(--font-sans);
+    color: var(--color-text-muted);
+    max-width: 63ch;
+  }
+  .directions {
+    display: flex;
+    align-items: center;
+    gap: 0 24px;
+    flex-wrap: wrap;
+    margin-top: 3px;
+  }
+  .directions a.review {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+  li a {
+    width: fit-content;
+    max-width: 100%;
+    color: var(--brand-text);
+  }
+  aside {
+    padding: clamp(16px, 2.35cqi, 30px);
+    border-radius: 24px;
+    background: var(--color-bg-1);
+  }
+  aside > p {
+    margin: 5px 0 15px;
+  }
+  aside section {
+    border-top: 1px solid var(--color-border);
+  }
+  button {
+    width: 100%;
+    justify-content: space-between;
+    padding: 15px 0;
+    min-height: 52px;
+  }
+  .description {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+  }
+  .description.shown {
+    grid-template-rows: 1fr;
+    visibility: visible;
+  }
+  .description > div {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .description p {
+    margin: 0;
+    padding: 0 0 16px;
+  }
+  button[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
+  }
+  :is(a, button):focus-visible {
+    outline: 2px solid var(--brand-focus);
     outline-offset: 3px;
   }
-  @container (min-width: 650px) {
-    .guide-stages {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (hover: hover) {
+    nav a:hover {
+      background: var(--color-bg-3);
+    }
+    li a:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    button:hover {
+      color: var(--brand-text);
     }
   }
-  @container (min-width: 1000px) {
-    .guide-layout {
-      grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  :is(a, button):global([data-crm-press]) {
+    color: var(--brand-text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  nav a:global([data-crm-press]) {
+    background: var(--color-bg-3);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .description {
+      transition:
+        grid-template-rows 240ms var(--ease-brand),
+        visibility 240ms;
+    }
+    button :global(svg),
+    li a :global(svg) {
+      transition: transform 230ms var(--ease-brand);
+    }
+    li a:global([data-crm-press]) :global(svg) {
+      transform: translateX(3px);
     }
   }
-  @media (max-width: 480px) {
+  @container guide (max-width:745px) {
     .guide-layout {
-      margin-top: 28px;
-      gap: 28px;
+      grid-template-columns: 100%;
+      margin-top: 18px;
+      gap: 14px;
     }
-    .stage-heading {
-      padding: 22px 18px 20px;
+    header {
       gap: 12px;
-      grid-template-columns: 38px minmax(0, 1fr) auto;
     }
-    .stage-icon {
-      width: 38px;
-      height: 38px;
+    li {
+      gap: 12px;
+      grid-template-columns: 36px minmax(0, 1fr);
+      padding-block: 18px 8px;
     }
-    .stage-checks {
-      margin-inline: 18px;
-      padding-block: 19px 22px;
+    .symbol {
+      width: 36px;
+      height: 36px;
+      border-radius: 13px;
     }
-    .guide-instructions {
-      padding: 22px 20px 24px 40px;
+    .symbol :global(svg) {
+      width: 19px;
+      height: 19px;
     }
-    .guide-context {
-      padding: 22px 20px;
+    li a {
+      font-size: 13px;
     }
   }
-  .shortcuts {
-    display: flex;
-    gap: 0 28px;
-    flex-wrap: wrap;
-    margin-block: 6px 12px;
-  }
-  .shortcuts a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    gap: 8px;
-    font: 600 14px/1.4 var(--font-sans);
-  }
-  .shortcuts a:hover {
-    color: var(--color-red);
+  @container guide (max-width:330px) {
+    li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .symbol {
+      display: none;
+    }
   }
 </style>

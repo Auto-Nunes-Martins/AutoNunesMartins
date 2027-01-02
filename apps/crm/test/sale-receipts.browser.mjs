@@ -21,14 +21,14 @@ before(async () => {
     put('style.css', "@import '../../src/app.css'; @source '../../src';"),
     put(
       'client.js',
-      "import {mount} from 'svelte';import App from './App.svelte';import './style.css';mount(App,{target:document.querySelector('main')});",
+      "import {mount} from 'svelte';import App from './App.svelte';import './style.css';import '../../test/fixtures/brand.ts';mount(App,{target:document.querySelector('main')});",
     ),
     put(
       'stubs.js',
       `export const base='', browser=true, sessionFetch=fetch, invalidateAll=async()=>{};
       export function enhance(form,submit){form.onsubmit=async e=>{
         e.preventDefault(); const data=Object.fromEntries(new FormData(form));
-        const done=await submit({cancel(){}}); if(done)await done({result:{type:'success'},update:async()=>{
+        let cancelled=false;const done=await submit({formElement:form,formData:new FormData(form),cancel(){cancelled=true}}); if(cancelled)return; if(done)await done({result:{type:'success'},update:async()=>{
           window.dispatchEvent(new CustomEvent('payment',{detail:data}));}});
       };}`,
     ),
@@ -89,11 +89,11 @@ for (const [width, motion] of [
       await trigger.click();
       const dialog = page.getByRole('dialog', { name:'Reservar viatura' });
       await expect(dialog).toBeVisible();
-      await expect(page.getByPlaceholder('Pesquisar por nome, NIF ou telefone')).toBeFocused();
+      await expect(page.getByPlaceholder('Nome, NIF ou telefone')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();
       await trigger.click();
-      await page.getByPlaceholder('Pesquisar por nome, NIF ou telefone').fill('cl');
+      await page.getByPlaceholder('Nome, NIF ou telefone').fill('cl');
       await page.getByRole('button', { name: /Cliente de teste/ }).click();
       await dialog.getByText('Recebi um sinal').click();
       await page.getByRole('textbox', { name: 'Valor do sinal' }).fill('1000');
@@ -159,14 +159,14 @@ for (const [width, motion] of [
       expect((await amount.inputValue()).replace(/\s/g, '')).toMatch(/^15000(?:,00)?$/);
       await amount.fill('1000');
       await page.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('DEPOSIT');
-      await expect(page.getByText('Depois deste registo')).toContainText(/14\s?000,00/);
+      await expect(page.locator('.projection').filter({hasText:'Após este registo'})).toContainText(/14\s?000,00/);
       await expect(page.locator('.summary')).toContainText(/15\s?000,00/);
       await page.getByRole('button', { name: 'Guardar recebimento' }).click();
       await expect(page.getByRole('list', { name: 'Histórico de recebimentos' })).toContainText(
         'Sinal · Cliente',
       );
       await expect(page.locator('.summary')).toContainText(/14\s?000,00/);
-      await expect(page.getByRole('status')).toContainText('Recebimento registado');
+      await expect(page.locator('.ledger .saved')).toContainText(/Cliente.*1\s?000,00.*registados/);
       await page.getByRole('button', { name: 'Associar fatura' }).click();
       await expect(page.getByLabel('Número oficial')).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

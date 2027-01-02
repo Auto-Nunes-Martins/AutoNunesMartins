@@ -9,6 +9,7 @@ import {
 } from 'pdf-lib';
 import type { DashboardPayload } from './dashboard';
 import { sanitizeForWinAnsi } from './exports';
+import { printBrand, titleSize } from './printBrand';
 
 const FMT_EUR = new Intl.NumberFormat('pt-PT', {
   style: 'currency',
@@ -45,7 +46,9 @@ function fmtDelta(deltaPct: number | null): string {
 // Palette mapped from dashboard CSS variables, retaining sufficient
 // contrast for monochrome printing and the hierarchy of the color view.
 const C = {
-  brand: rgb(0.89, 0.024, 0.075), // --color-red
+  brand: rgb(...printBrand.accent),
+  banner: rgb(...printBrand.banner),
+  onBanner: rgb(...printBrand.onBanner),
   success: rgb(0.13, 0.77, 0.37), // --color-success
   warning: rgb(0.96, 0.62, 0.04), // --color-warning amber
   orange: rgb(0.97, 0.45, 0.09), // DRAFT / retoma
@@ -54,7 +57,6 @@ const C = {
   textFaint: rgb(0.6, 0.61, 0.65),
   border: rgb(0.87, 0.87, 0.88),
   bg2: rgb(0.96, 0.96, 0.97),
-  white: rgb(1, 1, 1),
 };
 
 interface Fonts {
@@ -80,15 +82,22 @@ export async function buildDashboardPdf(data: DashboardPayload): Promise<Uint8Ar
   const page = pdf.addPage([W, H]);
   const margin = 24;
 
-  // ─── Header band (red brand strip) ───────────────────────────────────
-  page.drawRectangle({ x: 0, y: H - 54, width: W, height: 54, color: C.brand });
-  txt(page, 'AUTO NUNES MARTINS', { x: margin, y: H - 26, size: 16, font: bold, color: C.white });
-  txt(page, 'Resumo Executivo do Dashboard', {
+  // ─── Header band ───────────────────────────────────
+  page.drawRectangle({ x: 0, y: H - 54, width: W, height: 54, color: C.banner });
+  const name = sanitizeForWinAnsi(printBrand.title);
+  txt(page, name, {
+    x: margin,
+    y: H - 26,
+    size: titleSize(bold, name, 16, W - 2 * margin - 155),
+    font: bold,
+    color: C.onBanner,
+  });
+  txt(page, 'Resultados do stand', {
     x: margin,
     y: H - 44,
     size: 9,
     font,
-    color: C.white,
+    color: C.onBanner,
   });
   const dateStr = new Date().toLocaleDateString('pt-PT');
   txt(page, `Exportado em ${dateStr}`, {
@@ -96,7 +105,7 @@ export async function buildDashboardPdf(data: DashboardPayload): Promise<Uint8Ar
     y: H - 26,
     size: 9,
     font,
-    color: C.white,
+    color: C.onBanner,
   });
   const currentMonth = data.salesChart.months[data.salesChart.months.length - 1] ?? '';
   txt(page, `Mês actual: ${currentMonth}`, {
@@ -104,7 +113,7 @@ export async function buildDashboardPdf(data: DashboardPayload): Promise<Uint8Ar
     y: H - 42,
     size: 9,
     font,
-    color: C.white,
+    color: C.onBanner,
   });
 
   // ─── KPI cards row ───────────────────────────────────────────────────

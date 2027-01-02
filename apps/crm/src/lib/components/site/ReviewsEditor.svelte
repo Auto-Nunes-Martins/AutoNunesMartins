@@ -2,16 +2,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { fade, slide } from 'svelte/transition';
   import { cubicInOut, cubicOut } from 'svelte/easing';
-  import {
-    Plus,
-    ImagePlus,
-    X,
-    Pencil,
-    Trash2,
-    Check,
-    LoaderCircle,
-    MessageSquareText,
-  } from 'lucide-svelte';
+  import { Plus, ImagePlus, X, Pencil, Trash2, Check, LoaderCircle } from 'lucide-svelte';
   import { PUBLIC_BACKEND_URL } from '$env/static/public';
   import {
     reviewInitials,
@@ -24,9 +15,10 @@
   import { formFeedback, markFormSaved, refreshFormFeedback } from '$lib/forms/formFeedback';
   import { toast } from 'svelte-sonner';
   import { siteSavedFeedback } from './siteSaveFeedback';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 
-  let { initialItems }: { initialItems: PublicReview[] } = $props();
+  let { initialItems, localOnly = false }: { initialItems: PublicReview[]; localOnly?: boolean } =
+    $props();
   let items = $state<PublicReview[]>(untrack(() => [...initialItems]));
   let open = $state(false),
     closing = $state(false),
@@ -77,25 +69,45 @@
     const rect = stars[index]!.getBoundingClientRect();
     return index + (event.clientX < (rect.left + rect.right) / 2 ? 0.5 : 1);
   }
+  let pointer = $state<number | null>(null);
+  function insideRating(event: PointerEvent) {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return (
+      event.clientX >= rect.left &&
+      event.clientX < rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY < rect.bottom
+    );
+  }
   function chooseRating(event: PointerEvent) {
-    if (saving || event.button !== 0) return;
-    const before = rating;
+    if (saving || event.button !== 0 || pointer !== null) return;
     const track = event.currentTarget as HTMLElement;
     track.setPointerCapture(event.pointerId);
-    rating = pointerRating(event);
-    hoverRating = 0;
-    if (rating !== before) sparkle();
+    pointer = event.pointerId;
+    hoverRating = pointerRating(event);
   }
   function previewRating(event: PointerEvent) {
-    if (saving) return;
-    const before = displayedRating;
-    if ((event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId))
-      rating = pointerRating(event);
-    else if (event.pointerType !== 'touch') hoverRating = pointerRating(event);
-    if ((hoverRating || rating) !== before) sparkle();
+    if (saving || (pointer !== null && pointer !== event.pointerId)) return;
+    if (pointer === event.pointerId || event.pointerType !== 'touch') {
+      hoverRating = insideRating(event) ? pointerRating(event) : 0;
+    }
+  }
+  function cancelRating() {
+    hoverRating = 0;
+    pointer = null;
+    stopSparkle();
+  }
+  function commitRating(event: PointerEvent) {
+    if (pointer !== event.pointerId) return;
+    const next = insideRating(event) && !saving ? pointerRating(event) : rating;
+    cancelRating();
+    if (next !== rating) {
+      rating = next;
+      sparkle();
+    }
   }
   function ratingKey(event: KeyboardEvent) {
-    if (saving) return;
+    if (saving || pointer !== null) return;
     const step = ['ArrowRight', 'ArrowUp'].includes(event.key)
       ? 0.5
       : ['ArrowLeft', 'ArrowDown'].includes(event.key)
@@ -136,8 +148,36 @@
     clearPreview();
     stopSparkle();
   });
-  function edit(review?: PublicReview) {
-    if (closing) return;
+  let discard = $state(false);
+  let returnTo: HTMLElement | null = null;
+  const initials = (label: string) =>
+    reviewInitials(
+      label
+        .trim()
+        .split(/\s+/)
+        .filter((token) => /[\p{L}\p{N}]/u.test(token))
+        .join(' '),
+    );
+  function cancel() {
+    if (saving || closing) return;
+    if (dirty) discard = true;
+    else leave();
+  }
+  function leave() {
+    discard = false;
+    savedReviewId = undefined;
+    error = '';
+    dirty = false;
+    closing = true;
+    open = false;
+    cancelRating();
+  }
+  function edit(review?: PublicReview, trigger?: HTMLElement) {
+    if (closing || saving || open || deleting) return;
+    returnTo = trigger ?? null;
+    confirmDelete = null;
+    savedReviewId = undefined;
+    dirty = false;
     stopSparkle();
     clearPreview();
     editingId = review?.id ?? null;
@@ -149,7 +189,11 @@
     error = '';
     message = '';
     open = true;
-    requestAnimationFrame(() => nameInput?.focus());
+    requestAnimationFrame(() => {
+      if (!open) return;
+      nameInput?.focus({ preventScroll: true });
+      editorForm?.scrollIntoView({ block: 'nearest' });
+    });
   }
   function choosePhoto(event: Event) {
     const input = event.currentTarget as HTMLInputElement,
@@ -189,13 +233,18 @@
     closing = false;
     const id = savedReviewId;
     await tick();
-    if (id && (document.activeElement === document.body || form.contains(document.activeElement))) {
-      document.getElementById(`saved-review-${id}`)?.focus({ preventScroll: true });
+    if (document.activeElement === document.body || form.contains(document.activeElement)) {
+      const row = id ? document.getElementById('saved-review-' + id) : null;
+      const back = returnTo?.isConnected ? returnTo : document.getElementById('selection-reviews');
+      const target = row ?? back;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
     }
+    returnTo = null;
   }
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || discard || closing || !open || pointer !== null) return;
     const parsed = reviewInputSchema.safeParse({ authorName: name, rating, text });
     if (!parsed.success) {
       error = 'Preencha o nome, escolha as estrelas e escreva a avaliação (até 5000 caracteres).';
@@ -232,7 +281,9 @@
       savedReviewId = saved.id;
       closing = true;
       open = false;
-      message = 'Avaliação guardada. Já está disponível na secção do site público.';
+      message = localOnly
+        ? 'Avaliação guardada nesta demonstração.'
+        : 'Avaliação guardada. Já está disponível na secção do site público.';
       siteSavedFeedback({
         kind: 'review',
         title: wasEditing ? 'Avaliação atualizada' : 'Avaliação adicionada',
@@ -240,7 +291,7 @@
         rating: saved.rating,
         excerpt: saved.text,
         imageUrl: reviewAvatarUrl(PUBLIC_BACKEND_URL, saved) ?? undefined,
-        detail: 'Guardada no site público.',
+        detail: localOnly ? 'Guardada na demonstração.' : 'Guardada no site público.',
       });
     } catch (err) {
       if (saved) upsert(saved);
@@ -264,12 +315,14 @@
       await request('/' + id, 'DELETE');
       items = items.filter((item) => item.id !== id);
       confirmDelete = null;
-      message = 'Avaliação removida do site público.';
+      message = localOnly
+        ? 'Avaliação retirada da demonstração.'
+        : 'Avaliação removida do site público.';
       siteSavedFeedback({
         kind: 'review',
         title: 'Avaliação removida',
         label: removed?.authorName ?? 'Avaliação',
-        detail: 'Retirada do site público.',
+        detail: localOnly ? 'Retirada da demonstração.' : 'Retirada do site público.',
       });
     } catch (err) {
       error = err instanceof Error ? err.message : 'Não foi possível remover.';
@@ -280,21 +333,25 @@
   }
 </script>
 
-<div class="reviews-manager">
-  <div class="intro">
-    <div>
-      <h2>Avaliações de clientes</h2>
-      <p>Adicione o nome, a classificação e o texto original da avaliação.</p>
+<div class="reviews-manager" class:editing={open || closing}>
+  {#if !open && !closing}
+    <div class="intro">
+      <h2 tabindex="-1" id="selection-reviews">Na montra<span>{items.length}</span></h2>
+      <button
+        class="add primary"
+        aria-label="Adicionar avaliação"
+        disabled={saving || deleting}
+        onclick={(event) => edit(undefined, event.currentTarget)}
+        ><Plus size={18} aria-hidden="true" />Adicionar<span class="extra">avaliação</span></button
+      >
     </div>
-    <button class="add primary" disabled={open || saving || closing} onclick={() => edit()}
-      ><Plus size={17} /> Adicionar avaliação</button
-    >
-  </div>
-  <p class="source-note">
-    Gestão manual pelo stand. Sem importação automática nem verificação pelo Google.
-  </p>
-  {#if error}<p class="notice status-surface" data-tone="danger" role="alert">{error}</p>{/if}
-
+    <p class="source-note">
+      {localOnly
+        ? 'Avaliações fictícias. As alterações ficam nesta demonstração.'
+        : 'O stand escolhe e transcreve as avaliações. Sem importação ou verificação automática pelo Google.'}
+    </p>
+  {/if}
+  {#if error && !open}<p class="notice" role="alert">{error}</p>{/if}
   {#if open}
     <form
       class="editor"
@@ -307,26 +364,16 @@
       aria-label={editingId ? 'Editar avaliação' : 'Adicionar avaliação'}
     >
       <div class="editor-heading">
-        <PanelHeader
-          icon={MessageSquareText}
-          title={editingId ? 'Editar avaliação' : 'Nova avaliação'}
-          level={2}
-          wrapTitle
+        <h2>{editingId ? 'Editar avaliação' : 'Nova avaliação'}</h2>
+        <button
+          type="button"
+          class="icon"
+          aria-label="Cancelar edição"
+          disabled={saving}
+          onclick={cancel}
         >
-          {#snippet actions()}
-            <button
-              type="button"
-              class="icon"
-              aria-label="Cancelar edição"
-              disabled={saving}
-              onclick={() => {
-                clearPreview();
-                open = false;
-                error = '';
-              }}><X size={19} aria-hidden="true" /></button
-            >
-          {/snippet}
-        </PanelHeader>
+          <X size={20} aria-hidden="true" />
+        </button>
       </div>
       <fieldset data-save-lock disabled={saving}>
         <input type="hidden" name="rating" value={rating} />
@@ -349,7 +396,7 @@
                       src={previewPhoto}
                       alt="Pré-visualização da fotografia do autor"
                       onerror={() => (previewFailed = true)}
-                    />{:else}{reviewInitials(name) || '?'}{/if}</span
+                    />{:else}{initials(name) || '?'}{/if}</span
                 >
                 <span class="camera-badge" aria-hidden="true"><ImagePlus size={12} /></span>
               </button>
@@ -370,7 +417,7 @@
                   onclick={() => {
                     clearPreview();
                     removePhoto = true;
-                  }}><X size={12} /></button
+                  }}><X size={17} aria-hidden="true" /></button
                 >{/if}
             </div>
             <div class="author">
@@ -384,7 +431,7 @@
                 placeholder="Nome do cliente"
                 required
                 autocomplete="off"
-              /><small class="client-label">Opinião de cliente</small>
+              /><small class="client-label">Nome público</small>
             </div>
             <div class="rating">
               <div
@@ -401,19 +448,15 @@
                 onkeydown={ratingKey}
                 onpointerdown={chooseRating}
                 onpointermove={previewRating}
-                onpointerup={(event) => {
-                  (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
-                  hoverRating = 0;
-                }}
-                onpointercancel={() => {
-                  hoverRating = 0;
-                  stopSparkle();
+                onpointerup={commitRating}
+                onpointercancel={cancelRating}
+                onlostpointercapture={() => {
+                  if (pointer !== null) cancelRating();
                 }}
                 onpointerleave={() => {
-                  hoverRating = 0;
-                  stopSparkle();
+                  if (pointer === null) hoverRating = 0;
                 }}
-                onblur={stopSparkle}
+                onblur={cancelRating}
               >
                 {#each [1, 2, 3, 4, 5] as value}
                   <span class="rating-star" data-star={value} aria-hidden="true"
@@ -464,47 +507,42 @@
             required
           ></textarea>
           <div class="card-bottom">
-            <span>Seleção do stand</span><span>{text.length}/5000</span>
+            <span>{localOnly ? 'Exemplo local' : 'Seleção do stand'}</span><span
+              >{text.length} / 5000</span
+            >
           </div>
         </div>
         <p id="review-rating-help" class="editor-help">
-          Edite o nome e o texto no cartão. Nas estrelas, escolha a metade pretendida ou use as
-          setas do teclado, em passos de 0,5.
+          Escolha estrelas inteiras ou meias estrelas por toque ou com as setas.
         </p>
         <p id="review-photo-help" class="photo-help">
-          Toque no avatar para adicionar uma fotografia opcional (até 5 MB). Sem fotografia, usamos
-          as iniciais.
+          A fotografia é opcional (até 5 MB). Sem fotografia, aparecem as iniciais.
         </p>
       </fieldset>
-      <div class="editor-actions editor-action-strip" data-state={saveState}>
+      {#if error}<p class="notice" role="alert">{error}</p>{/if}
+      <div class="editor-actions" data-state={saveState}>
         <p class="editor-action-status" role="status">
-          {closing
-            ? 'Avaliação guardada'
-            : saving
-              ? 'A guardar…'
-              : error
-                ? 'Rever alterações'
-                : dirty
-                  ? 'Alterações por guardar'
-                  : editingId
-                    ? 'Sem alterações por guardar'
-                    : 'Nova avaliação'}
+          {saving
+            ? 'A guardar…'
+            : error
+              ? 'Rever alterações'
+              : dirty
+                ? 'Alterações por guardar'
+                : editingId
+                  ? 'Sem alterações'
+                  : ''}
         </p>
         <div class="editor-action-buttons">
+          <button type="button" class="quiet" disabled={saving} onclick={cancel}>Cancelar</button>
           <button
-            type="button"
-            class="quiet"
-            disabled={saving}
-            onclick={() => {
-              clearPreview();
-              open = false;
-              error = '';
-            }}>Cancelar</button
-          ><button class="primary" type="submit" disabled={saving || closing}
-            >{#if saving}<LoaderCircle size={16} class="spin" />A guardar…{:else}<Check
-                size={16}
-              />{closing ? 'Guardada' : 'Guardar avaliação'}{/if}</button
+            class="primary"
+            type="submit"
+            disabled={saving || closing || (!dirty && !!editingId)}
+            aria-label={saving ? 'A guardar…' : 'Guardar avaliação'}
           >
+            {#if saving}<LoaderCircle size={16} aria-hidden="true" class="spin" />A guardar…
+            {:else}Guardar<span class="extra">avaliação</span>{/if}
+          </button>
         </div>
       </div>
     </form>
@@ -519,322 +557,546 @@
       <Check size={16} aria-hidden="true" />{message}
     </p>{/if}
 
-  {#if !items.length && !open}
-    <div class="empty">
-      <div class="empty-stars">★★★★★</div>
-      <h3>As próximas palavras são dos seus clientes.</h3>
+  {#if !items.length && !open && !closing}
+    <section class="empty">
+      <h3>Ainda não há avaliações</h3>
       <p>
-        Adicione a primeira avaliação para a mostrar no site. Enquanto não houver avaliações, a
-        secção «Quem veio, conta» fica oculta.
+        Adicione o nome, a classificação e o texto original da primeira avaliação.{#if !localOnly}
+          Esta secção só aparece no site quando tem avaliações.{/if}
       </p>
-      <button class="primary" onclick={() => edit()}><Plus size={17} />Adicionar avaliação</button>
-    </div>
+    </section>
   {:else if items.length}
-    <div class="collection-heading">
-      <h3>Na montra <span>{items.length}</span></h3>
-      <p>As avaliações mais recentes aparecem primeiro.</p>
-    </div>
     <div class="cards">
       {#each items as review (review.id)}
         <article
-          id={`saved-review-${review.id}`}
+          id={'saved-review-' + review.id}
           tabindex="-1"
           class="saved-card"
+          class:current={open && editingId === review.id}
           in:fade={{
-            duration: !reducedMotion() && review.id === savedReviewId ? 280 : 0,
+            duration: !reducedMotion() && review.id === savedReviewId ? 240 : 0,
             easing: cubicOut,
           }}
         >
-          <div class="card-top">
-            <span class="avatar"
-              >{#if review.avatarVersion && !failedImages.includes(review.id)}<img
+          <header class="card-top">
+            <span class="avatar" aria-hidden="true">
+              {#if review.avatarVersion && !failedImages.includes(review.id)}
+                <img
                   src={reviewAvatarUrl(PUBLIC_BACKEND_URL, review)}
                   alt=""
                   onerror={() => (failedImages = [...failedImages, review.id])}
-                />{:else}{reviewInitials(review.authorName)}{/if}</span
-            >
+                />
+              {:else}{initials(review.authorName)}{/if}
+            </span>
             <div class="author">
-              <h4>{review.authorName}</h4>
-              <small>Google · seleção do stand</small>
+              <h3>{review.authorName}</h3>
+              <span class="saved-stars" role="img" aria-label={ratingLabel(review.rating)}>
+                {#each [1, 2, 3, 4, 5] as n}
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.55"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d={starPath} />
+                    {#if review.rating > n - 1}
+                      <path
+                        d={starPath}
+                        stroke="none"
+                        fill="currentColor"
+                        style:clip-path={review.rating < n ? 'inset(0 50% 0 0)' : undefined}
+                      />
+                    {/if}
+                  </svg>
+                {/each}
+                <b>{review.rating.toLocaleString('pt-PT')}</b>
+              </span>
             </div>
-            <span class="saved-stars" aria-label={`${review.rating} de 5 estrelas`}
-              >{'★'.repeat(Math.floor(review.rating))}{#if review.rating % 1}<span
-                  class="half-star"
-                  aria-hidden="true">☆</span
-                >{/if}<span class="empty-star">{'☆'.repeat(5 - Math.ceil(review.rating))}</span
-              ></span
-            >
-          </div>
+          </header>
           <p class="review-text">{review.text}</p>
-          <div class="saved-actions">
-            <button disabled={open || deleting || closing} onclick={() => edit(review)}
-              ><Pencil size={14} />Editar</button
-            ><button
-              disabled={open || deleting || closing}
-              onclick={() => (confirmDelete = review.id)}><Trash2 size={14} />Remover</button
-            >
-          </div>
-          {#if confirmDelete === review.id}<div class="delete-confirm" role="alert">
-              <p>Remover esta avaliação e a fotografia do site?</p>
-              <button disabled={deleting} onclick={() => (confirmDelete = null)}>Cancelar</button
-              ><button disabled={deleting} onclick={() => remove(review.id)}
-                >{deleting ? 'A remover…' : 'Remover avaliação'}</button
-              >
-            </div>{/if}
+          {#if !open && !closing}
+            {#if confirmDelete === review.id}
+              <div class="delete-confirm" role="alert">
+                <p>
+                  {localOnly
+                    ? 'Retirar esta avaliação e a fotografia da demonstração?'
+                    : 'Remover esta avaliação e a fotografia do site?'}
+                </p>
+                <div>
+                  <button disabled={deleting} onclick={() => (confirmDelete = null)}
+                    >Cancelar</button
+                  >
+                  <button class="remove" disabled={deleting} onclick={() => remove(review.id)}
+                    >{deleting ? 'A remover…' : 'Remover avaliação'}</button
+                  >
+                </div>
+              </div>
+            {:else}
+              <div class="saved-actions">
+                <button disabled={deleting} onclick={(e) => edit(review, e.currentTarget)}
+                  ><Pencil size={16} aria-hidden="true" />Editar</button
+                >
+                <button
+                  class="remove"
+                  disabled={deleting}
+                  onclick={() => (confirmDelete = review.id)}
+                  ><Trash2 size={16} aria-hidden="true" />Remover</button
+                >
+              </div>
+            {/if}
+          {:else if editingId === review.id}
+            <p class="editing-label">Em edição</p>
+          {/if}
         </article>
       {/each}
     </div>
   {/if}
 </div>
+<ConfirmDialog
+  protectEdits
+  bind:open={discard}
+  title="Descartar as alterações?"
+  message="Se sair, perde as alterações a esta avaliação."
+  cancelLabel="Continuar a editar"
+  confirmLabel="Descartar"
+  onconfirm={leave}
+/>
 
 <style>
-  .avatar-editor {
-    position: relative;
-    flex: 0 0 52px;
-    width: 52px;
-    height: 52px;
-  }
-  .avatar-upload {
-    position: relative;
-    width: 52px;
-    height: 52px;
-    min-height: 52px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-  }
-  .camera-badge {
-    position: absolute;
-    right: -2px;
-    bottom: -2px;
-    display: grid;
-    place-items: center;
-    width: 21px;
-    height: 21px;
-    border: 2px solid var(--color-bg-0);
-    border-radius: 50%;
-    background: var(--color-bg-3);
-    color: var(--color-text);
-  }
-  .avatar-upload:hover .camera-badge,
-  .avatar-upload:focus-visible .camera-badge {
-    background: var(--color-red);
-    color: white;
-  }
-  .photo-remove {
-    position: absolute;
-    right: -9px;
-    top: -9px;
-    width: 24px;
-    height: 24px;
-    min-height: 24px;
-    padding: 2px;
-    border-radius: 50%;
-    background: var(--color-bg-2);
-    z-index: 1;
-  }
-  .photo-input {
-    display: none;
-  }
-  .photo-help {
-    font-size: 10px;
-    line-height: 1.6;
-    color: var(--color-text-muted);
-    margin: 12px 0 0;
-  }
   .reviews-manager {
-    color: var(--color-text);
+    --rating-ink: color-mix(in srgb, var(--color-warning) 86%, var(--color-text));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px 24px;
+    align-items: start;
+    max-width: 1390px;
+    min-width: 0;
+    font: 505 14px/1.53 var(--font-sans);
+  }
+  .intro,
+  .editor-heading,
+  .editor-actions,
+  .editor-action-buttons,
+  .card-top,
+  .saved-actions,
+  .delete-confirm > div,
+  .card-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+  .intro,
+  .editor-heading,
+  .editor-actions,
+  .card-bottom {
+    flex-wrap: wrap;
+  }
+  .intro h2,
+  .editor-heading h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font: 700 21px/1.27 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  .intro h2 span,
+  .card-bottom {
+    color: var(--color-text-muted);
+    font: 560 14px/1.25 var(--font-numeric);
   }
   button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    min-height: 42px;
-    padding: 10px 15px;
-    border-radius: var(--radius-btn);
-    font-size: 13px;
+    gap: 7px;
+    position: relative;
+    isolation: isolate;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 26px;
+    color: var(--color-text);
+    font: 620 14px/1.25 var(--font-sans);
     cursor: pointer;
-    border: 1px solid var(--color-border-strong);
+    padding: 0 12px;
   }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
+  button:not(.avatar-upload)::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    background: transparent;
+    border-radius: inherit;
+    pointer-events: none;
   }
-  button:focus-visible,
-  input:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid var(--color-red);
-    outline-offset: 3px;
+  button.primary {
+    color: var(--action-ink);
+    padding-inline: 18px;
+    gap: 0;
   }
-  .primary {
-    background: var(--color-red);
-    border-color: var(--color-red);
-    color: white;
-    font-weight: 600;
+  button.primary :global(svg) {
+    margin-right: 7px;
+    flex-shrink: 0;
   }
-  .quiet {
-    border-color: transparent;
-    color: var(--color-text-muted);
+  button.primary .extra {
+    margin-left: 0.27em;
+  }
+  .primary:enabled::before {
+    background: var(--action);
+    inset: 0;
   }
   .icon {
-    width: 42px;
-    padding: 8px;
-  }
-  .intro {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 24px;
-  }
-  .intro h2 {
-    font-size: 22px;
-    letter-spacing: -0.03em;
-    margin: 0 0 10px;
-  }
-  .intro p,
-  .source-note {
-    color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 1.7;
-    max-width: 620px;
-  }
-  .source-note {
-    font-size: 11px;
-    margin: 12px 0 28px;
-  }
-  .add {
-    white-space: nowrap;
-  }
-  .notice {
-    padding: 14px 16px;
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    font-size: 13px;
-    margin: 16px 0;
-    border-radius: var(--radius-card);
-  }
-  .editor {
-    max-width: 880px;
-    margin: 24px auto 36px;
-    padding: 28px;
-    border: 1px solid var(--color-border-strong);
-    border-top: 2px solid var(--color-red);
-    border-radius: 8px;
-    background: var(--color-bg-1);
-  }
-  .editor-heading {
-    margin-bottom: 24px;
-  }
-  fieldset {
-    border: 0;
+    width: 44px;
     padding: 0;
-    min-width: 0;
+    margin-right: -5px;
   }
-  .edit-card {
-    padding: 26px;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: var(--color-bg-0);
+  button:disabled {
+    color: var(--color-text-muted);
+    cursor: default;
   }
-  .card-top {
+  .primary:disabled::before {
+    background: var(--color-bg-3);
+  }
+  button:focus-visible,
+  .saved-card:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 1px;
+  }
+  button:enabled:global([data-crm-press])::before {
+    background: var(--color-interaction-active);
+    transform: scale(0.94);
+  }
+  .primary:enabled:global([data-crm-press])::before {
+    background: var(--action);
+    filter: brightness(0.93);
+  }
+  @media (hover: hover) {
+    button:enabled:not(.primary):hover::before {
+      background: var(--color-interaction-hover);
+    }
+    .primary:enabled:hover::before {
+      filter: brightness(0.94);
+    }
+    .remove:enabled:hover {
+      color: var(--color-danger);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button::before {
+      transition:
+        transform 0.12s var(--ease-brand),
+        filter 0.17s ease,
+        background 0.17s ease;
+    }
+  }
+  .source-note,
+  .notice {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    color: var(--color-text-muted);
+    max-width: 72ch;
+    margin: 0;
+  }
+  .notice[role='alert'] {
+    color: var(--color-danger);
+    margin: 8px 0;
+  }
+  .notice[role='status'] {
+    color: var(--color-success);
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+    align-items: start;
+    gap: 0 42px;
     min-width: 0;
+    margin-top: 8px;
+  }
+  .saved-card {
+    min-width: 0;
+    padding: 20px 0 12px;
+    border-top: 1px solid var(--color-border);
+    scroll-margin-block: 110px 120px;
+  }
+  .saved-card.current {
+    border-top-color: var(--brand-text);
+  }
+  .author {
+    flex: auto;
+    min-width: 0;
+  }
+  .author h3,
+  .empty h3 {
+    font: 670 17px/1.36 var(--font-sans);
+    overflow-wrap: anywhere;
+    letter-spacing: -0.013em;
   }
   .avatar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 42px;
-    width: 42px;
-    height: 42px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 49px;
+    aspect-ratio: 1;
     border-radius: 50%;
     background: var(--color-bg-3);
-    font-size: 13px;
     color: var(--color-text);
+    font: 680 16px/1.12 var(--font-display);
     overflow: hidden;
   }
-  .avatar.large {
-    flex-basis: 52px;
-    width: 52px;
-    height: 52px;
-  }
   .avatar img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
-  .author {
-    min-width: 0;
-    flex: 1;
+  .saved-stars {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    color: var(--rating-ink);
+    margin-top: 4px;
   }
-  .author input {
-    width: 100%;
+  .saved-stars svg {
+    width: 16px;
+    height: 16px;
+  }
+  .saved-stars b {
+    color: var(--color-text);
+    margin-left: 7px;
+    font: 570 14px/1.33 var(--font-numeric);
+  }
+  .review-text {
+    font: 495 15px/1.56 var(--font-sans);
+    max-width: 68ch;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    margin: 13px 0 6px;
+  }
+  .saved-actions,
+  .delete-confirm > div {
+    justify-content: flex-start;
+    gap: 4px;
+    margin-left: -11px;
+    flex-wrap: wrap;
+  }
+  .remove {
+    color: var(--color-text-muted);
+  }
+  .delete-confirm,
+  .editing-label,
+  .empty {
+    padding: 10px 0;
+    color: var(--color-text-muted);
+  }
+  .delete-confirm .remove {
+    color: var(--color-danger);
+  }
+  .empty {
+    border-top: 1px solid var(--color-border);
+    padding-block: 26px;
+    max-width: 56ch;
+  }
+  .empty h3 {
+    color: var(--color-text);
+    margin-bottom: 6px;
+  }
+  .editor {
+    scroll-margin-block: 82px 20px;
+    display: block;
     min-width: 0;
+    max-width: 720px;
+  }
+  fieldset {
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    border: 0;
+  }
+  .edit-card {
+    margin: 12px 0;
+    background: var(--color-bg-1);
+    padding: clamp(16px, 2.1vw, 24px);
+    border-radius: 24px;
+    container: review / inline-size;
+  }
+  .edit-card .card-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 16px;
+  }
+  .avatar-editor {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .avatar-upload {
+    padding: 0;
+    width: 58px;
+    height: 58px;
+    position: relative;
+  }
+  .avatar.large {
+    width: 100%;
+    height: 100%;
+  }
+  .camera-badge {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 25px;
+    height: 25px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--color-bg-1);
+    background: var(--color-text);
+    color: var(--color-bg-1);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .avatar-upload:enabled:is(:hover, :focus-visible, :global([data-crm-press])) .camera-badge {
+    background: var(--action);
+    color: var(--action-ink);
+  }
+  .avatar-upload:enabled:global([data-crm-press]) .avatar {
+    outline: 2px solid var(--brand-focus);
+  }
+  .photo-remove {
+    width: 44px;
+    padding: 0;
+  }
+  .photo-input {
+    display: none;
+  }
+  .author input,
+  textarea {
+    font: 600 17px/1.42 var(--font-sans);
+    color: var(--color-text);
+    padding: 7px 0;
     background: transparent;
     border: 0;
     border-bottom: 1px solid var(--color-border-strong);
-    padding: 5px 0;
-    font-size: 17px;
-    color: var(--color-text);
+    border-radius: 0;
+    width: 100%;
+    min-width: 0;
+    outline: none;
+    box-shadow: none;
+    scroll-margin-block: 112px 188px;
+  }
+  .edit-card input::placeholder,
+  .edit-card textarea::placeholder {
+    font-size: 15px;
+    font-weight: 490;
+    color: var(--color-text-muted);
+  }
+  .edit-card input:focus,
+  .edit-card textarea:focus {
+    border-bottom-color: var(--color-text);
+    outline: none;
+    box-shadow: none;
+  }
+  .client-label {
+    display: block;
+    font: 530 13px/1.42 var(--font-sans);
+    color: var(--color-text-muted);
+    margin-top: 6px;
+  }
+  textarea {
+    display: block;
+    margin: 4px 0 8px;
+    min-height: 112px;
+    max-height: min(350px, 50dvh);
+    font: 480 16px/1.5 var(--font-sans);
+    resize: vertical;
+    overflow: auto;
+  }
+  .card-bottom {
+    min-height: 24px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+  }
+  .editor-help,
+  .photo-help {
+    font-size: 13px;
+    color: var(--color-text-muted);
+    margin: 5px 0;
+  }
+  .editor-actions {
+    margin-top: 12px;
+    min-width: 0;
+  }
+  .editor-action-status {
+    color: var(--color-text-muted);
+    font-size: 13px;
+  }
+  .editor-action-status:empty {
+    display: none;
+  }
+  .editor-action-buttons {
+    margin-left: auto;
+    gap: 5px;
   }
   .rating {
-    position: relative;
-    align-self: center;
-    color: #b69a61;
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 8px 12px;
+    flex-wrap: wrap;
   }
   .rating-track {
     display: flex;
+    align-items: center;
     gap: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    padding: 0;
-    outline: 0;
     cursor: pointer;
     touch-action: pan-y;
+    outline: none;
+    border-radius: 12px;
+    scroll-margin-block: 86px 136px;
   }
   .rating-star {
     display: grid;
     place-items: center;
-    width: 26px;
+    width: 44px;
     height: 44px;
+  }
+  .rating-value {
+    color: var(--color-text-muted);
+    font: 590 15px/1.35 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+  }
+  .rating-track:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 2px;
   }
   .star-icon {
     position: relative;
     display: block;
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
     color: var(--color-text-faint);
   }
   .star-icon svg {
     display: block;
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
   }
   .star-fill {
     position: absolute;
-    left: 0;
-    top: 0;
-    height: 100%;
+    inset: 0 auto 0 0;
     overflow: hidden;
-    color: #ffda32;
+    color: var(--rating-ink);
     pointer-events: none;
-    filter: drop-shadow(0 0 2px #ffda3233);
   }
-  .rating-track:hover .star-fill,
-  .rating-track:focus-visible .star-fill {
-    color: #ffe765;
+  .rating-track:active {
+    background: var(--color-bg-0);
   }
   .star-sparks {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    color: #fff2a0;
+    color: var(--rating-ink);
   }
   .star-icon .star-sparks svg {
     position: absolute;
@@ -887,193 +1149,12 @@
       animation: none;
     }
   }
-  .rating-value {
-    position: absolute;
-    right: 2px;
-    bottom: -7px;
-    font-size: 10px;
-    line-height: 1;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-  }
-  .rating-track:focus-visible {
-    outline: 2px solid var(--color-text-muted);
-    outline-offset: 2px;
-    border-radius: var(--radius-btn);
-  }
-  textarea {
-    display: block;
-    width: 100%;
-    resize: vertical;
-    min-height: 130px;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 4px;
-    background: transparent;
-    line-height: 1.8;
-    color: var(--color-text);
-    font: inherit;
-    font-size: 14px;
-  }
-  .card-bottom {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    margin-top: 15px;
-    font-size: 10px;
-    color: var(--color-text-muted);
-  }
-  .editor-actions {
-    margin-top: 24px;
-  }
-  .empty {
-    text-align: center;
-    border: 1px dashed var(--color-border-strong);
-    border-radius: 8px;
-    padding: 64px 24px;
-    background: var(--color-bg-1);
-  }
-  .empty-stars {
-    font-size: 28px;
-    letter-spacing: 7px;
-    color: var(--color-text-faint);
-    margin-bottom: 20px;
-  }
-  .empty h3 {
-    font-size: 22px;
-    letter-spacing: -0.03em;
-    font-weight: 500;
-  }
-  .empty p {
-    max-width: 480px;
-    margin: 14px auto 24px;
-    font-size: 13px;
-    color: var(--color-text-muted);
-    line-height: 1.8;
-  }
-  .collection-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin: 28px 0 16px;
-  }
-  .collection-heading h3 {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .collection-heading h3 span {
-    margin-left: 6px;
-    color: var(--color-text-muted);
-  }
-  .collection-heading p {
-    font-size: 11px;
-    color: var(--color-text-muted);
-  }
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
-  .saved-card {
-    min-width: 0;
-    padding: 22px;
-    border: 1px solid var(--color-border);
-    border-radius: 7px;
-    background: var(--color-bg-1);
-  }
-  .author h4 {
-    font-size: 14px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .author small {
-    display: block;
-    margin-top: 5px;
-    font-size: 10px;
-    color: var(--color-text-muted);
-  }
-  .saved-stars {
-    color: #e8b052;
-    font-size: 13px;
-    white-space: nowrap;
-    letter-spacing: 1px;
-  }
-  .empty-star {
-    color: var(--color-text-muted);
-  }
-  .review-text {
-    font-size: 13px;
-    color: var(--color-text-muted);
-    line-height: 1.8;
-    margin: 20px 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .saved-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    border-top: 1px solid var(--color-border);
-    padding-top: 12px;
-  }
-  .saved-actions button {
-    min-height: 36px;
-    padding: 6px 10px;
-    font-size: 11px;
-    border: 0;
-  }
-  .delete-confirm {
-    border-top: 1px solid var(--color-border);
-    margin-top: 12px;
-    padding-top: 12px;
-    font-size: 12px;
-  }
-  .delete-confirm p {
-    margin-bottom: 10px;
-  }
-  .delete-confirm button {
-    min-height: 36px;
-    padding: 6px 12px;
-    margin-right: 8px;
-  }
   .reviews-manager :global(.spin) {
-    animation: spin 1s linear infinite;
+    animation: spin 0.85s linear infinite;
   }
   @keyframes spin {
     to {
       transform: rotate(360deg);
-    }
-  }
-  @media (max-width: 700px) {
-    .intro {
-      align-items: start;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .add {
-      width: 100%;
-    }
-    .cards {
-      grid-template-columns: 1fr;
-    }
-    .editor {
-      padding: 16px;
-    }
-    .edit-card {
-      padding: 16px;
-    }
-    .collection-heading {
-      align-items: start;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .saved-card {
-      padding: 18px;
-    }
-    .saved-stars {
-      font-size: 11px;
-      letter-spacing: 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1081,178 +1162,108 @@
       animation: none;
     }
   }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-  .editor {
-    max-width: 720px;
-    padding: 24px 0;
-    border: 0;
-    border-top: 1px solid var(--color-border-strong);
-    border-radius: 0;
-    background: transparent;
-  }
-  .edit-card {
-    padding: 28px 26px;
-    border-radius: 12px;
-    background: var(--color-bg-1);
-  }
-  .edit-card .card-top {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    gap: 10px;
-    margin-bottom: 22px;
-  }
-  .avatar-editor,
-  .avatar-upload,
-  .avatar.large {
-    width: 44px;
-    height: 44px;
-  }
-  .avatar-upload {
-    min-height: 44px;
-  }
-  .avatar.large {
-    flex-basis: 44px;
-  }
-  .camera-badge {
-    border-color: var(--color-bg-1);
-  }
-  .author input {
-    font-size: 16px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    padding: 2px 0;
-    border-bottom-color: var(--color-border-strong);
-  }
-  .author input:hover,
-  .author input:focus {
-    border-bottom-color: var(--color-border-strong);
-  }
-  .author .client-label {
-    display: block;
-    margin-top: 5px;
-    color: #899e91;
-    font-size: 10px;
-  }
-  textarea {
-    padding: 0;
-    border: 0;
-    border-bottom: 1px solid var(--color-border-strong);
-    border-radius: 0;
-    color: var(--color-text-muted);
-    line-height: 1.8;
-  }
-  textarea:hover,
-  textarea:focus {
-    border-bottom-color: var(--color-border-strong);
-  }
-  .editor-help {
-    font-size: 11px;
-    line-height: 1.7;
-    color: var(--color-text-muted);
-    margin: 14px 0 0;
-  }
-  .photo-help {
-    margin-top: 5px;
-  }
-  .half-star {
-    position: relative;
-    display: inline-block;
-  }
-  .half-star::after {
-    content: '★';
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 50%;
-    overflow: hidden;
-  }
-  @media (max-width: 700px) {
-    .editor {
-      padding: 20px 0;
+  @media (min-width: 940px) {
+    .reviews-manager.editing {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      column-gap: clamp(35px, 5.5vw, 86px);
     }
-    .edit-card {
-      padding: 26px 20px;
+    .reviews-manager.editing .cards {
+      grid-column: 2;
+      grid-row: 1;
+      grid-template-columns: minmax(0, 1fr);
+      margin: 0;
     }
+    .editing .saved-card:first-child {
+      padding-top: 8px;
+    }
+    .editing .review-text {
+      font-size: 14px;
+    }
+  }
+  @container review (max-width:304px) {
     .edit-card .card-top {
-      grid-template-columns: 36px minmax(0, 1fr) auto;
-      gap: 8px;
+      gap: 9px 10px;
     }
-    .avatar-editor,
-    .avatar-upload,
-    .avatar.large {
-      width: 36px;
-      height: 36px;
+    .avatar-editor {
+      gap: 1px;
     }
     .avatar-upload {
-      min-height: 36px;
+      width: 46px;
+      height: 46px;
     }
-    .avatar.large {
-      flex-basis: 36px;
+    .rating {
+      gap: 4px;
+      justify-content: space-between;
     }
-    .author input {
-      font-size: 15px;
+    .rating-track {
+      flex: 1;
     }
     .rating-star {
-      width: 22px;
+      width: 20%;
+      max-width: 44px;
     }
     .star-icon,
     .star-icon svg {
-      width: 18px;
-      height: 18px;
+      width: 24px;
+      height: 24px;
     }
-  }
-
-  .edit-card input:focus,
-  .edit-card textarea:focus {
-    outline: none;
-    box-shadow: none;
-    border-bottom-color: var(--color-text-muted);
-  }
-  .edit-card input,
-  .edit-card textarea {
-    border-bottom-width: 2px;
-  }
-  .edit-card textarea {
-    max-height: max(130px, min(320px, 40svh));
-    overflow-y: auto;
-  }
-  @media (max-width: 700px) {
-    .edit-card textarea {
-      max-height: max(130px, min(240px, 35svh));
+    .rating-value {
+      font-size: 14px;
     }
-  }
-  .edit-card input:focus-visible,
-  .edit-card textarea:focus-visible {
-    outline: none;
-    box-shadow: none;
-    border-bottom-width: 2px;
   }
   @media (max-width: 767px) {
-    .intro h2 {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      clip-path: inset(50%);
-      overflow: hidden;
+    .intro h2,
+    .editor-heading h2 {
+      font-size: 19px;
     }
-    .intro p,
+    .editor {
+      scroll-margin-bottom: 96px;
+    }
     .source-note {
       font-size: 13px;
-      line-height: 1.45;
     }
-    .intro {
-      gap: 10px;
+    .edit-card {
+      border-radius: 20px;
+    }
+    .saved-card {
+      padding: 16px 0 10px;
+    }
+    .intro,
+    .editor-actions {
+      gap: 4px;
+    }
+    .editor-action-status {
+      width: 100%;
+      text-align: right;
+    }
+    .editor-action-buttons {
+      justify-content: flex-end;
+    }
+    .editor-action-buttons button {
+      padding-inline: 13px;
+    }
+  }
+  @media (max-width: 370px) {
+    .intro .add .extra {
+      display: none;
+    }
+    .intro .primary {
+      padding-inline: 14px;
+    }
+    .intro h2 {
+      font-size: 18px;
+    }
+    .avatar.large {
+      font-size: 14px;
+    }
+    .review-text {
+      font-size: 14px;
+    }
+    .editor-action-buttons button {
+      font-size: 13px;
+    }
+    .edit-card input::placeholder {
+      font-size: 14px;
     }
   }
 </style>

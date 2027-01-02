@@ -515,6 +515,7 @@ export function read(url: URL): PageData & { notices: Notice[] } {
   return {
     owner: undefined,
     order: 'priority',
+    accountNotice: undefined,
     clerkUserId: 'fixture',
     currentUser: { ...viewer, clerkId: 'fixture', email: viewer.id + '@example.test' },
     access: { createVehicle: true, editCatalog: true, socialPublishing: false, dashboard: 'full' },

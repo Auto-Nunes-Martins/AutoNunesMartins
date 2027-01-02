@@ -52,10 +52,15 @@ const Empty = component('<span></span>');
 const Panel = component('<script>let {children} = $props();</script>{@render children?.()}');
 const EditPage = component(source('../../routes/(app)/viaturas/[id]/editar/+page.svelte'), {
   VehicleForm,
+  brand: {name:'Stand de teste'},
+  vehiclePrincipalPath: () => undefined,
+  VehiclePlate: Empty,
+  VehicleSections: Empty,
+  Camera: Empty,
   publishedVehicleUrl: () => undefined,
   PUBLIC_WEBSITE_URL: undefined,
   Save: Empty, ChevronDown: Empty, RotateCcw: Empty, FilePenLine: Empty,
-  FileCheck2: Empty, ArrowUpRight: Empty, Check: Empty, TriangleAlert: Empty,
+  FileCheck2: Empty, ArrowDownToLine: Empty, Check: Empty, TriangleAlert: Empty,
   LoaderCircle: Empty, PublicVehicleLink: Empty, VehicleSaveProgress: Empty,
   VehiclePublicationSummary: Empty,
   FacebookPublication: component('<script>let {historyOnly}=$props();</script>{#if historyOnly}<p>Histórico Facebook</p>{/if}'),
@@ -136,7 +141,9 @@ describe('post-sale vehicle editing UI', () => {
     expect(html).not.toContain('value="SOLD"');
     expect(html).not.toContain('value="DELIVERED"');
     expect(html).toMatch(/Preço de venda<\/span>[\s\S]*?name="salePrice"[\s\S]*?€/);
-    expect(html).toMatch(/name="salePrice"[^>]*placeholder="Sob consulta"/);
+    const pvp = html.match(/<input[^>]*name="salePrice"[^>]*>/)?.[0];
+    expect(pvp).toContain('placeholder="Por definir"');
+    expect(pvp).not.toMatch(/\b(disabled|readonly|required)\b|value="0"|Sob consulta/);
     expect(html).not.toContain('Preço registado da venda');
   });
   it('keeps a returned trade-in editable while preserving its historical state outside stock', () => {
@@ -162,7 +169,7 @@ describe('post-sale vehicle editing UI', () => {
   });
   it('keeps the sale detail link to vehicle and price editing available', () => {
     const detail = source('../../routes/(app)/vendas/[id]/+page.svelte');
-    expect(detail).toContain("href={crmPath('/viaturas/' + car.id + '/editar')}");
+    expect(detail.replace(/\s/g, '')).toContain("href={crmPath('/viaturas/'+car.id+'/editar')}");
     expect(detail).toContain('aria-label="Editar viatura e preços"');
     expect(detail).toContain('{#if mayEditCar}');
   });

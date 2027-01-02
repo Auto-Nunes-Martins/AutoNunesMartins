@@ -13,7 +13,8 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
     import { pathToFileURL } from 'node:url';
     const require = createRequire(process.cwd() + '/package.json');
     const source = readFileSync(${JSON.stringify(componentPath)}, 'utf8')
-      .replace("import { ArrowUpRight, Check, Ellipsis, Trash2, X } from 'lucide-svelte';", 'const Check = () => {}, ArrowUpRight = Check, Ellipsis = Check, Trash2 = Check, X = Check;')
+      .replace("import { ArrowRight, Check, Ellipsis, Trash2, X } from 'lucide-svelte';", 'const Check = () => {}, ArrowRight = Check, Ellipsis = Check, Trash2 = Check, X = Check;')
+      .replace("import Portrait from '$lib/components/common/Portrait.svelte';", 'const Portrait = () => {};')
       .replace("import { swipeReveal } from './swipeReveal';", '')
       .replace("import { crmPath } from '$lib/paths';", "const crmPath = path => '/crm' + path;");
     const built = compile(source, { generate: 'server', filename: 'ContactNotificationList.svelte' });
@@ -42,6 +43,7 @@ it('escapes shared previews and explicitly labels removal for the whole team', (
   expect(html).toContain('/crm/oportunidades?id=fixture-opportunity');
   expect(html).toContain('/crm/oportunidades?caixa=entrada&amp;email=pending');
   expect(html).toContain('Rever email');
+  expect(html).toContain('Abrir pedido');
   expect(html).toContain('/crm/oportunidades?id=existing&amp;conversa=linked#history-title');
   expect(html).not.toContain('email=linked');
   expect(html).toContain('Contactos do site e por email');

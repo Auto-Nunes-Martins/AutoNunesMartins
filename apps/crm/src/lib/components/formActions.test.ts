@@ -8,7 +8,8 @@ import * as svelte from 'svelte';
 import * as server from 'svelte/internal/server';
 import { isValidNIF } from '../../../../../shared/types/src/nif';
 import * as numbers from '../forms/numericField';
-import { formatEUR } from '../utils/format';
+import { formatEUR,formatLisbonDateTime } from '../utils/format';
+import { lisbonClock } from './task/lisbonClock';
 
 // Render the real components without needing a running SvelteKit app. Enhance
 // and navigation are browser-only and are not invoked during server rendering.
@@ -35,16 +36,19 @@ function component(source: string, imports: Record<string, unknown> = {}) {
     .replace(/^import\s+\{[^}]+\}\s+from '\$lib\/forms\/formFeedback';/m, '')
     .replace(/^import \{ ([^}]+) \} from '\$lib\/forms\/numericField';/m, 'const { $1 } = imports.numbers;')
     .replace(/^import \{ crmPath \} from '\$lib\/paths';/m, 'const crmPath = (path) => path;')
-    .replace(/^import \{ formatEUR \} from '\$lib\/utils\/format';/m, 'const formatEUR = imports.formatEUR;')
+    .replace(/^import \{ ([^}]+) \} from '\$lib\/utils\/format';/m, 'const { $1 } = imports;')
+    .replace(/^import \{ protectDismissal \} from '\$lib\/interactions\/protectDismissal';/m,'')
+    .replace(/^import \{ page \} from '\$app\/state';/m,'const page = { data: { taskStats: { appointments: true } } };')
+    .replace(/^import \{ lisbonClock \} from '\.\/lisbonClock';/m, 'const lisbonClock = imports.lisbonClock;')
     .replace('export default function', 'return function');
-  return new Function('imports', code)({ server, svelte, isValidNIF, numbers, formatEUR, ...imports });
+  return new Function('imports', code)({ server, svelte, isValidNIF, numbers, formatEUR, formatLisbonDateTime,lisbonClock, ...imports });
 }
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const Button = component(source('./common/Button.svelte'));
 const PanelHeader = component('<script>let {title} = $props();</script><h2>{title}</h2>');
-const CustomerForm = component(source('./customer/CustomerForm.svelte'), { Button, PanelHeader });
 const DateIcon = component('<svg></svg>');
+const CustomerForm = component(source('./customer/CustomerForm.svelte'), { Button, PanelHeader, ArrowRight: DateIcon });
 const DateInput = component(source('./common/DateInput.svelte'), {
   DateEntry: component(source('./common/DateEntry.svelte')),
   CalendarDays: DateIcon,
@@ -63,7 +67,13 @@ const VehicleForm = component(source('./vehicle/VehicleForm.svelte'), {
   VehicleSpecGlyph: DateIcon,
 });
 
+const TaskWhen = component(source('./task/TaskWhen.svelte'), {
+  CalendarDays: DateIcon,Clock3:DateIcon,DateInput,
+});
 const TaskForm = component(source('./task/TaskForm.svelte'), {
+  TaskWhen,
+  AlignLeft:DateIcon, UsersRound:DateIcon, ChevronDown:DateIcon,
+  Reveal: component('<script>let {open,children}=$props();</script>{#if open}{@render children?.()}{/if}'),
   Button,
   DateInput,
   PanelHeader,
@@ -117,11 +127,11 @@ it('gives customer and task editing the same save strip without nesting delete f
   );
   const customer = render(CustomerForm, { props: { editing: true } }).body;
   const task = render(WithDelete, { props: { options: { users: [] } } }).body;
-  expect(customer).toContain('Dados do cliente');
+  expect(customer).toContain('Identificação');
   expect(task).toContain('Detalhes da tarefa');
   for (const html of [customer, task]) {
     expect(html).toContain('editor-action-strip');
-    expect(html).toContain('Sem alterações por guardar');
+    expect(html).toContain('Sem alterações');
   }
   const nodes = elements(task);
   const update = nodes.find(node => node.name === 'form' && attribute(node, 'action') === '?/submit')!;
@@ -281,5 +291,5 @@ it('allows international phones without truncation or a national-only browser pa
   expect(phone).toContain('inputmode="tel"');
   expect(Number(phone.match(/maxlength="(\d+)"/)![1])).toBeGreaterThanOrEqual(20);
   expect(phone).not.toContain('pattern=');
-  expect(html).toContain('inclua o indicativo');
+  expect(html).toContain('Com indicativo se for estrangeiro.');
 });

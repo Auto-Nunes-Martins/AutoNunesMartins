@@ -130,6 +130,35 @@ export function savedInternalDraft(
   };
 }
 
+type Draft = ReturnType<typeof internalDraftFromForm>;
+
+/** Only name fields changed from the saved car. Equivalent decimal formatting
+ * (e.g. 19500 and 19500.00) is never an edit to the commercial price. */
+export function changedVehicleAreas(vehicle: VehicleDetailResponse, current: Draft) {
+  const saved = savedInternalDraft(vehicle);
+  const differs = (key: keyof Draft) => {
+    const a = current[key],
+      b = saved[key];
+    if (['salePrice', 'purchasePrice', 'year', 'mileage'].includes(key) && a && b)
+      return Number(a) !== Number(b);
+    return a !== b;
+  };
+  const names: string[] = [];
+  if (differs('salePrice')) names.push(vehicle.sale ? 'Preço da venda' : 'Preço base');
+  if (differs('purchasePrice') || differs('acquisitionDate')) names.push('Compra');
+  if ((['brand', 'model', 'licensePlate', 'vin', 'year', 'fuel', 'mileage'] as const).some(differs))
+    names.push('Identificação');
+  if (differs('status')) names.push('Estado');
+  if (differs('description')) names.push('Notas');
+  if (
+    (Object.keys(current.pendingDocFlags) as (keyof Draft['pendingDocFlags'])[]).some(
+      (k) => current.pendingDocFlags[k] !== !!saved.pendingDocFlags[k],
+    )
+  )
+    names.push('Documentação');
+  return names;
+}
+
 export function savedPublicDraft(
   vehicle: VehicleDetailResponse,
 ): ReturnType<typeof publicDraftFromForm> {

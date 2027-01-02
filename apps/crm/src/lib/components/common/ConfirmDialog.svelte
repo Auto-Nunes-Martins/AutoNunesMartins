@@ -1,5 +1,6 @@
 <script lang="ts">
   import DialogDismiss from './DialogDismiss.svelte';
+  import { protectDismissal } from '$lib/interactions/protectDismissal';
   import Button from './Button.svelte';
   import { AlertTriangle } from 'lucide-svelte';
 
@@ -7,6 +8,7 @@
     /** When true the dialog is shown. Two-way bound by the caller. */
     open: boolean;
     layout?: 'default' | 'leave';
+    protectEdits?: boolean;
     title?: string;
     /** Body text. Use the message snippet for richer content. */
     message?: string;
@@ -25,6 +27,7 @@
   let {
     open = $bindable(),
     layout = 'default',
+    protectEdits = false,
     title = 'Confirmar',
     message,
     confirmLabel = 'Confirmar',
@@ -44,10 +47,24 @@
   // gives us the backdrop + focus trap; close() returns control to the page.
   $effect(() => {
     if (!dialogEl) return;
-    if (open && !dialogEl.open) dialogEl.showModal();
-    else if (!open && dialogEl.open) dialogEl.close();
+    if (open && !dialogEl.open) {
+      dialogEl.showModal();
+      if (protectEdits)
+        dialogEl.querySelector<HTMLButtonElement>('.keep-editing')?.focus({ preventScroll: true });
+    } else if (!open && dialogEl.open) dialogEl.close();
   });
 
+  function protect(dialog: HTMLDialogElement) {
+    const controller = new AbortController();
+    dialog.addEventListener(
+      'click',
+      (event) => {
+        if (protectEdits) protectDismissal(event);
+      },
+      { capture: true, signal: controller.signal },
+    );
+    return { destroy: () => controller.abort() };
+  }
   function handleCancel() {
     if (busy || !open) return;
     open = false;
@@ -69,12 +86,14 @@
     handleCancel();
   }}
   class="confirm-dialog crm-dialog-motion"
-  class:leave={layout === 'leave'}
+  use:protect
+  data-protect-edits={protectEdits ? '' : undefined}
+  class:leave={layout === 'leave' || protectEdits}
   data-tone={tone}
 >
   <div class="dialog-content">
     <div class="dialog-heading">
-      {#if tone === 'danger' && layout !== 'leave'}
+      {#if tone === 'danger' && layout !== 'leave' && !protectEdits}
         <div class="dialog-icon" aria-hidden="true">
           <AlertTriangle size={18} />
         </div>
@@ -84,10 +103,7 @@
           {title}
         </h2>
         {#if message}
-          <p
-            id={uid + '-message'}
-            class="dialog-message"
-          >
+          <p id={uid + '-message'} class="dialog-message">
             {message}
           </p>
         {/if}
@@ -95,15 +111,26 @@
     </div>
 
     <div class="dialog-actions">
-      {#if secondaryLabel}<Button class="dialog-secondary" variant="outline" neutralFeedback={false} onclick={onsecondary} disabled={busy}
-          >{secondaryLabel}</Button
+      {#if protectEdits}
+        <Button class="keep-editing" variant="ghost" onclick={handleCancel} disabled={busy}
+          >{cancelLabel}</Button
+        >
+      {/if}
+      {#if secondaryLabel}<Button
+          class="dialog-secondary"
+          variant="outline"
+          neutralFeedback={false}
+          onclick={onsecondary}
+          disabled={busy}>{secondaryLabel}</Button
         >{/if}
-      <Button class="dialog-secondary" variant="ghost" onclick={handleCancel} disabled={busy}>
-        {cancelLabel}
-      </Button>
+      {#if !protectEdits}
+        <Button class="dialog-secondary" variant="ghost" onclick={handleCancel} disabled={busy}>
+          {cancelLabel}
+        </Button>
+      {/if}
       <Button
         class="dialog-confirm"
-        variant={tone === 'danger' ? 'danger' : 'primary'}
+        variant={tone === 'danger' || protectEdits ? 'danger' : 'primary'}
         onclick={handleConfirm}
         loading={busy}
         disabled={busy}
@@ -143,14 +170,14 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border: 1px solid color-mix(in oklab, var(--color-red) 24%, var(--color-border));
+    border: 1px solid color-mix(in oklab, var(--color-danger) 24%, var(--color-border));
     border-radius: var(--radius-btn);
-    background: color-mix(in oklab, var(--color-red) 8%, transparent);
-    color: var(--color-red-soft);
+    background: color-mix(in oklab, var(--color-danger) 8%, transparent);
+    color: var(--color-danger);
   }
   .dialog-title {
     font: 650 19px/1.35 var(--font-sans);
-    letter-spacing: -.02em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
   .dialog-message {
@@ -189,12 +216,12 @@
     background: var(--color-interaction-hover);
   }
   .confirm-dialog[data-tone='danger'] :global(.dialog-confirm) {
-    color: var(--color-red-soft);
-    background: color-mix(in oklab, var(--color-red) 11%, transparent);
-    border-color: color-mix(in oklab, var(--color-red) 34%, var(--color-border));
+    color: var(--color-danger);
+    background: color-mix(in oklab, var(--color-danger) 11%, transparent);
+    border-color: color-mix(in oklab, var(--color-danger) 34%, var(--color-border));
   }
   .confirm-dialog[data-tone='danger'] :global(.dialog-confirm:enabled:hover) {
-    background: color-mix(in oklab, var(--color-red) 18%, transparent);
+    background: color-mix(in oklab, var(--color-danger) 13%, transparent);
   }
   .confirm-dialog::backdrop {
     background: rgba(0, 0, 0, 0.44);
@@ -210,7 +237,9 @@
     background: rgb(0 0 0 / 56%);
     backdrop-filter: blur(3px);
   }
-  .leave .dialog-content { padding: 0; }
+  .leave .dialog-content {
+    padding: 0;
+  }
   .leave .dialog-heading {
     display: block;
     text-align: left;
@@ -219,7 +248,7 @@
   .leave .dialog-title {
     padding-right: 32px;
     font-size: 21px;
-    letter-spacing: -.025em;
+    letter-spacing: -0.025em;
   }
   .leave .dialog-message {
     margin: 9px 0 0;
@@ -235,7 +264,9 @@
     background: color-mix(in srgb, var(--color-bg-2) 45%, transparent);
     gap: 10px;
   }
-  .leave .dialog-actions :global(button) { flex-basis: 145px; }
+  .leave .dialog-actions :global(button) {
+    flex-basis: 145px;
+  }
   .leave .dialog-actions :global(.dialog-secondary) {
     background: var(--color-bg-elevated);
     border-color: var(--color-border-strong);
@@ -243,9 +274,51 @@
   .confirm-dialog.leave[data-tone='danger'] :global(.dialog-confirm) {
     background: transparent;
     border-color: transparent;
-    color: var(--color-red-soft);
+    color: var(--color-danger);
   }
   .confirm-dialog.leave[data-tone='danger'] :global(.dialog-confirm:enabled:hover) {
-    background: color-mix(in srgb, var(--color-red) 12%, transparent);
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  }
+
+  .confirm-dialog[data-protect-edits] .dialog-actions :global(.keep-editing) {
+    background: var(--color-text);
+    color: var(--color-bg-1);
+  }
+  .confirm-dialog[data-protect-edits] .dialog-actions :global(.keep-editing:enabled:hover),
+  .confirm-dialog[data-protect-edits]
+    .dialog-actions
+    :global(.keep-editing:enabled[data-crm-press]) {
+    background: var(--action);
+    color: var(--action-ink);
+  }
+  .confirm-dialog[data-protect-edits] .dialog-actions :global(.dialog-confirm) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--color-danger);
+  }
+  .confirm-dialog[data-protect-edits] .dialog-actions :global(.dialog-confirm:enabled:hover),
+  .confirm-dialog[data-protect-edits]
+    .dialog-actions
+    :global(.dialog-confirm:enabled[data-crm-press]) {
+    background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  }
+  .confirm-dialog[data-protect-edits] .dialog-actions :global(button:focus-visible) {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 3px;
+  }
+  @media (max-width: 391px) {
+    .confirm-dialog[data-protect-edits] .dialog-actions {
+      gap: 5px;
+      padding: 13px 15px;
+    }
+    .confirm-dialog[data-protect-edits] .dialog-actions :global(button) {
+      flex-basis: 100%;
+    }
+    .confirm-dialog[data-protect-edits] .dialog-heading {
+      padding: 21px 19px 18px;
+    }
+    .confirm-dialog[data-protect-edits] .dialog-title {
+      font-size: 19px;
+    }
   }
 </style>

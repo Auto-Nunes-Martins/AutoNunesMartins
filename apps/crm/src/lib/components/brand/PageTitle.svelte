@@ -15,11 +15,11 @@
     xl: 'text-[36px] md:text-[56px]',
   };
   const typography = {
-    page: 'font-extrabold leading-[1.08] tracking-[-0.02em] wrap-break-word',
-    greeting: 'font-black italic uppercase leading-none tracking-[-0.025em]',
+    page: 'font-[740] leading-[1.16] tracking-[-0.026em] wrap-break-word',
+    greeting: 'font-[735] leading-tight tracking-[-0.024em]',
   };
 </script>
 
 <h1 class="font-display text-[var(--color-text)] {sizes[size]} {typography[variant]}">
-  {text}{#if accent}{' '}<span class="text-[var(--color-red)]">{accent}</span>{/if}
+  {text}{#if accent}{' '}<span class="text-[var(--brand-text)]">{accent}</span>{/if}
 </h1>

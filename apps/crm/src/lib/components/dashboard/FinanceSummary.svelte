@@ -13,8 +13,10 @@
     data,
     detail,
     onSelect,
+    afterCosts=$bindable(false),
     view='original',
   }: {
+    afterCosts?:boolean;
     view?:LayoutId;
     report: Performance;
     data: DashboardPayload;
@@ -29,7 +31,6 @@
   const expensesShare = $derived(
     totals.profit > 0 ? (totals.expenses / totals.profit) * 100 : null,
   );
-  let afterCosts = $state(false);
   const margin = $derived(afterCosts ? totals.resultMargin : totals.margin);
   const before = $derived(afterCosts ? report.previous?.resultMargin : report.previous?.margin);
   const difference = $derived(
@@ -119,12 +120,12 @@
       </div>
     </dl>
   </article>
-  <article>
+  <article id="margem" tabindex="-1" aria-label="Margem · {report.label}">
     <header>
       <h3>Margem</h3>
       <InfoTip
         label="Margem das vendas"
-        text="As margens comparam o lucro ou o resultado com a faturação. A variação em pontos percentuais é relativa ao período anterior."
+        text="As margens comparam o lucro ou o resultado com a faturação. A variação só aparece para períodos fechados."
         note="Após despesas, o resultado por viatura distribui as despesas operacionais do período pelas viaturas vendidas."
       />
     </header>
@@ -132,7 +133,7 @@
       <strong class:loss={margin !== null && margin < 0}
         ><Amount value={margin == null ? '—' : pct.format(margin) + '%'} subtle /></strong
       >
-      {#if difference != null}<span
+      {#if difference != null && !report.partial}<span
           class:gain={difference > 0}
           class:loss={difference < 0}
           title={report.previousLabel}
@@ -179,6 +180,9 @@
 </div>
 
 <style>
+  #margem{scroll-margin-block:110px 128px}
+  .finances[data-design='cockpit'] #margem{scroll-margin-block-start:76px}
+  #margem:focus-visible{outline-offset:3px}
   .finances {
     --figure: clamp(23px, 2.1cqi, 35px);
     display: grid;
@@ -218,7 +222,9 @@
     letter-spacing: -0.02em;
   }
   strong {
-    font: 700 var(--figure)/1.22 var(--font-display);
+    font: 640 var(--figure)/1.22 var(--font-numeric);
+    white-space:nowrap;
+    font-variant-numeric:tabular-nums;
     letter-spacing: -0.02em;
     margin-top: 9px;
     overflow-wrap: anywhere;

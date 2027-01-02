@@ -7,6 +7,7 @@ export function activityHref(row: {
   entityId: string;
   entityAvailable?: boolean;
   relatedVehicleId?: string;
+  opportunityId?: string;
   semanticAction?: string;
 }): string | null {
   if (row.semanticAction === 'vehicle-campaign' && row.entityId === 'publicVehicleCampaigns')
@@ -15,6 +16,8 @@ export function activityHref(row: {
   if (row.semanticAction?.startsWith('dashboard-highlight-')) return crmPath('/dashboard');
   if (row.entityAvailable === false) return null;
   if (!row.entityId || row.type === 'VEHICLE_DELETED') return null;
+  if (row.type === 'CONTACT_REQUEST_RECEIVED' && row.entityType === 'contact' && row.opportunityId)
+    return crmPath('/oportunidades?id=' + encodeURIComponent(row.opportunityId));
   switch (row.entityType) {
     case 'vehicle':
       return crmPath(`/viaturas/${row.entityId}`);

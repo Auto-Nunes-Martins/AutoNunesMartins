@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ArrowUpRight, ArrowDown, ChevronDown } from 'lucide-svelte';
+  import { ArrowRight, ArrowDown, ChevronDown } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   import { formatInt,formatEUR } from '$lib/utils/format';
   import { bucketQuery, chartMoney, type Performance } from './performance';
@@ -74,8 +74,8 @@
                 <div><dt>Margem das vendas</dt><dd>{row.margin==null?'—':pct.format(row.margin)+'%'}</dd></div>
                 <div><dt>Resultado por viatura</dt><dd>{row.unitResult==null?'—':formatEUR(row.unitResult)}</dd></div>
               </dl>
-              <a href={crmPath('/vendas'+bucketQuery(row.key))}>Ver vendas <ArrowUpRight size={14}/></a>
-              <a href={crmPath('/financeiro'+bucketQuery(row.key))}>Ver despesas <ArrowUpRight size={14}/></a>
+              <a href={crmPath('/vendas'+bucketQuery(row.key))}>Ver vendas <ArrowRight size={14}/></a>
+              <a href={crmPath('/financeiro'+bucketQuery(row.key))}>Ver despesas <ArrowRight size={14}/></a>
             </div>
           </div>
         </div>
@@ -118,7 +118,7 @@
   .row strong.loss {color:var(--color-danger);}
   .row strong.loss::before {background:currentColor;}
   .totals {border-block:1px solid var(--color-border-strong);min-height:58px;font-size:clamp(13px,1.36cqi,20px);}
-  .totals strong:first-child {font:620 18px/1 var(--editorial);}
+  .totals strong:first-child {font:620 18px/1 var(--font-numeric);}
   .totals strong {font-weight:620;}
   .fold {display:grid;grid-template-rows:1fr;background:var(--color-bg-1);}
   .fold>div{overflow-wrap:anywhere;min-height:0;overflow:hidden;}

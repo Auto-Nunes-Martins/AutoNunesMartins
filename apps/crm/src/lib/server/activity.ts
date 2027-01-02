@@ -20,7 +20,7 @@ export interface ActivityListResult {
   pageCount: number;
 }
 
-export type EntityType = 'vehicle' | 'sale' | 'task' | 'customer' | 'expense';
+export type EntityType = 'vehicle' | 'sale' | 'task' | 'customer' | 'expense' | 'contact';
 
 export interface EntityScopePair {
   type: EntityType;

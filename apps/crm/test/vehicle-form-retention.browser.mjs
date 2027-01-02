@@ -45,11 +45,6 @@ before(async () => {
   <button type="button" onclick={() => initial = {...initial, brand: 'Recuperada', model: 'Rascunho', licensePlate: 'EF-56-GH'}}>Recuperar rascunho</button>
   <output id="payload">{payload}</output>`,
   );
-  await write('Icon.svelte', '<svg></svg>');
-  await write(
-    'icons.js',
-    "export {default as CalendarDays,default as ChevronLeft,default as ChevronRight, default as CarFront, default as Gauge, default as Fuel, default as Car, default as SprayCan, default as ClipboardList, default as Wallet, default as ChevronDown, default as Search} from './Icon.svelte';",
-  );
   await write(
     'client.js',
     `import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
@@ -75,12 +70,12 @@ before(async () => {
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
-        { find: 'lucide-svelte', replacement: path.join(directory, 'icons.js') },
         { find: 'svelte-sonner', replacement: path.join(directory, 'toast.js') },
         { find: '$lib', replacement: path.join(appRoot, 'src/lib') },
       ],
     },
-    server: { middlewareMode: true, fs: { allow: [path.resolve(appRoot, '../..')] } },
+    ssr: { noExternal: ['lucide-svelte'] },
+    server: { middlewareMode: true, fs: { allow: [path.resolve(appRoot, '../..'),path.resolve(appRoot,'../../node_modules')] } },
     optimizeDeps: { entries: ['client.js'] },
     logLevel: 'error',
   });

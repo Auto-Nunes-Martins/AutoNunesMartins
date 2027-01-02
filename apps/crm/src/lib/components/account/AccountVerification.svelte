@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { credentialViewport } from '$lib/account/credentialViewport';
   import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
   import { onDestroy, tick } from 'svelte';
   import { useClerkContext } from 'svelte-clerk';
@@ -6,6 +7,27 @@
   import { accountFailure, type Verification } from '$lib/account/profile';
   import { clearFormErrors, showFormErrors } from '$lib/forms/formFeedback';
   const ctx = useClerkContext();
+  const uid = $props.id();
+  let title: HTMLHeadingElement;
+  let input = $state<HTMLInputElement>();
+
+  async function focusStep(token: number, target: 'code' | 'method') {
+    await tick();
+    if (token !== request || !dialog?.open || busy) return;
+    const active = document.activeElement;
+    if (
+      active &&
+      ![document.body, dialog, title].includes(active as HTMLElement) &&
+      !active.closest('.account-factor-options')
+    )
+      return;
+    const next =
+      target === 'code'
+        ? input
+        : dialog.querySelector<HTMLButtonElement>('.account-factor-options button');
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
   let dialog: HTMLDialogElement;
   let form: HTMLFormElement;
   let resource = $state<Verification | null>(null);
@@ -49,7 +71,11 @@
       settle = resolve;
     });
     await tick();
+    if (current !== request || !dialog?.isConnected) return result;
+    clearFormErrors(form);
     dialog.showModal();
+    dialog.scrollTop = 0;
+    title.focus({ preventScroll: true });
     busy = true;
     notice = 'A preparar a confirmação de identidade…';
     try {
@@ -61,10 +87,11 @@
       if (response.status === 'complete') complete();
     } catch {
       if (current === request)
-        notice = 'Não foi possível iniciar a confirmação. Feche esta janela e tente novamente.';
+        notice = 'Não foi possível iniciar a confirmação. Fecha a janela e tenta de novo.';
     } finally {
       if (current === request) busy = false;
     }
+    if (current === request && resource) void focusStep(current, 'method');
     return result;
   }
   function complete() {
@@ -104,7 +131,7 @@
           });
       }
       if (current === request && ['email_code', 'phone_code'].includes(choice.strategy))
-        notice = 'Código enviado. Introduza-o abaixo.';
+        notice = 'Código enviado.';
     } catch (error) {
       if (current === request) {
         selected = '';
@@ -113,6 +140,8 @@
     } finally {
       if (current === request) busy = false;
     }
+    if (current === request && selected === index && choice.strategy !== 'passkey')
+      void focusStep(current, 'code');
   }
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -120,7 +149,7 @@
     clearFormErrors(form);
     if (!secret.trim() && factor.strategy !== 'passkey') {
       showFormErrors(form, {
-        issues: [{ path: ['verification'], message: 'Preencha a confirmação de identidade.' }],
+        issues: [{ path: ['verification'], message: 'Preenche a confirmação de identidade.' }],
       });
       return;
     }
@@ -128,7 +157,8 @@
     busy = true;
     try {
       let response: Verification;
-      if (factor.strategy === 'passkey' && !second) response = await ctx.session.verifyWithPasskey();
+      if (factor.strategy === 'passkey' && !second)
+        response = await ctx.session.verifyWithPasskey();
       else if (factor.strategy === 'password' && !second)
         response = await ctx.session.attemptFirstFactorVerification({
           strategy: 'password',
@@ -151,47 +181,92 @@
       if (response.status === 'complete') complete();
       else {
         selected = '';
-        notice = 'Confirme também o segundo fator da sua conta.';
+        notice = 'Falta o segundo fator de autenticação.';
       }
     } catch (error) {
       if (current === request) showFormErrors(form, accountFailure(error, 'verification'));
     } finally {
       if (current === request) busy = false;
     }
+    if (current === request && !selected && second) void focusStep(current, 'method');
   }
 </script>
 
-<dialog bind:this={dialog} class="account-verification" aria-labelledby="account-verify-title" oncancel={(e) => { e.preventDefault(); cancel(); }}>
+<dialog
+  use:credentialViewport
+  bind:this={dialog}
+  class="account-verification crm-dialog-motion crm-entry"
+  aria-labelledby={uid + '-verify-title'}
+  oncancel={(e) => {
+    e.preventDefault();
+    cancel();
+  }}
+>
   <form bind:this={form} onsubmit={submit} novalidate class="account-form">
     <span class="account-eyebrow">Segurança da conta</span>
-    <h2 id="account-verify-title">Confirme a sua identidade</h2>
-    <p>Esta alteração exige uma confirmação adicional. Os dados do formulário ficam guardados nesta página.</p>
+    <h2 id={uid + '-verify-title'} bind:this={title} tabindex="-1">Confirma a tua identidade</h2>
+    <p>
+      Esta alteração exige uma confirmação adicional. O formulário continua preenchido se
+      cancelares.
+    </p>
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if resource && resource.status !== 'complete'}
       <fieldset disabled={busy}>
-        <legend>{second ? 'Segundo fator' : 'Escolha como confirmar'}</legend>
+        <legend>{second ? 'Segundo fator' : 'Escolhe como confirmar'}</legend>
         <div class="account-factor-options">
           {#each factors as option, i}
             {#if supported(option.strategy)}
-              <button type="button" aria-pressed={selected === String(i)} onclick={() => choose(String(i))}>
-                {labels[option.strategy]} {'safeIdentifier' in option ? option.safeIdentifier : ''}
+              <button
+                type="button"
+                aria-pressed={selected === String(i)}
+                onclick={() => choose(String(i))}
+              >
+                <span>{labels[option.strategy]}</span>
+                {#if 'safeIdentifier' in option && option.safeIdentifier}<small
+                    >{option.safeIdentifier}</small
+                  >{/if}
               </button>
             {/if}
           {/each}
         </div>
-        {#if !factors.some(f => supported(f.strategy))}
-          <p>Esta conta exige um método que esta página ainda não suporta. Cancele e volte a iniciar sessão com o método da sua organização antes de repetir a alteração.</p>
+        {#if !factors.some((f) => supported(f.strategy))}
+          <p>
+            Esta conta exige um método que esta página ainda não suporta. Cancela e volta a iniciar
+            sessão com o método da tua organização antes de repetir a alteração.
+          </p>
         {/if}
         {#if factor && factor.strategy !== 'passkey'}
-          <label for="account-verification-secret">{factor.strategy === 'password' ? 'Palavra-passe atual' : 'Código de confirmação'}</label>
-          <input id="account-verification-secret" name="verification" type={factor.strategy === 'password' ? 'password' : 'text'} autocomplete={factor.strategy === 'password' ? 'current-password' : 'one-time-code'} bind:value={secret} />
-          {#if ['email_code', 'phone_code'].includes(factor.strategy)}<button class="account-text-action" type="button" onclick={() => choose(selected)}>Reenviar código</button>{/if}
+          <label for={uid + '-verify-field'}
+            >{factor.strategy === 'password'
+              ? 'Palavra-passe atual'
+              : 'Código de confirmação'}</label
+          >
+          <input
+            bind:this={input}
+            id={uid + '-verify-field'}
+            inputmode={['totp', 'phone_code', 'email_code'].includes(factor.strategy)
+              ? 'numeric'
+              : undefined}
+            name="verification"
+            type={factor.strategy === 'password' ? 'password' : 'text'}
+            autocomplete={factor.strategy === 'password' ? 'current-password' : 'one-time-code'}
+            bind:value={secret}
+          />
+          {#if ['email_code', 'phone_code'].includes(factor.strategy)}<button
+              class="account-text-action"
+              type="button"
+              onclick={() => choose(selected)}>Reenviar código</button
+            >{/if}
         {/if}
       </fieldset>
     {/if}
     <div class="account-actions">
-      <Button variant="outline" onclick={cancel}>Cancelar confirmação</Button>
-      <Button type="submit" loading={busy} disabled={!factor}>Confirmar identidade</Button>
+      <button type="button" class="cancel-check" onclick={cancel} aria-label="Cancelar confirmação"
+        >Cancelar</button
+      >
+      {#if factor}<Button type="submit" loading={busy}
+          ><span>Confirmar<span class="identity-term">&nbsp;identidade</span></span></Button
+        >{/if}
     </div>
   </form>
   <DialogDismiss ondismiss={cancel} />
@@ -199,14 +274,63 @@
 
 <style>
   .account-verification {
-    width: min(540px, calc(100vw - 32px));
-    max-height: calc(100dvh - 32px);
+    inset: var(--challenge-top, 0) 0 var(--challenge-bottom, 0);
+    margin: auto;
+    width: min(480px, calc(100vw - 24px));
+    max-width: none;
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+    max-height: calc(var(--challenge-height, 100dvh) - 24px);
     overflow: auto;
-    padding: 26px;
-    border: 1px solid var(--color-border-strong);
+    padding: clamp(18px, 4vw, 27px);
+    border: none;
     border-radius: var(--radius-card);
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-1);
     color: var(--color-text);
+  }
+  .account-verification :global(.dialog-dismiss) {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    inset: 5px 5px auto auto;
+  }
+  .account-actions {
+    justify-content: flex-end;
+  }
+  .cancel-check {
+    font: 650 14px/1.28 var(--font-sans);
+    border-radius: 24px;
+    padding-inline: 16px;
+    min-height: 44px;
+    background: var(--color-bg-2);
+    color: var(--color-text);
+  }
+  @media (hover: hover) {
+    .cancel-check:hover {
+      background: var(--color-bg-3);
+    }
+  }
+  .cancel-check:global([data-crm-press]) {
+    background: var(--color-interaction-active);
+  }
+  @media (max-width: 410px) {
+    .account-actions:has(:global([type='submit'])) {
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: 8px;
+    }
+    .account-actions :global(button) {
+      padding-inline: 7px;
+      min-width: 0;
+    }
+    .identity-term {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   .account-verification::backdrop {
     background: #0009;

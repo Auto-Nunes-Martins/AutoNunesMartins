@@ -37,10 +37,11 @@
   const initial = untrack(() => (customerId && customerId === preferredCustomerId ? origin : null));
   let options = $state<OpportunitySaleMatch[]>(initial ? [initial] : []);
   let selected = $state(initial?.id ?? '');
-  const chosenOrigin = $derived(
-    manualOrigin || (currentOrigin && (alreadyLinked || currentOrigin !== 'UNKNOWN') ? currentOrigin : ''),
-  );
   const selectedMatch = $derived(options.find((option) => option.id === selected));
+  const chosenOrigin = $derived(
+    manualOrigin ||
+      (currentOrigin && (alreadyLinked || currentOrigin !== 'UNKNOWN') ? currentOrigin : ''),
+  );
   const displayOrigin = $derived(
     chosenOrigin ||
       (selectedMatch?.websiteEnquiry
@@ -85,9 +86,9 @@
 
 <input type="hidden" name="opportunityId" value={selected} />
 <input type="hidden" name="origin" value={chosenOrigin} />
-<div class="sale-opportunity">
+<div class="sale-opportunity crm-entry">
   <div class="picker-row origin">
-    <span>{originLabel}</span>
+    <span class="caption">{originLabel}</span>
     <span class="origin-control" class:unknown={!displayOrigin || displayOrigin === 'UNKNOWN'}>
       {#key displayOrigin}<SaleOriginIcon value={displayOrigin} />{/key}
       <select
@@ -101,7 +102,7 @@
             >{saleOriginLabels[value]}{value === 'WEBSITE' &&
             !chosenOrigin &&
             selectedMatch?.websiteEnquiry
-              ? ' · pedido do site'
+              ? ' · pedido'
               : ''}</option
           >
         {/each}
@@ -109,32 +110,70 @@
       </select>
     </span>
   </div>
+  {#if selectedMatch?.manualOrigin}
+    <p class="source-hint">
+      <strong
+        >{selectedMatch.manualOrigin === 'PHONE'
+          ? 'Pedido por telefone'
+          : 'Pedido no stand'}</strong
+      >{#if !chosenOrigin || chosenOrigin === 'UNKNOWN'}
+        · Falta saber como conheceu o stand.{/if}
+    </p>
+  {/if}
   {#if customerId && !alreadyLinked}
     {#if options.length}
       <label class="picker-row">
-        <span>Oportunidade associada</span>
+        <span class="caption">Pedido associado</span>
         <select bind:value={selected} {disabled} data-error-field="opportunityId">
-          <option value="">Sem oportunidade associada</option>
+          <option value="">Sem pedido associado</option>
           {#each options as option (option.id)}
             <option value={option.id}>
-              {option.subject} · {option.stage.name} · {dates.format(new Date(option.lastActivity))}
+              {option.subject}{options.length > 1
+                ? ' · ' + option.stage.name + ' · ' + dates.format(new Date(option.lastActivity))
+                : ''}
             </option>
           {/each}
         </select>
+        {#if selectedMatch && options.length === 1}
+          <small class="stage"
+            >{selectedMatch.stage.name} · Última atividade a {dates.format(
+              new Date(selectedMatch.lastActivity),
+            )}</small
+          >
+        {/if}
       </label>
     {/if}
     {#if failed}
-      <p role="status">Não foi possível consultar as oportunidades.</p>
+      <p role="status">Não foi possível consultar os pedidos.</p>
     {:else if !loading && origin && !options.some(({ id }) => id === origin.id)}
       <p data-error-field={options.length ? undefined : 'opportunityId'} tabindex="-1">
-        A oportunidade de origem só pode ser ligada quando o email do pedido identifica um único
-        cliente para esta viatura.
+        {#if origin.manualOrigin}
+          Para ligar este pedido, escolha o cliente associado com o mesmo telefone e confirme a
+          viatura.
+        {:else}
+          O pedido de origem só pode ser ligado quando o email identifica um único cliente para esta
+          viatura.
+        {/if}
       </p>
     {/if}
   {/if}
 </div>
 
 <style>
+  .picker-row .caption {
+    font: var(--crm-field-label-font);
+    color: var(--color-text);
+  }
+  .stage {
+    font: 520 12px/1.45 var(--font-sans);
+    color: var(--color-text-muted);
+    grid-column: -2/-1;
+  }
+  .source-hint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: 500 13px/1.45 var(--font-sans);
+  }
   .sale-opportunity {
     display: grid;
     gap: 12px;
@@ -152,19 +191,28 @@
     align-items: center;
     min-width: 0;
   }
-  .origin-control.unknown { --crm-field-value-color: var(--color-text-muted); }
+  .origin-control.unknown {
+    --crm-field-value-color: var(--color-text-muted);
+  }
   .origin-control :global(.origin-icon) {
     position: absolute;
     left: 13px;
     z-index: 1;
     pointer-events: none;
   }
-  .origin-control select { padding-inline-start: 40px !important; }
+  .origin-control select {
+    padding-inline-start: 40px !important;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .origin-control :global(.origin-icon) { animation: origin-in 220ms var(--ease-brand); }
+    .origin-control :global(.origin-icon) {
+      animation: origin-in 220ms var(--ease-brand);
+    }
   }
   @keyframes origin-in {
-    from { opacity: 0; transform: translateY(3px); }
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
   }
   select {
     width: 100%;
@@ -175,6 +223,12 @@
     border-radius: var(--radius-btn);
     background-color: var(--color-bg-2);
     color: var(--color-text);
+  }
+  .picker-row select {
+    height: auto !important;
+    padding-block: 10px !important;
+    font: 560 14px/1.44 var(--font-sans);
+    min-height: 46px;
   }
   select:hover {
     border-color: var(--color-text-muted);

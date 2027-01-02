@@ -23,13 +23,15 @@ export const opportunitiesApi = {
     q = '',
     order = 'priority',
     owner = '',
+    preview = false,
   ) =>
     apiJson<OpportunityList>(
       event,
       `${path}?filter=${filter}&page=${page}` +
         (q ? '&q=' + encodeURIComponent(q) : '') +
         (order === 'recent' ? '&order=recent' : '') +
-        (owner ? '&owner=' + encodeURIComponent(owner) : ''),
+        (owner ? '&owner=' + encodeURIComponent(owner) : '') +
+        (preview ? '&preview=1' : ''),
     ),
   inbox: (event: Event, query: InboxQuery) =>
     apiJson<InboxPage>(

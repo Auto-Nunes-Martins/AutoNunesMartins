@@ -59,7 +59,7 @@ export const load: PageServerLoad = async (event) => {
   try {
     const [options, listing, inbox, selected, activity] = await Promise.all([
       opportunitiesApi.options(event),
-      !inMailbox ? opportunitiesApi.list(event, filter, page, q, order, owner) : null,
+      !inMailbox ? opportunitiesApi.list(event, filter, page, q, order, owner, !id) : null,
       inMailbox && inboxQuery.success ? opportunitiesApi.inbox(event, inboxQuery.data) : null,
       !inMailbox && id ? opportunitiesApi.get(event, id, history) : null,
       !inMailbox && id && logs

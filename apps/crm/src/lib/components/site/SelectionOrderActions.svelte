@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { ArrowUp, ArrowDown, Trash2 } from 'lucide-svelte';
+  import { tick } from 'svelte';
+  import { ArrowUp, ArrowDown, CircleMinus } from 'lucide-svelte';
+  import { focusUnit } from './catalogue';
   let {
     index,
     count,
@@ -17,83 +19,128 @@
     onmove: (direction: -1 | 1) => void;
     onremove: () => void;
   } = $props();
+  let tools: HTMLDivElement;
+  async function move(where: -1 | 1, control: HTMLButtonElement) {
+    const keyboard = control.matches(':focus-visible');
+    onmove(where);
+    if (!keyboard) return;
+    await tick();
+    const target = control.disabled
+      ? tools.querySelector<HTMLButtonElement>('.order:enabled')
+      : control;
+    focusUnit(target);
+  }
 </script>
 
-<div class="row-actions">
+<div class="row-actions" bind:this={tools}>
+  {#if count > 1}
+    <button
+      type="button"
+      class="order"
+      aria-label={`Subir ${kind} ${index + 1}`}
+      title="Subir"
+      disabled={disabled || index === 0}
+      onclick={(e) => move(-1, e.currentTarget)}
+    >
+      <ArrowUp size={18} aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      class="order"
+      aria-label={`Descer ${kind} ${index + 1}`}
+      title="Descer"
+      disabled={disabled || index === count - 1}
+      onclick={(e) => move(1, e.currentTarget)}
+    >
+      <ArrowDown size={18} aria-hidden="true" />
+    </button>
+  {/if}
   <button
     type="button"
-    class="crm-secondary"
-    aria-label={`Subir ${kind} ${index + 1}`}
-    title="Subir"
-    disabled={disabled || index === 0}
-    onclick={() => onmove(-1)}><ArrowUp size={16} aria-hidden="true" /></button
-  >
-  <button
-    type="button"
-    class="crm-secondary"
-    aria-label={`Descer ${kind} ${index + 1}`}
-    title="Descer"
-    disabled={disabled || index === count - 1}
-    onclick={() => onmove(1)}><ArrowDown size={16} aria-hidden="true" /></button
-  >
-  <button
-    type="button"
-    aria-label={removeLabel ?? `Remover ${kind} ${index + 1}`}
-    title={kind === 'destaque' ? 'Remover do carrossel' : 'Remover campanha'}
+    class="retire"
+    aria-label={removeLabel ?? `Retirar ${kind} ${index + 1}`}
+    title={kind === 'destaque' ? 'Retirar dos destaques' : 'Retirar das campanhas'}
     {disabled}
-    onclick={onremove}><Trash2 size={16} aria-hidden="true" /></button
+    onclick={onremove}
   >
+    <CircleMinus size={16} aria-hidden="true" /><span>Retirar</span>
+  </button>
 </div>
 
 <style>
   .row-actions {
     display: flex;
-    flex-shrink: 0;
-    gap: 2px;
-    margin-left: auto;
+    align-items: center;
+    flex: none;
+    gap: 1px;
   }
   button {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 34px;
-    padding: 0;
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
+    position: relative;
+    width: 44px;
+    height: 44px;
+    isolation: isolate;
+    color: var(--color-text);
+    border-radius: 50%;
+    scroll-margin-block: 110px 196px;
+  }
+  button::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    background: var(--color-bg-1);
+    border-radius: 50%;
     transition:
-      color 160ms ease,
-      background-color 160ms ease,
-      border-color 160ms ease;
+      background 0.16s ease,
+      transform 0.15s var(--ease-brand);
   }
   button:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
+    color: var(--color-text-muted);
+    opacity: 0.45;
   }
-  button:not(:disabled):hover {
-    color: var(--color-text);
-    border-color: var(--color-border-strong);
+  button:disabled::before {
+    background: none;
   }
-  @media (prefers-reduced-motion: reduce) {
-    button {
-      transition: none;
+  .retire {
+    color: var(--color-text-muted);
+    width: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 76px;
+    padding: 0 6px;
+    border-radius: 22px;
+    font: 610 13px/1.35 var(--font-sans);
+  }
+  .retire::before {
+    background: none;
+    border-radius: 22px;
+  }
+  @container curation (max-width:324px) {
+    .retire {
+      min-width: 68px;
+      font-size: 12px;
+      padding-inline: 3px;
+      gap: 4px;
     }
   }
-  @media (max-width: 767px) {
-    .row-actions button {
-      width: 44px;
-      height: 44px;
+  @media (hover: hover) {
+    button:enabled:hover::before {
+      background: var(--color-bg-3);
     }
-    .row-actions {
-      gap: 0;
+    .retire:enabled:hover {
+      color: var(--color-danger);
     }
   }
-  @media (prefers-reduced-motion: no-preference) {
-    button :global(svg) {
-      transition: scale 0.16s;
-    }
-    button:global([data-crm-press]) :global(svg) {
-      scale: 0.86;
-    }
+  button:enabled:global([data-crm-press])::before {
+    transform: scale(0.88);
+    background: var(--color-interaction-active);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: -2px;
   }
 </style>

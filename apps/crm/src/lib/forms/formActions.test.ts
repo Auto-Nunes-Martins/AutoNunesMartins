@@ -11,8 +11,7 @@ const fixtures = [
   ['lib/components/vehicle/VehicleDeleteDialog.svelte', 'busy'],
   ['routes/(app)/clientes/[id]/editar/+page.svelte', 'deleting'],
   ['routes/(app)/tarefas/[id]/editar/+page.svelte', 'deleting'],
-  ['routes/(app)/financeiro/+page.svelte', 'submitting', 'savingId', null],
-  ['routes/(app)/vendas/[id]/SaleFollowUp.svelte', 'busy'],
+  ['routes/(app)/financeiro/+page.svelte', 'deleting'],
   ['lib/components/vehicle/WebPublicationPanel.svelte', 'pending'],
   ['routes/(app)/viaturas/[id]/vender/+page.svelte', 'submitting'],
 ] as const;
@@ -56,7 +55,9 @@ describe('preference changes', () => {
         formElement: { isConnected: false },
       };
       const callback = runInNewContext(
-        ts.transpile(`const callback = ${handlers[0]}; callback`, { target: ts.ScriptTarget.ES2022 }),
+        ts.transpile(`const callback = ${handlers[0]}; callback`, {
+          target: ts.ScriptTarget.ES2022,
+        }),
         context,
       );
       const update = vi.fn();
@@ -65,10 +66,135 @@ describe('preference changes', () => {
       expect(context.saving).toBe(false);
       expect(context.saved).toBe(outcome === 'success');
       expect(context.draft).toBe(outcome === 'success' ? undefined : proposed);
-      if (type === 'success' || type === 'redirect') expect(update).toHaveBeenCalledWith({ reset: false });
+      if (type === 'success' || type === 'redirect')
+        expect(update).toHaveBeenCalledWith({ reset: false });
       else expect(update).not.toHaveBeenCalled();
       if (type === 'failure') expect(context.problem).toBe('Erro simulado');
       if (type === 'error' || outcome === 'stale') expect(context.problem).not.toBe('');
+    },
+  );
+});
+
+// Creation and editing share a dialog. A validation or transport failure keeps
+// the current form open. Only a confirmed result may clear the unsaved guard.
+describe.each([false, true])('expense editor, editing an existing expense: %s', (existing) => {
+  const handlers = callbacks('routes/(app)/financeiro/ExpenseEditor.svelte');
+  it('uses the same handler for add and update', () => expect(handlers).toHaveLength(1));
+  it.each(['success', 'redirect', 'failure', 'error', 'navigation'])(
+    'preserves the recovery path for %s',
+    async (outcome) => {
+      const context = {
+        formElement: {},
+        expense: existing ? { id: 'current' } : undefined,
+        pending: true,
+        failure: '',
+        toast: { success: vi.fn() },
+        markFormSaved: vi.fn(),
+        sheet: { close: vi.fn() },
+      };
+      const handler = runInNewContext(
+        ts.transpile('const callback=' + handlers[0] + ';callback', {
+          target: ts.ScriptTarget.ES2022,
+        }),
+        context,
+      );
+      const update = vi.fn(async () => {
+        expect(context.pending).toBe(true);
+        expect(context.markFormSaved).toHaveBeenCalledWith(context.formElement);
+        if (outcome === 'navigation') throw new Error('navigation');
+      });
+      const type = outcome === 'navigation' ? 'redirect' : outcome;
+      const run = handler({ result: { type, data: { error: 'Campos inválidos' } }, update });
+      if (outcome === 'navigation') await expect(run).rejects.toThrow('navigation');
+      else await run;
+      expect(context.pending).toBe(false);
+      if (type === 'failure' || type === 'error') {
+        expect(context.markFormSaved).not.toHaveBeenCalled();
+        expect(context.sheet.close).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+        expect(context.failure).toContain(
+          type === 'failure' ? 'Campos inválidos' : 'Sem confirmação',
+        );
+      } else {
+        expect(update).toHaveBeenCalledOnce();
+        if (type === 'success') {
+          expect(update).toHaveBeenCalledWith({ reset: false });
+          expect(context.sheet.close).toHaveBeenCalledOnce();
+          expect(context.toast.success).toHaveBeenCalledWith(
+            existing ? 'Despesa atualizada.' : 'Despesa adicionada.',
+          );
+        }
+      }
+    },
+  );
+});
+
+describe('delivery update', () => {
+  const handlers = callbacks('routes/(app)/vendas/[id]/SaleFollowUp.svelte');
+  it('has one delivery action', () => expect(handlers).toHaveLength(1));
+  it.each(['success', 'redirect', 'failure', 'server', 'error', 'navigation', 'detached'])(
+    'recognises %s without repeating the submission',
+    async (outcome) => {
+      const attempt = { type: 'delivery', status: 'SCHEDULED', date: '2027-01-03' };
+      const context = {
+        attempt,
+        formElement: { isConnected: outcome !== 'detached' },
+        busy: true,
+        problem: '',
+        checking: null,
+        editor: { querySelector: vi.fn() },
+        tick: vi.fn(),
+        focusSaleControl: vi.fn(),
+        confirm: vi.fn(),
+        verify: vi.fn(),
+      };
+      const handler = runInNewContext(
+        ts.transpile('const callback=' + handlers[0] + ';callback', {
+          target: ts.ScriptTarget.ES2022,
+        }),
+        context,
+      );
+      const update = vi.fn(async () => {
+        expect(context.busy).toBe(true);
+        if (outcome === 'navigation') throw new Error('navigation');
+      });
+      const type =
+        outcome === 'server'
+          ? 'failure'
+          : ['navigation', 'detached'].includes(outcome)
+            ? 'success'
+            : outcome;
+      await handler({
+        result: {
+          type,
+          status: outcome === 'server' ? 503 : 400,
+          data: { error: 'Data inválida' },
+        },
+        update,
+      });
+      if (outcome === 'detached') {
+        expect(update).not.toHaveBeenCalled();
+        expect(context.verify).not.toHaveBeenCalled();
+        expect(context.confirm).not.toHaveBeenCalled();
+        return;
+      }
+      expect(context.busy).toBe(false);
+      expect(update).toHaveBeenCalledTimes(type === 'success' || type === 'redirect' ? 1 : 0);
+      expect(context.confirm).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0);
+      if (outcome === 'success') {
+        expect(update).toHaveBeenCalledWith({ reset: false });
+        expect(context.confirm).toHaveBeenCalledWith(attempt);
+      }
+      if (outcome === 'failure') expect(context.problem).toBe('Data inválida');
+      if (outcome === 'navigation') {
+        expect(context.checking).toBe(attempt);
+        expect(context.problem).toContain('confirmar');
+      }
+      if (outcome === 'server' || outcome === 'error') {
+        expect(context.verify).toHaveBeenCalledOnce();
+        expect(context.verify).toHaveBeenCalledWith(attempt);
+      } else expect(context.verify).not.toHaveBeenCalled();
+      if (context.problem) expect(context.focusSaleControl).toHaveBeenCalledOnce();
     },
   );
 });
@@ -145,10 +271,7 @@ for (const [path, ...states] of fixtures) {
           if (path.includes('/vender/') && type === 'success') {
             expect(goto).toHaveBeenCalledWith('/viaturas/vehicle-id', { invalidateAll: true });
           } else expect(update).toHaveBeenCalledOnce();
-          if (state)
-            expect(context[state]).toBe(
-              state === 'savingId' ? null : false,
-            );
+          if (state) expect(context[state]).toBe(false);
           if (path.includes('WebPublicationPanel') && type === 'success') {
             expect(context.markFormSaved).toHaveBeenCalledOnce();
             expect(context.vehicleSavedFeedback).toHaveBeenCalledOnce();
@@ -158,12 +281,7 @@ for (const [path, ...states] of fixtures) {
             type === 'failure'
           )
             expect(context.showFormErrors).toHaveBeenCalledOnce();
-          if (path.endsWith('SaleFollowUp.svelte')) {
-            if (type === 'success') expect(context.change).toHaveBeenCalledWith(false);
-            else expect(context.change).not.toHaveBeenCalled();
-            expect(context.saved).toBe(type === 'success');
-            expect(context.problem).toBe(type === 'failure' ? 'Erro simulado' : '');
-          } else if (type === 'failure')
+          if (type === 'failure')
             expect(
               (context.toast as { error: ReturnType<typeof vi.fn> }).error,
             ).toHaveBeenCalledWith('Erro simulado');
@@ -173,26 +291,31 @@ for (const [path, ...states] of fixtures) {
         it.each([
           ['sale-id', '/vendas/sale-id#documentos'],
           [undefined, '/viaturas/vehicle-id'],
-        ])('opens the correct destination after a sale with pending documents (%s)', async (id, expected) => {
-          const goto = vi.fn();
-          const context = {
-            submitting: true,
-            documentWarning: 'Falta o registo.',
-            markFormSaved: vi.fn(),
-            formElement: {},
-            toast: { success: vi.fn() },
-            v: { id: 'vehicle-id' },
-            crmPath: (url: string) => url,
-            goto,
-          };
-          const callback = runInNewContext(
-            ts.transpile(`const callback = ${code}; callback`, { target: ts.ScriptTarget.ES2022 }),
-            context,
-          );
-          await callback({ result: { type: 'success', data: { id } } });
-          expect(goto).toHaveBeenCalledWith(expected, { invalidateAll: true });
-          expect(context.submitting).toBe(false);
-        });
+        ])(
+          'opens the correct destination after a sale with pending documents (%s)',
+          async (id, expected) => {
+            const goto = vi.fn();
+            const context = {
+              submitting: true,
+              documentWarning: 'Falta o registo.',
+              markFormSaved: vi.fn(),
+              formElement: {},
+              toast: { success: vi.fn() },
+              v: { id: 'vehicle-id' },
+              crmPath: (url: string) => url,
+              goto,
+            };
+            const callback = runInNewContext(
+              ts.transpile(`const callback = ${code}; callback`, {
+                target: ts.ScriptTarget.ES2022,
+              }),
+              context,
+            );
+            await callback({ result: { type: 'success', data: { id } } });
+            expect(goto).toHaveBeenCalledWith(expected, { invalidateAll: true });
+            expect(context.submitting).toBe(false);
+          },
+        );
       }
       if (state) {
         it(`callback ${index + 1} releases pending if updating throws`, async () => {
@@ -213,7 +336,7 @@ for (const [path, ...states] of fixtures) {
               update: vi.fn().mockRejectedValue(new Error('navigation')),
             }),
           ).rejects.toThrow('navigation');
-          expect(context[state]).toBe(state === 'savingId' ? null : false);
+          expect(context[state]).toBe(false);
         });
       }
     });
@@ -229,7 +352,15 @@ for (const file of [
     const markFormSaved = vi.fn();
     const callback = runInNewContext(
       ts.transpile('const callback = ' + callbacks('lib/components/' + file)[0] + '; callback'),
-      { formElement: {}, markFormSaved, onsaved: vi.fn(), onBusyChange: undefined, creating: false, submitting: true, tick: async () => {} },
+      {
+        formElement: { isConnected: true },
+        markFormSaved,
+        onsaved: vi.fn(),
+        onBusyChange: undefined,
+        creating: false,
+        submitting: true,
+        tick: async () => {},
+      },
     );
     const update = vi.fn(async () => {
       expect(markFormSaved).toHaveBeenCalledOnce();
@@ -244,12 +375,23 @@ it.each([
   { type: 'failure', status: 503, data: { outcomeUnknown: true } },
 ])('keeps new-vehicle transport failures on the form for verification ($type)', async (result) => {
   const context = {
-    formElement: {}, creating: true, submitting: true, uncertain: false,
-    creationAttempted: true, creationConflict: false, recoveryMessage: '',
-    tick: async () => {}, oncreationattempt: vi.fn(async () => {}),
+    formElement: {},
+    creating: true,
+    submitting: true,
+    uncertain: false,
+    creationAttempted: true,
+    creationConflict: false,
+    recoveryMessage: '',
+    tick: async () => {},
+    oncreationattempt: vi.fn(async () => {}),
   };
   const callback = runInNewContext(
-    ts.transpile('const callback = ' + callbacks('lib/components/vehicle/VehicleForm.svelte')[0] + '; callback'), context,
+    ts.transpile(
+      'const callback = ' +
+        callbacks('lib/components/vehicle/VehicleForm.svelte')[0] +
+        '; callback',
+    ),
+    context,
   );
   const update = vi.fn();
   await callback({ result, update });

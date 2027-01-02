@@ -1,33 +1,34 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { crmPath } from '$lib/paths';
-  import ListTitle from '$lib/components/common/ListTitle.svelte';
+  import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
   import '$lib/styles/administration.css';
   import type { LayoutProps } from './$types';
 
   let { children, data }: LayoutProps = $props();
   const tabs = $derived([
-    { href: crmPath('/definicoes'), label: 'Preferências e perfil' },
+    { href: crmPath('/definicoes'), label: 'Conta e preferências' },
     ...(data.currentUser?.role === 'ADMIN'
-      ? [{ href: crmPath('/definicoes/oportunidades'), label: 'Oportunidades' }]
+      ? [{ href: crmPath('/definicoes/oportunidades'), label: 'Pedidos' }]
       : []),
   ]);
 </script>
 
 <section class="settings-area admin-page">
   <header>
-    <div class="page-title"><ListTitle title="Definições" /></div>
+    <div class="page-title"><CollectionTitle title="Definições" /></div>
     {#if tabs.length > 1}
-      <nav aria-label="Secções de definições">
-    {#each tabs as tab (tab.href)}
-      <a
-        href={tab.href}
-        aria-current={page.url.pathname.replace(/\/$/, '') === tab.href ? 'page' : undefined}
-      >
-        {tab.label}
-      </a>
-    {/each}
-  </nav>
+      <nav class="crm-filter-line" use:selectionTrack aria-label="Secções de definições">
+        {#each tabs as tab (tab.href)}
+          <a
+            href={tab.href}
+            aria-current={page.url.pathname.replace(/\/$/, '') === tab.href ? 'page' : undefined}
+          >
+            {tab.label}
+          </a>
+        {/each}
+      </nav>
     {/if}
   </header>
   {@render children()}
@@ -36,48 +37,28 @@
 <style>
   .settings-area {
     container: personal / inline-size;
+    max-width: 1180px;
   }
   header {
-    display:flex;
-    align-items:center;
-    flex-wrap:wrap;
-    gap:4px clamp(36px,4vw,70px);
-    border-bottom:1px solid var(--color-border);
-    margin-bottom:22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
   }
-  .page-title {margin-bottom:16px}
-  nav {display:flex;flex-wrap:wrap;
-    align-self:stretch;
-    margin:0;
-    border:0;
-    gap:clamp(22px,2.4vw,40px);
+  nav {
+    border-bottom: 1px solid var(--color-border);
   }
-  nav a {
-    display:inline-flex;align-items:center;min-height:44px;color:var(--color-text-muted);
-    padding:0 0 15px;
-    border:0;
-    position:relative;
-    font:600 14px/1.35 var(--font-sans);
-    letter-spacing:-.01em;
-    transition:color 145ms var(--ease-brand);
-  }
-  nav a[aria-current],nav a:focus-visible {color:var(--color-text);}
-  @media (hover:hover) and (pointer:fine) { nav a:hover {color:var(--color-text)} }
-  nav a[aria-current]::after {
-    content:'';
-    position:absolute;
-    inset:auto 0 -1px;
-    height:2px;
-    background:var(--color-red);
-  }
-  @media(max-width:767px){
-    header{ margin-bottom:16px; }
-    header:not(:has(nav)){ border:0; }
-    nav {gap:clamp(12px,5vw,25px)}
-    nav a{padding:0;min-height:50px;font-size:clamp(13px,3.8vw,14px)}
-  }
-  @container personal (max-width:570px) {
-    nav a {padding:0}
-    .page-title{margin-bottom:0}
+  @container personal (max-width:600px) {
+    nav {
+      width: 100%;
+      justify-content: start;
+      gap: 26px;
+    }
+    header {
+      gap: 4px;
+      margin-bottom: 17px;
+    }
   }
 </style>

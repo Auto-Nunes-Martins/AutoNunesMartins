@@ -1,9 +1,14 @@
 <script lang="ts">
   import '../app.css';
+  import { brand } from '$lib/brand/config';
+  import { palette, themeSheet } from '$lib/brand/palette';
+  const themeCSS = themeSheet(brand);
+
   import NavigationProgress from '../../../../shared/ui/NavigationProgress.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { theme } from '$lib/stores/theme';
+  import { ptPT } from '$lib/account/ptPT';
   import { ClerkProvider } from 'svelte-clerk';
   import SessionRecovery from '$lib/components/shell/SessionRecovery.svelte';
   import { Toaster } from 'svelte-sonner';
@@ -22,10 +27,15 @@
   });
 </script>
 
+<svelte:head>
+  <!-- All values in this sheet are validated hex colours or code constants. -->
+  <svelte:element this={'style'} id="brand-colours">{themeCSS}</svelte:element>
+  <meta name="theme-color" content={palette(brand, $theme)['--color-bg-0']} />
+</svelte:head>
 {#if $page.route.id === '/privacidade'}
   {@render children?.()}
 {:else}
-  <ClerkProvider>
+  <ClerkProvider localization={ptPT}>
     <NavigationProgress />
     <SessionRecovery />
     {@render children?.()}
@@ -45,6 +55,14 @@
 </div>
 
 <style>
+  /* NavigationProgress is shared with the public site. These overrides
+     apply only while the CRM root layout is mounted. */
+  :global(html[data-theme] .navigation-progress) {
+    background: color-mix(in srgb, var(--action-edge) 16%, transparent);
+  }
+  :global(html[data-theme] .navigation-progress > span) {
+    background: var(--action-edge);
+  }
   .crm-toasts :global([data-sonner-toast]) {
     transition:
       transform 240ms var(--ease-brand),
@@ -107,8 +125,13 @@
     box-shadow: none !important;
   }
   @media (max-width: 767px) {
-    :global(body:has(.bottom-nav) [data-sonner-toaster][data-y-position='bottom']) {
-      bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+    :global(
+      html:not([data-keyboard])
+        body:has(.bottom-nav)
+        [data-sonner-toaster][data-y-position='bottom']
+    ) {
+      /* Island = 50px controls, 10px padding and 10px inset. Keep the receipt clear. */
+      bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
     }
   }
   /* Wider toast with room to breathe; clamped to viewport so it never

@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ArrowRight,
     ArrowUpRight,
     Check,
     ChevronDown,
@@ -9,6 +10,7 @@
     UserRoundCheck,
     UserRoundPlus,
   } from 'lucide-svelte';
+  import { revealFeedback } from '$lib/forms/revealFeedback';
   import { tick } from 'svelte';
   import { crmPath } from '$lib/paths';
   import { enhance } from '$lib/auth/enhance';
@@ -25,6 +27,7 @@
     form,
     requestPhone,
     edited = $bindable(false),
+    completeBuyer = false,
   }: {
     item: OpportunityDetail;
     pending: (action: string) => SubmitFunction;
@@ -32,6 +35,7 @@
     form: ActionData;
     requestPhone?: () => void;
     edited?: boolean;
+    completeBuyer?: boolean;
   } = $props();
 
   const active = $derived(item.state === 'OPEN');
@@ -55,7 +59,11 @@
   let errorNote = $state<HTMLParagraphElement>();
   let selected = $state('');
   let applied = $state.raw<ActionData>();
-  const initialName = $derived(item.buyerName === item.buyerEmail ? '' : item.buyerName);
+  const initialName = $derived(
+    item.buyerName === item.buyerEmail || item.buyerName === item.contactPhone
+      ? ''
+      : item.buyerName,
+  );
   let changes = $state<{ name?: string; phone?: string; nif?: string }>({});
 
   function change(field: 'name' | 'phone' | 'nif', value: string) {
@@ -80,6 +88,26 @@
     }
   });
 
+  async function prepareSale() {
+    panel = 'client';
+    affirm = false;
+    await tick();
+    const area = document.getElementById('buyer-details');
+    const field = area?.querySelector<HTMLInputElement>(
+      candidates.length
+        ? 'input:checked,input[type=radio]'
+        : (changes.name ?? initialName)
+          ? 'input[name=nif]'
+          : 'input[name=name]',
+    );
+    const target = field ?? toggle;
+    if (target)
+      await revealFeedback(
+        target,
+        area?.querySelector<HTMLButtonElement>('button[type=submit]') ?? target,
+      );
+  }
+
   function expand(name: 'client' | 'past') {
     affirm = false;
     panel = panel === name ? null : name;
@@ -100,26 +128,34 @@
   <input type="hidden" name="revision" value={item.revision} />
 {/snippet}
 
-{#if (active && item.buyerEmail) || customer || previous.length}
+{#if (active && (item.buyerEmail || item.contactPhone)) || customer || previous.length}
   <section class="customer" aria-label="Cliente e pedidos anteriores">
     <div class="summary">
-      {#if (active && item.buyerEmail) || customer}
+      {#if (active && (item.buyerEmail || item.contactPhone)) || customer}
         <button
           type="button"
           class="trigger"
           bind:this={toggle}
           aria-expanded={panel === 'client'}
           aria-controls="buyer-details"
-          onclick={() => expand('client')}
+          class:completeBuyer
+          onclick={() =>
+            completeBuyer && panel !== 'client' ? void prepareSale() : expand('client')}
         >
           {#if linked || candidates.length}<UserRoundCheck size={16} aria-hidden="true" />
           {:else}<UserRoundPlus size={16} aria-hidden="true" />{/if}
           <span
             >{linked
-              ? 'Cliente associado'
-              : candidates.length
-                ? 'Associar cliente'
-                : 'Criar cliente'}</span
+              ? completeBuyer
+                ? 'Rever cliente para vender'
+                : 'Cliente associado'
+              : completeBuyer
+                ? candidates.length
+                  ? 'Associar cliente para vender'
+                  : 'Completar cliente para vender'
+                : candidates.length
+                  ? 'Associar cliente'
+                  : 'Criar cliente'}</span
           >
           <ChevronDown class="indicator" size={14} aria-hidden="true" />
         </button>
@@ -144,7 +180,7 @@
           <div class="links">
             <a href={crmPath('/clientes/' + customer.id)}>
               <strong>{customer.name}</strong>
-              <ArrowUpRight size={14} />
+              <ArrowRight size={14} />
             </a>
             <a href={'tel:' + customer.phone}><Phone size={15} />{customer.phone}</a>
           </div>
@@ -179,7 +215,9 @@
           <form method="POST" use:enhance={pending('customer')} aria-busy={saving === 'customer'}>
             {@render fields('customer')}
             <fieldset disabled={!!saving}>
-              <legend>Confirme a ficha que usa este email</legend>
+              <legend
+                >Confirme a ficha que usa este {item.contactPhone ? 'telefone' : 'email'}</legend
+              >
               {#each candidates as candidate (candidate.id)}
                 <div class="match">
                   <label>
@@ -213,7 +251,7 @@
               <Button variant="ghost" disabled={!!saving} onclick={cancel}>Cancelar</Button>
             </div>
           </form>
-        {:else if active && item.buyerEmail}
+        {:else if active && (item.buyerEmail || item.contactPhone)}
           <form
             method="POST"
             use:enhance={pending('create-customer')}
@@ -221,7 +259,8 @@
           >
             {@render fields('create-customer')}
             <p>
-              A ficha ficará associada a este pedido e ao email <strong>{item.buyerEmail}</strong>.
+              A ficha ficará associada a este pedido e ao {item.contactPhone ? 'telefone' : 'email'}
+              <strong>{item.contactPhone ?? item.buyerEmail}</strong>.
             </p>
             <div class="inputs">
               <label
@@ -245,8 +284,8 @@
                   autocomplete="off"
                   maxlength="40"
                   required
-                  readonly={!!saving}
-                  value={changes.phone ?? inputs?.phone ?? ''}
+                  value={changes.phone ?? inputs?.phone ?? item.contactPhone ?? ''}
+                  readonly={!!saving || !!item.contactPhone}
                   oninput={(event) => change('phone', event.currentTarget.value)}
                 />
               </label>
@@ -300,7 +339,7 @@
                   {entry.state === 'OPEN'
                     ? 'Em aberto'
                     : entry.state === 'LOST'
-                      ? 'Perdida'
+                      ? 'Perdido'
                       : entry.state === 'WON'
                         ? 'Venda registada'
                         : 'Venda sem efeito'}</span
@@ -308,7 +347,7 @@
                 <time datetime={entry.lastActivity}
                   >{dates.format(new Date(entry.lastActivity))}</time
                 >
-                <ArrowUpRight size={14} />
+                <ArrowRight size={14} />
               </a>
             </li>
           {/each}
@@ -329,6 +368,40 @@
 {/if}
 
 <style>
+  .customer button.trigger.completeBuyer {
+    background: var(--color-text);
+    color: var(--color-bg-1);
+    padding: 10px 15px;
+    border-radius: 22px;
+    gap: 8px;
+    line-height: 1.35;
+    margin-block: 8px;
+    font-weight: 670;
+    text-align: left;
+    min-height: 44px;
+  }
+  .customer button.trigger.completeBuyer[aria-expanded='true'] {
+    background: var(--color-bg-3);
+    color: var(--color-text);
+  }
+  .customer button.trigger.completeBuyer:global([data-crm-press]) :global(svg:first-child) {
+    scale: 0.86;
+  }
+  .customer button.trigger.completeBuyer :global(svg) {
+    color: inherit;
+    flex: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .customer button.trigger.completeBuyer:hover {
+      text-decoration: none;
+      background: var(--action);
+      color: var(--action-ink);
+    }
+  }
+  .customer button.trigger.completeBuyer:global([data-crm-press]) {
+    background: var(--action-pressed);
+    color: var(--action-ink);
+  }
   .customer {
     margin-block: 0 4px;
     font-size: 14px;
@@ -361,7 +434,7 @@
     font-size: 13px;
     border-radius: var(--radius-btn);
   }
-  .trigger[aria-expanded='true'],
+  .trigger:not(.completeBuyer)[aria-expanded='true'],
   .text-action,
   strong {
     color: var(--color-text);

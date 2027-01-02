@@ -7,6 +7,7 @@ export interface PageReturn {
 
 const pages = new Map<string, PageReturn>([
   ['/viaturas/nova', { href: '/viaturas', label: 'Viaturas', title: 'Nova viatura' }],
+  ['/oportunidades/novo', { href: '/oportunidades', label: 'Pedidos', title: 'Novo pedido' }],
   ['/clientes/novo', { href: '/clientes', label: 'Clientes', title: 'Novo cliente' }],
   ['/tarefas/nova', { href: '/tarefas', label: 'Tarefas', title: 'Nova tarefa' }],
   ['/vendas/anuladas', { href: '/vendas', label: 'Vendas', title: 'Vendas anuladas' }],
@@ -18,10 +19,7 @@ const pages = new Map<string, PageReturn>([
     '/equipa/permissoes',
     { href: '/equipa', label: 'Equipa e acessos', compact: 'Equipa', title: 'Permissões' },
   ],
-  [
-    '/definicoes/oportunidades',
-    { href: '/oportunidades', label: 'Oportunidades', compact: 'Voltar', title: 'Definições' },
-  ],
+  ['/definicoes/oportunidades', { href: '/oportunidades', label: 'Pedidos', title: 'Definições' }],
 ]);
 
 /** Section roots and the public-site tabs are peers. Only nested pages get a return link. */
@@ -46,7 +44,7 @@ export function contextualParent(path: string): PageReturn | null {
             ? 'Completar ficha'
             : null;
     if (title)
-      return { href: `/viaturas/${id}`, label: 'Ficha da viatura', compact: 'Ficha', title };
+      return { href: `/viaturas/${id}`, label: 'Ficha da viatura', compact: 'Viatura', title };
   }
   if (section === 'clientes') {
     if (!action) return { href: '/clientes', label: 'Clientes', title: 'Ficha do cliente' };
@@ -54,7 +52,7 @@ export function contextualParent(path: string): PageReturn | null {
       return {
         href: `/clientes/${id}`,
         label: 'Ficha do cliente',
-        compact: 'Ficha',
+        compact: 'Cliente',
         title: 'Editar cliente',
       };
   }
@@ -85,7 +83,31 @@ const returnLabels: Record<string, string> = {
   '/definicoes': 'Definições',
 };
 export function recordTarget(path: string, search: string) {
-  if (path === '/oportunidades' && new URLSearchParams(search).get('id'))
+  const params = new URLSearchParams(search);
+  if (path === '/oportunidades/novo') {
+    for (const key of ['cliente', 'viatura']) {
+      const id = params.get(key);
+      if (id && /^[a-z\d_-]{1,128}$/i.test(id))
+        return {
+          href: '/' + key + 's/' + encodeURIComponent(id),
+          label: key === 'cliente' ? 'Cliente' : 'Viatura',
+          title: 'Novo pedido',
+        };
+    }
+  }
+  const request = params.get('oportunidade');
+  if (
+    /^\/viaturas\/[a-z\d_-]+\/vender\/?$/i.test(path) &&
+    request &&
+    /^[a-z\d_-]{1,128}$/i.test(request)
+  ) {
+    return {
+      href: '/oportunidades?id=' + encodeURIComponent(request),
+      label: 'Pedido',
+      title: 'Registar venda',
+    };
+  }
+  if (path === '/oportunidades' && params.get('id'))
     return { href: '/oportunidades', label: 'Pedidos', title: 'Pedido' };
   return contextualParent(path);
 }
@@ -98,7 +120,9 @@ export function returnStep(
   link?: string,
 ): ReturnStep | undefined {
   const label =
-    returnLabels[path] ??
+    (path === '/oportunidades' && new URLSearchParams(query).get('id')
+      ? 'Pedido'
+      : returnLabels[path]) ??
     (/^\/(viaturas|clientes|vendas)\/[^/]+$/.test(path) && !pages.has(path)
       ? contextualParent(path)?.title
       : undefined);

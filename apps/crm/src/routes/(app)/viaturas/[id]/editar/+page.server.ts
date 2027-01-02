@@ -9,7 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   try {
     const [vehicle, signedPhotos] = await Promise.all([
-      vehiclesApi.get(event, event.params.id),
+      vehiclesApi.get(event, event.params.id, true),
       vehiclesApi
         .signedPhotos(event, event.params.id)
         .then((result) => result.photos)

@@ -36,9 +36,8 @@ test(
         `
         @import '../../src/app.css';
         @source '../../src';
-        :root { --sidebar-w: 240px; --sidebar-w-collapsed: 68px; --sidebar-w-mobile: 280px; --sidebar-duration: 220ms; --drawer-duration: 260ms; }
-        #fixture-main { margin-left: var(--sidebar-w); padding-inline: 24px; }
-        #crm-drawer-trigger { display: none; }
+        #fixture-main { padding-inline: 24px; }
+    #crm-drawer-trigger { min-height: 44px; }
         @media (max-width:767px) {
           #fixture-main { margin-left: 0; padding-inline: 16px; }
           #crm-drawer-trigger { display: block; min-height: 44px; }
@@ -46,7 +45,7 @@ test(
       ),
       put(
         'client.js',
-        "import './fixture.css';import {mount} from 'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});",
+        "import './fixture.css';import '../../test/fixtures/brand.ts';import {mount} from 'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});",
       ),
       put(
         'stubs.js',
@@ -335,7 +334,7 @@ test(
             await page.waitForURL((url) => url.searchParams.get('filtro') === value);
           };
           await queue
-            .getByRole('link', { name: width < 768 ? 'Meus' : 'A meu cargo', exact: true })
+            .getByRole('link', { name: width < 1280 ? 'Meus' : 'A meu cargo', exact: true })
             .click();
           await expect(queue.getByText('Rui de Teste')).toBeVisible();
           await expect(queue.getByText('Inês Fictícia')).toHaveCount(0);
@@ -350,7 +349,19 @@ test(
           const layoutWidth = await queue.evaluate(
             (element) => element.getBoundingClientRect().width,
           );
-          if (width === 1920) assert.equal(layoutWidth, 1330);
+          if (width >= 1120) {
+            const preview = page.locator('.reader.preview');
+            await expect(preview).toBeVisible();
+            const q = await queue.boundingBox();
+            const pane = await preview.boundingBox();
+            assert.ok(layoutWidth >= 335 && layoutWidth <= 439);
+            assert.ok(pane.width >= layoutWidth && q.x + layoutWidth <= pane.x);
+            assert.ok(pane.x + pane.width <= width);
+            assert.equal(
+              await page.evaluate(() => new URL(location.href).searchParams.has('id')),
+              false,
+            );
+          }
           if (captures && (width === 390 || width === 1920))
             await page.screenshot({
               path: path.join(
@@ -426,6 +437,16 @@ test(
           await expect(taskDialog.locator('[name=assigneeId]')).toHaveValue('bruno');
           await taskTitle.fill('Cancelar este rascunho');
           await page.keyboard.press('Escape');
+          const discardTask = page.getByRole('dialog', {
+            name: 'Descartar as alterações desta tarefa?',
+          });
+          await expect(
+            discardTask.getByRole('button', { name: 'Continuar a editar' }),
+          ).toBeFocused();
+          await page.keyboard.press('Escape');
+          await expect(taskTitle).toHaveValue('Cancelar este rascunho');
+          await page.keyboard.press('Escape');
+          await discardTask.getByRole('button', { name: 'Descartar', exact: true }).click();
           await expect(taskDialog).toHaveCount(0);
           await expect(createTask).toBeFocused();
           assert.equal(await page.evaluate(() => window.saved.action), 'owner');
@@ -435,10 +456,11 @@ test(
           await createTask.click();
           await expect(taskTitle).toHaveValue('Seguimento · BMW Série 1');
           await taskTitle.fill('Confirmar visita');
+          await taskDialog.getByRole('button', { name: 'Descrição, lembrete e repetição' }).click();
           await taskDialog.getByRole('textbox', { name: 'Descrição' }).fill('Verificar horário.');
           await taskDialog.locator('[name=assigneeId]').selectOption('');
           await taskDialog.locator('[name=priority]').selectOption('HIGH');
-          await taskDialog.getByText('Agendamento e lembretes', { exact: true }).click();
+          await expect(taskDialog.getByRole('group', { name: 'Marcar prazo' })).toBeVisible();
           const due = taskDialog.locator('[name=dueDate]');
           await due.focus();
           await page.keyboard.press('Alt+ArrowDown');
@@ -483,7 +505,7 @@ test(
           await expect(conversation.getByRole('link', { name: 'Abrir tarefa' })).toBeFocused();
           await expect(createTask).toHaveCount(0);
           await expect(page).toHaveURL(/id=fixture-a/);
-          await page.getByRole('link', { name: 'Responder', exact: true }).click();
+          await conversation.getByRole('link', { name: 'Responder', exact: true }).click();
           await expect(page.getByLabel('Assunto', { exact: true })).toHaveValue(
             'Re: Disponibilidade para visita',
           );
@@ -554,13 +576,13 @@ test(
           await expect(
             page
               .getByRole('navigation', { name: 'Secções de definições' })
-              .getByRole('link', { name: 'Oportunidades' }),
+              .getByRole('link', { name: 'Pedidos' }),
           ).toHaveAttribute('aria-current', 'page');
           await expect(page.getByRole('checkbox', { name: 'Em pausa' }).last()).toBeChecked();
           await page.getByRole('button', { name: 'Adicionar etapa' }).click();
           await page.getByLabel('Nome da etapa 4').fill('Visita marcada');
           await page.getByRole('button', { name: 'Subir etapa 4' }).click();
-          await page.getByRole('button', { name: 'Guardar definições' }).click();
+          await page.getByRole('button', { name: /^Guardar(?: definições)?$/ }).click();
           assert.deepEqual(await page.evaluate(() => window.savedStages), [
             'Novo pedido',
             'Em contacto',
@@ -569,7 +591,7 @@ test(
           ]);
           await expect(page.getByRole('status')).toHaveText('Definições guardadas.');
           await page.goto(server.resolvedUrls.local[0] + 'crm/definicoes/oportunidades?falha');
-          const submitRouting = page.getByRole('button', { name: 'Guardar definições' });
+          const submitRouting = page.getByRole('button', { name: /^Guardar(?: definições)?$/ });
           await expect(submitRouting).toBeDisabled();
           await page.getByLabel('Nome da etapa 1').fill('Novo contacto');
           await submitRouting.click();
@@ -581,7 +603,7 @@ test(
             page.getByRole('alert').getByRole('link', { name: 'Recarregar' }),
           ).toBeVisible();
           await page.goto(origin);
-          if (width < 768) await page.getByRole('button', { name: 'Abrir navegação' }).click();
+          await page.getByRole('button', { name: 'Abrir navegação' }).click();
           await page
             .locator('.sidebar')
             .getByRole('link', { name: /^Definições de / })
@@ -589,7 +611,7 @@ test(
           await expect(page.getByRole('heading', { name: 'Preferências e perfil' })).toBeVisible();
           await page
             .getByRole('navigation', { name: 'Secções de definições' })
-            .getByRole('link', { name: 'Oportunidades' })
+            .getByRole('link', { name: 'Pedidos' })
             .click();
           await expect(
             page.getByRole('heading', { name: 'Atribuição de novos pedidos' }),
@@ -634,10 +656,16 @@ test(
           const rowStyle = (row) =>
             row.evaluate((node) => {
               const css = getComputedStyle(node);
+              const edge = getComputedStyle(node, '::before');
+              const layer = getComputedStyle(node, '::after');
               return {
                 color: css.backgroundColor,
+                overlay: layer.backgroundColor,
                 radius: parseFloat(css.borderRadius),
-                marker: css.boxShadow,
+                marker:
+                  edge.width === '4px' &&
+                  parseFloat(edge.height) >= 44 &&
+                  edge.backgroundColor !== 'rgba(0, 0, 0, 0)',
                 height: node.getBoundingClientRect().height,
               };
             });
@@ -645,8 +673,11 @@ test(
           await nextRow.hover();
           assert.ok(normalRow.height >= 44);
           assert.equal((await rowStyle(nextRow)).height, normalRow.height);
-          assert.notEqual((await rowStyle(currentRow)).marker, normalRow.marker);
-          assert.notEqual((await rowStyle(nextRow)).color, normalRow.color);
+          assert.equal((await rowStyle(currentRow)).marker, true);
+          assert.equal(normalRow.marker, false);
+          await expect
+            .poll(async () => (await rowStyle(nextRow)).overlay)
+            .not.toEqual(normalRow.overlay);
           assert.equal((await rowStyle(nextRow)).radius, normalRow.radius);
           assert.equal((await rowStyle(currentRow)).radius, normalRow.radius);
           assert.notEqual((await rowStyle(currentRow)).color, normalRow.color);
@@ -951,7 +982,7 @@ test(
           await page.goto(origin + '?id=fixture-a');
           await page.getByRole('link', { name: 'Registar venda' }).click();
           await expect(page).toHaveURL(/vender\?oportunidade=fixture-a/);
-          const picker = page.getByRole('combobox', { name: 'Oportunidade associada' });
+          const picker = page.getByRole('combobox', { name: 'Pedido associado' });
           await expect(picker.locator('option')).toHaveCount(3);
           await expect(picker).toHaveValue('fixture-a');
           await page.getByRole('button', { name: 'Registar venda', exact: true }).click();
@@ -969,9 +1000,7 @@ test(
           await expect(picker).toHaveCount(0);
           await page.getByRole('button', { name: 'Trocar', exact: true }).click();
           await page.getByRole('button', { name: /Cliente Pesquisa Indisponível/ }).click();
-          await expect(
-            page.getByText('Não foi possível consultar as oportunidades.'),
-          ).toBeVisible();
+          await expect(page.getByText('Não foi possível consultar os pedidos.')).toBeVisible();
           await page.getByRole('button', { name: 'Trocar', exact: true }).click();
           await page.getByRole('button', { name: /Inês Fictícia/ }).click();
           await expect(picker.locator('option')).toHaveCount(3);
@@ -1216,21 +1245,26 @@ test(
               assert.deepEqual(await resting(), before, name);
             }
           } else {
-            // The full queue scrolls with the document, avoiding nested scrolling.
-            // When reading a record its companion rail still scrolls independently.
-            assert.equal(initial.overflow, 'visible');
-            assert.ok(initial.height > height);
-            assert.equal(initial.height, initial.scrollHeight);
+            // Both the preview and an opened record have a dedicated rail. The
+            // keyboard should scroll that rail without losing the reading pane.
+            assert.equal(initial.overflow, 'auto');
+            assert.ok(initial.scrollHeight > height && initial.scrollHeight > initial.height);
+            assert.ok(initial.height >= 210 && initial.height <= height - 200);
             await pane.getByRole('link', { name: /Inês Fictícia/ }).focus();
+            const positions = () =>
+              page.evaluate(() => [window.scrollY, document.querySelector('.reader')?.scrollTop]);
+            const beforeScroll = await positions();
             await page.keyboard.press('PageDown');
-            await expect.poll(async () => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-            assert.equal((await metrics()).top, 0);
-            await page.keyboard.press('Control+Home');
-            await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
+            await expect.poll(async () => (await metrics()).top).toBeGreaterThan(0);
+            assert.deepEqual(await positions(), beforeScroll);
+            await page.keyboard.press('Home');
+            await expect.poll(async () => (await metrics()).top).toBe(0);
             await expect(
               page.getByRole('navigation', { name: 'Filtrar oportunidades' }),
             ).toBeInViewport();
-            await expect(page.getByText('25 oportunidades')).toBeInViewport();
+            const total = page.locator('.queue .collection-title .amount');
+            await expect(total).toBeInViewport();
+            await expect(total).toHaveText('25');
             if (height === 900) {
               await page.goto(origin + '?cheia&paginada');
               const pagination = page.getByRole('navigation', { name: 'Páginas de oportunidades' });

@@ -19,15 +19,15 @@
       }
       await refreshCrmSession();
       if (hasUnsavedForms()) {
-        message = 'A sessão foi validada. Guarde ou termine a edição antes de atualizar os dados.';
+        message = 'Sessão validada. Guarda ou termina a edição antes de atualizar os dados.';
         return;
       }
       await invalidateAll();
     } catch {
       message =
         status === 401
-          ? 'Ainda não foi possível validar a sessão. Pode entrar noutra janela e tentar novamente aqui.'
-          : 'Ainda não foi possível atualizar esta página. Verifique a ligação e tente novamente.';
+          ? 'Ainda não foi possível validar a sessão. É possível entrar noutra janela e tentar novamente aqui.'
+          : 'Ainda não foi possível atualizar esta página. Verifica a ligação e tenta novamente.';
     } finally {
       pending = false;
     }
@@ -63,7 +63,7 @@
     flex-wrap: wrap;
   }
   a {
-    min-height: 40px;
+    min-height: 44px;
     display: inline-flex;
     align-items: center;
     padding: 8px 12px;

@@ -1,12 +1,35 @@
 import { error, fail } from '@sveltejs/kit';
 import { configurableRoles, type RoleAccess } from '@anm/types';
-import { apiJson, ApiError } from '$lib/server/api';
+import { apiJson, ApiError, rethrowAuthError } from '$lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
 type Policy = { role: string; label: string; revision: string | null; access: RoleAccess };
 export const load: PageServerLoad = async (event) => {
   await event.parent();
-  return apiJson<{ items: Policy[] }>(event, '/api/team/policies');
+  type Member = {
+    role: string;
+    name: string;
+    imageUrl: string | null;
+    deactivatedAt: string | null;
+  };
+  const [policies, members] = await Promise.all([
+    apiJson<{ items: Policy[] }>(event, '/api/team/policies'),
+    apiJson<{ items: Member[] }>(event, '/api/team')
+      .then(({ items }) => items.filter((member) => !member.deactivatedAt))
+      .catch((err) => {
+        rethrowAuthError(err);
+        return null;
+      }),
+  ]);
+  return {
+    items: policies.items.map((policy) => ({
+      ...policy,
+      affected:
+        members
+          ?.filter((member) => member.role === policy.role)
+          .map(({ name, imageUrl }) => ({ name, imageUrl })) ?? null,
+    })),
+  };
 };
 
 export const actions: Actions = {
@@ -27,10 +50,11 @@ export const actions: Actions = {
           },
         }),
       });
-      return { message: 'Permissões guardadas.' };
+      return { role: definition.role, message: 'Permissões guardadas.' };
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       return fail(err.status, {
+        role: definition.role,
         message:
           err.status === 409
             ? 'O perfil mudou entretanto. Atualize a página.'

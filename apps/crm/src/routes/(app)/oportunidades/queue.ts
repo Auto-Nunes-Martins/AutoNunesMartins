@@ -59,9 +59,9 @@ export function initials(name: string) {
 export function stageLabel(item: OpportunitySummary) {
   switch (item.state) {
     case 'LOST':
-      return 'Perdida';
+      return 'Perdido';
     case 'WON':
-      return 'Ganha';
+      return 'Ganho';
     case 'VOID':
       return 'Venda sem efeito';
     default:

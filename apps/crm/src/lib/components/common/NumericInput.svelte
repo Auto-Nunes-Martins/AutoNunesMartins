@@ -12,6 +12,8 @@
     max?: number;
     onvalue?: (value: string, input: HTMLInputElement) => void;
   };
+  // This Svelte component forwards native input attributes. Only the linter compiles it as a custom element.
+  // svelte-ignore custom_element_props_identifier
   let { value = $bindable(), unit, group = true, min, max, onvalue,
     inputmode = unit === '€' ? 'decimal' : 'numeric', 'aria-describedby': description,
     ...attrs }: Props = $props();
@@ -112,8 +114,9 @@
     aria-describedby={[description, unit && uid].filter(Boolean).join(' ') || undefined}
     onbeforeinput={beforeEdit} oninput={edited} onpaste={paste} />
   {#if unit}
-    <span class="unit" aria-hidden="true">{unit}</span>
-    <span id={uid} hidden>{units[unit]}</span>
+    {@const singularDay=unit==='dias'&&Number(canonical)===1}
+    <span class="unit" aria-hidden="true">{singularDay?'dia':unit}</span>
+    <span id={uid} hidden>{singularDay?'dia':units[unit]}</span>
   {/if}
 </span>
 

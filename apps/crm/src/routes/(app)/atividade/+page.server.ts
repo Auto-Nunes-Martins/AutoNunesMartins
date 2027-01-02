@@ -8,7 +8,7 @@ import { usersApi, type TaskAssignee } from '$lib/server/tasks';
 import { error } from '@sveltejs/kit';
 import { apiFailure } from '$lib/server/api';
 
-const ENTITY_TYPES = ['vehicle', 'sale', 'task', 'customer', 'expense'] as const;
+const ENTITY_TYPES = ['vehicle', 'sale', 'task', 'customer', 'expense', 'contact'] as const;
 
 function parseEntityType(v: string | null): ActivityListParams['entityType'] | undefined {
   if (!v) return undefined;

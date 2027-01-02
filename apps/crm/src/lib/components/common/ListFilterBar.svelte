@@ -8,6 +8,8 @@
   let {
     label,
     placeholder,
+    shortPlaceholder = 'Procurar',
+    resetInside = false,
     value,
     onSearch,
     onCommit,
@@ -23,6 +25,8 @@
   }: {
     label: string;
     placeholder: string;
+    shortPlaceholder?: string;
+    resetInside?: boolean;
     value: string;
     onSearch: (value: string) => void;
     onCommit: () => void;
@@ -107,14 +111,14 @@
     aria-label={label}
   >
     <div class="filter-search">
-      <label class="search-field">
-        <Search size={17} aria-hidden="true" />
+      <label class="search-field crm-lookup">
+        <Search size={18} aria-hidden="true" />
         <input
           bind:this={search}
           id={searchId}
           type="search"
           aria-label={label}
-          placeholder={wide.current ? placeholder : 'Procurar'}
+          placeholder={wide.current ? placeholder : shortPlaceholder}
           title={placeholder}
           {value}
           oninput={(event) => onSearch(event.currentTarget.value)}
@@ -137,9 +141,9 @@
             if (inlineSummary) inlineOpen = !inlineOpen;
             else expanded = !open;
           }}
-          title={inlineSummary && appliedNames ? appliedNames : undefined}
+          title={inlineSummary && appliedNames ? appliedNames : 'Filtros'}
         >
-          <SlidersHorizontal size={16} aria-hidden="true" />
+          <SlidersHorizontal size={18} aria-hidden="true" />
           {#if inlineSummary}
             <span class="filter-copy" aria-hidden="true">
               <span class="caption">Filtros</span>
@@ -164,6 +168,9 @@
           <ChevronDown size={15} class="chevron" aria-hidden="true" />
         </button>
       {/if}
+      {#if !resetInside}{@render reset()}{/if}
+    </div>
+    {#snippet reset()}
       <button
         type="button"
         class="clear-filters"
@@ -182,13 +189,16 @@
             size={15}
             aria-hidden="true"
           />{/if}
-        <span>Limpar</span>
+        <span>{resetInside ? 'Limpar filtros' : 'Limpar'}</span>
       </button>
-    </div>
+    {/snippet}
     {#if children}
       <div class="reveal" class:open id={uid} inert={!open} aria-hidden={!open}>
         <div>
-          <div class="filter-options">{@render children()}</div>
+          <div class="filter-options">
+            {@render children()}
+            {#if resetInside}<div class="filter-actions">{@render reset()}</div>{/if}
+          </div>
         </div>
       </div>
       {#if !inlineSummary && applied.length}
@@ -223,6 +233,24 @@
       color-mix(in srgb, var(--color-text) 3%, transparent),
       transparent 55%
     );
+  }
+  .filter-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .filter-actions .clear-filters {
+    font-size: 14px;
+    min-width: 0;
+    width: auto;
+    padding-inline: 12px;
+  }
+  .filter-actions .clear-filters span {
+    display: inline;
+    position: static;
+    clip-path: none;
+    overflow: visible;
+    width: auto;
+    height: auto;
   }
   .filter-search,
   .search-field,

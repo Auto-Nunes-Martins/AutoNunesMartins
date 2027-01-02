@@ -46,10 +46,10 @@
   }
 </script>
 
-<nav class="pagination" class:touch={touchLayout} aria-label={label}>
-  <span class="pagination-count">{resultStart}–{resultEnd} de {total}</span>
+{#if totalPages > 1}
+  <nav class="pagination" class:touch={touchLayout} aria-label={label}>
+    <span class="pagination-count">{resultStart}–{resultEnd} de {total}</span>
 
-  {#if totalPages > 1}
     <div class="pagination-actions">
       <div class="page-links" class:many-pages={totalPages > 5 && !compactPages}>
         <a
@@ -79,8 +79,8 @@
         >
       </div>
     </div>
-  {/if}
-</nav>
+  </nav>
+{/if}
 
 <style>
   .pagination {
@@ -214,10 +214,10 @@
     z-index: -1;
     background: currentColor;
     opacity: 0;
-    border-radius: var(--radius-btn);
+    border-radius: 20px;
   }
   .page-links a[aria-current] {
-    color: var(--color-red-soft);
+    color: var(--brand-text);
   }
   .page-control[aria-current]::before {
     opacity: 0.12;

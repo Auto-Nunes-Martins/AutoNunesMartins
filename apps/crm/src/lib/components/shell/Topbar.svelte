@@ -3,7 +3,12 @@
   import { page, navigating } from '$app/stores';
   import { flushSync, onMount } from 'svelte';
   import { afterNavigate, beforeNavigate } from '$app/navigation';
-  import { Menu, X } from 'lucide-svelte';
+  import { Search, X } from 'lucide-svelte';
+  import { useClerkContext } from 'svelte-clerk';
+  import PrimaryNav from './MobileBottomNav.svelte';
+  import Wordmark from '../brand/Wordmark.svelte';
+  import Portrait from '../common/Portrait.svelte';
+  import CreateMenu from './CreateMenu.svelte';
   import ContextBack from './ContextBack.svelte';
   import { transitionLocation } from './locationTransition';
   import {
@@ -12,15 +17,12 @@
     returnStep,
     type ReturnStep,
   } from '$lib/lists/navigationContext';
-  import BrandPlus from '$lib/components/brand/icons/BrandPlus.svelte';
-  import BrandSearch from '$lib/components/brand/icons/BrandSearch.svelte';
 
   import ThemeToggle from '$lib/components/brand/ThemeToggle.svelte';
   import NotificationBell from '$lib/components/shell/NotificationBell.svelte';
   import GlobalSearch from '$lib/components/shell/GlobalSearch.svelte';
   import type { SearchHit } from './searchNavigation';
   import { mobileDrawer } from '$lib/stores/sidebar';
-  import { CarFront, ListPlus, UserPlus } from 'lucide-svelte';
   import { quickTask } from '$lib/stores/quickTask';
 
   interface Props {
@@ -30,7 +32,10 @@
     userKey?: string;
   }
 
-  let { crumbs, showAddVehicle = true, hasAlerts = false, userKey = '' }: Props = $props();
+  let { showAddVehicle = true, userKey = '' }: Props = $props();
+  const clerk = useClerkContext();
+  const operator = $derived($page.data.currentUser?.name || clerk.user?.fullName || 'Conta');
+  const home = $derived($page.data?.access?.dashboard === 'off' ? '/viaturas' : '/dashboard');
   const currentPath = $derived(crmRoute($page.url.pathname).replace(/\/$/, ''));
   // Kit publishes the destination after the leave guards, before page data arrives.
   // Keep the same trail through the commit, even when the new page takes a while.
@@ -99,7 +104,14 @@
       return {
         title: target.title,
         label: prev.label,
-        compact: prev.label.startsWith('Ficha') ? 'Voltar' : undefined,
+        compact:
+          prev.label === 'Ficha da viatura'
+            ? 'Viatura'
+            : prev.label === 'Ficha do cliente'
+              ? 'Cliente'
+              : prev.label === 'Ficha da venda'
+                ? 'Venda'
+                : undefined,
         href: prev.href,
       };
     if (route === '/oportunidades') return null;
@@ -111,29 +123,6 @@
       return { ...target, href: '/vendas/anuladas', label: 'Vendas anuladas', compact: 'Anuladas' };
     return target;
   });
-
-  const resolvedCrumbs = $derived.by<string[]>(() => {
-    if (crumbs) return crumbs;
-    if (route === '/dashboard') return ['Hoje'];
-    if (route.startsWith('/viaturas')) return ['Viaturas'];
-    if (route.startsWith('/clientes')) return ['Clientes'];
-    if (route.startsWith('/tarefas')) return ['Tarefas'];
-    if (route.startsWith('/oportunidades')) return ['Oportunidades'];
-    if (route.startsWith('/vendas')) return ['Vendas'];
-    if (route.startsWith('/financeiro')) return ['Financeiro'];
-    if (route.startsWith('/atividade')) return ['Atividade'];
-    if (route.startsWith('/guia')) return ['Guia de Fluxo'];
-    if (route.startsWith('/site/reviews')) return ['Site público', 'Avaliações'];
-    if (route === '/site/campanhas') return ['Site público', 'Campanhas'];
-    if (route.startsWith('/site')) return ['Site público', 'Destaques'];
-    if (route.startsWith('/equipa')) return ['Equipa e acessos'];
-    if (route.startsWith('/definicoes')) return ['Definições'];
-    return ['Hoje'];
-  });
-
-  // The active leaf crumb doubles as the mobile page title since the full
-  // breadcrumb trail is hidden below md (path is implied by hamburger nav).
-  const pageTitle = $derived(resolvedCrumbs[resolvedCrumbs.length - 1] ?? 'Hoje');
 
   // Mobile search-expansion state. When true, the search takes over the
   // entire topbar row and the other action buttons are hidden.
@@ -157,31 +146,7 @@
   let restoringNavigation = $state(false);
   let navigationFrame = 0;
   let searchScroll: { x: number; y: number; until: number } | undefined;
-  let adding = $state(false);
-  let addButton: HTMLButtonElement;
-  let createMenu: HTMLDivElement;
-  $effect(() => {
-    if (!adding) return;
-    function outside(event: Event) {
-      if (event.target instanceof Node && !createMenu.contains(event.target)) adding = false;
-    }
-    function key(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        adding = false;
-        addButton.focus({ preventScroll: true });
-      }
-    }
-    document.addEventListener('keydown', key);
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('keydown', key);
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  });
-  const pinned = $derived(adding || mobileSearchOpen || $mobileDrawer || notificationsOpen);
+  const pinned = $derived(mobileSearchOpen || $mobileDrawer || notificationsOpen);
 
   function syncSearchTrigger() {
     const trigger = searchToggle.getBoundingClientRect();
@@ -241,7 +206,6 @@
       else trail = [];
     } else if (currentPath === '/oportunidades' && !$page.url.searchParams.get('id')) trail = [];
     leaving = undefined;
-    adding = false;
     const previousPath = from && crmRoute(from.url.pathname);
     fromCancelledSales = previousPath === '/vendas/anuladas';
     const previous = from && listContext(crmRoute(from.url.pathname), from.url.search);
@@ -331,6 +295,7 @@
     document.addEventListener('focusout', syncViewport);
     viewport?.addEventListener('scroll', syncViewport);
     const key = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog:modal')) return;
       if (
         (event.metaKey || event.ctrlKey) &&
         event.key.toLowerCase() === 'k' &&
@@ -388,18 +353,8 @@
   class:scroll-hidden={scrollHidden && !pinned}
   class:restoring-navigation={restoringNavigation}
 >
-  <header
-    class="topbar relative px-4 py-3 border-b border-[var(--color-border)]"
-    class:searching={mobileSearchOpen}
-    bind:this={header}
-  >
-    <div
-      class="tb-normal flex items-center gap-3 md:gap-4"
-      class:search-open={mobileSearchOpen}
-      inert={mobileSearchOpen}
-    >
-      <!-- Hamburger (mobile only) — toggles the sidebar drawer.
-         Visibility owned by .tb-icbtn's media query, not `md:hidden`. -->
+  <header class="topbar relative" class:searching={mobileSearchOpen} bind:this={header}>
+    <div class="tb-normal" class:search-open={mobileSearchOpen} inert={mobileSearchOpen}>
       <button
         id="crm-drawer-trigger"
         type="button"
@@ -409,10 +364,27 @@
         aria-expanded={$mobileDrawer}
         aria-controls="crm-sidebar"
       >
-        <Menu class="h-5 w-5" />
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="2.15"
+          aria-hidden="true"><path d="M3 6h18M3 12h13M3 18h16" /></svg
+        >
       </button>
 
-      {#if parent}
+      {#if !parent}
+        <a
+          href={crmPath(home)}
+          class="home"
+          aria-label={home === '/dashboard' ? 'Ir para Hoje' : 'Ir para Viaturas'}
+        >
+          <Wordmark size="sm" />
+        </a>
+      {:else}
         <div class="tb-return">
           <ContextBack
             {parent}
@@ -421,50 +393,13 @@
               : (lists[parent.href.slice(1)] ?? parent.href)}
           />
         </div>
-      {:else}
-        <!-- Breadcrumbs (desktop) -->
-        <div class="tb-breadcrumbs items-center gap-2" title={resolvedCrumbs.join(' / ')}>
-          <div class="crumb-trail flex items-center gap-2 text-[13px]">
-            {#each resolvedCrumbs as crumb, i (i)}
-              {#if i > 0}
-                <span class="crumb-divider" data-location-divider aria-hidden="true">›</span>
-              {/if}
-              <span
-                data-location-label
-                aria-current={i === resolvedCrumbs.length - 1 ? 'page' : undefined}
-                class={i === resolvedCrumbs.length - 1
-                  ? 'text-[var(--color-text)] font-semibold'
-                  : 'text-[var(--color-text-muted)]'}
-              >
-                {crumb}
-              </span>
-            {/each}
-          </div>
-        </div>
-
-        <!-- Compact headers show the current page title. -->
-        <div class="tb-page-title items-center gap-2 flex-1 min-w-0">
-          <span
-            data-location-label
-            class="text-[15px] text-[var(--color-text)] font-semibold truncate"
-          >
-            {#if pageTitle === 'Oportunidades'}<span class="md:hidden">Pedidos</span><span
-                class="hidden md:inline">Oportunidades</span
-              >{:else}{pageTitle === 'Equipa e acessos'
-                ? 'Equipa'
-                : pageTitle === 'Guia de Fluxo'
-                  ? 'Guia'
-                  : pageTitle}{/if}
-          </span>
-        </div>
       {/if}
-      <!-- Available header width decides whether search is inline or opened
-       by its compact trigger, including when the desktop sidebar is visible. -->
-      <div class="tb-search-inline flex-1 min-w-0" bind:this={searchHost}>
+      <PrimaryNav desktop />
+      <div class="tb-search-inline" bind:this={searchHost}>
         <GlobalSearch {userKey} bind:recentHits />
       </div>
 
-      <div class="tb-actions flex items-center gap-2 flex-shrink-0 ml-auto">
+      <div class="tb-actions">
         <!-- Mobile-only search icon button (replaces inline search field). -->
         <button
           type="button"
@@ -472,50 +407,34 @@
           bind:this={searchToggle}
           onclick={openSearch}
           aria-label="Pesquisar"
+          title="Pesquisar no CRM"
           aria-expanded={mobileSearchOpen}
         >
-          <BrandSearch class="h-4 w-4" />
+          <Search size={22} strokeWidth={2.25} aria-hidden="true" />
         </button>
 
-        <!-- Show the theme toggle on desktop; mobile uses the sidebar drawer. Export actions belong to each section rather than the topbar, whose former control was never connected to an endpoint. -->
         <div class="tb-theme">
           <ThemeToggle size={44} round />
         </div>
 
-        <NotificationBell bind:isOpen={notificationsOpen} />
+        {#key JSON.stringify([userKey, $page.data.currentUser?.role])}<NotificationBell
+            bind:isOpen={notificationsOpen}
+          />{/key}
 
-        <div class="create-menu" bind:this={createMenu}>
-          <button
-            type="button"
-            class="create-trigger"
-            aria-label="Criar"
-            aria-expanded={adding}
-            bind:this={addButton}
-            onclick={() => (adding = !adding)}
-          >
-            <BrandPlus class="h-4 w-4" /><span>Criar</span>
-          </button>
-          <div class="create-options" class:visible={adding} inert={!adding}>
-            {#if showAddVehicle && currentPath !== '/viaturas/nova' && $page.data?.access?.createVehicle}
-              <a href={crmPath('/viaturas/nova')}><CarFront size={18} />Adicionar viatura</a>
-            {/if}
-            <button
-              type="button"
-              data-quick-task
-              aria-haspopup="dialog"
-              onclick={() => {
-                addButton.focus({ preventScroll: true });
-                adding = false;
-                quickTask.open();
-              }}
-            >
-              <ListPlus size={18} />Nova tarefa rápida
-            </button>
-            {#if currentPath !== '/clientes/novo'}<a href={crmPath('/clientes/novo')}
-                ><UserPlus size={18} />Novo cliente</a
-              >{/if}
-          </div>
-        </div>
+        <div class="tb-create"><CreateMenu {showAddVehicle} /></div>
+        <a
+          href={crmPath('/definicoes')}
+          class="operator"
+          aria-label={'Definições de ' + operator}
+          title="Definições"
+        >
+          <Portrait
+            name={operator}
+            src={clerk.user?.hasImage ? clerk.user.imageUrl : null}
+            size={36}
+            priority
+          />
+        </a>
       </div>
     </div>
     <div
@@ -545,24 +464,192 @@
     --tb-feedback: 170ms ease-out;
     background: transparent;
   }
+  .topbar {
+    padding: 0 var(--crm-page-gutter);
+    position: relative;
+    z-index: 25;
+  }
+  .tb-normal {
+    --identity-width: clamp(112px, calc(11vw + 6px), 166px);
+    height: var(--crm-desktop-header-height);
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1.3vw, 26px);
+    max-width: 1800px;
+    margin-inline: auto;
+  }
+  .home {
+    width: 107px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    outline-offset: 3px;
+    border-radius: 10px;
+  }
+  .home :global(.wordmark) {
+    width: 100%;
+    margin-left: -7px;
+  }
+  .tb-return {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 8px;
+    white-space: nowrap;
+  }
   @media (min-width: 768px) {
-    .topbar {
-      --topbar-gutter: 1.5rem;
-      display: grid;
-      align-content: center;
+    .topbar-slot {
       height: var(--crm-desktop-header-height);
-      padding-block: 0;
-      padding-inline: var(--topbar-gutter);
-      border-bottom-color: transparent;
     }
-    .topbar::after {
+    .topbar {
+      position: fixed;
+      inset: 0 0 auto;
+      background: var(--color-bg-0);
+    }
+    :global(.main-area.scrolling) .topbar::before {
       content: '';
-      position: absolute;
-      inset-inline: var(--topbar-gutter);
-      inset-block-end: -1px;
-      height: 1px;
-      background: var(--color-border);
       pointer-events: none;
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 7px;
+      background: linear-gradient(to bottom, var(--color-bg-0), transparent);
+      border-top: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+    }
+    .tb-return,
+    .home {
+      flex: 0 0 var(--identity-width);
+    }
+    .home {
+      justify-items: start;
+    }
+    .home :global(.wordmark) {
+      width: 107px;
+    }
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+  }
+  .tb-actions .operator {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    border-radius: 50%;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tb-actions .operator:hover :global(.portrait) {
+      box-shadow:
+        0 0 0 2px var(--color-bg-0),
+        0 0 0 4px var(--brand-focus);
+    }
+  }
+  .tb-actions .operator:global([data-crm-press]) :global(.portrait) {
+    scale: 0.88;
+  }
+  .tb-icbtn,
+  .tb-actions :global(.alert-anchor > button.crm-round-icon),
+  .tb-theme :global(button.crm-round-icon) {
+    border: none;
+    background: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--color-text);
+    border-radius: 50%;
+    flex: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .tb-actions :global(.alert-anchor > button.crm-round-icon svg) {
+    width: 22px;
+    height: 22px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tb-icbtn:hover,
+    .tb-actions :global(.alert-anchor > button.crm-round-icon:hover),
+    .tb-theme :global(button.crm-round-icon:hover) {
+      background: var(--color-interaction-hover);
+    }
+  }
+  .tb-drawer-toggle {
+    margin-inline-start: -10px;
+  }
+  .tb-search-inline {
+    display: none;
+    min-width: 0;
+    flex: 1;
+  }
+  .tb-create {
+    margin-inline: 4px 6px;
+  }
+  .tb-theme {
+    display: none;
+  }
+  @container (min-width:1420px) {
+    .tb-search-inline {
+      display: block;
+      max-width: 380px;
+    }
+    .tb-normal :global(.travel.desktop) {
+      min-width: 630px;
+    }
+    :global(html[data-sidebar='collapsed']) .tb-normal :global(.travel.desktop) {
+      min-width: 324px;
+    }
+    .tb-search-toggle {
+      display: none;
+    }
+    .tb-theme {
+      display: block;
+    }
+  }
+  @media (max-width: 970px) {
+    .tb-normal {
+      gap: 4px;
+    }
+    .tb-actions {
+      gap: 0;
+    }
+    .tb-normal {
+      --identity-width: 112px;
+    }
+  }
+  @media (max-width: 767px) {
+    .tb-normal {
+      height: 64px;
+      gap: 6px;
+    }
+    .tb-create {
+      display: none;
+    }
+    .home {
+      width: clamp(99px, 27vw, 112px);
+    }
+    .tb-actions {
+      gap: 2px;
+      margin-right: -4px;
+    }
+    .tb-return {
+      flex: 1;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .operator :global(.portrait),
+    .tb-icbtn svg {
+      transition:
+        scale 0.18s var(--ease-brand),
+        box-shadow 0.2s ease;
+    }
+    .tb-icbtn:global([data-crm-press]) svg {
+      scale: 0.85;
+      transition-duration: 65ms;
     }
   }
   .tb-normal > :not(.tb-actions),
@@ -615,7 +702,7 @@
   }
   .searching .tb-search-expanded :global(.gs-input-shell) {
     margin-inline: 0;
-    border-radius: 10px;
+    border-radius: 22px;
   }
   .tb-search-expanded :global(.gs-input-shell input),
   .tb-search-expanded :global(.gs-input-shell kbd) {
@@ -648,11 +735,17 @@
   @media (min-width: 768px) {
     .tb-search-expanded {
       inset-inline: 24px;
+      max-width: 760px;
+      margin-inline: auto;
+    }
+    .tb-search-inline :global(.gs-dropdown) {
+      width: max(100%, 496px);
+      inset-inline: auto 0;
     }
   }
   @media (max-width: 767px) {
     .topbar-slot {
-      height: 69px;
+      height: 64px;
     }
     .topbar {
       background: var(--color-bg-0);
@@ -684,224 +777,6 @@
     .topbar .tb-search-expanded :global(.gs-input-shell kbd),
     .topbar .tb-icbtn.tb-search-close {
       transition: none;
-    }
-  }
-  /* Reserve one label column across routes; text length cannot move search. */
-  .tb-breadcrumbs,
-  .tb-return {
-    flex: 0 0 clamp(260px, 22cqw, 280px);
-    min-width: 0;
-  }
-  .crumb-trail {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .crumb-trail > span {
-    flex-shrink: 0;
-  }
-  .crumb-divider {
-    color: var(--color-text-faint);
-    font-size: 15px;
-  }
-  .crumb-trail > [aria-current] {
-    font-weight: 650;
-    letter-spacing: -0.01em;
-  }
-  .tb-return {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    white-space: nowrap;
-    font-size: 13px;
-  }
-  .create-menu {
-    position: relative;
-  }
-  .create-menu :is(button, a) {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    min-width: 44px;
-    border-radius: var(--radius-btn);
-    font: 600 14px/1.4 var(--font-sans);
-  }
-  .create-trigger {
-    justify-content: center;
-    padding: 0 16px;
-    background: var(--color-text);
-    color: var(--color-bg-0);
-  }
-  .create-trigger:is(:hover, [aria-expanded='true']) {
-    background: var(--color-red);
-    color: white;
-  }
-  .create-options {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    display: grid;
-    min-width: 220px;
-    z-index: 10;
-    background: var(--color-bg-1);
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    box-shadow: var(--shadow-floating);
-    padding: 6px;
-    max-height: calc(100dvh - 96px);
-    overflow: auto;
-    visibility: hidden;
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  .create-options.visible {
-    visibility: visible;
-    opacity: 1;
-    transform: none;
-  }
-  .create-options :is(a, button) {
-    padding-inline: 12px;
-    color: var(--color-text);
-  }
-  .create-options :is(a, button):is(:hover, :focus-visible) {
-    background: var(--color-interaction-hover);
-  }
-  .create-options :is(a, button):focus-visible {
-    outline-offset: -2px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .create-trigger,
-    .create-trigger :global(svg) {
-      transition:
-        background 0.16s,
-        rotate 0.24s var(--ease-brand);
-    }
-    .create-trigger[aria-expanded='true'] :global(svg) {
-      rotate: 45deg;
-    }
-    .create-options {
-      transition:
-        visibility 0.18s,
-        opacity 0.18s,
-        transform 0.2s var(--ease-brand);
-    }
-  }
-  .tb-theme :global(button.crm-round-icon),
-  .tb-actions :global(.alert-anchor > button.crm-round-icon) {
-    border-color: transparent;
-    transition:
-      background-color var(--tb-feedback),
-      color var(--tb-feedback),
-      border-color var(--tb-feedback);
-  }
-  .tb-theme :global(button.crm-round-icon:hover),
-  .tb-actions :global(.alert-anchor > button.crm-round-icon:is(:hover, [aria-expanded='true'])) {
-    color: var(--color-text);
-    background-color: var(--color-interaction-hover);
-    border-color: var(--color-border-strong);
-  }
-
-  .crumb-trail > span:last-child {
-    min-width: 0;
-    flex-shrink: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tb-breadcrumbs,
-  .tb-search-inline {
-    display: flex;
-  }
-  .tb-theme {
-    display: inline-flex;
-  }
-  .tb-page-title {
-    display: none;
-  }
-  .tb-icbtn.tb-search-close {
-    display: inline-flex;
-  }
-  .tb-icbtn:is(.tb-search-toggle, .tb-search-close) {
-    border-radius: 50%;
-  }
-  @container (max-width: 900px) {
-    .tb-return {
-      flex: 1;
-    }
-    .tb-breadcrumbs,
-    .tb-search-inline,
-    .create-trigger span {
-      display: none;
-    }
-    .create-trigger {
-      padding: 0;
-    }
-    .tb-page-title {
-      display: flex;
-    }
-    .tb-icbtn.tb-search-toggle {
-      display: inline-flex;
-    }
-  }
-  @container (max-width: 520px) {
-    .tb-theme {
-      display: none;
-    }
-  }
-  /*
-    The menu follows the sidebar's mobile breakpoint. Search follows the
-    header's available width; its close button remains available while open.
-
-    Visibility is owned here (not via Tailwind's `md:hidden`) because the
-    Svelte-scoped `.tb-icbtn.svelte-xxx` selector has higher specificity
-    than a flat utility class, so its `display: inline-flex` would beat
-    `md:hidden` and the buttons would leak onto desktop.
-
-    44px touch target, matching the shared actions and search field.
-  */
-  .tb-icbtn {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    height: 44px;
-    width: 44px;
-    border: 1px solid var(--color-border);
-    background: transparent;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-btn);
-    flex-shrink: 0;
-    transition:
-      color 0.12s,
-      border-color 0.12s,
-      background 0.12s;
-  }
-  @media (max-width: 767px) {
-    .tb-icbtn {
-      display: inline-flex;
-    }
-  }
-  .tb-icbtn:hover {
-    color: var(--color-text);
-    border-color: var(--color-border-strong);
-    background: rgba(255, 255, 255, 0.025);
-  }
-  .tb-icbtn.tb-drawer-toggle {
-    border-radius: 50%;
-  }
-  :global([data-theme='light']) .tb-icbtn:hover {
-    background: rgba(0, 0, 0, 0.025);
-  }
-  @media (max-width: 360px) {
-    .topbar {
-      padding-inline: 8px;
-    }
-    .tb-normal,
-    .tb-actions {
-      gap: 4px;
-    }
-    .tb-page-title span {
-      font-size: 14px;
-      letter-spacing: -0.025em;
     }
   }
 </style>

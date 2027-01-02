@@ -31,16 +31,8 @@ onMount(()=>{window.validationSubmissions=0;window.validationToasts=[];window.sh
 </script><main><NewVehicleDraftForm draftOwner="isolated-validation-test"/></main>`,
   );
   await write(
-    'Icon.svelte',
-    '<script>let {size=16,class:className=""}=$props();</script><svg width={size} height={size} class={className} aria-hidden="true"></svg>',
-  );
-  await write(
-    'icons.js',
-    "export {default as CalendarDays,default as ChevronLeft,default as ChevronRight, default as CarFront, default as Gauge, default as Fuel, default as Car, default as SprayCan} from './Icon.svelte';",
-  );
-  await write(
     'client.js',
-    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
+    `import './review.css';import '../../test/fixtures/brand.ts';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -54,7 +46,7 @@ onMount(()=>{window.validationSubmissions=0;window.validationToasts=[];window.sh
   );
   await write(
     'enhance.js',
-    `export function enhance(form,callback){const submit=async event=>{event.preventDefault();let cancelled=false;const complete=callback({formElement:form,cancel(){cancelled=true}});if(cancelled)return;window.validationSubmissions++;await complete?.({result:{type:'failure',data:window.validationFailure??{error:'Serviço temporariamente indisponível.'}},update:async()=>{}});};form.addEventListener('submit',submit);return {destroy(){form.removeEventListener('submit',submit);}};}`,
+    `export function enhance(form,callback){const submit=async event=>{event.preventDefault();let cancelled=false;const complete=await callback({formElement:form,formData:new FormData(form),cancel(){cancelled=true}});if(cancelled)return;window.validationSubmissions++;await complete?.({result:{type:'failure',data:window.validationFailure??{error:'Serviço temporariamente indisponível.'}},update:async()=>{}});};form.addEventListener('submit',submit);return {destroy(){form.removeEventListener('submit',submit);}};}`,
   );
   server = createHttpServer(async (request, response) => {
     if (request.url === '/') {
@@ -84,11 +76,11 @@ onMount(()=>{window.validationSubmissions=0;window.validationToasts=[];window.sh
         { find: '$lib/auth/enhance', replacement: path.join(directory, 'enhance.js') },
         { find: '$app/navigation', replacement: path.join(directory, 'navigation.js') },
         { find: '$app/paths', replacement: path.join(directory, 'paths.js') },
-        { find: 'lucide-svelte', replacement: path.join(directory, 'icons.js') },
         { find: 'svelte-sonner', replacement: path.join(directory, 'toast.js') },
         { find: '$lib', replacement: path.join(appRoot, 'src/lib') },
       ],
     },
+    ssr: { noExternal: ['lucide-svelte'] },
     server: {
       hmr: { server, host: '127.0.0.1', clientPort: Number(new URL(origin).port) },
       middlewareMode: true,
@@ -160,7 +152,7 @@ for (const width of [390, 1366])
         });
         assert.equal(await summary.getAttribute('aria-live'), null);
         assert.equal(await page.locator('.crm-field-error[role="alert"]').count(), 0);
-        await summary.getByRole('link', { name: 'Marca: Selecione uma marca registada na lista.', exact: true }).click();
+        await summary.getByRole('link', { name: /^Marca\s*:\s*Selecione uma marca registada na lista\.$/ }).click();
         assert.equal(await page.evaluate(() => document.activeElement.dataset.errorField), 'brand');
         const brand = page.getByRole('combobox',{name:'Marca',exact:true});
         await brand.fill('Dacia');await page.getByRole('option',{name:'Dacia',exact:true}).click();
@@ -226,7 +218,8 @@ for (const width of [390, 1366])
         assert.equal(await page.locator('[name="model"]').inputValue(), 'Sandero');
         assert.equal(await page.locator('[name="licensePlate"]').inputValue(), 'AA-00-AA');
         assert.equal(await summary.locator('a').count(), 1);
-        assert(await summary.evaluate((e) => e === document.activeElement));
+        await page.waitForFunction(()=>document.activeElement?.name==='licensePlate');
+        assert.equal(await page.locator('[name=licensePlate]').getAttribute('aria-invalid'),'true');
         await page.screenshot({
           path: path.join(appRoot, '.svelte-kit/validation-review', width + '-server.png'),
           fullPage: true,

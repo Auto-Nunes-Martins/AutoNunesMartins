@@ -138,7 +138,7 @@
       <strong>{#key current.id}<b>{price(car.price)}</b>{/key}</strong>
       {@render explore?.()}
       {#if car.slug}<a class="site" href={publicVehicleUrl(PUBLIC_WEBSITE_URL,car.slug)} target="_blank" rel="noopener noreferrer" aria-label="Ver ficha pública">Ver no site <ArrowUpRight size={16}/></a>{/if}
-      <a class="primary" href={crmPath('/viaturas/'+current.id)}>Ver ficha <ArrowUpRight size={17}/></a>
+      <a class="primary" href={crmPath('/viaturas/'+current.id)}>Ver ficha <ArrowRight size={17}/></a>
     </div>
   </div>
 </div>
@@ -174,7 +174,7 @@
   .veil {inset:0;background:linear-gradient(180deg,#09090ba1,transparent 30%,transparent 50%,#060609eb 100%),linear-gradient(135deg,#100d0d44,#08091122);}
   .current .veil {opacity:.17;}
   .current .serial {color:white;}
-  .current .serial::after {content:""; display:block;margin-top:8px;width:100%;height:2px;background:#ff3545;transform:skewX(-20deg);}
+  .current .serial::after {content:""; display:block;margin-top:8px;width:100%;height:2px;background:var(--action-edge);transform:skewX(-20deg);}
   .window:not([aria-pressed=true]) .picture{filter:saturate(.6);}
   .window:hover .picture,.window:focus-visible .picture{filter:none;}
   .serial {position:absolute;left:16px;top:17px;font:490 13px/1 var(--font-mono);text-shadow:0 1px 5px #000;}
@@ -195,12 +195,12 @@
   .links {gap:clamp(18px,2cqi,36px);flex-wrap:wrap;}
   .links strong {font:640 clamp(22px,2.1cqi,38px)/1.25 var(--font-display);letter-spacing:-.035em;}
   .links b {display:block;font-weight:inherit;}
-  .primary {background:var(--color-red);color:white;border-radius:var(--radius-btn);padding-inline:20px;min-height:48px;}
+  .primary {background:var(--action);color:var(--action-ink);border-radius:var(--radius-btn);padding-inline:20px;min-height:48px;}
   .window:focus-visible {outline:3px solid var(--gallery-ink);outline-offset:-3px;}
   .screen:focus-visible {outline:2px solid white;outline-offset:1px;}
   @media (hover:hover){
     .topline button:hover {color:var(--color-text);background:var(--color-bg-2);border-color:var(--color-border-strong);}
-    .primary:hover{background:color-mix(in srgb,var(--color-red) 88%,white);}
+    .primary:hover{background:var(--action-hover);}
     .screen:hover{color:#111;background:#fff;}
     a:hover:not(.primary){color:var(--gallery-ink);}
     article:not(.current) .window:is(:hover,:focus-visible) .veil{opacity:.62;}

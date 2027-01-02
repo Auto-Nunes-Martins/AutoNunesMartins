@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { formatEUR } from '$lib/utils/format';
+  import { formatEUR, formatLisbonDateTime } from '$lib/utils/format';
+  import VehicleEntryGuide from './VehicleEntryGuide.svelte';
   import SaleSummaryAmount from '$lib/components/sale/SaleSummaryAmount.svelte';
   import PendingDocuments from './PendingDocuments.svelte';
   import { CarFront, ClipboardList, Wallet } from 'lucide-svelte';
@@ -58,6 +59,11 @@
     redirectOnSuccess?: boolean;
     /** Sale prices remain editable; status changes belong to the sale workflow. */
     saleRecorded?: boolean;
+    savedPrice?: string | number | null;
+    offer?: { price: string; validUntil: string } | null;
+    basePriceOnly?: boolean;
+    published?: boolean;
+    canEditCampaigns?: boolean;
     requireChanges?: boolean;
     disabled?: boolean;
     submitting?: boolean;
@@ -84,6 +90,11 @@
     action,
     redirectOnSuccess = true,
     saleRecorded = false,
+    savedPrice,
+    offer = null,
+    basePriceOnly = false,
+    published = false,
+    canEditCampaigns = false,
     requireChanges = false,
     disabled = false,
     submitting = $bindable(false),
@@ -219,7 +230,7 @@
   const STATUSES: { value: VehicleStatus; label: string }[] = [
     { value: 'AVAILABLE', label: 'Disponível' },
     { value: 'RESERVED', label: 'Reservado' },
-    { value: 'DOCS_PENDING', label: 'Documentos Pendentes' },
+    { value: 'DOCS_PENDING', label: 'Documentação em falta' },
   ];
 
   function fieldLabelClass() {
@@ -256,12 +267,24 @@
   }
   // Keep the working values separate from the saved props through reactive updates.
   let draft = $state(untrack(() => draftFromInitial(initial)));
+  function cents(value: string | number | null | undefined) {
+    if (value == null || String(value).trim() === '') return null;
+    const n = Math.round(Number(String(value).replace(',', '.')) * 100);
+    return Number.isSafeInteger(n) ? n : null;
+  }
+  const originalPrice = $derived(cents(savedPrice));
+  const invalidBase = $derived(
+    !!offer && (cents(draft.salePrice) ?? 0) <= (cents(offer.price) ?? 0),
+  );
+  const priceChange = $derived.by(() => {
+    const next = cents(draft.salePrice);
+    if (next === null || originalPrice === null) return null;
+    return (next - originalPrice) / 100;
+  });
   const priceDifference = $derived.by(() => {
-    const { purchasePrice, salePrice } = draft;
-    if (!purchasePrice || !salePrice) return null;
-    const purchase = Math.round(Number(purchasePrice.replace(',', '.')) * 100);
-    const sale = Math.round(Number(salePrice.replace(',', '.')) * 100);
-    if (!Number.isSafeInteger(purchase) || !Number.isSafeInteger(sale)) return null;
+    const purchase = cents(draft.purchasePrice);
+    const sale = cents(draft.salePrice);
+    if (sale === null || purchase === null) return null;
     return (sale - purchase) / 100;
   });
   $effect(() => {
@@ -278,7 +301,138 @@
   }
 </script>
 
-<div class="space-y-6">
+{#snippet submitAction()}
+  <Button
+    variant="primary"
+    type="submit"
+    form={formId}
+    loading={submitting}
+    disabled={submitting ||
+      disabled ||
+      verifying ||
+      (uncertain && !checkedEmpty) ||
+      (requireChanges && !dirty)}
+  >
+    {submitting && creating
+      ? 'A guardar…'
+      : uncertain && checkedEmpty
+        ? 'Repetir pedido em segurança'
+        : submitLabel}
+  </Button>
+{/snippet}
+
+{#snippet supportingDetails()}
+  <label class="flex flex-col" style="--field-width: 150px">
+    <span class="{fieldLabelClass()} identification-label"
+      ><VehicleSpecGlyph label="Quilometragem" />Quilometragem</span
+    >
+    <NumericInput
+      name="mileage"
+      unit="km"
+      min={0}
+      max={2000000}
+      onkeydown={submitNumberOnEnter}
+      bind:value={draft.mileage}
+      class="{inputClass()} tabular-nums"
+      style="border-radius: var(--radius-btn);"
+    />
+  </label>
+  <label class="flex flex-col" style="--field-width: 220px">
+    <span class="{fieldLabelClass()} identification-label"
+      ><VehicleSpecGlyph label="Estado" />Estado</span
+    >
+    {#if saleRecorded || initial.status === 'SOLD' || initial.status === 'DELIVERED' || initial.status === 'RETURNED'}
+      <input type="hidden" name="status" value={initial.status} />
+      <p class="text-[13px] text-[var(--color-text-muted)]">
+        {#if initial.status === 'RETURNED'}
+          Devolvida ao cliente · Ficha histórica fora do stock. Regularize uma nova aquisição
+          separadamente.
+        {:else}
+          {initial.status === 'DELIVERED' ? 'Entregue' : 'Vendido'} · Altere a entrega ou anule a venda
+          no detalhe da venda.
+        {/if}
+      </p>
+    {:else}
+      <select
+        name="status"
+        bind:value={draft.status}
+        class={inputClass()}
+        style="border-radius: var(--radius-btn);"
+      >
+        {#each STATUSES as s (s.value)}
+          <option value={s.value}>{s.label}</option>
+        {/each}
+      </select>
+    {/if}
+  </label>
+  <label class="flex flex-col" style="--field-width: 260px">
+    <span class="{fieldLabelClass()} identification-label">VIN · opcional</span>
+    <input
+      name="vin"
+      type="text"
+      maxlength="17"
+      minlength="17"
+      bind:value={draft.vin}
+      placeholder="17 caracteres"
+      class="{inputClass()} font-mono tracking-wider uppercase"
+      style="border-radius: var(--radius-btn);"
+    />
+  </label>
+{/snippet}
+
+{#snippet salePriceField()}
+  <label class="flex flex-col" class:sale-value={editing} style="--field-width: 240px">
+    <span class={fieldLabelClass()}
+      >{saleRecorded
+        ? 'Preço registado da venda'
+        : offer || basePriceOnly
+          ? 'Preço base de venda'
+          : 'Preço de venda'}</span
+    >
+    <NumericInput
+      name="salePrice"
+      aria-describedby={editing
+        ? offer || basePriceOnly
+          ? 'sale-edit-change sale-edit-campaign'
+          : 'sale-edit-change'
+        : undefined}
+      aria-invalid={invalidBase ? 'true' : undefined}
+      required={saleRecorded}
+      unit="€"
+      min={0}
+      onkeydown={submitNumberOnEnter}
+      bind:value={draft.salePrice}
+      placeholder={saleRecorded ? 'Indicar preço' : 'Por definir'}
+      class="{inputClass()} tabular-nums"
+      style="border-radius: var(--radius-btn);"
+    />
+    {#if editing}
+      <span id="sale-edit-change" class="sale-change" aria-live="polite">
+        <span
+          >{originalPrice === null
+            ? 'Sem preço guardado'
+            : 'Atual ' + formatEUR(originalPrice / 100)}</span
+        >
+        {#if priceChange}<strong>{priceChange > 0 ? '+' : ''}{formatEUR(priceChange)}</strong>{/if}
+      </span>
+    {/if}
+  </label>
+{/snippet}
+
+<div
+  class="vehicle-form"
+  class:guided={singlePanel && !unified}
+  class:space-y-6={!singlePanel || unified}
+>
+  {#if singlePanel && !unified}
+    <VehicleEntryGuide
+      {formId}
+      fields={draft}
+      disabled={disabled || submitting || verifying || uncertain}
+    >
+      {@render submitAction()}
+    </VehicleEntryGuide>
+  {/if}
   <form
     id={formId}
     data-edit-vehicle
@@ -411,7 +565,7 @@
       <input type="hidden" name="creationAttempted" value={creationAttempted ? 'true' : 'false'} />
       <input type="hidden" name="creationConflict" value={creationConflict ? 'true' : 'false'} />
     {/if}
-    {#if editing}
+    {#if editing && !unified}
       <nav class="sections" aria-label="Ir para a secção da viatura">
         <a href="#preco">Preço</a><a href="#identificacao">Dados</a>
         {#if photosBeforeValues}<a href="#fotografias">Fotos</a>{/if}
@@ -427,40 +581,58 @@
       inert={uncertain || preparing || verifying}
     >
       {#snippet prices()}
-        <section id="preco" class="vehicle-field-panel">
-          <PanelHeader icon={Wallet} title="Valores e aquisição" level={2} />
+        <section id="preco" tabindex="-1" class="vehicle-field-panel">
+          {#if singlePanel}<h2>Compra</h2>{:else}<PanelHeader
+              icon={Wallet}
+              title="Valores e aquisição"
+              level={2}
+            />{/if}
           <div class="vehicle-field-content">
             <div class="crm-compact-fields" class:edit-prices={editing}>
-              <label class="flex flex-col" style="--field-width: 170px">
-                <span class={fieldLabelClass()}>Preço de compra</span>
-                <NumericInput
-                  name="purchasePrice"
-                  unit="€"
-                  min={0}
-                  onkeydown={submitNumberOnEnter}
-                  required
-                  bind:value={draft.purchasePrice}
-                  placeholder="14 000,00"
-                  class="{inputClass()} tabular-nums"
-                  style="border-radius: var(--radius-btn);"
-                />
-              </label>
-              <label class="flex flex-col" style="--field-width: 240px">
-                <span class={fieldLabelClass()}
-                  >{saleRecorded ? 'Preço registado da venda' : 'Preço de venda'}</span
-                >
-                <NumericInput
-                  name="salePrice"
-                  required={saleRecorded}
-                  unit="€"
-                  min={0}
-                  onkeydown={submitNumberOnEnter}
-                  bind:value={draft.salePrice}
-                  placeholder={saleRecorded ? '17 950,00' : 'Sob consulta'}
-                  class="{inputClass()} tabular-nums"
-                  style="border-radius: var(--radius-btn);"
-                />
-              </label>
+              {#snippet purchase()}
+                <label class="flex flex-col" style="--field-width: 170px">
+                  <span class={fieldLabelClass()}>Preço de compra</span>
+                  <NumericInput
+                    name="purchasePrice"
+                    unit="€"
+                    min={0}
+                    onkeydown={submitNumberOnEnter}
+                    required
+                    bind:value={draft.purchasePrice}
+                    placeholder="Indicar preço"
+                    class="{inputClass()} tabular-nums"
+                    style="border-radius: var(--radius-btn);"
+                  />
+                </label>
+              {/snippet}
+              {#if !editing}{@render purchase()}{/if}
+              {#if !singlePanel}{@render salePriceField()}{/if}
+              {#if editing && offer}
+                <div id="sale-edit-campaign" class="campaign" class:issue={invalidBase}>
+                  <div class="campaign-heading">
+                    <span>Em campanha</span>
+                    <strong>{formatEUR(offer.price)}</strong>
+                  </div>
+                  <span>Até {formatLisbonDateTime(offer.validUntil)}</span>
+                  <p aria-live="polite">
+                    {#if invalidBase}O preço base tem de superar o preço de campanha.
+                    {:else if !published}O anúncio ficará fora do site. A campanha mantém o valor e
+                      a data.
+                    {:else if draft.status !== 'AVAILABLE'}A campanha só aparece no site enquanto a
+                      viatura está disponível.
+                    {:else}Mudar o preço base mantém o preço de campanha no anúncio.
+                    {/if}
+                  </p>
+                  {#if invalidBase && canEditCampaigns}
+                    <a href={crmPath('/site/campanhas')}>Rever campanhas</a>
+                  {/if}
+                </div>
+              {:else if editing && basePriceOnly}
+                <p id="sale-edit-campaign" class="campaign">
+                  Não foi possível confirmar as campanhas. Aqui altera apenas o preço base.
+                </p>
+              {/if}
+              {#if editing}{@render purchase()}{/if}
               <label class="flex flex-col field-acquired" style="--field-width: 170px">
                 <span class={fieldLabelClass()}>Aquisição</span>
                 <DateInput
@@ -481,15 +653,16 @@
                       : 'loss'}
                 >
                   <span
-                    >{priceDifference === null
-                      ? 'Resultado estimado'
-                      : priceDifference > 0
-                        ? 'Lucro estimado'
-                        : priceDifference < 0
-                          ? 'Prejuízo estimado'
-                          : 'Sem lucro nem prejuízo'}</span
+                    >{offer
+                      ? 'Diferença entre preço base e compra'
+                      : 'Diferença entre venda e compra'}</span
                   >
-                  <strong><SaleSummaryAmount value={formatEUR(priceDifference)} subtle /></strong>
+                  <strong>
+                    {#if priceDifference === null}Por apurar{:else}<SaleSummaryAmount
+                        value={formatEUR(priceDifference)}
+                        subtle
+                      />{/if}
+                  </strong>
                   <small>Antes de despesas e impostos</small>
                 </div>
               {/if}
@@ -505,8 +678,12 @@
         </section>
       {/snippet}
       {#if editing}{@render prices()}{/if}
-      <section id="identificacao" class="vehicle-field-panel">
-        <PanelHeader icon={CarFront} title="Identificação da viatura" level={2} />
+      <section id="identificacao" tabindex="-1" class="vehicle-field-panel">
+        {#if singlePanel}<h2>Identificação</h2>{:else}<PanelHeader
+            icon={CarFront}
+            title="Identificação da viatura"
+            level={2}
+          />{/if}
         <div class="vehicle-field-content">
           <div class="crm-compact-fields" class:edit-identity={editing}>
             <label class="flex flex-col field-brand" style="--field-width: 180px">
@@ -520,7 +697,7 @@
                 type="text"
                 required
                 bind:value={draft.model}
-                placeholder="Jogger"
+                placeholder="Modelo e versão"
                 class={inputClass()}
                 style="border-radius: var(--radius-btn);"
               />
@@ -542,7 +719,7 @@
                 spellcheck="false"
                 bind:value={draft.licensePlate}
                 onblur={onPlateBlur}
-                placeholder="AA-00-AA"
+                placeholder="Matrícula"
                 class="{inputClass()} font-mono tracking-[0.18em] uppercase"
                 style="border-radius: var(--radius-btn); text-transform: uppercase;"
               />
@@ -560,7 +737,7 @@
                 onkeydown={submitNumberOnEnter}
                 required
                 bind:value={draft.year}
-                placeholder={String(new Date().getFullYear())}
+                placeholder="Ano"
                 class={inputClass()}
                 style="border-radius: var(--radius-btn);"
               />
@@ -582,69 +759,25 @@
                 {/each}
               </select>
             </label>
-            <label class="flex flex-col" style="--field-width: 150px">
-              <span class="{fieldLabelClass()} identification-label"
-                ><VehicleSpecGlyph label="Quilometragem" />Quilometragem</span
-              >
-              <NumericInput
-                name="mileage"
-                unit="km"
-                min={0}
-                max={2000000}
-                onkeydown={submitNumberOnEnter}
-                bind:value={draft.mileage}
-                class="{inputClass()} tabular-nums"
-                style="border-radius: var(--radius-btn);"
-              />
-            </label>
-            <label class="flex flex-col" style="--field-width: 220px">
-              <span class="{fieldLabelClass()} identification-label"
-                ><VehicleSpecGlyph label="Estado" />Estado</span
-              >
-              {#if saleRecorded || initial.status === 'SOLD' || initial.status === 'DELIVERED' || initial.status === 'RETURNED'}
-                <input type="hidden" name="status" value={initial.status} />
-                <p class="text-[13px] text-[var(--color-text-muted)]">
-                  {#if initial.status === 'RETURNED'}
-                    Devolvida ao cliente · Ficha histórica fora do stock. Regularize uma nova
-                    aquisição separadamente.
-                  {:else}
-                    {initial.status === 'DELIVERED' ? 'Entregue' : 'Vendido'} · Altere a entrega ou anule
-                    a venda no detalhe da venda.
-                  {/if}
-                </p>
-              {:else}
-                <select
-                  name="status"
-                  bind:value={draft.status}
-                  class={inputClass()}
-                  style="border-radius: var(--radius-btn);"
-                >
-                  {#each STATUSES as s (s.value)}
-                    <option value={s.value}>{s.label}</option>
-                  {/each}
-                </select>
-              {/if}
-            </label>
-            <label class="flex flex-col" style="--field-width: 260px">
-              <span class="{fieldLabelClass()} identification-label">VIN · opcional</span>
-              <input
-                name="vin"
-                type="text"
-                maxlength="17"
-                minlength="17"
-                bind:value={draft.vin}
-                placeholder="WAUZZZ8K9CA000000"
-                class="{inputClass()} font-mono tracking-wider uppercase"
-                style="border-radius: var(--radius-btn); text-transform: uppercase;"
-              />
-            </label>
+            {#if !singlePanel}{@render supportingDetails()}{/if}
           </div>
         </div>
       </section>
 
       {#if !editing}{@render prices()}{/if}
+      {#if singlePanel}
+        <section class="supporting vehicle-field-panel" aria-label="Dados para o stock">
+          <h2>Dados para o stock</h2>
+          <div class="vehicle-field-content">
+            <div class="crm-compact-fields">
+              {@render salePriceField()}
+              {@render supportingDetails()}
+            </div>
+          </div>
+        </section>
+      {/if}
       {#if photosBeforeValues}
-        <div id="fotografias" class="photo-tools">{@render photosBeforeValues()}</div>
+        <div id="fotografias" tabindex="-1" class="photo-tools">{@render photosBeforeValues()}</div>
       {/if}
       {#if singlePanel && !editing}
         <button
@@ -666,7 +799,7 @@
       >
         <div>
           {@render characteristics?.()}
-          <section id="notas" class="vehicle-field-panel">
+          <section id="notas" tabindex="-1" class="vehicle-field-panel">
             <PanelHeader icon={ClipboardList} title="Documentação e notas" level={2} />
             <div class="vehicle-field-content" class:edit-notes={editing}>
               <PendingDocuments
@@ -712,7 +845,7 @@
     <div
       class="flex flex-wrap items-center justify-between gap-3"
       class:pt-2={!singlePanel}
-      class:editor-action-strip={singlePanel && !unified}
+      class:cancel-strip={singlePanel && !unified}
       data-state={singlePanel && !unified && submitting ? 'saving' : undefined}
     >
       <div>
@@ -727,23 +860,7 @@
               disabled={submitting || disabled || uncertain || verifying}>{cancelLabel}</Button
             >
           {:else}<Button variant="ghost" href={crmPath('/viaturas')}>{cancelLabel}</Button>{/if}
-          <Button
-            variant="primary"
-            type="submit"
-            form={formId}
-            loading={submitting}
-            disabled={submitting ||
-              disabled ||
-              verifying ||
-              (uncertain && !checkedEmpty) ||
-              (requireChanges && !dirty)}
-          >
-            {submitting && creating
-              ? 'A criar rascunho…'
-              : uncertain && checkedEmpty
-                ? 'Repetir pedido em segurança'
-                : submitLabel}
-          </Button>
+          {#if !singlePanel}{@render submitAction()}{/if}
         </div>{/if}
     </div>
   {/if}
@@ -755,6 +872,50 @@
 </div>
 
 <style>
+  .campaign {
+    grid-column: 1/-1;
+    background: var(--brand-faint);
+    padding: 13px 15px;
+    border-radius: 14px;
+    color: var(--color-text);
+    font: 515 13px/1.44 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .campaign-heading {
+    display: flex;
+    gap: 4px 10px;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    font-weight: 675;
+  }
+  .campaign-heading strong {
+    font: 630 18px/1.2 var(--font-numeric);
+  }
+  .campaign > span {
+    color: var(--color-text-muted);
+  }
+  .campaign p {
+    margin: 6px 0 0;
+  }
+  .campaign.issue {
+    background: color-mix(in srgb, var(--color-danger) 7%, var(--color-bg-1));
+  }
+  .campaign.issue p {
+    color: var(--color-danger);
+    font-weight: 640;
+  }
+  .campaign a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    font-weight: 670;
+  }
+  .campaign a:is(:hover, :focus-visible) {
+    color: var(--brand-text);
+  }
   .vehicle-field-panel {
     min-width: 0;
   }
@@ -779,7 +940,7 @@
   }
   .split-details .vehicle-field-panel,
   .split-details :global(.characteristics-panel) {
-    border: 1px solid var(--color-border);
+    border: 0;
     border-radius: var(--radius-card);
     background: var(--color-bg-1);
   }
@@ -800,6 +961,14 @@
     align-items: center;
     gap: 8px;
     min-height: 20px;
+  }
+  input[name='vin']:not(:placeholder-shown) {
+    text-transform: uppercase;
+  }
+  .field-brand .identification-label {
+    color: var(--crm-field-label-color, var(--color-text));
+    font: var(--crm-field-label-font, inherit);
+    letter-spacing: 0;
   }
   .plate-label {
     white-space: nowrap;
@@ -927,6 +1096,166 @@
     .edit-identity,
     .edit-prices {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .guided {
+    min-width: 0;
+    display: grid;
+    gap: 14px;
+  }
+  .vehicle-form.guided > * {
+    margin-block: 0;
+  }
+  .guided :global(:is(input, textarea, select, .field-brand)),
+  .guided .vehicle-field-panel {
+    scroll-margin-top: calc(var(--crm-sticky-offset, 10px) + 88px);
+  }
+  .guided .cancel-strip {
+    padding: 0;
+    justify-content: flex-end;
+  }
+  .single-details .vehicle-field-panel > h2 {
+    padding: 18px 18px 0;
+    font: 715 18px/1.26 var(--font-display);
+    letter-spacing: -0.014em;
+  }
+  .single-details .vehicle-field-panel > h2:before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 13px;
+    margin-right: 8px;
+    border-radius: 3px;
+    transform: skewX(-19deg);
+    background-color: var(--action-edge);
+  }
+  .crm-form-sections.single-details {
+    background: transparent;
+    border: 0;
+    gap: 14px;
+  }
+  .single-details > :is(.vehicle-field-panel, .other-data, .optional) {
+    border-radius: var(--radius-card);
+    background: var(--color-bg-1);
+    min-width: 0;
+  }
+  .single-details .optional {
+    font-size: 14px;
+    min-height: 58px;
+    line-height: 1.45;
+    border: 0;
+  }
+  .single-details .optional[aria-expanded='true'] {
+    color: var(--brand-text);
+  }
+  .single-details .optional:global([data-crm-press]) span {
+    scale: 0.91;
+  }
+  .single-details .optional span {
+    font-size: 13px;
+    font-weight: 625;
+    color: var(--brand-text);
+  }
+  .single-details .vehicle-field-panel .vehicle-field-content {
+    padding: 14px 18px 18px;
+  }
+  .single-details .vehicle-field-panel .crm-compact-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+  }
+  .single-details .crm-compact-fields > label {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    grid-column: 1/-1;
+  }
+  .single-details .crm-compact-fields > label.field-brand :global([role='combobox']) {
+    min-width: 0;
+  }
+  .single-details #identificacao .crm-compact-fields {
+    grid-template-columns: 1.4fr minmax(94px, 1fr);
+  }
+  .single-details
+    #identificacao
+    .crm-compact-fields
+    > label:has([name='licensePlate'], :global([name='year'])) {
+    grid-column: auto;
+  }
+  .single-details .crm-compact-fields :global(input[name='licensePlate']) {
+    letter-spacing: 0.045em;
+    font-weight: 580;
+  }
+  @container (max-width:363px) {
+    .single-details .vehicle-field-panel .vehicle-field-content {
+      padding: 12px 14px 15px;
+    }
+    .single-details .vehicle-field-panel > h2 {
+      font-size: 17px;
+      padding: 15px 14px 0;
+    }
+    .single-details .vehicle-field-panel .crm-compact-fields {
+      gap: 12px;
+    }
+  }
+  @container (min-width:390px) {
+    .single-details #preco .crm-compact-fields > label,
+    .single-details
+      .supporting
+      .crm-compact-fields
+      > label:not(:has([name='vin'], :global([name='status']))) {
+      grid-column: auto;
+    }
+  }
+  @container (min-width:540px) {
+    .single-details #identificacao .crm-compact-fields {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .single-details #identificacao .crm-compact-fields > label {
+      grid-column: span 3;
+    }
+    .single-details
+      #identificacao
+      .crm-compact-fields
+      > label:has([name='licensePlate'], :global([name='year']), :global([name='fuel'])) {
+      grid-column: span 2;
+    }
+    .single-details .supporting .crm-compact-fields > label {
+      grid-column: auto;
+    }
+    .single-details .optional {
+      padding-inline: 22px;
+    }
+  }
+  @container (min-width:835px) {
+    .crm-form-sections.single-details {
+      grid-template-columns: minmax(0, 1.9fr) minmax(258px, 1fr);
+    }
+    .single-details #preco .crm-compact-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .single-details #identificacao .crm-compact-fields {
+      grid-template-columns: minmax(132px, 1.2fr) minmax(92px, 0.76fr) minmax(180px, 1.28fr);
+    }
+    .single-details #identificacao .crm-compact-fields > label {
+      grid-column: span 1;
+    }
+    .single-details #identificacao .crm-compact-fields > label:has(input[name='model']) {
+      grid-column: span 2;
+    }
+    .single-details
+      #identificacao
+      .crm-compact-fields
+      > label:has([name='licensePlate'], :global([name='year']), :global([name='fuel'])) {
+      grid-column: span 1;
+    }
+    .single-details .supporting,
+    .single-details .optional,
+    .single-details .other-data {
+      grid-column: 1/-1;
+    }
+    .single-details .supporting .crm-compact-fields {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.96fr) minmax(0, 1.08fr) minmax(225px, 1.3fr);
     }
   }
 </style>

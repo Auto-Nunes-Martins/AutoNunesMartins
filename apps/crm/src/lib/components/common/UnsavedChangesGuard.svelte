@@ -57,6 +57,14 @@
       navigation.to?.url.search === navigation.from?.url.search
     )
       return;
+    if(navigation.type==='popstate'){
+      const recovery=document.querySelector<HTMLDialogElement>('dialog[data-protect-edits]:modal');
+      if(recovery){
+        navigation.cancel();
+        recovery.dispatchEvent(new Event('cancel',{cancelable:true}));
+        return;
+      }
+    }
     if (pending) {
       navigation.cancel();
       return;
@@ -119,7 +127,7 @@
 </script>
 
 <ConfirmDialog
-  layout="leave"
+  layout="leave" protectEdits
   bind:open
   title={automaticFailure ? 'Não foi possível guardar o rascunho' : 'Sair desta página?'}
   message={activeDraftGuard()?.discardMessage ??

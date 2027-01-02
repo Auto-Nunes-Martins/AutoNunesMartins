@@ -8,7 +8,6 @@
   import { usesFullCrmWidth } from '$lib/layout/layoutWidth';
   import { navigating, page } from '$app/state';
   import CrmBrandHead from '$lib/components/brand/CrmBrandHead.svelte';
-  import RedWedge from '$lib/components/brand/RedWedge.svelte';
   import Sidebar from '$lib/components/shell/Sidebar.svelte';
   import Topbar from '$lib/components/shell/Topbar.svelte';
   import MobileBottomNav from '$lib/components/shell/MobileBottomNav.svelte';
@@ -28,6 +27,11 @@
   // on a committed switch, never on refresh, a hash jump or a cancelled exit.
   const editorIdentity = $derived.by(() => {
     switch (page.route.id) {
+      case '/(app)/oportunidades/novo':
+        return (
+          'intake:' +
+          JSON.stringify(['viatura', 'cliente'].map((key) => page.url.searchParams.get(key)))
+        );
       case '/(app)/viaturas/[id]/vender':
         return page.params.id + ':' + (page.url.searchParams.get('oportunidade') ?? '');
       case '/(app)/viaturas/[id]/editar':
@@ -48,6 +52,8 @@
     switch (page.route.id) {
       case '/(app)/oportunidades':
         return same('id') && same('email');
+      case '/(app)/oportunidades/novo':
+        return same('cliente') && same('viatura');
       case '/(app)/viaturas/nova':
         return same('viatura');
       case '/(app)/viaturas/[id]/vender':
@@ -94,9 +100,11 @@
   const mobileViewport = new MediaQuery('(max-width: 767px)');
   // Keep the page's ambient background visible through the fixed mobile bar
   // without letting the form text scroll behind its controls.
-  const contentClip = $derived(mobileViewport.current && scrollY.current
-    ? `inset(max(0px, calc(${scrollY.current}px - var(--hidden-header, 0px))) 0 0)`
-    : undefined);
+  const contentClip = $derived(
+    mobileViewport.current && scrollY.current
+      ? `inset(max(0px, calc(${scrollY.current}px - var(--hidden-header, 0px))) 0 0)`
+      : undefined,
+  );
   onMount(() => sidebar.hydrate());
   onMount(installPressFeedback);
 
@@ -133,8 +141,6 @@
 <CrmBrandHead />
 <UnsavedChangesGuard />
 
-<RedWedge />
-
 <Sidebar
   vehicleCount={data.vehicleStats?.active ?? null}
   taskCount={data.taskStats?.mineActive ?? null}
@@ -155,11 +161,11 @@
   ></button>
 </div>
 
-<div class="main-area relative">
-  <div
-    class="header-ambient absolute inset-0 pointer-events-none"
-    class:dashboard-ambient={crmRoute(page.url.pathname) === '/dashboard'}
-  ></div>
+<div
+  class="main-area relative"
+  class:scrolling={!mobileViewport.current && (scrollY.current ?? 0) > 1}
+  inert={$mobileDrawer}
+>
   <div class="relative z-10">
     <Topbar userKey={data.currentUser?.id ?? data.clerkUserId} />
     <main
@@ -168,7 +174,7 @@
       onsubmitcapture={guardSubmission}
       class:comfortable-width={comfortableWidth}
       style:clip-path={contentClip}
-      class="main-content px-6 pb-12 pr-[24px]"
+      class="main-content"
     >
       {#key editorIdentity}
         {@render children?.()}
@@ -177,45 +183,57 @@
   </div>
 </div>
 
-<MobileBottomNav
-  vehicleCount={data.vehicleStats?.active ?? null}
-  taskCount={data.taskStats?.mineActive ?? null}
-/>
+<MobileBottomNav />
 
-<QuickTaskBubble />
+{#key data.currentUser?.id ?? data.clerkUserId}<QuickTaskBubble />{/key}
 
 <style>
-  /* Sidebar is `position: fixed`; main content lives to its right with a
-     left padding that matches the sidebar width. The width is driven by a
-     CSS variable so the collapse toggle animates smoothly. */
   :global(html) {
-    --sidebar-w: 240px;
-    --sidebar-w-collapsed: 68px;
-    --sidebar-w-mobile: 280px;
-    --crm-desktop-header-height: 89px;
-    --crm-desktop-meta-offset: 28px;
-    --sidebar-motion: 320ms cubic-bezier(.36, 0, .18, 1);
-    --drawer-motion: 300ms cubic-bezier(.26, .06, .16, 1);
+    --sidebar-w: 0px;
+    --sidebar-w-collapsed: 0px;
+    --sidebar-w-mobile: min(355px, 92vw);
+    --crm-desktop-header-height: 68px;
+    --crm-desktop-meta-offset: 23px;
+    --sidebar-motion: 320ms cubic-bezier(0.36, 0, 0.18, 1);
+    --drawer-motion: 320ms cubic-bezier(0.2, 0.82, 0.16, 1);
   }
   .main-area {
-    background: var(--color-bg-0);
-    overflow-x: hidden;
-    margin-left: var(--sidebar-w);
-    min-height: 100vh;
-    transition: margin-left var(--sidebar-motion);
+    overflow-x: clip;
+    min-height: 100dvh;
   }
-  /* The save bars and dashboard navigation must stick to the document scroll. */
-  .main-area:global(:has(.vehicle-edit-page, .sale-workflow, .dashboard)), :global(body:has(.vehicle-edit-page, .sale-workflow, .dashboard)) { overflow-x: clip; }
-  .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 12px; }
+  :global(body:has(.main-area)) {
+    overflow-x: clip;
+  }
+  .main-content {
+    padding: 0 var(--crm-page-gutter) 58px;
+    min-width: 0;
+  }
+  @media (min-width: 768px) {
+    :global(html:has(.main-area)) {
+      scroll-padding-top: var(--crm-desktop-header-height);
+    }
+    .main-content {
+      --crm-sticky-offset: var(--crm-desktop-header-height);
+    }
+  }
+  @media (min-width: 768px) and (max-height: 750px) {
+    :global(html) {
+      --crm-desktop-header-height: 56px;
+    }
+  }
   @media (max-width: 767px) {
-    .main-content:global(:has(.vehicle-edit-page, .sale-workflow)) { --crm-sticky-offset: 69px; }
+    .main-content {
+      --crm-sticky-offset: 64px;
+    }
   }
   .main-content[inert] {
-    opacity: .56;
+    opacity: 0.56;
     transition: opacity 120ms ease 150ms;
   }
   @media (prefers-reduced-motion: reduce) {
-    .main-content[inert] { transition-duration: 0s; }
+    .main-content[inert] {
+      transition-duration: 0s;
+    }
   }
   .main-content.comfortable-width {
     /* Same 1720px content cap as the public site, plus the existing side padding. */
@@ -223,42 +241,25 @@
     width: 100%;
     margin-inline: auto;
   }
-  @media (min-width: 768px) {
-    :global(html[data-sidebar='collapsed']) .main-area {
-      margin-left: var(--sidebar-w-collapsed);
-    }
-  }
-
-  /* Below md: the sidebar becomes an off-canvas drawer, so the main area
-     takes the full viewport width. Padding tightens too — 24px is too much
-     when total width is ~360px. The bottom-padding clears the fixed
-     MobileBottomNav (56px nav + iOS safe-area). */
   @media (max-width: 767px) {
-    .main-area {
-      margin-left: 0;
-      overflow-x: clip;
-      transition: none;
-    }
     .main-content {
-      padding-left: 16px;
-      padding-right: 16px;
-      padding-bottom: calc(72px + env(safe-area-inset-bottom, 0));
+      padding-bottom: var(--dock-clearance);
     }
     .main-content > :global(.pt-8) {
-      padding-top: 20px;
+      padding-top: 12px;
     }
     :global(.topbar-slot.scroll-hidden) + .main-content {
-      --hidden-header: 69px;
+      --hidden-header: 64px;
       --crm-sticky-offset: 0px;
     }
   }
 
   /* Backdrop sits above main content but below the drawer itself. */
   .drawer-overlay {
-    display: none;
+    display: block;
     position: fixed;
     inset: 0;
-    z-index: 30;
+    z-index: 48;
     background: rgba(0, 0, 0, 0.55);
     opacity: 0;
     visibility: hidden;
@@ -286,11 +287,6 @@
     outline: 2px solid var(--color-red);
     outline-offset: -2px;
   }
-  @media (max-width: 767px) {
-    .drawer-overlay {
-      display: block;
-    }
-  }
   .drawer-visible {
     opacity: 1;
     visibility: visible;
@@ -300,17 +296,19 @@
     background: rgba(20, 20, 24, 0.45);
   }
   @media (prefers-reduced-motion: reduce) {
-    .drawer-overlay, .main-area {
+    .drawer-overlay,
+    .main-area {
       transition: none;
     }
   }
 
   /* Body scroll lock while the drawer is open. */
-  @media (max-width: 767px) {
-    :global(html.drawer-open),
-    :global(html.drawer-open body) {
-      overflow: hidden;
-    }
+  :global(html.drawer-open),
+  :global(html.drawer-open body) {
+    overflow: hidden;
+  }
+  :global(html.drawer-open .travel.mobile) {
+    visibility: hidden;
   }
 
   /* While a swipe gesture is in progress, fade the backdrop in lockstep

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 let directory, vite, server, browser, origin;
@@ -17,11 +17,6 @@ before(async () => {
   directory = await mkdtemp(path.join(cache, 'trade-in-browser-'));
   const write = (name, value) => writeFile(path.join(directory, name), value);
   await write('package.json', '{"type":"module"}');
-  await write('Icon.svelte', '<svg></svg>');
-  await write(
-    'icons.js',
-    "export {default as ArrowRightLeft, default as Calendar, default as Search, default as Tag, default as User, default as CalendarDays, default as ChevronLeft, default as ChevronRight} from './Icon.svelte';",
-  );
   await write(
     'App.svelte',
     `<script>
@@ -33,7 +28,7 @@ before(async () => {
   );
   await write(
     'client.js',
-    `import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
+    `import '../../src/app.css';import '../../test/fixtures/brand.ts';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -48,7 +43,7 @@ before(async () => {
   await write('toast.js', 'export const toast={success(){},error(){}};');
   await write(
     'enhance.js',
-    `export function enhance(form,callback){const submit=async event=>{event.preventDefault();let cancelled=false;const complete=callback({formElement:form,cancel(){cancelled=true}});if(!cancelled){window.reviewPayload=Object.fromEntries(new FormData(form));if(complete)await complete({result:{type:'failure',data:{error:'Falha simulada, pode corrigir e repetir.'}},update:async()=>{}});}};form.addEventListener('submit',submit);return {destroy(){form.removeEventListener('submit',submit);}};}`,
+    `export function enhance(form,callback){const submit=async event=>{event.preventDefault();let cancelled=false;const complete=await callback({formElement:form,formData:new FormData(form),cancel(){cancelled=true}});if(!cancelled){window.reviewPayload=Object.fromEntries(new FormData(form));if(complete)await complete({result:{type:'failure',data:{error:'Falha simulada, pode corrigir e repetir.'}},update:async()=>{}});}};form.addEventListener('submit',submit);return {destroy(){form.removeEventListener('submit',submit);}};}`,
   );
   vite = await createServer({
     configFile: false,
@@ -56,7 +51,6 @@ before(async () => {
     plugins: [svelte({ configFile: false })],
     resolve: {
       alias: [
-        { find: 'lucide-svelte', replacement: path.join(directory, 'icons.js') },
         { find: '$sale', replacement: path.join(appRoot, 'src/routes/(app)/viaturas/[id]/vender') },
         {
           find: /^@anm\/types$/,
@@ -74,7 +68,12 @@ before(async () => {
         { find: '$lib', replacement: path.join(appRoot, 'src/lib') },
       ],
     },
-    server: { hmr: false, middlewareMode: true, fs: { allow: [path.resolve(appRoot, '../..')] } },
+    ssr: { noExternal: ['lucide-svelte'] },
+    server: {
+      hmr: false,
+      middlewareMode: true,
+      fs: { allow: [path.resolve(appRoot, '../..'), path.resolve(appRoot, '../../node_modules')] },
+    },
     optimizeDeps: { entries: ['client.js'] },
     logLevel: 'error',
   });
@@ -122,18 +121,22 @@ for (const width of [390, 1366])
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
       page.setDefaultTimeout(10000);
+      page.setDefaultNavigationTimeout(60000);
       await page.route('**/*', (route) =>
         new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
       );
       await page.goto(origin);
       await page.waitForFunction(() => window.reviewReady);
       const add = page.getByRole('button', { name: 'Novo cliente', exact: true });
-      assert.equal(
-        await add.evaluate((e) => getComputedStyle(e).backgroundColor),
-        'rgb(216, 32, 39)',
+      assert.ok(
+        await add.evaluate(
+          (el) =>
+            el.clientHeight >= 42 &&
+            getComputedStyle(el).color !== getComputedStyle(el).backgroundColor,
+        ),
       );
       await add.click();
-      assert.equal(await page.locator('dialog').evaluate((e) => e.open), true);
+      assert.equal(await page.locator('.customer-dialog').evaluate((e) => e.open), true);
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: /Cliente teste/ }).click();
       await page.getByRole('checkbox', { name: /Cliente entrega carro como retoma/ }).check();
@@ -152,7 +155,14 @@ for (const width of [390, 1366])
         allowanceValue: '0',
         notes: 'Revisão em falta',
       }))
-        if(name==='brand'){await page.getByRole('combobox',{name:'Marca',exact:true}).fill(value);await page.getByRole('option',{name:value,exact:true}).click();}else await page.locator('[name="tradeIn.' + name + '"]').fill(value);
+        if (name === 'brand') {
+          const brand = page.getByRole('combobox', { name: 'Marca', exact: true });
+          await brand.scrollIntoViewIfNeeded();
+          await brand.fill(value);
+          await expect(page.getByRole('option', { name: value, exact: true })).toBeVisible();
+          await brand.press('Enter');
+          await expect(brand).toHaveValue(value);
+        } else await page.locator('[name="tradeIn.' + name + '"]').fill(value);
       await page.locator('[name="tradeIn.licensePlate"]').blur();
       assert.equal(await page.locator('[name="tradeIn.licensePlate"]').inputValue(), '12-AB-34');
       await page.locator('[name="tradeIn.fuel"]').selectOption('DIESEL');
@@ -169,7 +179,14 @@ for (const width of [390, 1366])
         await page.locator('[name="tradeIn.licensePlate"]').evaluate((e) => e.required),
         false,
       );
+      await page.locator('[name="tradeIn.pendingDocFlags.docs"]').waitFor({ state: 'detached' });
       assert.equal(await page.locator('[name="tradeIn.pendingDocFlags.docs"]').count(), 0);
+      assert.equal(
+        await page.evaluate(() =>
+          new FormData(document.querySelector('form')).has('tradeIn.pendingDocFlags.docs'),
+        ),
+        false,
+      );
     } finally {
       await page.close();
     }

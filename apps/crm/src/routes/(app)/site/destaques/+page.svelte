@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { brand } from '$lib/brand/config';
   import { invalidate } from '$app/navigation';
   import { refreshCrmSession } from '$lib/auth/session';
   import Button from '$lib/components/common/Button.svelte';
@@ -18,16 +19,17 @@
       if (status === 401) await refreshCrmSession();
       await invalidate('crm:homepage-highlights');
     } catch {
-      retryError = status === 401
-        ? 'Ainda não foi possível validar a sessão.'
-        : 'Ainda não foi possível atualizar os destaques.';
+      retryError =
+        status === 401
+          ? 'Ainda não foi possível validar a sessão.'
+          : 'Ainda não foi possível atualizar os destaques.';
     } finally {
       retrying = false;
     }
   }
 </script>
 
-<svelte:head><title>Destaques da homepage · Site público · Auto Nunes Martins</title></svelte:head>
+<svelte:head><title>Destaques · {brand.name}</title></svelte:head>
 {#await data.editor}
   <HomepageHighlightsSkeleton />
 {:then result}
@@ -38,7 +40,13 @@
       <div class="space-y-3 p-6">
         <p class="text-sm text-[var(--color-text)]" role="alert">{retryError || result.message}</p>
         {#if result.status !== 403}
-          <Button type="button" variant="outline" onclick={() => retry(result.status)} disabled={retrying} loading={retrying}>
+          <Button
+            type="button"
+            variant="outline"
+            onclick={() => retry(result.status)}
+            disabled={retrying}
+            loading={retrying}
+          >
             Tentar novamente
           </Button>
         {/if}

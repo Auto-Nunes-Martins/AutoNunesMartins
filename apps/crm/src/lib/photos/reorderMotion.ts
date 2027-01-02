@@ -27,7 +27,9 @@ export function followDisclosure(
     const row = start.getBoundingClientRect();
     const extent = Math.max(row.height, end.getBoundingClientRect().bottom - row.top);
     const padding = typeof inset === 'function' ? inset() : inset;
-    const desiredTop = padding + Math.max(0, (innerHeight - padding - 16 - extent) / 2);
+    const viewport = timing === 'sale-feedback' ? window.visualViewport : null;
+    const bottom = viewport ? viewport.offsetTop + viewport.height : innerHeight;
+    const desiredTop = padding + Math.max(0, (bottom - padding - 16 - extent) / 2);
     const max = Math.max(0, (document.scrollingElement?.scrollHeight ?? innerHeight) - innerHeight);
     return Math.max(0, Math.min(max, window.scrollY + row.top - desiredTop));
   };

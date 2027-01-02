@@ -2,8 +2,8 @@
   --panel-well: color-mix(in srgb, var(--color-bg-1) 52%, var(--color-bg-0));
   --panel-highlight: color-mix(in srgb, var(--color-text) 7%, transparent);
   --panel-rule: color-mix(in srgb, var(--color-border) 72%, transparent);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
   background: var(--color-bg-1);
   color: var(--color-text);
   box-shadow: var(--shadow-floating, 0 16px 44px -12px #000b, 0 4px 10px #0004);
@@ -26,12 +26,9 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .topbar-panel :is(a, button) {
-    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* The global duration reset otherwise starts a frame of transition: all. */
-  .topbar-panel, .topbar-panel * {
-    transition-property: none !important;
+    transition:
+      color 160ms ease,
+      background-color 160ms ease,
+      border-color 160ms ease;
   }
 }

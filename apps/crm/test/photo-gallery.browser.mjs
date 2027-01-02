@@ -42,7 +42,7 @@ onMount(()=>{window.preparePhoto=preparePhoto;window.readyPhoto=readyPhoto;windo
   );
   await write(
     'client.js',
-    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
+    `import './review.css';import '../../test/fixtures/brand.ts';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -188,7 +188,16 @@ test(`whole photo card drag, scroll and saved toast ${width}px ${theme}`,{timeou
     await page.locator('input[type=file]').setInputFiles({name:'added.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC','base64')});
     await page.waitForFunction(()=>window.allPhotos().length===12);await page.waitForFunction(()=>{const photo=window.photoState().at(-1);return photo.ready||photo.error;});await page.waitForTimeout(400);
     const boxes=await cards().evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};}));
-    for(const a of boxes)assert.ok(a.height>a.width,'cards are taller than wide');
+    for(const a of boxes) assert.ok(a.width >= 90 && a.height >= 90, 'thumbnails retain space for touch controls');
+    for (const card of await cards().all()) {
+      assert.ok(await card.evaluate(node => {
+        const area = node.getBoundingClientRect();
+        return [...node.querySelectorAll('button')].filter(control=>control.offsetWidth).every(control=>{
+          const rect = control.getBoundingClientRect();
+          return rect.left >= area.left && rect.right <= area.right + .1 && rect.top >= area.top && rect.bottom <= area.bottom + .1;
+        });
+      }), 'all controls remain inside the photo');
+    }
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i],b=boxes[j];assert.ok(Math.min(a.right,b.right)-Math.max(a.x,b.x)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)<=1,'cards do not overlap');}
     await cards().first().scrollIntoViewIfNeeded();await page.screenshot({path:path.join(appRoot,'.svelte-kit',`photo-cards-${width}-${theme}.png`)});
     for(const dimensions of [[4000,700],[700,4000]]){

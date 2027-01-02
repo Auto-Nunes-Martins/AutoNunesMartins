@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { saleToolbarBottom } from '$lib/forms/saleToolbar';
   import type { SaleReceiptInput } from '@anm/types';
   export type DraftPayment = Pick<
     SaleReceiptInput,
@@ -14,7 +15,19 @@
   import { slide } from 'svelte/transition';
   import { sineInOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { Plus, X, Check, Landmark, Trash2, Pencil, CircleCheck, ArrowDownLeft, Banknote, CreditCard, ReceiptText } from 'lucide-svelte';
+  import {
+    Plus,
+    X,
+    Check,
+    Landmark,
+    Trash2,
+    Pencil,
+    CircleCheck,
+    ArrowDownLeft,
+    Banknote,
+    CreditCard,
+    ReceiptText,
+  } from 'lucide-svelte';
   import { receiptMethods, receiptPayers, type receiptBalance } from '@anm/types';
   import NumericInput from '$lib/components/common/NumericInput.svelte';
   import DateInput from '$lib/components/common/DateInput.svelte';
@@ -57,14 +70,23 @@
   let add = $state<HTMLButtonElement>(null!);
   let financeButton = $state<HTMLButtonElement>();
   const settled = $derived(balanceKnown && !balanceError && balance.remaining === 0);
-  const progress = $derived(!balanceKnown ? 0 : balance.net > 0
-    ? Math.min(100, 100 * balance.paid / balance.net) : settled ? 100 : 0);
+  const progress = $derived(
+    !balanceKnown
+      ? 0
+      : balance.net > 0
+        ? Math.min(100, (100 * balance.paid) / balance.net)
+        : settled
+          ? 100
+          : 0,
+  );
   const eur = (cents: number) => formatEUR(cents / 100);
   // The live balance already includes the draft. Restore just its amount for the shortcut.
   function available(row: DraftPayment) {
     if (!balanceKnown) return 0;
     const share = row.payer === 'LENDER' ? balance.lenderRemaining : balance.customerRemaining;
-    return Math.min(share ?? balance.remaining, balance.remaining) + Math.round(Number(row.amount) * 100);
+    return (
+      Math.min(share ?? balance.remaining, balance.remaining) + Math.round(Number(row.amount) * 100)
+    );
   }
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' }).format(new Date());
   const latest = $derived(saleDate && saleDate < today ? saleDate : today);
@@ -78,14 +100,28 @@
     const input = editor.querySelector<HTMLInputElement>('[name$=".amount"]');
     input?.focus({ preventScroll: true });
     if (!prefersReducedMotion.current) {
-      input?.animate([
-        { borderColor: 'var(--color-success)', boxShadow: '0 0 0 3px color-mix(in srgb, var(--color-success) 22%, transparent)' },
-        {},
-      ], {duration: 480, easing: 'ease-out'});
+      input?.animate(
+        [
+          {
+            borderColor: 'var(--color-success)',
+            boxShadow: '0 0 0 3px color-mix(in srgb, var(--color-success) 22%, transparent)',
+          },
+          {},
+        ],
+        { duration: 480, easing: 'ease-out' },
+      );
     }
   }
 
-  let revealPlan: { node: HTMLFieldSetElement; from: number; last: number; distance: number; sectionTop: number } | undefined;
+  let revealPlan:
+    | {
+        node: HTMLFieldSetElement;
+        from: number;
+        last: number;
+        distance: number;
+        sectionTop: number;
+      }
+    | undefined;
 
   function expandEditor(node: HTMLFieldSetElement) {
     return {
@@ -101,7 +137,10 @@
         // The document toolbar may still be folding above us. Follow the
         // section's actual position so both animations don't scroll it twice.
         const shift = section.getBoundingClientRect().top + scrollY - plan.sectionTop;
-        window.scrollTo({ top: plan.from + (plan.distance + shift) * progress, behavior: 'instant' });
+        window.scrollTo({
+          top: plan.from + (plan.distance + shift) * progress,
+          behavior: 'instant',
+        });
         plan.last = scrollY;
         if (progress === 1) revealPlan = undefined;
       },
@@ -114,7 +153,7 @@
     const mobile = innerWidth < 768;
     const viewport = window.visualViewport;
     const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight);
-    const inset = parseFloat(getComputedStyle(node).scrollMarginBlockStart) || 16;
+    const inset = saleToolbarBottom(node) + 14;
 
     // The fieldset is still collapsed. Its inner content already has its full
     // height, so the scroll can follow the same progress as the opening slide.
@@ -125,30 +164,49 @@
     if (isPayment && !original) {
       const actions = section.querySelector<HTMLElement>('.actions')!;
       const financePanel = section.querySelector<HTMLElement>('.financing');
-      end += parseFloat(getComputedStyle(actions).marginTop) + (financeButton?.offsetHeight ?? 0)
-        + (financePanel?.offsetHeight ?? 0);
+      end +=
+        parseFloat(getComputedStyle(actions).marginTop) +
+        (financeButton?.offsetHeight ?? 0) +
+        (financePanel?.offsetHeight ?? 0);
     }
 
     // Keep the focused amount in view on short phones and the financing
     // toggle within reach when opening the last section.
-    const anchor = !isPayment ? financeButton ?? node
-      : mobile && !original ? content.querySelector<HTMLElement>('.amount')! : node;
+    const anchor = !isPayment
+      ? (financeButton ?? node)
+      : (viewport?.height ?? innerHeight) < 400
+        ? content.querySelector<HTMLElement>('.amount')!
+        : content.querySelector<HTMLElement>('.editor-head')!;
     const top = anchor.getBoundingClientRect().top;
     if (top >= inset && end <= bottom - (mobile ? 84 : 30)) return;
-    const distance = Math.min(top - inset, end + (mobile || endOfSection ? 84 : 30) - bottom);
+    const lower = end + (mobile || endOfSection ? 84 : 30) - bottom;
+    const edge = Math.min(top - inset, lower) > 20 ? saleToolbarBottom(node, true) + 14 : inset;
+    const distance = Math.min(top - edge, lower);
     if (opening && !prefersReducedMotion.current) {
-      revealPlan = { node, from: scrollY, last: scrollY, distance, sectionTop: section.getBoundingClientRect().top + scrollY };
+      revealPlan = {
+        node,
+        from: scrollY,
+        last: scrollY,
+        distance,
+        sectionTop: section.getBoundingClientRect().top + scrollY,
+      };
     } else {
-      window.scrollBy({ top: distance, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
+      window.scrollBy({
+        top: distance,
+        behavior: prefersReducedMotion.current ? 'instant' : 'smooth',
+      });
     }
   }
 
   function reveal(target: HTMLElement) {
-    target.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
+    target.scrollIntoView({
+      block: 'start',
+      behavior: prefersReducedMotion.current ? 'instant' : 'smooth',
+    });
   }
   export async function openPayment(existing?: DraftPayment) {
     if (!existing && !editing && !canAddReceipt) {
-      section.focus({preventScroll: true});
+      section.focus({ preventScroll: true });
       reveal(section);
       return;
     }
@@ -158,15 +216,21 @@
       editing = existing.id;
     } else if (!editing) {
       editing = crypto.randomUUID();
-      payments = [...payments, {
-        id: editing,
-        amount: '',
-        receivedOn: latest,
-        payer: balance.customerRemaining === 0 && (balance.lenderRemaining ?? 0) > 0 ? 'LENDER' : 'CUSTOMER',
-        kind: 'PAYMENT',
-        method: '',
-        reference: '',
-      }];
+      payments = [
+        ...payments,
+        {
+          id: editing,
+          amount: '',
+          receivedOn: latest,
+          payer:
+            balance.customerRemaining === 0 && (balance.lenderRemaining ?? 0) > 0
+              ? 'LENDER'
+              : 'CUSTOMER',
+          kind: 'PAYMENT',
+          method: '',
+          reference: '',
+        },
+      ];
     }
     await tick();
     editor.querySelector<HTMLInputElement>('[name$=".amount"]')?.focus({ preventScroll: true });
@@ -177,23 +241,27 @@
     const wasEditing = Boolean(original);
     if (cancel) {
       const saved = original;
-      payments = saved ? payments.map(item => item.id === row.id ? saved : item)
-        : payments.filter(item => item.id !== row.id);
+      payments = saved
+        ? payments.map((item) => (item.id === row.id ? saved : item))
+        : payments.filter((item) => item.id !== row.id);
     }
     original = null;
     editing = null;
     await tick();
     const edit = section.querySelector<HTMLButtonElement>(`[data-edit="${row.id}"]`);
-    const target = wasEditing && edit ? edit : add ?? edit ?? section;
+    const target = wasEditing && edit ? edit : (add ?? edit ?? section);
     target.focus({ preventScroll: true });
     // Keep focus on the restored control while the rest of the form settles.
     const closing = section.querySelector('.receipt-editor:disabled');
-    if (closing) await Promise.allSettled(closing.getAnimations().map(motion => motion.finished));
+    if (closing) await Promise.allSettled(closing.getAnimations().map((motion) => motion.finished));
     if (document.activeElement !== target) return;
     const rect = target.getBoundingClientRect();
-    const inset = parseFloat(getComputedStyle(section).getPropertyValue('--crm-sticky-offset')) || 12;
+    const inset = saleToolbarBottom(target) + 12;
     if (rect.top < inset || rect.bottom > innerHeight - (innerWidth < 768 ? 72 : 12))
-      target.scrollIntoView({block:'center', behavior: prefersReducedMotion.current ? 'instant' : 'smooth'});
+      target.scrollIntoView({
+        block: 'center',
+        behavior: prefersReducedMotion.current ? 'instant' : 'smooth',
+      });
   }
   function accept(row: DraftPayment) {
     // Adding a draft payment isn't a submission of the entire sale.
@@ -207,7 +275,9 @@
     await tick();
     if (financing) {
       const panel = section.querySelector<HTMLFieldSetElement>('.financing')!;
-      panel.querySelector<HTMLInputElement>('[name="financeExpected"]')?.focus({ preventScroll: true });
+      panel
+        .querySelector<HTMLInputElement>('[name="financeExpected"]')
+        ?.focus({ preventScroll: true });
       revealEditor(panel, true);
     } else (financeButton ?? section).focus({ preventScroll: true });
   }
@@ -232,20 +302,28 @@
   <input type="hidden" name="reviewReceipts" value="true" />
   {#each payments as row (row.id)}<input type="hidden" name="paymentId" value={row.id} />{/each}
   <div class="totals" class:settled>
-    <div><small>{hasTradeIn ? 'Após retoma' : 'Total da venda'}</small>
-      <strong>{balanceKnown ? eur(balance.net) : 'Por apurar'}</strong></div>
-    <div><small>{editing ? 'Com este registo' : 'Já recebido'}</small>
-      <strong>{eur(balance.paid)}</strong></div>
+    <div>
+      <small>{hasTradeIn ? 'Após retoma' : 'Total da venda'}</small>
+      <strong>{balanceKnown ? eur(balance.net) : 'Por apurar'}</strong>
+    </div>
+    <div>
+      <small>{editing ? 'Com este registo' : 'Já recebido'}</small>
+      <strong>{eur(balance.paid)}</strong>
+    </div>
     <div class="due" aria-live="polite" aria-atomic="true">
-      <small>{#if settled}<CircleCheck size={15}/>{/if}{balanceLabel}</small>
+      <small
+        >{#if settled}<CircleCheck size={15} />{/if}{balanceLabel}</small
+      >
       <strong>{balanceText}</strong>
     </div>
   </div>
-  <div class="meter" class:invalid={!!balanceError} aria-hidden="true"><div style:width={progress + '%'}></div></div>
+  <div class="meter" class:invalid={!!balanceError} aria-hidden="true">
+    <div style:width={progress + '%'}></div>
+  </div>
   {#if balanceError}
     <p role="alert">{balanceError}</p>
   {:else if !balanceKnown}
-    <p>Indique o preço de venda{hasTradeIn ? ' e o valor da retoma' : ''} para calcular o saldo.</p>
+    <p>Indica o preço de venda{hasTradeIn ? ' e o valor da retoma' : ''} para calcular o saldo.</p>
   {:else if balance.customerRemaining !== null && balance.lenderRemaining !== null && balance.remaining > 0}
     <div class="split">
       <span>Cliente <b>{eur(balance.customerRemaining)}</b></span>
@@ -253,7 +331,11 @@
     </div>
   {/if}
   {#if Number(deposit) > 0}
-    <div class="deposit"><span><Check size={15}/>Sinal da reserva já incluído</span><strong>{formatEUR(deposit)}</strong></div>
+    <div class="deposit">
+      <span><Check size={15} />Sinal da reserva já incluído</span><strong
+        >{formatEUR(deposit)}</strong
+      >
+    </div>
   {/if}
   {#each payments as row (row.id)}
     {@const prefix = 'payments.' + row.id + '.'}
@@ -274,10 +356,23 @@
           <div class="editor-head">
             <strong>{original ? 'Editar recebimento' : 'Novo recebimento'}</strong>
             {#if available(row) > 0}
-              {@const applied = Number(row.amount) > 0 && Math.round(Number(row.amount) * 100) === available(row)}
-              <button type="button" class="fill-balance" class:applied onclick={() => useBalance(row)}>
-                {#if applied}<Check size={16} aria-hidden="true" />{:else}<ArrowDownLeft size={16} aria-hidden="true" />{/if}
-                <span>{applied ? 'Saldo aplicado' : 'Aplicar saldo'}{#if finance}<span class="sr-only">{row.payer === 'LENDER' ? ' da financeira' : ' do cliente'}</span>{/if}</span>
+              {@const applied =
+                Number(row.amount) > 0 && Math.round(Number(row.amount) * 100) === available(row)}
+              <button
+                type="button"
+                class="fill-balance"
+                class:applied
+                onclick={() => useBalance(row)}
+              >
+                {#if applied}<Check size={16} aria-hidden="true" />{:else}<ArrowDownLeft
+                    size={16}
+                    aria-hidden="true"
+                  />{/if}
+                <span
+                  >{applied ? 'Saldo aplicado' : 'Aplicar saldo'}{#if finance}<span class="sr-only"
+                      >{row.payer === 'LENDER' ? ' da financeira' : ' do cliente'}</span
+                    >{/if}</span
+                >
                 <strong>{eur(available(row))}</strong>
               </button>
             {/if}
@@ -287,7 +382,7 @@
               ><span>Montante</span><NumericInput
                 name={prefix + 'amount'}
                 unit="€"
-                placeholder="0,00"
+                placeholder="Indicar valor"
                 required
                 min={0.01}
                 max={9999999999.99}
@@ -336,7 +431,9 @@
           </div>
           <div class="editor-footer">
             {#if balanceError}<p class="warning">{balanceError}</p>
-            {:else if balanceKnown}<p class="preview" class:settled>{balanceLabel}<b>{balanceText}</b></p>{/if}
+            {:else if balanceKnown}<p class="preview" class:settled>
+                {balanceLabel}<b>{balanceText}</b>
+              </p>{/if}
             <div class="editor-actions">
               <button type="button" class="control accept" onclick={() => accept(row)}
                 ><Check size={16} />{original ? 'Guardar alterações' : 'Adicionar à venda'}</button
@@ -351,22 +448,40 @@
     {:else}
       {@const MethodIcon = methodIcons[row.method || 'OTHER']}
       <div class="posted" transition:slide={editorMotion}>
-        <span class="method-icon" aria-hidden="true"><MethodIcon size={17} strokeWidth={1.7} /></span>
-        <strong class="posted-title">{row.kind === 'DEPOSIT' ? 'Sinal' : 'Pagamento'} {row.payer === 'LENDER' ? 'da financeira' : 'do cliente'}</strong>
+        <span class="method-icon" aria-hidden="true"
+          ><MethodIcon size={17} strokeWidth={1.7} /></span
+        >
+        <strong class="posted-title"
+          >{row.kind === 'DEPOSIT' ? 'Sinal' : 'Pagamento'}
+          {row.payer === 'LENDER' ? 'da financeira' : 'do cliente'}</strong
+        >
         <strong class="posted-value">{formatEUR(row.amount)}</strong>
         <div class="posted-meta">
           <span>{row.method && receiptMethods[row.method]}</span>
           <time datetime={row.receivedOn ?? undefined}>{formatDate(row.receivedOn)}</time>
           {#if row.reference}<small>Ref. {row.reference}</small>{/if}
-          {#if row.receivedOn && row.receivedOn > latest}<small class="warning">Reveja a data do recebimento.</small>{/if}
+          {#if row.receivedOn && row.receivedOn > latest}<small class="warning"
+              >Reveja a data do recebimento.</small
+            >{/if}
         </div>
         <div class="row-actions">
-          <button type="button" class="control" data-edit={row.id} disabled={!!editing} title="Editar recebimento"
+          <button
+            type="button"
+            class="control"
+            data-edit={row.id}
+            disabled={!!editing}
+            title="Editar recebimento"
             aria-label={'Editar recebimento de ' + formatEUR(row.amount)}
-            onclick={() => openPayment(row)}><Pencil size={16}/></button>
-          <button type="button" class="control remove" disabled={!!editing} title="Remover recebimento"
+            onclick={() => openPayment(row)}><Pencil size={16} /></button
+          >
+          <button
+            type="button"
+            class="control remove"
+            disabled={!!editing}
+            title="Remover recebimento"
             aria-label={'Remover recebimento de ' + formatEUR(row.amount)}
-            onclick={() => finish(row,true)}><Trash2 size={15} /></button>
+            onclick={() => finish(row, true)}><Trash2 size={15} /></button
+          >
         </div>
       </div>
       {#each ['amount', 'receivedOn', 'method', 'payer', 'kind', 'reference'] as key}
@@ -383,8 +498,15 @@
       </div>
     {/if}
     {#if financing || canAddReceipt || editing}
-      <button class="control finance-action" bind:this={financeButton} type="button" aria-expanded={financing} onclick={toggleFinance}>
-        {#if financing}<X size={15} />Retirar financiamento{:else}<Landmark size={16} />Adicionar financiamento{/if}
+      <button
+        class="control finance-action"
+        bind:this={financeButton}
+        type="button"
+        aria-expanded={financing}
+        onclick={toggleFinance}
+      >
+        {#if financing}<X size={15} />Retirar financiamento{:else}<Landmark size={16} />Adicionar
+          financiamento{/if}
       </button>
     {/if}
   </div>
@@ -410,7 +532,10 @@
             bind:value={finance}
           /></label
         >
-        <p>Indique a parte da venda que a financeira assume. Quando o dinheiro entrar, adicione o recebimento em nome da financeira.</p>
+        <p>
+          Indica quanto fica a cargo da financeira. Quando o dinheiro entrar, regista o recebimento
+          em nome dela.
+        </p>
       </div>
     </fieldset>
   {/if}
@@ -422,12 +547,19 @@
     font-variant-numeric: tabular-nums;
     scroll-margin-top: calc(var(--crm-sticky-offset, 12px) + 60px);
   }
-  .totals, .split, .editor-head, .row-actions, .deposit span, .due small {
+  .totals,
+  .split,
+  .editor-head,
+  .row-actions,
+  .deposit span,
+  .due small {
     display: flex;
     align-items: center;
     gap: 6px;
   }
-  .totals, .split, .editor-head {
+  .totals,
+  .split,
+  .editor-head {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 12px;
@@ -443,10 +575,20 @@
     white-space: nowrap;
     margin-top: 3px;
   }
-  .due { margin-left: auto; text-align: right; }
-  .due small { justify-content: flex-end; }
-  .due strong { font-size: clamp(25px, 4.5cqi, 32px); }
-  .settled .due :is(strong,small), .deposit :global(svg) { color: var(--color-success); }
+  .due {
+    margin-left: auto;
+    text-align: right;
+  }
+  .due small {
+    justify-content: flex-end;
+  }
+  .due strong {
+    font-size: clamp(25px, 4.5cqi, 32px);
+  }
+  .settled .due :is(strong, small),
+  .deposit :global(svg) {
+    color: var(--color-success);
+  }
   .meter {
     margin-block: 14px;
     height: 5px;
@@ -454,13 +596,35 @@
     border-radius: 6px;
     overflow: hidden;
   }
-  .meter div { height: 100%; background: var(--color-success); border-radius: inherit; }
-  .meter.invalid div { background: var(--color-red-soft); }
-  .split { font-size: 13px; color: var(--color-text-muted); margin-bottom: 12px; }
-  b { font-weight: 600; color: var(--color-text); margin-left: 4px; }
-  .warning, p[role="alert"] { color: var(--color-red-soft); }
-  .deposit { padding-block: 5px; }
-  .control:disabled { opacity: .5; cursor: default; }
+  .meter div {
+    height: 100%;
+    background: var(--color-success);
+    border-radius: inherit;
+  }
+  .meter.invalid div {
+    background: var(--color-danger);
+  }
+  .split {
+    font-size: 13px;
+    color: var(--color-text-muted);
+    margin-bottom: 12px;
+  }
+  b {
+    font-weight: 600;
+    color: var(--color-text);
+    margin-left: 4px;
+  }
+  .warning,
+  p[role='alert'] {
+    color: var(--color-red-soft);
+  }
+  .deposit {
+    padding-block: 5px;
+  }
+  .control:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
   .fill-balance {
     display: inline-flex;
     align-items: center;
@@ -487,20 +651,30 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-text);
   }
-  .fill-balance :global(svg) { flex-shrink: 0; }
-  .fill-balance.applied, .fill-balance.applied strong { color: var(--color-success); }
+  .fill-balance :global(svg) {
+    flex-shrink: 0;
+  }
+  .fill-balance.applied,
+  .fill-balance.applied strong {
+    color: var(--color-success);
+  }
   .fill-balance.applied {
     border-color: color-mix(in srgb, var(--color-success) 35%, transparent);
     background-color: color-mix(in srgb, var(--color-success) 8%, transparent);
   }
-  .fill-balance:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
+  .fill-balance:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
   @media (hover: hover) {
     .fill-balance:not(.applied):hover {
       background-color: color-mix(in srgb, var(--color-text) 8%, var(--color-bg-2));
       border-color: var(--color-text-muted);
     }
   }
-  .fill-balance:active { background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-bg-1)); }
+  .fill-balance:active {
+    background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-bg-1));
+  }
   .opening label {
     display: grid;
     min-width: 0;
@@ -510,7 +684,8 @@
     font-weight: 500;
     color: var(--color-text);
   }
-  .opening :global(input:not([type='hidden'])), select {
+  .opening :global(input:not([type='hidden'])),
+  select {
     min-width: 0;
     width: 100%;
     height: 44px;
@@ -520,7 +695,8 @@
     padding-inline-start: 12px;
     font: 400 var(--crm-field-text-size)/1.4 var(--font-sans);
   }
-  .opening :global(input:not([type='hidden']):focus), select:focus {
+  .opening :global(input:not([type='hidden']):focus),
+  select:focus {
     outline: none;
     border-color: var(--color-red);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-red) 12%, transparent);
@@ -585,9 +761,18 @@
     color: var(--color-text-muted);
     font: 400 12px/1.45 var(--font-sans);
   }
-  .posted-meta time { white-space: nowrap; }
-  .posted-meta time::before { content: '·'; margin-right: 10px; }
-  .posted-meta small { flex-basis: 100%; font-size: inherit; overflow-wrap: anywhere; }
+  .posted-meta time {
+    white-space: nowrap;
+  }
+  .posted-meta time::before {
+    content: '·';
+    margin-right: 10px;
+  }
+  .posted-meta small {
+    flex-basis: 100%;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
   .posted .row-actions {
     grid-area: actions;
     justify-self: end;
@@ -616,12 +801,15 @@
     margin: 0;
     padding: 0;
   }
-  .receipt-editor, .financing {
+  .receipt-editor,
+  .financing {
     scroll-margin-block-start: calc(var(--crm-sticky-offset, 12px) + 16px);
     min-height: 0;
     overflow-anchor: none;
   }
-  .receipt-editor:disabled { pointer-events: none; }
+  .receipt-editor:disabled {
+    pointer-events: none;
+  }
   .editor-content {
     padding-block: 4px 16px;
     border-bottom: 1px solid var(--color-border);
@@ -633,8 +821,12 @@
     margin-bottom: 14px;
     font: 600 15px/1.4 var(--font-sans);
   }
-  .editor-head > strong { font-weight: inherit; }
-  .amount { --crm-field-text-size: 18px; }
+  .editor-head > strong {
+    font-weight: inherit;
+  }
+  .amount {
+    --crm-field-text-size: 18px;
+  }
   .editor-footer {
     display: flex;
     align-items: center;
@@ -649,8 +841,14 @@
     gap: 4px 9px;
     align-items: baseline;
   }
-  .preview b { margin: 0; white-space: nowrap; font: 600 18px/1.25 var(--font-display); }
-  .preview.settled b { color: var(--color-success); }
+  .preview b {
+    margin: 0;
+    white-space: nowrap;
+    font: 600 18px/1.25 var(--font-display);
+  }
+  .preview.settled b {
+    color: var(--color-success);
+  }
   .fields {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -661,20 +859,22 @@
     flex-wrap: wrap;
     align-items: flex-start;
   }
-  .finance-action { margin-inline-start: auto; }
+  .finance-action {
+    margin-inline-start: auto;
+  }
   .actions:not(:empty) {
     margin-top: 16px;
   }
   .control {
-    min-height: 42px;
+    min-height: 44px;
     justify-content: center;
     gap: 7px;
     padding: 7px 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-2);
+    border: 1px solid transparent;
+    border-radius: 22px;
+    background: var(--color-control);
     color: var(--color-text);
-    font: 500 13px/1.4 var(--font-sans);
+    font: 625 13px/1.4 var(--font-sans);
     cursor: pointer;
   }
   .control :global(svg) {
@@ -691,6 +891,8 @@
     outline-offset: 3px;
   }
   .editor-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
     gap: 8px;
     margin-left: auto;
     justify-content: flex-end;
@@ -728,54 +930,174 @@
     gap: 12px;
   }
   @container (max-width: 640px) {
-    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .finance-content { grid-template-columns: 1fr; }
+    .fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .finance-content {
+      grid-template-columns: 1fr;
+    }
     .posted {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: 'title value' 'meta actions';
       gap: 4px 8px;
       padding-block: 12px 8px;
     }
-    .method-icon { display: none; }
+    .method-icon {
+      display: none;
+    }
   }
   @container (max-width: 490px) {
-    .fields { gap: 10px 8px; }
-    .fields label:not(.kind, .payer) { grid-column: 1 / -1; }
-    .add-action { width: 100%; padding-bottom: 10px; }
-    .editor-head { gap: 10px; }
-    .fill-balance { justify-content: flex-start; width: 100%; min-height: 44px; }
-    .editor-footer .preview { justify-content: space-between; flex-basis: 100%; }
-    .fill-balance strong { margin-left: auto; }
-    .actions .control { width: 100%; }
-    .totals { gap: 10px 12px; }
-    .due { width: 100%; text-align: left; }
-    .due small { justify-content: flex-start; }
-    .editor-actions .control { padding-inline: 8px; gap: 4px; }
-    .posted-meta { flex-direction: column; gap: 1px; }
-    .posted-meta time::before { content: none; }
-    .posted-value { font-size: 17px; }
+    .editor-content {
+      --crm-field-height: 46px;
+      container-type: inline-size;
+    }
+    .fields {
+      gap: 7px 8px;
+    }
+    .opening label {
+      gap: 4px;
+    }
+    .editor-head {
+      margin-bottom: 8px;
+    }
+    .editor-footer {
+      gap: 6px;
+      margin-top: 9px;
+    }
+    .editor-content {
+      padding-bottom: 8px;
+    }
+    .actions:not(:empty) {
+      margin-top: 9px;
+    }
+    /* Fit both choices only when the longest option and the arrow both fit. */
+    .editor-content .fields {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .fields > label {
+      flex: 1 1 100%;
+    }
+    .fields > :is(.kind, .payer) {
+      flex: 1 0 auto;
+      min-width: max-content;
+    }
+    .fields > :is(.kind, .payer) select {
+      min-width: max-content;
+    }
+    .add-action {
+      width: 100%;
+      padding-bottom: 10px;
+    }
+    .editor-head {
+      gap: 10px;
+    }
+    .fill-balance {
+      justify-content: flex-start;
+      width: 100%;
+      min-height: 44px;
+    }
+    .editor-footer .preview {
+      justify-content: space-between;
+      flex-basis: 100%;
+    }
+    .fill-balance strong {
+      margin-left: auto;
+    }
+    .actions .control {
+      width: 100%;
+    }
+    .totals {
+      gap: 10px 12px;
+    }
+    .due {
+      width: 100%;
+      text-align: left;
+    }
+    .due small {
+      justify-content: flex-start;
+    }
+    .editor-actions {
+      flex: 1 1 100%;
+    }
+    .editor-actions .control {
+      flex: 1 1 auto;
+      padding-inline: 8px;
+      gap: 4px;
+      white-space: normal;
+    }
+    .editor-actions .accept {
+      flex-grow: 3;
+    }
+    .posted-meta {
+      flex-direction: column;
+      gap: 1px;
+    }
+    .posted-meta time::before {
+      content: none;
+    }
+    .posted-value {
+      font-size: 17px;
+    }
   }
-  @container (max-width: 305px) {
-    .fields { grid-template-columns: minmax(0, 1fr); }
+  @container (min-width: 276px) and (max-width: 490px) {
+    .editor-head > strong {
+      flex: 1 1 112px;
+    }
+    .fill-balance {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 1px 8px;
+      padding: 5px 10px;
+      width: auto;
+      min-width: 142px;
+      text-align: left;
+    }
+    .fill-balance :global(svg) {
+      grid-row: span 2;
+    }
+    .fill-balance strong {
+      grid-column: 2;
+      margin: 0;
+      border: 0;
+      padding: 0;
+    }
   }
   @container (max-width: 380px) {
-    .editor-actions .control :global(svg) { display: none; }
+    .editor-actions .control :global(svg) {
+      display: none;
+    }
   }
   @keyframes applied {
-    from { opacity: .25; transform: scale(.65); }
+    from {
+      opacity: 0.25;
+      transform: scale(0.65);
+    }
   }
   @media (pointer: coarse) {
-    .row-actions .control { width: 44px; min-height: 44px; }
+    .row-actions .control {
+      width: 44px;
+      min-height: 44px;
+    }
     .control {
       min-height: 44px;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .meter div { transition: width 240ms ease-out; }
-    .fill-balance :global(svg) { transition: translate 200ms var(--ease-brand); }
-    .fill-balance:not(.applied):hover :global(svg) { translate: -2px 2px; }
-    .fill-balance.applied :global(svg) { animation: applied 220ms ease-out; }
-    .control, .fill-balance {
+    .meter div {
+      transition: width 240ms ease-out;
+    }
+    .fill-balance :global(svg) {
+      transition: translate 200ms var(--ease-brand);
+    }
+    .fill-balance:not(.applied):hover :global(svg) {
+      translate: -2px 2px;
+    }
+    .fill-balance.applied :global(svg) {
+      animation: applied 220ms ease-out;
+    }
+    .control,
+    .fill-balance {
       transition:
         background-color 140ms,
         border-color 140ms,

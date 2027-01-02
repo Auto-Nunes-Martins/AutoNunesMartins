@@ -1,6 +1,7 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
 import { vehiclesApi, type VehicleListParams } from '$lib/server/vehicles';
 import { buildCsv, buildPdfTable } from '$lib/server/exports';
+import { readyToShow, selectedVehicleIds } from '$lib/components/vehicle/stock';
 import { vehiclesFilters } from '$lib/lists/listFilters';
 import type { Fuel, VehicleStatus } from '@anm/types';
 
@@ -18,7 +19,7 @@ const STATUS_LABELS: Record<VehicleStatus, string> = {
   RESERVED: 'Reservado',
   SOLD: 'Vendido',
   DELIVERED: 'Entregue',
-  DOCS_PENDING: 'Docs Pendentes',
+  DOCS_PENDING: 'Documentação em falta',
   DRAFT: 'Rascunho',
   RETURNED: 'Devolvida ao cliente',
 };
@@ -37,10 +38,12 @@ function fmtEur(s: string | null): string {
 
 export const GET: RequestHandler = async (event) => {
   const sp = event.url.searchParams;
+  const selection = selectedVehicleIds(sp);
+  if (!selection) error(400, 'Seleção inválida.');
   const format = sp.get('format') === 'pdf' ? 'pdf' : 'csv';
 
   const params: VehicleListParams = {
-    ...vehiclesFilters(event.url),
+    ...(selection.length ? { notStatus: 'DRAFT' as const } : vehiclesFilters(event.url)),
     page: 1,
     pageSize: 100,
   };
@@ -50,10 +53,23 @@ export const GET: RequestHandler = async (event) => {
   let page = 1;
   while (true) {
     const result = await vehiclesApi.list(event, { ...params, page, pageSize: 100 });
-    items = items.concat(result.items);
+    if (selection.length) {
+      items = items.concat(
+        result.items.filter((item) => selection.includes(item.id) && readyToShow(item)),
+      );
+      if (selection.every((id) => items.some((item) => item.id === id))) break;
+    } else items = items.concat(result.items);
     if (page >= result.totalPages) break;
     page += 1;
     if (page > 100) break; // safety cap
+  }
+
+  if (selection.length) {
+    items = selection.map((id) => {
+      const item = items.find((v) => v.id === id);
+      if (!item) error(409, 'O stock mudou. Reveja a seleção.');
+      return item;
+    });
   }
 
   const headers = [
@@ -80,7 +96,7 @@ export const GET: RequestHandler = async (event) => {
   ]);
 
   const today = new Date().toISOString().slice(0, 10);
-  const filename = `viaturas_${today}.${format}`;
+  const filename = `viaturas_${selection.length ? 'selecao_' : ''}${today}.${format}`;
 
   if (format === 'csv') {
     const csv = buildCsv(headers, rows);
@@ -94,7 +110,7 @@ export const GET: RequestHandler = async (event) => {
 
   try {
     const pdf = await buildPdfTable({
-      title: 'Viaturas · Inventário',
+      title: selection.length ? 'Viaturas · Seleção interna' : 'Viaturas · Inventário',
       subtitle: `${items.length} resultado${items.length === 1 ? '' : 's'}`,
       headers,
       rows,

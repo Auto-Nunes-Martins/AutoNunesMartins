@@ -1,9 +1,8 @@
 <script lang="ts">
+  import { brand as dealership } from '$lib/brand/config';
   import { crmPath } from '$lib/paths';
   import Button from '$lib/components/common/Button.svelte';
   import { page } from '$app/stores';
-  import { AlertOctagon } from 'lucide-svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
   import Wordmark from '$lib/components/brand/Wordmark.svelte';
   import CrmBrandHead from '$lib/components/brand/CrmBrandHead.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
@@ -17,33 +16,30 @@
 <CrmBrandHead />
 
 <svelte:head>
-  <title>{status} · Auto Nunes Martins</title>
+  <title>{status} · {dealership.name}</title>
 </svelte:head>
 
 <main class="min-h-screen flex items-center justify-center bg-[var(--color-bg-0)] p-8">
   <div class="max-w-md w-full text-center space-y-6">
     <div class="flex justify-center"><Wordmark size="md" /></div>
-    <div class="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-red)]">
-      ● {status} · Erro
-    </div>
-    <PageTitle
-      text={status === 401 ? 'Valide a sua ' : status === 403 ? 'Acesso ' : 'Algo '}
-      accent={status === 401 ? 'sessão' : status === 403 ? 'restrito' : 'correu mal'}
-      size="md"
-    />
-    <div
-      class="flex items-start gap-3 p-4 border border-[var(--color-border)] bg-[var(--color-bg-1)] text-left"
-      style="border-radius: var(--radius-card);"
-    >
-      <AlertOctagon class="h-5 w-5 text-[var(--color-red)] flex-shrink-0 mt-0.5" />
-      <p class="text-[14px] leading-relaxed text-[var(--color-text-muted)]">
-        {status === 401
-          ? 'A sua sessão precisa de ser validada. Tente recuperar o acesso sem fechar esta página.'
-          : status === 403
-            ? 'Se precisar de acesso a esta área, fale com a administração do stand.'
+    <h1>
+      {status === 401
+        ? 'Sessão expirada'
+        : status === 403
+          ? 'Acesso restrito'
+          : status === 404
+            ? 'Página não encontrada'
+            : 'Não foi possível abrir o CRM'}
+    </h1>
+    <p>
+      {status === 401
+        ? 'É preciso voltar a validar a sessão. Mantém esta página aberta durante a recuperação.'
+        : status === 403
+          ? 'A administração do stand pode rever o acesso a esta área.'
+          : status === 404
+            ? 'Verifica se a ligação está correta.'
             : message}
-      </p>
-    </div>
+    </p>
     {#if status === 503}
       <div class="flex flex-wrap justify-center gap-3">
         <Button
@@ -62,8 +58,25 @@
         {/if}
       </div>
     {:else}
-      {#if status !== 403}<ErrorRecovery {status} />{/if}
+      {#if status !== 403 && status !== 404}<ErrorRecovery {status} />{/if}
       <Button variant="primary" reload href={crmPath('/')}>Voltar ao início</Button>
     {/if}
   </div>
 </main>
+
+<style>
+  h1 {
+    font: 740 clamp(25px, 4vw, 36px)/1.16 var(--font-display);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  p {
+    color: var(--color-text-muted);
+    font: 500 15px/1.6 var(--font-sans);
+    overflow-wrap: anywhere;
+  }
+  main :global(.recovery-actions),
+  main .flex {
+    justify-content: center;
+  }
+</style>

@@ -140,7 +140,7 @@
   {#if info}<p role="status" class="demo-info">{info}</p>{/if}
   {#if customer}
     <a class="return" href="/oportunidades">Voltar às oportunidades</a>
-    <Customer data={{ ...data, customer }} />
+    <Customer data={{ ...data, customer, picture: null }} />
   {:else if url.pathname === '/definicoes/oportunidades'}
     <a class="return" href="/oportunidades">Voltar às oportunidades</a>
     <Settings data={{ ...data, settings, email: options.email }} form={null} params={{}} />

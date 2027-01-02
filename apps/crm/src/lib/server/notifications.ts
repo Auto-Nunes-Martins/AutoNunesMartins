@@ -9,7 +9,11 @@ export type AlertGroup = 'due' | 'reminders' | 'stock' | 'drafts';
 export interface AlertItem {
   id: string;
   label: string;
+  opportunityId?: string;
+  saleId?: string;
+  alsoReminder?: boolean;
   dueDate?: string | null;
+  dueTime?: string | null;
   overdue?: boolean;
   reminderDate?: string | null;
   status?: TaskStatus;
@@ -40,7 +44,15 @@ export interface NotificationsPayload {
   };
   contacts?: {
     unread: number;
-    items: Array<{ opportunityId?: string; inboxThreadId?: string; draftKey?: string | null; id: string; name: string; subject: string; createdAt: string }>;
+    items: Array<{
+      opportunityId?: string;
+      inboxThreadId?: string;
+      draftKey?: string | null;
+      id: string;
+      name: string;
+      subject: string;
+      createdAt: string;
+    }>;
   };
   total: number;
   recent: ActivityRow[];

@@ -171,7 +171,7 @@
     </button>
   </div>
   {#if value && !selected}<p class="legacy" role="status">
-      Marca antiga: {value}. Selecione uma marca da lista para guardar.
+      Marca antiga: {value}. Escolhe uma marca da lista para guardar.
     </p>{/if}
   {#if rendered}
     <div
@@ -214,18 +214,19 @@
           >
           <span class="option-label">{brand.name}</span>
         </button>
-      {:else}<p role="status">Nenhuma marca encontrada. Escolha uma marca registada.</p>{/each}
+      {:else}<p role="status">Sem resultados. Escolhe uma marca registada.</p>{/each}
     </div>
   {/if}
 </div>
 
 <style>
   .brand-picker {
-    --brand-height: 44px;
+    --brand-height: var(--crm-field-height,44px);
     position: relative;
     min-width: 0;
     width: 100%;
-    font-size: 14px;
+    font-size: var(--crm-field-text-size,14px);
+    font-weight:var(--crm-value-weight,400);
   }
   .brand-control {
     position: relative;
@@ -240,11 +241,11 @@
   }
   .brand-control:hover { border-color: var(--crm-field-hover); }
   .brand-control:focus-within, .brand-control:has([aria-expanded='true']) {
-    border-color: var(--color-text-muted);
+    border-color: var(--crm-field-focus,var(--color-text-muted));
     box-shadow: var(--crm-field-ring);
   }
   .brand-control:has(:global(.brand-query[aria-invalid='true'])) {
-    border-color: var(--color-red);
+    border-color: var(--color-danger);
   }
   @media (prefers-reduced-motion: no-preference) {
     .brand-control { transition: border-color var(--crm-validation-motion), box-shadow 140ms; }
@@ -267,7 +268,7 @@
   .brand-toggle {
     display: grid;
     place-items: center;
-    flex: 0 0 38px;
+    flex: 0 0 44px;
     height: 100%;
     background: transparent;
     border-radius: 0 var(--radius-btn) var(--radius-btn) 0;

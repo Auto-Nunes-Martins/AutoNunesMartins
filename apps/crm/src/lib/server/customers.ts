@@ -1,4 +1,9 @@
-import type { CustomerCreate, RelatedOpportunity, SaleBuyerContact } from '@anm/types';
+import type {
+  CustomerCreate,
+  CustomerUpdate,
+  RelatedOpportunity,
+  SaleBuyerContact,
+} from '@anm/types';
 import type { RequestEvent } from '@sveltejs/kit';
 import { apiJson } from './api.js';
 
@@ -13,7 +18,22 @@ export interface CustomerListItem {
   lastContactDate: string | null;
   createdAt: string;
   updatedAt: string;
-  _count: { sales: number };
+  _count: { sales: number; opportunities?: number };
+  outstandingDeliveries?: number;
+  delivery?: {
+    id: string;
+    deliveryStatus: 'PENDING' | 'SCHEDULED';
+    deliveryDate: string | null;
+    vehicle: { brand: string; model: string };
+  };
+  /** Only loaded in the CRM directory. All links use explicit customer ids. */
+  opportunities?: { id: string; vehicleLabel: string | null; needsReply: boolean }[];
+  sales?: {
+    id: string;
+    deliveryStatus: 'PENDING' | 'SCHEDULED' | 'DELIVERED';
+    deliveryDate: string | null;
+    vehicle: { brand: string; model: string };
+  }[];
 }
 
 export interface CustomerListResponse {
@@ -60,6 +80,8 @@ export interface CustomerDetailResponse {
 }
 
 export interface CustomerListParams {
+  scope?: 'requests' | 'delivery';
+  context?: '1';
   q?: string;
   page?: number;
   pageSize?: number;
@@ -90,12 +112,15 @@ export const customersApi = {
     );
   },
   get(event: Ev, id: string, withOpportunities = false): Promise<CustomerDetailResponse> {
-    return apiJson<CustomerDetailResponse>(event, `/api/customers/${id}` + (withOpportunities ? '?opportunities=1' : ''));
+    return apiJson<CustomerDetailResponse>(
+      event,
+      `/api/customers/${encodeURIComponent(id)}` + (withOpportunities ? '?opportunities=1' : ''),
+    );
   },
   create(event: Ev, body: CustomerCreate): Promise<{ id: string }> {
     return apiJson(event, '/api/customers', { method: 'POST', body: JSON.stringify(body) });
   },
-  update(event: Ev, id: string, body: Partial<CustomerCreate>): Promise<{ ok: true }> {
+  update(event: Ev, id: string, body: Omit<CustomerUpdate, 'id'>): Promise<{ ok: true }> {
     return apiJson(event, `/api/customers/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(body),

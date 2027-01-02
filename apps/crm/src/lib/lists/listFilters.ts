@@ -57,7 +57,12 @@ function pickDeliveryStatus(value: string | null): DeliveryStatus | undefined {
 
 export function salesFilters(url: URL): SaleListParams {
   const sp = url.searchParams;
+  const balance = sp.get('balance');
   const params: SaleListParams = {
+    balance:
+      balance === 'DUE' || balance === 'UNVERIFIED' || balance === 'SETTLED' || balance === 'CREDIT'
+        ? balance
+        : undefined,
     followUp:
       sp.get('vista') === 'analise' || (!sp.has('vista') && sp.has('sortBy')) ? undefined : '1',
     origin: saleOriginSchema.safeParse(sp.get('origin')).data,
@@ -76,7 +81,9 @@ export function salesFilters(url: URL): SaleListParams {
 
 export function customersFilters(url: URL): CustomerListParams {
   const sp = url.searchParams;
+  const scope = sp.get('scope');
   const params: CustomerListParams = {
+    ...(scope === 'requests' || scope === 'delivery' ? { scope } : {}),
     q: sp.get('q') ?? undefined,
     page: sp.get('page') ? Number(sp.get('page')) : 1,
     pageSize: 25,

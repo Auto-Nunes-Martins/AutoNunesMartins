@@ -11,6 +11,9 @@
     if (!ctx || !active) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const panel = canvas.parentElement!;
+    const tokens = getComputedStyle(panel);
+    const accent = tokens.getPropertyValue('--brand').trim();
+    const bright = tokens.getPropertyValue('--brand-bright').trim();
     let frame = 0,
       last = 0,
       width = 0,
@@ -75,7 +78,7 @@
         ctx!.lineWidth = hot ? 1.4 : 0.8;
         ctx!.stroke();
         if (!reduce.matches && j % 2 === 0) {
-          ctx!.fillStyle = hot ? '#fff' : '#ffb4a8';
+          ctx!.fillStyle = hot ? '#fff' : bright;
           ctx!.globalAlpha = 0.85 * Math.sin(head * Math.PI);
           ctx!.fillRect(hx, hy, hot ? 3 : 1.55, hot ? 2 : 1.35);
         }
@@ -90,11 +93,11 @@
       canvas.height = Math.round(height * ratio);
       ctx!.setTransform(ratio, 0, 0, ratio, 0, 0);
       stroke = ctx!.createLinearGradient(0, 0, width, 0);
-      stroke.addColorStop(0, '#ff334400');
-      stroke.addColorStop(0.31, '#af353944');
-      stroke.addColorStop(0.59, '#ff273b');
-      stroke.addColorStop(0.72, '#ffa58e');
-      stroke.addColorStop(1, '#e1e9ff00');
+      stroke.addColorStop(0, accent + '00');
+      stroke.addColorStop(0.31, accent + '44');
+      stroke.addColorStop(0.59, accent);
+      stroke.addColorStop(0.72, bright);
+      stroke.addColorStop(1, bright + '00');
       last = 0;
       draw(performance.now());
     }

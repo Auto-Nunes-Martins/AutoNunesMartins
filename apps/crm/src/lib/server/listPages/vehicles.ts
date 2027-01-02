@@ -20,16 +20,18 @@ export const load = (event: RequestEvent) => {
 
   // Streamed: returning a promise (not awaiting) lets SvelteKit render the page
   // shell + skeleton immediately, then stream the data into the {#await}.
-  const listPromise: Promise<VehicleListStream> = vehiclesApi.list(event, params).catch(
-    (err): VehicleListStream => ({
-      items: [],
-      total: 0,
-      page: 1,
-      pageSize: 25,
-      totalPages: 0,
-      ...apiFailure(err),
-    }),
-  );
+  const listPromise: Promise<VehicleListStream> = vehiclesApi
+    .list(event, { ...params, catalogue: 1 })
+    .catch(
+      (err): VehicleListStream => ({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 25,
+        totalPages: 0,
+        ...apiFailure(err),
+      }),
+    );
 
   // The separate draft panel is independent of inventory filters. The explicit
   // draft view already lists drafts in the main, paginated table.

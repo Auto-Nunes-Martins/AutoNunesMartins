@@ -80,13 +80,13 @@ before(async () => {
   <Guard/><main style="max-width:1000px;margin:auto;padding:20px">
     <button onclick={()=>goto('/viaturas')}>Ir para a lista</button>
     {#if $page.url.pathname === '/viaturas'}<h1>Lista de viaturas</h1><DraftDelete id={window.fixtureVehicle.id} label="BMW One"/>
-    {:else if !$page.url.searchParams.has('viatura')}<NewPage data={{draftOwner:'fixture',vehicle:null,signedPhotos:[],intendedStatus:'AVAILABLE'}}/>
+    {:else if !$page.url.searchParams.has('viatura')}<NewPage data={{access:{editCatalog:true,createVehicle:true},draftOwner:'fixture',vehicle:null,signedPhotos:[],intendedStatus:'AVAILABLE'}}/>
     {:else}<Wizard vehicle={window.fixtureVehicle} photos={[]} draftOwner="fixture"/>{/if}
   <button onclick={()=>neutralOpen=true}>Diálogo neutro de teste</button><Confirm bind:open={neutralOpen} title="Continuar operação?" message="Dados fictícios de teste." onconfirm={()=>neutralOpen=false}/></main><Toaster/>`,
   );
   await write(
     'client.js',
-    "import '$fixture/styles';import{mount}from'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});window.reviewReady=true;",
+    "import '$fixture/styles';import '../../test/fixtures/brand.ts';import{mount}from'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')});window.reviewReady=true;",
   );
   server = httpServer(async (req, res) => {
     const url = new URL(req.url, 'http://fixture');
@@ -199,6 +199,7 @@ async function openFixture(width = 1366, theme = 'dark', motion = 'no-preference
   return { context, page, errors };
 }
 async function restore(page) {
+  await page.getByRole('button', { name: /Características, documentos e notas/ }).click();
   await page.locator('input[name=purchasePrice]').fill('12345');
   await page.locator('input[name=salePrice]').fill('18000');
   await page.locator('input[name=licensePlate]').fill('AA-11-AA');
@@ -316,10 +317,10 @@ test(
         const geometry = await page.evaluate(() => ({
           title: document.querySelector('h1').getBoundingClientRect().bottom,
           banner: document.querySelector('.recovered-draft').getBoundingClientRect().toJSON(),
-          steps: document.querySelector('.creation-steps').getBoundingClientRect().top,
+          fields: document.querySelector('input[name=purchasePrice]').getBoundingClientRect().top,
         }));
         assert.ok(
-          geometry.banner.top >= geometry.title && geometry.banner.bottom <= geometry.steps,
+          geometry.banner.top >= geometry.title && geometry.banner.bottom <= geometry.fields,
         );
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await page.screenshot({
@@ -539,23 +540,26 @@ test(
 );
 
 test(
-  'the creation note stays beside its actions with a compact gap',
+  'the first step explains the scope of the draft before showing required fields',
   { timeout: 60000 },
   async () => {
     for (const width of [1366, 390]) {
       const { context, page } = await openFixture(width, 'dark');
       try {
-        const go = page.getByRole('button', { name: 'Continuar', exact: true });
+        const go = page.locator('.registration header');
         await go.scrollIntoViewIfNeeded();
         const note = page.getByText(
-          'Ao continuar, é criado um rascunho fora do stock definitivo. No passo seguinte pode adicionar fotografias e escolher onde publicar.',
+          'O rascunho fica fora do stock. A seguir, podes juntar fotografias e escolher os canais.',
           { exact: true },
         );
         const action = await go.boundingBox(),
           box = await note.boundingBox();
-        const gap = box.y - (action.y + action.height);
+        const firstField = await page.locator('[name=model]').boundingBox();
+        await expect(page.getByRole('button', { name: 'Criar rascunho' }).first()).toBeVisible();
+        const gap = action.y + action.height - (box.y + box.height);
+        assert.ok(box.y >= action.y && box.y + box.height < firstField.y);
         console.log(JSON.stringify({ kind: 'note-gap-measured', width, gap }));
-        assert.ok(gap >= 12 && gap <= 28);
+        assert.ok(gap >= 0 && gap <= 4);
         assert.ok(box.x >= 0 && box.x + box.width <= width);
         await page.screenshot({ path: path.join(directory, width + '-creation-footer.png') });
         console.log(JSON.stringify({ kind: 'note-gap', width, gap, action, note: box }));

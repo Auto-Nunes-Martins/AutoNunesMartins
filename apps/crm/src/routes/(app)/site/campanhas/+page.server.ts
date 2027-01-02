@@ -57,9 +57,11 @@ export const actions: Actions = {
       return { saved: true };
     } catch (error) {
       if (error instanceof ApiError) {
+        const body = error.body as { error?: string; vehicleId?: string; field?: string } | null;
         return fail(error.status, {
-          error:
-            (error.body as { error?: string })?.error ?? 'Não foi possível guardar as campanhas.',
+          error: body?.error ?? 'Não foi possível guardar as campanhas.',
+          vehicleId: body?.vehicleId,
+          field: body?.field,
         });
       }
       return fail(503, { error: 'Não foi possível guardar. Pode voltar a tentar.' });

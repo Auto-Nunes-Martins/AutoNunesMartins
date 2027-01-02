@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpRight } from 'lucide-svelte';
+  import { ArrowRight } from 'lucide-svelte';
 
   let {
     title,
@@ -22,7 +22,7 @@
     if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onfollow();
   }}
 >
-  {title}<ArrowUpRight size={14} aria-hidden="true" />
+  {title}<ArrowRight size={14} aria-hidden="true" />
 </a>
 
 <style>

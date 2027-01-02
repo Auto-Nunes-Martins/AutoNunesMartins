@@ -1,6 +1,6 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
-  import { ArrowUpRight, Car, Clock, ListChecks, Tag } from 'lucide-svelte';
+  import { ArrowRight, Car, Clock, ListChecks, Tag } from 'lucide-svelte';
   import type { SmartAlerts } from '$lib/server/dashboard';
 
   interface Props {
@@ -13,10 +13,10 @@
     [
       alerts.stockAged > 0 && {
         icon: Car,
-        action: 'Rever stock',
+        action: 'Rever viaturas',
         count: alerts.stockAged,
         label:
-          (alerts.stockAged === 1 ? 'viatura há mais de ' : 'viaturas há mais de ') +
+          (alerts.stockAged === 1 ? 'disponível há mais de ' : 'disponíveis há mais de ') +
           (alerts.stockAgingDays ?? 60) +
           ' dias',
         href: crmPath('/viaturas?agedStock=true'),
@@ -68,7 +68,7 @@
             >{item.action}</small
           ></span
         >
-        <ArrowUpRight size={15} class="arrow" aria-hidden="true" />
+        <ArrowRight size={15} class="arrow" aria-hidden="true" />
       </a>
     {/each}
   </section>

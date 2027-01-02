@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { ArrowUpRight, UserRound, UserRoundPlus, Clock3 } from 'lucide-svelte';
+  import { ArrowRight, UserRound, UserRoundPlus, Clock3 } from 'lucide-svelte';
   import type { DashboardPayload } from '$lib/server/dashboard';
   import { crmPath } from '$lib/paths';
   import { formatInt } from '$lib/utils/format';
 
   let { data }: { data?: DashboardPayload['opportunities'] } = $props();
   const filters = [
-    ['mine', 'As minhas', 'minhas', UserRound],
+    ['mine', 'A meu cargo', 'minhas', UserRound],
     ['unassigned', 'Sem responsável', 'sem-responsavel', UserRoundPlus],
     ['overdue', 'Em atraso', 'atrasadas', Clock3],
   ] as const;
@@ -14,17 +14,16 @@
 
 <section class="opportunities" aria-labelledby="opportunity-title">
   <header>
-    <h2 id="opportunity-title">Oportunidades</h2>
+    <h2 id="opportunity-title">Pedidos</h2>
     <a class="open" href={crmPath('/oportunidades?filtro=abertas')}>
-      {#if data?.open}{formatInt(data.open)} {data.open === 1 ? 'aberta' : 'abertas'}{:else}Ver
-        todas{/if}
-      <ArrowUpRight size={16} aria-hidden="true" />
+      {#if data?.open}{formatInt(data.open)} em aberto{:else}Ver todos{/if}
+      <ArrowRight size={16} aria-hidden="true" />
     </a>
   </header>
   {#if !data}
     <p>Resumo indisponível</p>
   {:else if !data.open}
-    <p>Sem oportunidades abertas</p>
+    <p>Sem pedidos em aberto</p>
   {:else}
     <div class="pipeline" data-draw>
       {#each filters as [key, label, filter, Icon], i}
@@ -35,7 +34,7 @@
           href={crmPath('/oportunidades?filtro=' + filter)}
         >
           <div class="glyph">
-            <Icon size={18} strokeWidth={1.7} aria-hidden="true" /><ArrowUpRight
+            <Icon size={18} strokeWidth={1.7} aria-hidden="true" /><ArrowRight
               size={17}
               aria-hidden="true"
             />
@@ -74,7 +73,7 @@
     color: var(--color-text-muted);
   }
   .open {
-    min-height: 40px;
+    min-height: 44px;
   }
   .open:is(:hover, :focus-visible) {
     color: var(--color-text);
@@ -98,31 +97,19 @@
     color: var(--color-text);
     isolation: isolate;
   }
-  .line::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, currentColor 5%, transparent),
-      transparent
-    );
-    z-index: -1;
+  .line {
+    border-top: none;
+    border-radius: 15px;
+    background: var(--color-bg-1);
+    padding: 14px;
   }
-  .line::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(
-      ellipse at var(--beam-x, 50%) var(--beam-y, 50%),
-      currentColor,
-      transparent 75%
-    );
+  .line:global([data-crm-press]) {
+    background: var(--color-interaction-active);
   }
-  .line:hover::after {
-    opacity: 0.1;
+  @media (hover: hover) and (pointer: fine) {
+    .line:hover {
+      background: var(--color-interaction-hover);
+    }
   }
   .line.urgent {
     color: var(--color-danger);
@@ -139,16 +126,13 @@
     opacity: 0;
   }
   strong {
-    font: 650 clamp(30px, 7cqi, 42px)/1.06 var(--font-display);
+    font: 650 clamp(26px, 6cqi, 34px)/1.1 var(--font-numeric);
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
   }
   .line span {
     color: var(--color-text);
     font: 500 clamp(13px, 2.3cqi, 15px)/1.3 var(--font-sans);
-  }
-  .line:is(:hover, :focus-visible)::before {
-    background-color: color-mix(in srgb, currentColor 6%, transparent);
   }
   .line:is(:hover, :focus-visible) .glyph :global(svg:last-child) {
     opacity: 1;
@@ -170,6 +154,10 @@
       align-items: center;
       gap: 10px;
       padding: 12px 6px;
+      min-height: 48px;
+      background: transparent;
+      border-top: 1px solid var(--dash-line);
+      border-radius: 0;
     }
     .glyph {
       display: contents;

@@ -18,6 +18,24 @@ describe('receipts for sales made in the report period', () => {
     });
     expect(receiptsFor(chart, keys.slice(-1))?.share).toBe(1);
   });
+  it('keeps credits, trade-ins and sale prices separate from cash still due', () => {
+    const complete = {
+      ...chart,
+      tradeIns: [0, 20.02, 30.05],
+      credits: [0, 0, 1.27],
+      unreviewedValue: [17250, 0, 0],
+    };
+    const ledger = receiptsFor(complete, keys.slice(1));
+    expect(ledger).toMatchObject({
+      share: null,
+      tradeIns: 50.07,
+      credits: 1.27,
+      unreviewedValue: 0,
+    });
+    expect(ledger?.due).toBe(receiptsFor(chart, keys.slice(1))?.due);
+    expect(receiptsFor(complete, keys)?.unreviewedValue).toBe(17250);
+    expect(receiptsFor({ ...complete, credits: [0] }, keys.slice(1))?.credits).toBeUndefined();
+  });
   it('does not imply a fully paid balance for unreviewed sales or an empty book', () => {
     expect(receiptsFor(chart, keys)).toEqual({
       received: 500.8,

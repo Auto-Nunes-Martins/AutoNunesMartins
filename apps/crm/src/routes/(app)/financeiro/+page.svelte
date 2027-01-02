@@ -1,21 +1,23 @@
 <script lang="ts">
-  import NumericInput from '$lib/components/common/NumericInput.svelte';
+  import ExpenseEditor from './ExpenseEditor.svelte';
+  import { brand } from '$lib/brand/config';
+  import '$lib/styles/register.css';
   import DateInput from '$lib/components/common/DateInput.svelte';
   import '$lib/styles/expenseCards.css';
   import { crmPath } from '$lib/paths';
   import { enhance } from '$lib/auth/enhance';
   import { filterNavigation } from '$lib/lists/filterNavigation';
   import { navigating, page } from '$app/stores';
-  import { Check, Pencil, Trash2, Wallet, X } from 'lucide-svelte';
+  import { ArrowDownWideNarrow, ArrowUpNarrowWide, Pencil, Trash2, Wallet } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import ListHeading from '$lib/components/common/ListHeading.svelte';
+  import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
+  import ExportMenu from '$lib/components/common/ExportMenu.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import InlineNotice from '$lib/components/common/InlineNotice.svelte';
   import Button from '$lib/components/common/Button.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/common/EmptyState.svelte';
-  import ListCount from '$lib/components/common/ListCount.svelte';
   import DatePresets from '$lib/components/common/DatePresets.svelte';
   import ListFilterBar from '$lib/components/common/ListFilterBar.svelte';
   import RowActions from '$lib/components/common/RowActions.svelte';
@@ -31,11 +33,11 @@
 
   let { data }: Props = $props();
   const navigation = filterNavigation(() => $page.url);
-  const today = new Date();
   const sortBy = $derived(data.expensesFilters.sortBy ?? 'date');
   const sortDir = $derived(data.expensesFilters.sortDir ?? 'desc');
   const exp = $derived(data.expenses);
   const filters = $derived(data.expensesFilters);
+  const singleDay = $derived(!!filters.dateFrom && filters.dateFrom === filters.dateTo);
   const hasFilters = $derived(
     Boolean(filters.q || filters.category || filters.dateFrom || filters.dateTo),
   );
@@ -51,12 +53,22 @@
     });
   }
 
-  let showAdd = $state(false);
-  let editingId = $state<string | null>(null);
-  let submitting = $state(false);
-  let savingId = $state<string | null>(null);
-  let newExpenseInput = $state<HTMLInputElement>();
-  let editingInput = $state<HTMLInputElement>();
+  const choices = [
+    { field: 'date', dir: 'desc', label: 'Mais recentes' },
+    { field: 'date', dir: 'asc', label: 'Mais antigas' },
+    { field: 'amount', dir: 'desc', label: 'Maior valor' },
+    { field: 'amount', dir: 'asc', label: 'Menor valor' },
+  ] as const;
+  const order = $derived(
+    choices.find((item) => item.field === sortBy && item.dir === sortDir) ?? choices[0],
+  );
+  function changeOrder(label: string) {
+    const value = choices.find((item) => item.label === label);
+    if (value) navigation.setMany({ sortBy: value.field, sortDir: value.dir });
+  }
+
+  let editing = $state<(typeof exp.items)[number] | null>();
+  let opener: HTMLButtonElement | undefined | null;
   let deleteForm = $state<HTMLFormElement>();
   let deleteTarget = $state<{ id: string; description: string }>();
   let deleteOpen = $state(false);
@@ -78,46 +90,40 @@
     navigation.set(name, value, name === 'q');
   }
 
-  async function addExpense() {
-    showAdd = true;
-    editingId = null;
+  function addExpense() {
+    editing = null;
+  }
+  async function restoreList() {
+    editing = undefined;
     await tick();
-    newExpenseInput?.focus();
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    else
+      document
+        .querySelector<HTMLElement>('.finance header .new-expense button')
+        ?.focus({ preventScroll: true });
+    opener = undefined;
   }
-
-  async function startEdit(id: string) {
-    editingId = id;
-    showAdd = false;
-    await tick();
-    editingInput?.focus();
-  }
-
-  function cancelEdit() {
-    editingId = null;
-  }
-
-  const todayISO = today.toISOString().slice(0, 10);
 </script>
 
 <svelte:head>
-  <title>Financeiro · Auto Nunes Martins</title>
+  <title>Despesas · {brand.name}</title>
 </svelte:head>
 
-<section class="list-frame registry finance pb-12">
-  <ListHeading
-    title="Financeiro"
-    exportUrl={crmPath('/financeiro/despesas/export')}
-    query={$page.url.search}
-  >
-    <Button onclick={addExpense}>
-      <span class="expense-label">Nova despesa</span>
-    </Button>
-  </ListHeading>
+<section class="list-frame work-register finance">
+  <header>
+    <CollectionTitle title="Despesas"
+      >{#if !('_error' in exp)}{exp.total}{/if}</CollectionTitle
+    >
+    <div class="new-expense">
+      <Button onclick={addExpense}><span class="expense-label">Nova despesa</span></Button>
+    </div>
+  </header>
 
   <ListFilterBar
     compact
     label="Pesquisar despesas por descrição"
     placeholder="Pesquisar despesas…"
+    shortPlaceholder="Pesquisar"
     value={filters.q ?? ''}
     onSearch={(value) => setParam('q', value || undefined)}
     onCommit={navigation.flush}
@@ -127,11 +133,15 @@
         () => navigation.set('category', undefined),
       ],
       [
-        filters.dateFrom && 'Desde ' + formatDate(filters.dateFrom),
-        () => navigation.set('dateFrom', undefined),
+        filters.dateFrom &&
+          (singleDay ? formatDate(filters.dateFrom) : 'Desde ' + formatDate(filters.dateFrom)),
+        () =>
+          singleDay
+            ? navigation.setMany({ dateFrom: undefined, dateTo: undefined })
+            : navigation.set('dateFrom', undefined),
       ],
       [
-        filters.dateTo && 'Até ' + formatDate(filters.dateTo),
+        !singleDay && filters.dateTo && 'Até ' + formatDate(filters.dateTo),
         () => navigation.set('dateTo', undefined),
       ],
     ]}
@@ -176,105 +186,57 @@
   </ListFilterBar>
 
   {#if !('_error' in exp)}
-    <div class="expense-overview">
+    <div class="expense-overview" aria-busy={updating} inert={updating}>
       <div>
-        <p>{hasFilters ? 'Despesas selecionadas' : 'Despesas operacionais'}</p>
+        <p>{hasFilters ? 'Total da seleção' : 'Despesas operacionais'}</p>
         <small
-          >{filters.dateFrom && filters.dateTo
-            ? formatDate(filters.dateFrom) + ' a ' + formatDate(filters.dateTo)
-            : filters.dateFrom
-              ? 'Desde ' + formatDate(filters.dateFrom)
-              : filters.dateTo
-                ? 'Até ' + formatDate(filters.dateTo)
-                : 'Todo o histórico'}</small
+          >{singleDay && filters.dateFrom
+            ? formatDate(filters.dateFrom)
+            : filters.dateFrom && filters.dateTo
+              ? formatDate(filters.dateFrom) + ' a ' + formatDate(filters.dateTo)
+              : filters.dateFrom
+                ? 'Desde ' + formatDate(filters.dateFrom)
+                : filters.dateTo
+                  ? 'Até ' + formatDate(filters.dateTo)
+                  : 'Todo o histórico'}</small
         >
         <strong>{formatEUR(exp.totalSum)}</strong>
       </div>
-      <span>{exp.total}{exp.total === 1 ? ' registo' : ' registos'}</span>
-    </div>
-  {/if}
-
-  <Panel id="despesas" class="expense-layout scroll-mt-20" busy={updating}>
-    {#snippet header()}
-      {#if updating}<ListCount title="Despesas" {updating} />{/if}
-    {/snippet}
-
-    {#if showAdd}
-      <form
-        method="POST"
-        action="?/addExpense"
-        use:enhance={() => {
-          submitting = true;
-          return async ({ result, update }) => {
-            try {
-              if (result.type === 'success') {
-                toast.success('Despesa adicionada.');
-                showAdd = false;
-              } else if (result.type === 'failure') {
-                toast.error((result.data as { error?: string } | undefined)?.error ?? 'Falha.');
-              }
-              await update({ reset: false });
-            } finally {
-              submitting = false;
-            }
-          };
-        }}
-        class="border-b border-[var(--color-border)] p-4 expense-fields"
-      >
-        <label class="flex flex-col">
-          <span class="crm-field-caption mb-1"> Categoria </span>
+      <div class="actions crm-composed">
+        <label class="sorting" title={'Ordenar · ' + order.label}>
+          {#if sortDir === 'asc'}<ArrowUpNarrowWide
+              size={19}
+              aria-hidden="true"
+            />{:else}<ArrowDownWideNarrow size={19} aria-hidden="true" />{/if}
+          <span>{order.field === 'amount' ? 'Valor' : 'Data'}</span>
           <select
-            name="category"
-            required
-            class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-            style="border-radius: var(--radius-btn);"
+            aria-label="Ordenar despesas"
+            value={order.label}
+            onchange={(e) => changeOrder(e.currentTarget.value)}
           >
-            {#each CATEGORIES as c (c.value)}
-              <option value={c.value}>{c.label}</option>
+            {#each choices as item}
+              <option value={item.label}>{item.label}</option>
             {/each}
           </select>
         </label>
-        <label class="expense-description flex flex-col">
-          <span class="crm-field-caption mb-1"> Descrição </span>
-          <input
-            bind:this={newExpenseInput}
-            name="description"
-            type="text"
-            required
-            placeholder="Renda do stand · Abril"
-            class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <label class="flex flex-col">
-          <span class="crm-field-caption mb-1"> Valor </span>
-          <NumericInput
-            name="amount"
-            unit="€"
-            min={0}
-            required
-            placeholder="650,00"
-            class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)]"
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <label class="flex flex-col">
-          <span class="crm-field-caption mb-1"> Data </span>
-          <DateInput
-            name="date"
-            required
-            value={todayISO}
-            class="h-10 px-2 bg-[var(--color-bg-2)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-            style="border-radius: var(--radius-btn);"
-          />
-        </label>
-        <div class="expense-form-actions flex items-center justify-end gap-2">
-          <Button variant="ghost" size="sm" onclick={() => (showAdd = false)}>Cancelar</Button>
-          <Button variant="primary" size="sm" type="submit" loading={submitting}>Adicionar</Button>
-        </div>
-      </form>
-    {/if}
+        <ExportMenu
+          baseHref={crmPath('/financeiro/despesas/export')}
+          extraQuery={$page.url.search}
+          class="expense-export"
+          label={hasFilters ? 'Exportar seleção' : 'Exportar lista'}
+        />
+      </div>
+    </div>
+  {/if}
 
+  <Panel
+    id="despesas"
+    class="expense-layout scroll-mt-20"
+    results
+    busy={updating}
+    switching={updating}
+  >
+    {#snippet header()}{/snippet}
     {#if '_error' in exp && exp._error}
       <div class="p-4"><InlineNotice title={exp._error} /></div>
     {:else if exp.items.length === 0}
@@ -288,8 +250,6 @@
         {#snippet actions()}
           {#if hasFilters}
             <Button variant="outline" onclick={() => navigation.clear()}>Limpar filtros</Button>
-          {:else if !showAdd}
-            <Button variant="primary" onclick={addExpense}>Nova despesa</Button>
           {/if}
         {/snippet}
       </EmptyState>
@@ -329,167 +289,52 @@
           </thead>
           <tbody>
             {#each exp.items as e (e.id)}
-              {@const isEditing = editingId === e.id}
-              {@const isSaving = savingId === e.id}
-              <tr>
-                {#if isEditing}
-                  <td data-column="edit" colspan="5" class="p-3 bg-[var(--color-bg-2)]">
-                    <form
-                      method="POST"
-                      action="?/updateExpense"
-                      use:enhance={() => {
-                        savingId = e.id;
-                        return async ({ result, update }) => {
-                          try {
-                            if (result.type === 'success') {
-                              toast.success('Despesa actualizada.');
-                              editingId = null;
-                            } else if (result.type === 'failure') {
-                              toast.error(
-                                (result.data as { error?: string } | undefined)?.error ?? 'Falha.',
-                              );
-                            }
-                            await update({ reset: false });
-                          } finally {
-                            savingId = null;
-                          }
-                        };
-                      }}
-                      class="expense-fields"
-                    >
-                      <input type="hidden" name="expenseId" value={e.id} />
-                      <label class="flex flex-col">
-                        <span class="crm-field-caption mb-1"> Categoria </span>
-                        <select
-                          name="category"
-                          required
-                          value={e.category}
-                          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-                          style="border-radius: var(--radius-btn);"
-                        >
-                          {#each CATEGORIES as c (c.value)}
-                            <option value={c.value}>{c.label}</option>
-                          {/each}
-                        </select>
-                      </label>
-                      <label class="expense-description flex flex-col">
-                        <span class="crm-field-caption mb-1"> Descrição </span>
-                        <input
-                          bind:this={editingInput}
-                          name="description"
-                          type="text"
-                          required
-                          value={e.description}
-                          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-                          style="border-radius: var(--radius-btn);"
-                        />
-                      </label>
-                      <label class="flex flex-col">
-                        <span class="crm-field-caption mb-1"> Valor </span>
-                        <NumericInput
-                          name="amount"
-                          unit="€"
-                          min={0}
-                          required
-                          value={e.amount}
-                          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] tabular-nums outline-none focus:border-[var(--color-red)]"
-                          style="border-radius: var(--radius-btn);"
-                        />
-                      </label>
-                      <label class="flex flex-col">
-                        <span class="crm-field-caption mb-1"> Data </span>
-                        <DateInput
-                          name="date"
-                          required
-                          value={e.date.slice(0, 10)}
-                          class="h-10 px-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[13px] outline-none focus:border-[var(--color-red)]"
-                          style="border-radius: var(--radius-btn);"
-                        />
-                      </label>
-                      <div class="expense-form-actions flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onclick={cancelEdit}
-                          class="crm-secondary inline-flex items-center justify-center h-10 w-10 border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)] transition-colors"
-                          style="border-radius: var(--radius-btn);"
-                          aria-label="Cancelar"
-                        >
-                          <X class="h-4 w-4" />
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={isSaving}
-                          class="inline-flex items-center justify-center h-10 w-10 bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] text-white transition-colors disabled:opacity-50"
-                          style="border-radius: var(--radius-btn);"
-                          aria-label="Guardar"
-                        >
-                          {#if isSaving}
-                            <span
-                              class="inline-block h-3 w-3 rounded-full border-2 border-current border-r-transparent animate-spin"
-                            ></span>
-                          {:else}
-                            <Check class="h-4 w-4" />
-                          {/if}
-                        </button>
-                      </div>
-                    </form>
-                  </td>
-                {:else}
-                  <td data-column="category" class="px-4 py-2.5">
-                    <span class="crm-field-caption">
-                      {categoryLabel(e.category as OpExpenseCategory)}
-                    </span>
-                  </td>
-                  <td data-column="description" class="crm-list-title px-4 py-2.5"
-                    >{e.description}</td
-                  >
-                  <td
-                    data-column="date"
-                    class="px-4 py-2.5 tabular-nums text-[12px] text-right text-[var(--color-text-muted)]"
-                  >
-                    {formatDate(e.date)}
-                  </td>
-                  <td data-column="amount" class="px-4 py-2.5 num-value text-[13.5px] text-right">
-                    {formatEUR(e.amount)}
-                  </td>
-                  <td data-column="actions" class="px-4 py-2.5">
-                    <RowActions
-                      label={e.description}
-                      compact
-                      actions={[
-                        {
-                          label: 'Editar despesa',
-                          icon: Pencil,
-                          onselect: () => void startEdit(e.id),
+              <tr class:long={e.description.length > 45}>
+                <td data-column="category" class="px-4 py-2.5">
+                  <span class="crm-field-caption">
+                    {categoryLabel(e.category as OpExpenseCategory)}
+                  </span>
+                </td>
+                <td data-column="description" class="crm-list-title px-4 py-2.5">{e.description}</td
+                >
+                <td
+                  data-column="date"
+                  class="px-4 py-2.5 tabular-nums text-[12px] text-right text-[var(--color-text-muted)]"
+                >
+                  {formatDate(e.date)}
+                </td>
+                <td data-column="amount" class="px-4 py-2.5 num-value text-[13.5px] text-right">
+                  {formatEUR(e.amount)}
+                </td>
+                <td data-column="actions" class="px-4 py-2.5">
+                  <RowActions
+                    label={e.description}
+                    compact
+                    actions={[
+                      {
+                        label: 'Editar despesa',
+                        icon: Pencil,
+                        onselect: (trigger) => {
+                          opener = trigger;
+                          editing = e;
                         },
-                        {
-                          label: 'Eliminar despesa',
-                          icon: Trash2,
-                          danger: true,
-                          onselect: (trigger) => {
-                            deleteTarget = { id: e.id, description: e.description };
-                            deleteOpener = trigger;
-                            deleteOpen = true;
-                          },
+                      },
+                      {
+                        label: 'Eliminar despesa',
+                        icon: Trash2,
+                        danger: true,
+                        onselect: (trigger) => {
+                          deleteTarget = { id: e.id, description: e.description };
+                          deleteOpener = trigger;
+                          deleteOpen = true;
                         },
-                      ]}
-                    />
-                  </td>
-                {/if}
+                      },
+                    ]}
+                  />
+                </td>
               </tr>
             {/each}
           </tbody>
-          <tfoot>
-            <tr class="border-t border-[var(--color-border)] bg-[var(--color-bg-2)]">
-              <td colspan="3" class="px-4 py-3 crm-field-caption text-right">
-                Total das despesas
-              </td>
-              <td class="px-4 py-3 num-value text-[16px] text-right">
-                {formatEUR(exp.totalSum)}
-              </td>
-              <td></td>
-            </tr>
-          </tfoot>
         </table>
       </div>
       <Pagination
@@ -504,10 +349,18 @@
   </Panel>
 </section>
 
+{#if editing !== undefined}
+  <ExpenseEditor
+    expense={editing}
+    category={filters.category}
+    categories={CATEGORIES}
+    onclosed={restoreList}
+  />
+{/if}
 <form
   bind:this={deleteForm}
   method="POST"
-  action="?/deleteExpense"
+  action={crmPath('/financeiro') + '?/deleteExpense'}
   hidden
   use:enhance={({ cancel, formData }) => {
     if (!deleteOpen || !deleteTarget || formData.get('expenseId') !== deleteTarget.id || deleting) {
@@ -552,107 +405,273 @@
 />
 
 <style>
-  @container (width < 680px) {
-    .expense-table thead {
-      position: static;
-      display: block;
-      width: auto;
-      height: auto;
-      margin-block-end: 4px;
-      overflow: visible;
-      clip-path: none;
-    }
-    .expense-table thead tr {
-      display: flex;
-      justify-content: flex-end;
-    }
-    .expense-table thead th {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    .expense-table thead :global(.sortable-heading[scope='col']) {
-      position: static;
-      width: auto;
-      height: auto;
-      padding: 0;
-      clip-path: none;
-    }
-  }
   .expense-overview {
     display: flex;
-    align-items: end;
     justify-content: space-between;
-    padding: 18px 0 14px;
+    align-items: center;
+    position: relative;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 0 16px;
     border-bottom: 1px solid var(--color-border);
   }
-  .expense-label {
-    font-size: 13px;
+  .expense-overview > div:first-child {
+    display: grid;
+    grid-template-columns: max-content auto;
+    align-items: baseline;
+    gap: 3px 14px;
+  }
+  .expense-overview strong {
+    grid-column: 1;
+    grid-row: 1/3;
+    align-self: center;
+    font: 580 clamp(26px, 3vw, 34px)/1.2 var(--font-numeric);
     white-space: nowrap;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .expense-overview p {
+    font: 645 14px/1.4 var(--font-sans);
   }
   .expense-overview small {
     color: var(--color-text-muted);
-    font: 500 13px/1.45 var(--font-sans);
+    font: 510 13px/1.38 var(--font-sans);
   }
-  .expense-overview p,
-  .expense-overview span {
+  .expense-overview :global(.expense-export) {
+    border-radius: 24px !important;
+    border: none;
+    background: var(--color-bg-1);
+  }
+  .expense-overview[aria-busy='true'] :is(strong, p, small) {
+    visibility: hidden;
+  }
+  .expense-overview[aria-busy='true']::before {
+    content: 'A atualizar o total…';
+    position: absolute;
+    inset: auto 0 auto 0;
     color: var(--color-text-muted);
-    font: 500 14px/1.45 var(--font-sans);
   }
-  .expense-overview strong {
-    display: block;
-    font: 690 clamp(27px, 4vw, 36px)/1.3 var(--font-display);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
-  .expense-overview span {
-    padding-bottom: 4px;
+  .finance .sorting {
+    display: none;
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    gap: 6px;
+    min-width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background: var(--color-bg-1);
+    font: 625 13px/1.35 var(--font-sans);
+  }
+  .finance .sorting select {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .sorting:focus-within {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 2px;
+  }
+  .sorting:has(select:active) {
+    color: var(--brand-text);
+    background: var(--brand-faint);
+  }
+  .expense-overview[aria-busy='true'] :global(button) {
+    pointer-events: none;
+  }
+  .finance .expense-table-wrap.crm-list-scroll {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .finance .expense-table td[data-column] {
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .finance .expense-table :global(.sort-button) {
+    min-height: 44px;
+  }
+  .finance .expense-table :global(.sort-button:not(:focus-visible):hover) {
+    background: var(--color-bg-1);
+  }
+  .finance .expense-table td[data-column='actions'] :global(button[aria-haspopup]) {
+    border-radius: 50%;
+    min-height: 44px;
+    min-width: 44px;
+    background: var(--color-bg-1);
+    border: 0;
+  }
+  .finance
+    .expense-table
+    td[data-column='actions']
+    :global(button[aria-haspopup]:is(:focus-visible, :hover)) {
+    background: var(--color-bg-3);
+  }
+  .expense-label {
     white-space: nowrap;
-    font-size: 13px;
+  }
+  .finance .expense-table {
+    background: none;
+    border-spacing: 0;
+    border-collapse: collapse;
+  }
+  .finance .expense-table td {
+    background: transparent;
+  }
+  .expense-table td[data-column='category'] span {
+    font: 510 13px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .expense-table td[data-column='description'] {
+    font: 635 15px/1.45 var(--font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    letter-spacing: 0;
+  }
+  .expense-table td[data-column='amount'] {
+    font: 570 17px/1.3 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .expense-table td[data-column='date'] {
+    font: 500 14px/1.4 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+  }
+  .expense-table tr {
+    border-bottom: 1px solid var(--color-border);
+  }
+  .expense-table tbody tr:focus-within {
+    background: var(--color-interaction-hover);
+  }
+  @media (hover: hover) {
+    .expense-table tbody tr:hover {
+      background: var(--color-interaction-hover);
+    }
+    .expense-overview :global(button.expense-export:hover) {
+      background: var(--color-bg-3);
+    }
   }
   @media (max-width: 767px) {
-    .finance .expense-table tbody tr:not(:has(form)) {
+    .finance .sorting {
+      display: inline-flex;
+      flex-flow: row nowrap;
+      align-items: center;
+      min-width: 82px;
+      padding-inline: 12px;
+    }
+  }
+  @media (max-width: 374px) {
+    .finance .sorting {
+      padding: 0;
+      min-width: 44px;
+    }
+    .sorting span {
+      display: none;
+    }
+  }
+  @container (width < 680px) {
+    .finance .expense-table tbody tr {
+      grid-template-columns: minmax(0, 1fr) max-content 44px;
+      gap: 3px 12px;
+      align-items: baseline;
+    }
+    .finance .expense-table tbody tr td[data-column='description'] {
+      grid-area: 1/1;
+    }
+    .finance .expense-table tbody tr td[data-column='category'] {
+      grid-area: 2/1;
+    }
+    .finance .expense-table tbody tr td[data-column='amount'] {
+      grid-area: 1/2;
+    }
+    .finance .expense-table tbody tr td[data-column='date'] {
+      grid-area: 2/2;
+    }
+    .finance .expense-table tbody tr td[data-column='actions'] {
+      grid-area: 1/3/3;
+      align-self: center;
+    }
+    .finance .expense-table tbody tr {
       border: 0;
       border-bottom: 1px solid var(--color-border);
       border-radius: 0;
       background: transparent;
-      padding-inline: 0;
+      padding: 10px 0;
     }
-  }
-  @media (max-width: 540px) {
-    .finance.registry :global(.list-heading) {
-      grid-area: 2/1/3/-1;
+    .finance .expense-table tbody tr + tr {
+      margin-top: 0;
+    }
+    .finance .expense-table td[data-column='date'] {
+      font-size: 13px;
+    }
+    .finance .expense-table td[data-column='actions'] :global(button) {
       justify-self: end;
     }
-    .finance.registry :global(.panel-surface:has(.filter-bar)) {
-      grid-column: 1/-1;
+  }
+  @container (width < 475px) {
+    .finance .expense-table tbody tr.long td[data-column='description'] {
+      grid-area: 1/1/2/-1;
     }
-    .finance .expense-overview {
-      grid-area: 2/1/3/-1;
-      padding-right: 118px;
-      display: grid;
-      align-content: start;
-      gap: 4px;
-      padding-top: 6px;
-      min-height: 84px;
-      pointer-events: none;
+    .finance .expense-table tbody tr.long td[data-column='amount'] {
+      grid-area: 2/2/4;
+      align-self: center;
     }
-    .expense-overview small {
-      display: block;
-      margin: 4px 0;
+    .finance .expense-table tbody tr.long td[data-column='category'] {
+      grid-area: 2/1;
+    }
+    .finance .expense-table tbody tr.long td[data-column='date'] {
+      grid-area: 3/1;
+      text-align: left;
+    }
+    .finance .expense-table tbody tr.long td[data-column='actions'] {
+      grid-area: 2/3/4;
+    }
+    .finance .expense-table tbody tr.long {
+      row-gap: 6px;
+    }
+  }
+  @media (max-width: 767px) {
+    .expense-overview > div:first-child {
+      grid-template-columns: 1fr;
     }
     .expense-overview strong {
+      grid-row: 2;
       font-size: clamp(23px, 6.6vw, 27px);
-      overflow-wrap: anywhere;
-      white-space: nowrap;
-      width: max-content;
-      max-width: calc(100vw - 45px);
     }
-    .expense-overview span {
+    .expense-overview small {
+      grid-row: 3;
+    }
+    .expense-overview :global(button.expense-export) {
+      width: 44px;
+      min-height: 44px;
+      font-size: 0;
+      gap: 0;
       padding: 0;
+    }
+    .expense-overview :global(button.expense-export svg:first-child) {
+      width: 19px;
+      height: 19px;
+    }
+    .expense-overview :global(button.expense-export svg:last-child) {
+      display: none;
+    }
+    .expense-table td[data-column='description'] {
+      font-size: 14px;
+    }
+    .expense-table td[data-column='amount'] {
+      font-size: 16px;
+    }
+    .expense-overview p {
+      font-size: 13px;
     }
   }
 </style>

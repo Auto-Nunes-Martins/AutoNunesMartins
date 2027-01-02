@@ -1,114 +1,25 @@
-/* A data landscape. The chart and the attached photograph share one horizon. */
-main .dashboard[data-view='pulso'] {
-  --font-display:'Manrope Variable',system-ui,sans-serif;
-
-  --pulse-start:#ff9f93;--pulse-end:#f60e32;
-  --dash-gap:clamp(23px,2.1vw,38px);
-  --dash-title:clamp(20px,1.9vw,34px);
+/* Range selection and metric exploration share one twelve-month scale. */
+main .dashboard[data-view='pulso'] .opening .pulse {
+  background: var(--color-bg-1);
+  border-radius: 24px;
+  padding: var(--dash-pad);
 }
-[data-theme='light'] main .dashboard[data-view='pulso'] {
-  --pulse-start:#833c4a;--pulse-end:#c50b24;
+main .dashboard[data-view='pulso'] .opening.paired {
+  display: block;
 }
-.main-content:has(> .dashboard[data-view='pulso']) {background:linear-gradient(180deg,transparent 0,var(--color-bg-0) 48%);}
-main .dashboard[data-view='pulso'] .opening.paired{position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);gap:clamp(14px,1.4cqi,26px);}
-main .dashboard[data-view='pulso'] .intro nav button svg {display:none;}
-main .dashboard[data-view='pulso'] .intro nav button {font:600 14px/1.3 var(--font-display);}
-main .dashboard[data-view='pulso'] .intro nav button[aria-current] {background:var(--color-bg-2);color:var(--color-red-soft);}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen){z-index:1;min-width:0;align-self:center;overflow:clip;box-shadow:none;border:0;border-radius:4px;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight){
-  --pad:clamp(16px,3.8cqi,40px); --photo-height:clamp(214px,62cqi,570px);
-  background:#080808;
+main .dashboard[data-view='pulso'] .pulse .legend b {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight) .hero-photo {height:var(--photo-height);mask-image:none;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) {
-  padding:0 var(--pad) 14px;gap:6px;align-items:start;
-  background:none;box-shadow:none;text-shadow:0 2px 6px #000b;
-  margin-top:calc(var(--photo-height) - clamp(49px,12cqi,97px));
+main .dashboard[data-view='pulso'] .pulse .metrics button {
+  min-height: 44px;
 }
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .eyebrow{top:var(--pad);font-size:clamp(10px,1.66cqi,14px);}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy h2 {
-  font:700 clamp(25px,5.75cqi,58px)/1.07 var(--font-display);letter-spacing:-.05em;
+main .dashboard[data-view='pulso'] .pulse .inspect {
+  min-height: 44px;
 }
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy h2 span {font-weight:490;color:#fff;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .specs {margin:8px 0 1px;color:#dedee1;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links {
-  gap:clamp(12px,3cqi,32px);width:100%;
-}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links .manage {margin-left:0;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links .primary svg {color:#ff4656;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .previews {display:none;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .screen{inset:calc(var(--pad) - 7px) var(--pad) auto auto;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block footer {inset:auto var(--pad) 14px auto;max-width:38%;}
-main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .carousel-controls {gap:6px;}
-main .dashboard[data-view='pulso'] .opening.paired .pulse .readout strong {color:var(--color-text);}
-main .dashboard[data-view='pulso'] .opening.paired .pulse .readout strong.negative {color:var(--color-danger);}
-main .dashboard[data-view='pulso'] .opening.paired .pulse .landscape {margin-inline:calc(-1 * var(--dash-pad));}
-main .dashboard[data-view='pulso'] .overview {border:0;box-shadow:0 16px 52px -25px #07040b26;padding:clamp(20px,2.6cqi,50px);border-radius:8px;}
-main .dashboard[data-view='pulso'] .overview h2,
-main .dashboard[data-view='pulso'] :is(.operation,#dia,.receipts) h2 {font:620 var(--dash-title)/1.25 var(--font-display);letter-spacing:-.035em;}
-main .dashboard[data-view='pulso'] .overview .periods {background:var(--color-bg-0);box-shadow:none;border-color:transparent;}
-main .dashboard[data-view='pulso'] .overview .measures button[aria-pressed='true'] {background:linear-gradient(0deg,color-mix(in srgb,var(--color-red-soft) 8%,transparent),transparent);}
-main .dashboard[data-view='pulso'] > .operation {border:0;padding:0;}
-main .dashboard[data-view='pulso'] > .operation #stock {background:var(--color-bg-1);border:0;}
-main .dashboard[data-view='pulso'] .receipts {padding:0 8px;}
-main .dashboard[data-view='pulso'] #dia {border-top:1px solid var(--dash-line);padding-block:var(--dash-gap) 0;}
-
-@container dashboard (width >= 790px) {
- main .dashboard[data-view='pulso'] .opening.paired {grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);grid-template-rows:auto auto auto;gap:0;overflow:clip;}
- main .dashboard[data-view='pulso'] .opening.paired > .showroom:not(:fullscreen) {grid-area:1/2;margin-left:-13%;align-self:stretch;border-radius:0;}
- main .dashboard[data-view='pulso'] .opening.paired > .showroom:not(:fullscreen) .scene .inspection {padding-left:12%;}
- main .dashboard[data-view='pulso'] .opening.paired > .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight) {mask-image:linear-gradient(180deg,transparent 0%,black 11%,black 92%,transparent 100%),linear-gradient(90deg,black 94%,transparent 100%);mask-composite:intersect;}
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight){
-   background:transparent;--pad:clamp(20px,4cqi,44px);
-   --photo-height:clamp(280px,58cqi,670px);min-height:var(--photo-height);
- }
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::after {
-   background:linear-gradient(180deg,#040405ab,transparent 24%,transparent 55%,#09090a75 67%,#09090ae6 85%,#09090a 95%);
-   height:100%;mask-image:linear-gradient(90deg,transparent,black 30%);
- }
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .hero-photo {
-   height:100%;mask-image:linear-gradient(90deg,transparent,#0006 11%,#000 29%);
- }
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty){
-   margin-top:calc(var(--photo-height) - clamp(58px,13cqi,132px));padding:0 10% 34px 22%;justify-content:end;
- }
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block footer {right:10%;bottom:34px;}
- main .dashboard[data-view='pulso'] .opening.paired .scene .atmosphere {display:none;}
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) .eyebrow{left:22%;top:12%;}
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .screen{right:10%;top:calc(12% - 8px);}
- main .dashboard[data-view='pulso'] .opening.paired .scene .overprint{top:12%;right:calc(10% + 56px);}
- main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::before {display:none;}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .analysis {padding-block:clamp(18px,2.5cqi,60px);padding-right:clamp(16px,3cqi,80px);gap:clamp(24px,2.4cqi,65px);z-index:2;pointer-events:none;}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .analysis button {pointer-events:auto;}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .analysis .readout {flex-direction:column;align-items:start;gap:10px;}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .readout .change {display:flex;align-items:center;gap:9px;}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .analysis .readout strong {font-size:clamp(38px,6.45cqi,150px);}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .landscape{margin:0;z-index:2;height:clamp(202px,19.65cqi,490px);}
- main .dashboard[data-view='pulso'] #dia {grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:var(--dash-gap);}
- main .dashboard[data-view='pulso'] #dia .schedule:only-child{grid-column:1/-1;}
-}
-@container dashboard (width < 790px) {
- main .dashboard[data-view='pulso'] .intro nav button {font-size:13px;}
- main .dashboard[data-view='pulso'] .opening.paired .pulse .landscape{margin-inline:0;}
- main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::after {background:linear-gradient(180deg,#05050788,transparent 25%,transparent 47%,#08080ae6 88%,#08080a);height:var(--photo-height);}
- main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .atmosphere {display:none;}
-}
-@container dashboard (width < 550px) {
- main .dashboard[data-view='pulso'] .overview{padding:18px 0;background:none;box-shadow:none;border-top:1px solid var(--dash-line);border-radius:0;}
- main .dashboard[data-view='pulso'] .receipts {padding:0;}
-}
-@container showroom (width < 510px) {
- main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links .external {font-size:0;gap:0;min-width:30px;justify-content:center;}
- main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links .external svg {height:18px;width:18px;}
- main .dashboard[data-view='pulso'] .opening .showroom:not(:fullscreen) .scene .hero-block .hero-copy .links {gap:7px;}
-}
-@container dashboard (width >= 790px) {
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen){mask-image:none;margin-left:0;border-radius:var(--radius-card);}
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .hero-photo,
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::after{mask-image:none;}
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) {padding:0 var(--pad) 14px;}
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .hero-copy:not(.empty) .eyebrow{left:var(--pad);top:var(--pad);}
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block .screen{right:var(--pad);top:calc(var(--pad) - 7px);}
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .scene .overprint{top:var(--pad);right:calc(var(--pad) + 56px);}
- [data-theme='light'] main .dashboard[data-view='pulso'] .opening.paired .showroom:not(:fullscreen) .scene .hero-block footer{right:var(--pad);bottom:14px;}
+@container dashboard (width<520px) {
+  main .dashboard[data-view='pulso'] .opening .pulse {
+    background: none;
+    padding: 0;
+  }
 }

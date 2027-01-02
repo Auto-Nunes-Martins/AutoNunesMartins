@@ -1,116 +1,102 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('./');
+@source '../../../shared/ui';
 @import './lib/styles/formLayout.css';
 @import './lib/styles/select.css';
 @import './lib/styles/statusSurface.css';
 @import './lib/styles/recordList.css';
 @import './lib/styles/taskCard.css';
+@import './lib/styles/switch.css';
 
-@import '@fontsource/barlow/400.css';
-@import '@fontsource/barlow/500.css';
-@import '@fontsource/barlow/600.css';
-@import '@fontsource/barlow/700.css';
-@import '@fontsource/barlow/800.css';
-@import '@fontsource/barlow/900.css';
-@import '@fontsource/barlow/600-italic.css';
-@import '@fontsource/barlow/700-italic.css';
-@import '@fontsource/barlow/800-italic.css';
-@import '@fontsource/barlow/900-italic.css';
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
-@import '@fontsource/jetbrains-mono/400.css';
-@import '@fontsource/jetbrains-mono/500.css';
-@import '@fontsource/jetbrains-mono/600.css';
-@import '@fontsource/jetbrains-mono/700.css';
+/* Static weights keep the actual outlines consistent in engines that measure
+   variable fonts correctly but paint the default face for every weight. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 300 449;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/plus-jakarta-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 450 549;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/plus-jakarta-sans-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 550 639;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 640 749;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 750 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/plus-jakarta-sans-latin-800-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Outfit';
+  font-weight: 300 549;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/outfit-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Outfit';
+  font-weight: 550 649;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/outfit-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Outfit';
+  font-weight: 650 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('./lib/assets/fonts/outfit-latin-700-normal.woff2') format('woff2');
+}
 
+/* Live colours for both schemes are emitted with the document by BrandStyles. */
 @theme {
-  /* ───────── Brand ───────── */
-  --color-red: #e30613;
-  --color-red-soft: #ff3b49;
-  --color-red-deep: #a8030d;
-
-  /* ───────── Surfaces (dark default) ───────── */
-  --color-bg-0: #0e1013;
-  --color-shell: #14171b;
-  --color-bg-1: #181b20;
-  --color-bg-2: #21252b;
-  --color-bg-3: #2b3038;
-  --color-bg-elevated: var(--color-bg-1);
-  --color-border: rgba(255, 255, 255, 0.12);
-  --color-border-strong: rgba(255, 255, 255, 0.22);
-  --color-text: #f4f4f2;
-  --color-text-muted: #aeb5bd;
-  --color-text-faint: #96979b;
-
-  /* ───────── Semantic ───────── */
-  --color-success: #60bf93;
-  --color-warning: #e8b052;
-  --color-info: #79adf4;
-  --color-website: #c4a7ff;
-  --color-danger: #f17c87;
-  --color-interaction-hover: rgba(255, 255, 255, 0.09);
-  --color-interaction-active: rgba(255, 255, 255, 0.15);
-  /* Text, rail and label use the same semantic colour in every task view. */
-  --color-priority-low: #a8a8a4;
   --color-priority-medium: var(--color-info);
   --color-priority-high: var(--color-warning);
   --color-priority-urgent: var(--color-danger);
-
-  /* ───────── Typography ───────── */
-  --font-display: 'Barlow', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  /* ───────── Radii (user's 2.2× scale) ───────── */
-  --radius-card: 6.6px;
-  --radius-btn: 4.4px;
-  --radius-chip: 0px;
-
-  /* ───────── Motion ───────── */
-  --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font-numeric: 'Outfit', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --radius-card: 20px;
+  --radius-btn: 13px;
+  --radius-chip: 999px;
+  --ease-brand: cubic-bezier(0.22, 0.77, 0.15, 1);
 }
-
 :root {
-  --crm-dock-fill: 90%;
-  --crm-dock-blur: 12px;
+  --shadow-panel: 0 1px 3px #0f12210b;
+  --shadow-floating: 0 14px 40px -10px #0a0d1b32, 0 2px 6px #0a0d1b10;
+  --crm-dock-fill: 94%;
+  --crm-dock-blur: 18px;
+  --font-body: var(--font-sans);
+  --crm-page-gutter: clamp(20px, 3vw, 60px);
+  --dock-clearance: calc(94px + env(safe-area-inset-bottom, 0px));
 }
-
-/* ───────── Light theme override ───────── */
-[data-theme='light'] {
-  color-scheme: light;
-  /* Light surfaces in the internal workspace. */
-  --color-bg-0: #f7f8fa;
-  --color-bg-1: #ffffff;
-  --color-bg-2: #edf0f3;
-  --color-bg-3: #e2e7ec;
-  --color-bg-elevated: #fff;
-  --color-shell: #fff;
-  --color-control: #ffffff;
-  --color-control-border: #74857b;
-  --color-border: #d7dce0;
-  --color-border-strong: #9098a1;
-  --color-text: #192029;
-  --color-text-muted: #535d68;
-  --color-text-faint: #626c76;
-
-  /* White labels retain strong contrast; hover deepens instead of flashing. */
-  --color-red: #ba2532;
-  --color-red-soft: #a8202d;
-  --color-red-deep: #8f1f29;
-  --shadow-panel: 0 1px 2px rgba(35, 52, 42, 0.04);
-  --shadow-floating: 0 12px 32px -8px rgba(35, 52, 42, 0.2), 0 2px 6px rgba(35, 52, 42, 0.08);
-
-  --color-success: #176c48;
-  --color-warning: #805000;
-  --color-info: #195ba8;
-  --color-website: #6932b3;
-  --color-danger: #ac2536;
-  --color-interaction-hover: rgba(45, 70, 54, 0.07);
-  --color-interaction-active: rgba(45, 70, 54, 0.12);
-  --color-priority-low: var(--color-text-muted);
+:root[data-theme='dark'] {
+  --shadow-floating: 0 16px 40px -10px #000a, 0 2px 6px #0003;
 }
-
+@media (max-width: 767px) {
+  :root {
+    --crm-page-gutter: clamp(14px, 4.6vw, 22px);
+  }
+}
 [data-theme='light'] .crm-table:where(:not(.crm-list-table)) thead {
   background: var(--color-bg-2);
 }
@@ -127,7 +113,7 @@
   box-shadow: var(--shadow-floating);
 }
 :root[data-theme='light'] dialog::backdrop {
-  background: rgba(30, 45, 36, 0.38);
+  background: rgb(12 14 19 / 0.4);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -135,8 +121,11 @@
     opacity: 0;
     /* Keep glyphs at their native size throughout the fade/slide. */
     transform: translateY(8px);
-    transition: opacity 170ms ease, transform 210ms var(--ease-brand),
-      display 210ms allow-discrete, overlay 210ms allow-discrete;
+    transition:
+      opacity 170ms ease,
+      transform 210ms var(--ease-brand),
+      display 210ms allow-discrete,
+      overlay 210ms allow-discrete;
   }
   .crm-dialog-motion[open] {
     opacity: 1;
@@ -145,28 +134,41 @@
   }
   .crm-dialog-motion::backdrop {
     opacity: 0;
-    transition: opacity 210ms ease, display 210ms allow-discrete, overlay 210ms allow-discrete;
+    transition:
+      opacity 210ms ease,
+      display 210ms allow-discrete,
+      overlay 210ms allow-discrete;
   }
-  .crm-dialog-motion[open]::backdrop { opacity: 1; }
+  .crm-dialog-motion[open]::backdrop {
+    opacity: 1;
+  }
   .crm-dialog-motion:is(.sale-photo-viewer, .customer-dialog, .confirm-dialog.leave) {
-    transition: opacity 210ms ease-in-out, transform 250ms cubic-bezier(.4,0,.4,1),
-      display 250ms allow-discrete, overlay 250ms allow-discrete;
+    transition:
+      opacity 210ms ease-in-out,
+      transform 250ms cubic-bezier(0.4, 0, 0.4, 1),
+      display 250ms allow-discrete,
+      overlay 250ms allow-discrete;
   }
   .crm-dialog-motion:is(.sale-photo-viewer, .customer-dialog, .confirm-dialog.leave)[open] {
     transition-duration: 270ms, 340ms, 340ms, 340ms;
-    transition-timing-function: ease-out, cubic-bezier(.2,.72,.24,1), linear, linear;
+    transition-timing-function: ease-out, cubic-bezier(0.2, 0.72, 0.24, 1), linear, linear;
   }
   .crm-dialog-motion:is(.sale-photo-viewer, .customer-dialog, .confirm-dialog.leave)::backdrop {
     transition-duration: 250ms;
   }
   @starting-style {
-    .crm-dialog-motion[open] { opacity: 0; transform: translateY(8px); }
-    .crm-dialog-motion[open]::backdrop { opacity: 0; }
+    .crm-dialog-motion[open] {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    .crm-dialog-motion[open]::backdrop {
+      opacity: 0;
+    }
   }
 }
 
 [data-theme='light'] ::selection {
-  background: #c6d5cb;
+  background: var(--brand-faint);
   color: var(--color-text);
 }
 
@@ -176,7 +178,10 @@ body {
   background: var(--color-bg-0);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  word-spacing: 0.025em;
   font-weight: 500;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -184,7 +189,7 @@ body {
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   /* SvelteKit restores history with an unqualified scrollTo. Form feedback
      opts into its own motion so history can settle without an animation. */
   scroll-behavior: auto;
@@ -263,7 +268,9 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* A fractional duration also creates transitions on elements with the
+       default property "all", delaying inherited visibility and focus by a paint. */
+    transition: none !important;
   }
 }
 
@@ -282,7 +289,10 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   .crm-nav-count {
-    transition: opacity 150ms ease, color 120ms ease, background-color 140ms ease,
+    transition:
+      opacity 150ms ease,
+      color 120ms ease,
+      background-color 140ms ease,
       box-shadow 180ms ease-out;
   }
 }
@@ -301,13 +311,17 @@ body {
     background-color: var(--color-interaction-hover);
   }
 }
-:where(:root:not([data-crm-feedback])) :is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):active:hover {
+:where(:root:not([data-crm-feedback]))
+  :is(button, a).crm-secondary:not(:disabled):not([aria-disabled='true']):active:hover {
   background-color: var(--color-interaction-active);
 }
 
 /* Filter selects keep their native picker and keyboard selection. */
 select.crm-filter-select {
-  transition: border-color 140ms, background-color 140ms, box-shadow 140ms;
+  transition:
+    border-color 140ms,
+    background-color 140ms,
+    box-shadow 140ms;
 }
 select.crm-filter-select:focus-visible {
   /* The form reset's many :not() guards otherwise override this keyboard ring. */
@@ -366,75 +380,119 @@ button.crm-round-icon:not(:disabled):not([aria-expanded='true']):focus-visible {
     box-shadow: inset 0 0 0 100vmax var(--color-interaction-hover);
   }
 }
-:where(:root:not([data-crm-feedback])) :where(.crm-control-surface):where(:not(:disabled):not([aria-disabled='true']):active:hover) {
+:where(:root:not([data-crm-feedback]))
+  :where(.crm-control-surface):where(:not(:disabled):not([aria-disabled='true']):active:hover) {
   box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
 }
-:where(:root:not([data-crm-feedback])) :where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
-  :not(.crm-control-surface, :disabled, [aria-disabled='true']):active:hover
-) {
-  opacity: .8;
+:where(:root:not([data-crm-feedback]))
+  :where(button, summary, [role='tab'], [role='menuitem'], a.crm-action, a.edit-link):where(
+    :not(.crm-control-surface, :disabled, [aria-disabled='true']):active:hover
+  ) {
+  opacity: 0.8;
 }
 @media (hover: hover) {
-  :where(.list-freshness, .wizard-steps, .publication-preview) > :where(button, summary):where(
-    :not(:disabled):not([aria-disabled='true']):hover
-  ) {
+  :where(.list-freshness, .wizard-steps, .publication-preview)
+    > :where(button, summary):where(:not(:disabled):not([aria-disabled='true']):hover) {
     color: var(--color-text);
   }
+}
+
+/* Interpolate the selection once for both the plate and the ink inside it. */
+@property --crm-destination {
+  syntax: '<number>';
+  initial-value: 0;
+  inherits: true;
 }
 
 /* Transient pressure is independent of selection and never moves the hit area.
    The CRM shell owns the opt-in attribute, including for Space and Enter. */
-[data-crm-press]:where(.crm-control-surface, .crm-secondary, .crm-round-icon):not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
+[data-crm-press]:where(.crm-control-surface, .crm-secondary, .crm-round-icon):not(
+    :disabled,
+    [aria-disabled='true'],
+    [aria-busy='true']
+  ) {
   box-shadow: inset 0 0 0 100vmax var(--color-interaction-active);
 }
-[data-crm-press]:where(:not(.crm-control-surface, .crm-secondary, .crm-round-icon, .crm-action, :disabled, [aria-disabled='true'], [aria-busy='true'])) {
-  opacity: .8;
+[data-crm-press]:where(
+  :not(
+    .crm-control-surface,
+    .crm-secondary,
+    .crm-round-icon,
+    .crm-action,
+    :disabled,
+    [aria-disabled='true'],
+    [aria-busy='true']
+  )
+) {
+  opacity: 0.8;
 }
-.crm-action[data-crm-press]:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
+.crm-action[data-crm-press]:where(button, .crm-secondary, [data-primary], .crm-control-surface):not(
+    :disabled,
+    [aria-disabled='true'],
+    [aria-busy='true']
+  ) {
   box-shadow: inset 0 0 0 100vmax var(--press-tint, var(--color-interaction-active));
   transition-duration: 55ms;
 }
-.crm-action[data-primary] { --press-tint: rgb(26 0 0 / 23%); }
+.crm-action[data-primary] {
+  --press-tint: transparent;
+}
+a.crm-action[data-crm-press]:not(
+    .crm-secondary,
+    [data-primary],
+    .crm-control-surface,
+    [aria-disabled='true'],
+    [aria-busy='true']
+  ) {
+  opacity: 0.8;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .crm-action > svg { transition: scale 145ms var(--ease-brand); }
+  .crm-action > svg {
+    transition: scale 145ms var(--ease-brand);
+  }
   .crm-action[data-crm-press]:not(:disabled, [aria-disabled='true']) > svg {
-    scale: .9;
+    scale: 0.9;
     transition-duration: 65ms;
   }
 }
 
-  .crm-panel-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    background: transparent;
-    box-shadow: none;
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    transition:
-      color 0.18s var(--ease-brand),
-      border-color 0.18s var(--ease-brand),
-      background-color 0.18s var(--ease-brand),
-      transform 0.18s var(--ease-brand);
-    cursor: pointer;
-  }
-  .crm-panel-close:hover {
-    color: var(--color-text);
-    border-color: var(--color-border-strong);
-    background: color-mix(in oklab, var(--panel-close-tint, var(--color-red)) 8%, transparent);
-  }
-  .crm-panel-close:active {
-    transform: scale(0.92);
-  }
+.crm-panel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn);
+  transition:
+    color 0.18s var(--ease-brand),
+    border-color 0.18s var(--ease-brand),
+    background-color 0.18s var(--ease-brand),
+    transform 0.18s var(--ease-brand);
+  cursor: pointer;
+}
+.crm-panel-close:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+  background: color-mix(in oklab, var(--panel-close-tint, var(--color-red)) 8%, transparent);
+}
+.crm-panel-close:active {
+  transform: scale(0.92);
+}
 
 @media (max-width: 767px) {
-  .crm-panel-close { min-width: 44px; min-height: 44px; }
+  .crm-panel-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .crm-panel-close { transition: none; }
+  .crm-panel-close {
+    transition: none;
+  }
 }
 
 /* Reading frames follow the amount of information in each view. */
@@ -478,8 +536,8 @@ button.crm-round-icon:not(:disabled):not([aria-expanded='true']):focus-visible {
 }
 
 ::selection {
-  background: var(--color-red);
-  color: white;
+  background: var(--action);
+  color: var(--action-ink);
 }
 
 /*
@@ -533,17 +591,7 @@ textarea:not(:disabled) {
   cursor: text;
 }
 
-/* ───────── Brand DNA: type recipes (match prototype index.html) ─────────
-   Prototype uses different weights / line-heights / tracking per element,
-   so we no longer group them under one rule. Each consumer applies its own. */
-.font-italic-hero {
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: -0.025em;
-  line-height: 0.92;
-}
-
+/* Compact annotations. */
 .font-mono-label {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -576,14 +624,14 @@ textarea:not(:disabled) {
   letter-spacing: -0.01em !important;
 }
 
-/* ───────── Brand DNA: red wedge (fixed right edge) ───────── */
+/* Brand accent for the legacy edge marker. */
 .app-wedge {
   position: fixed;
   top: 0;
   bottom: 0;
   right: 0;
   width: 9px;
-  background: linear-gradient(180deg, #e30613 0%, #b30410 100%);
+  background: linear-gradient(180deg, var(--action) 0%, var(--action-pressed) 100%);
   z-index: 3;
   opacity: 0.8;
   pointer-events: none;
@@ -618,7 +666,7 @@ textarea:not(:disabled) {
 }
 @media (max-width: 767px) {
   html {
-    scroll-padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--dock-clearance);
   }
   html[data-keyboard] {
     scroll-padding-bottom: 24px;
@@ -628,7 +676,10 @@ textarea:not(:disabled) {
   }
 }
 /* Preserve the current reading position while the editor applies a confirmed save. */
-html:has(.vehicle-edit-page[data-edit-tone='saving'], .vehicle-edit-page[data-edit-tone='success']) {
+html:has(
+  .vehicle-edit-page[data-edit-tone='saving'],
+  .vehicle-edit-page[data-edit-tone='success']
+) {
   overflow-anchor: none;
 }
 
@@ -637,22 +688,28 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) {
   --edit-accent: var(--color-text-faint);
   --edit-color-transition: 180ms ease;
 }
-body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='dirty']) { --edit-accent: var(--color-warning); }
-body:has(.sale-workflow[data-edit-tone='saving']) { --edit-accent: var(--color-info); }
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='dirty']) {
+  --edit-accent: var(--color-warning);
+}
+body:has(.sale-workflow[data-edit-tone='saving']) {
+  --edit-accent: var(--color-info);
+}
 body:has(.sale-workflow[data-edit-tone='success']) {
   --edit-accent: var(--color-success);
-  --edit-color-transition: 440ms cubic-bezier(.22, .62, .28, 1);
+  --edit-color-transition: 440ms cubic-bezier(0.22, 0.62, 0.28, 1);
 }
-body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='error']) { --edit-accent: var(--color-danger); }
+body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone='error']) {
+  --edit-accent: var(--color-danger);
+}
 body:has(.vehicle-edit-page[data-edit-tone]) {
-  --edit-color-transition: 380ms cubic-bezier(.22, .62, .28, 1);
+  --edit-color-transition: 380ms cubic-bezier(0.22, 0.62, 0.28, 1);
 }
 body:has(.vehicle-edit-page[data-edit-tone='dirty']) {
   --edit-accent: color-mix(in srgb, var(--color-warning) 68%, var(--color-text-faint));
 }
 body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .app-wedge {
   background: var(--edit-accent);
-  opacity: .78;
+  opacity: 0.78;
 }
 body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambient::before {
   background: var(--edit-accent);
@@ -675,7 +732,7 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambien
 @keyframes pulse-red {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, #e30613 50%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--action) 50%, transparent);
   }
   50% {
     box-shadow: 0 0 0 6px transparent;
@@ -763,7 +820,7 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambien
 [data-theme='dark'] .cl-formFieldInput,
 [data-theme='dark'] .cl-otpCodeFieldInput,
 [data-theme='dark'] .cl-input {
-  background: #1b1c20 !important;
+  background: var(--color-control) !important;
   color: var(--color-text) !important;
   border-color: var(--color-border-strong) !important;
 }
@@ -834,7 +891,7 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambien
 
 /* Shared form feedback follows the CRM palette in both themes. */
 :root {
-  --crm-validation-motion: 210ms cubic-bezier(.2, .65, .3, 1);
+  --crm-validation-motion: 210ms cubic-bezier(0.2, 0.65, 0.3, 1);
 }
 .crm-field-error {
   display: block;
@@ -863,7 +920,9 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambien
   margin-top: 4px;
   font-size: 12px;
 }
-.crm-form-error-summary:where(:not(.status-surface)) > p { color: var(--color-text-muted); }
+.crm-form-error-summary:where(:not(.status-surface)) > p {
+  color: var(--color-text-muted);
+}
 .crm-validation-items {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5rem, (100% - 24px) / 3)), 1fr));
@@ -910,13 +969,20 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambien
   .crm-field-error:not(.sr-only) {
     animation: crm-field-error-in var(--crm-validation-motion);
   }
-  .crm-validation-items > li > :is(a, button) { transition: background-color 140ms; }
+  .crm-validation-items > li > :is(a, button) {
+    transition: background-color 140ms;
+  }
 }
 @keyframes crm-validation-in {
-  from { opacity: .68; }
+  from {
+    opacity: 0.68;
+  }
 }
 @keyframes crm-field-error-in {
-  from { opacity: .46; translate: 0 -2px; }
+  from {
+    opacity: 0.46;
+    translate: 0 -2px;
+  }
 }
 
 /* Native disclosure controls keep the same layout and motion across the CRM. */
@@ -954,7 +1020,10 @@ body:has(:is(.vehicle-edit-page, .sale-workflow)[data-edit-tone]) .header-ambien
 }
 
 details[open] > .crm-text-disclosure::after {
-  background-size: 9px 1.5px, 1.5px 0, auto;
+  background-size:
+    9px 1.5px,
+    1.5px 0,
+    auto;
   color: var(--color-text);
 }
 
@@ -971,11 +1040,15 @@ details[open] > .crm-text-disclosure::after {
 
 @media (prefers-reduced-motion: no-preference) {
   .crm-text-disclosure {
-    transition: background-color 120ms ease, border-color 120ms ease;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
   }
 
   .crm-text-disclosure::after {
-    transition: background-size 120ms ease, color 120ms ease;
+    transition:
+      background-size 120ms ease,
+      color 120ms ease;
   }
 
   @supports (interpolate-size: allow-keywords) and selector(::details-content) {
@@ -983,7 +1056,9 @@ details[open] > .crm-text-disclosure::after {
       block-size: 0;
       overflow: clip;
       interpolate-size: allow-keywords;
-      transition: block-size 120ms cubic-bezier(.32, 0, .68, 1), content-visibility 120ms allow-discrete;
+      transition:
+        block-size 120ms cubic-bezier(0.32, 0, 0.68, 1),
+        content-visibility 120ms allow-discrete;
     }
 
     details[open]:has(> .crm-text-disclosure)::details-content {

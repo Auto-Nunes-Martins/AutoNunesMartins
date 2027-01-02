@@ -1,10 +1,8 @@
 <script lang="ts">
+  import { appointmentState, lisbonClock, todayLabel } from '$lib/components/task/lisbonClock';
   import {
-    ArrowUpRight,
-    ArrowDown,
+    ArrowRight,
     ArrowUp,
-    Globe,
-    Mail,
     NotebookPen,
     Reply,
     CalendarClock,
@@ -23,9 +21,8 @@
     SlidersHorizontal,
     UserRound,
   } from 'lucide-svelte';
+  import RequestContext from './RequestContext.svelte';
   import CallNumber from '$lib/components/common/CallNumber.svelte';
-  import { formatEUR } from '$lib/utils/format';
-  import { stageLabel } from './queue';
   import { crmPath } from '$lib/paths';
   import { goto, invalidateAll } from '$app/navigation';
   import { onDestroy, onMount, tick } from 'svelte';
@@ -118,6 +115,16 @@
   let linkingVehicle = $state(false);
   let closing = $state(false);
   let contactOpen = $state(false);
+  let contactInput = $state<HTMLTextAreaElement>();
+  onMount(() => {
+    if (location.hash !== '#novo-contacto' || !open) return;
+    contactOpen = true;
+    void tick().then(() => {
+      if (!contactInput || disposed) return;
+      contactInput.focus({ preventScroll: true });
+      contactInput.scrollIntoView({ block: 'nearest' });
+    });
+  });
   let contactNote = $state<string>();
   let lossReason = $state<string>();
   let customerEdited = $state(false);
@@ -186,7 +193,7 @@
             : item.latestReceived)),
   );
   const replyId = $derived(separate ? undefined : (currentReply?.id ?? retainedId));
-  let messages: ReturnType<typeof OpportunityMessages> | undefined;
+  let messages = $state<ReturnType<typeof OpportunityMessages>>();
   const latest = $derived(emails.find((entry) => entry.id === item.latestReceived?.id));
   const replyBlocked = $derived(!!(latest?.replyRestricted || latest?.unavailable));
   type Draft = {
@@ -299,6 +306,13 @@
   const olderHistory = $derived(Boolean(history.antes || history.mensagem));
   const canSell = $derived(
     open && item.vehicle && ['AVAILABLE', 'RESERVED', 'DOCS_PENDING'].includes(item.vehicle.status),
+  );
+  const completeBuyer = $derived(
+    !!(canSell && item.vehicle && item.contactPhone && !item.suggestedCustomerId),
+  );
+  const contactPhone = $derived(item.contactPhone ?? item.customer?.phone);
+  const phoneOnly = $derived(
+    !!item.contactPhone && !item.buyerEmail && !emails.length && !item.threads?.length,
   );
   const task = $derived(item.nextTask);
   const canCreateTask = $derived(open && (!task || task.status === 'DONE'));
@@ -666,7 +680,7 @@
           aria-label="Fechar resposta"
           title="Fechar resposta"
         >
-          <X size={17} aria-hidden="true" /><span>Fechar<span> resposta</span></span>
+          <X size={17} aria-hidden="true" /><span>Fechar<span>&nbsp;resposta</span></span>
         </button>
         {#if canDiscard}
           <button
@@ -702,16 +716,38 @@
 <section class="conversation" data-request={item.id} aria-label="Ficha da oportunidade" id="pedido">
   <div class="dialogue">
     <header class="heading">
-      <div class="summary">
-        <div class="buyer">
-          <span class="field-label">
-            {#if item.origin === 'EMAIL'}<Mail size={15} aria-hidden="true" />Email direto
-            {:else}<Globe size={15} aria-hidden="true" />Pedido do site{/if}
-            {#if open && item.needsReply && item.hasEmail !== false}<span class="waiting"
-                >Por responder</span
-              >{/if}
-          </span>
-          <h2 class:long-name={item.buyerName.length > 36}>{item.buyerName}</h2>
+      <RequestContext
+        {item}
+        message={latest
+          ? {
+              receivedAt: latest.createdAt,
+              channel: latest.kind === 'WEB' ? 'website' : 'email',
+              excerpt: latest.unavailable ? null : latest.body,
+            }
+          : null}
+        sale={item.state === 'WON' && item.sale && !item.sale.cancelledAt
+          ? crmPath('/vendas/' + item.sale.id)
+          : undefined}
+        href={item.contactPhone && !latest
+          ? conversationLink + '&registos=recentes#registos'
+          : detail +
+            (latest ? '&mensagem=' + encodeURIComponent(latest.id) : '') +
+            '#history-title'}
+        openMessage={(event) => {
+          if (
+            !messages ||
+            !latest ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            event.shiftKey
+          )
+            return;
+          event.preventDefault();
+          void messages.showMessage(latest.id);
+        }}
+      >
+        {#snippet email()}
           {#if mailto && options.email.inbox}
             {#if open && options.email.outgoing}
               <button
@@ -728,79 +764,16 @@
           {:else if mailto}
             <a class="buyer-email" href={mailto}>{item.buyerEmail}</a>
           {:else}
-            <p class="buyer-email">Sem email disponível</p>
+            <p class="buyer-email">
+              {item.contactPhone
+                ? item.buyerName === item.contactPhone
+                  ? 'Nome por indicar'
+                  : item.contactPhone
+                : 'Sem email disponível'}
+            </p>
           {/if}
-        </div>
-        <a class="jump" href="#ficha" aria-label="Ver ficha e seguimento"
-          >Ficha <ArrowDown size={15} aria-hidden="true" /></a
-        >
-      </div>
-      <div class="glance">
-        {#if !item.stock && item.vehicleLabel}<strong>{item.vehicleLabel}</strong>{/if}
-        <span>{stageLabel(item)}</span>
-        {#if item.owner}<span>{item.owner.name}</span>{:else if open}<span>Sem responsável</span
-          >{/if}
-      </div>
-      {#if item.state === 'WON' && item.sale && !item.sale.cancelledAt}
-        <a class="won" href={crmPath('/vendas/' + item.sale.id)}>
-          <strong>Venda registada</strong><span
-            >Consultar entrega e recebimentos <ArrowUpRight size={15} /></span
-          >
-        </a>
-      {:else if latest?.body && !latest.unavailable}
-        <a
-          class="quote"
-          href={detail + '&mensagem=' + encodeURIComponent(latest.id) + '#history-title'}
-          aria-label="Ler a conversa completa"
-          onclick={(event) => {
-            if (
-              !messages ||
-              !latest ||
-              event.ctrlKey ||
-              event.metaKey ||
-              event.altKey ||
-              event.shiftKey
-            )
-              return;
-            event.preventDefault();
-            void messages.showMessage(latest.id);
-          }}
-        >
-          <span>{latest.body}</span><ArrowDown size={16} />
-        </a>
-      {/if}
-      {#if item.stock}
-        {@const car = item.stock}
-        <a class="stock-check" href={crmPath('/viaturas/' + car.id)}>
-          {#if car.photo}<img src={car.photo} width="128" height="85" alt="" />{/if}
-          <span>
-            <strong>{item.vehicleLabel}</strong>
-            <span
-              >{[
-                car.plate,
-                car.year,
-                car.mileage != null ? car.mileage.toLocaleString('pt-PT') + ' km' : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}</span
-            >
-            <span class="availability" class:free={car.status === 'AVAILABLE'}
-              >{(
-                {
-                  AVAILABLE: 'Disponível',
-                  RESERVED: 'Reservada',
-                  DOCS_PENDING: 'Documentação pendente',
-                  SOLD: 'Vendida',
-                  DELIVERED: 'Entregue',
-                  DRAFT: 'Rascunho',
-                  RETURNED: 'Devolvida',
-                } as Record<string, string>
-              )[car.status] || 'Verificar estado'}{#if car.price != null}
-                <b>{formatEUR(car.price)}</b>{/if}</span
-            >
-          </span>
-        </a>
-      {/if}
+        {/snippet}
+      </RequestContext>
 
       {#if task}
         <div
@@ -820,19 +793,22 @@
             <span>
               {#if task.status === 'DONE'}{open ? 'Concluída' : 'Histórico'}
               {:else if item.overdue}<span class="overdue">Em atraso</span>
-              {:else if item.dueToday}Hoje{:else if !task.dueDate}Sem prazo{/if}
+              {:else if item.dueToday}{todayLabel(
+                  appointmentState(task, $lisbonClock),
+                )}{:else if !task.dueDate}Sem prazo{/if}
               {#if task.dueDate && !item.dueToday && task.status !== 'DONE'}{item.overdue
                   ? ' · '
                   : 'Prazo · '}{calendar.format(new Date(task.dueDate))}{/if}
-              {#if task.assignee}
-                · {task.assignee.name}{/if}
+              {#if task.dueTime && task.status !== 'DONE'}
+                · {task.dueTime}{/if}
+              {#if task.assignee && task.assignee.id !== item.owner?.id}
+                · Tarefa de {task.assignee.name}
+              {:else if task.assignee}<span class="sr-only"> · Tarefa de {task.assignee.name}</span>
+              {:else if open}<span> · Tarefa geral</span>{/if}
             </span>
           </div>
-          {#if item.customer?.phone && open && task.status !== 'DONE'}
-            <CallNumber
-              phone={item.customer.phone}
-              primary={/ligar|telefon|chamada/i.test(task.title)}
-            />
+          {#if contactPhone && open && task.status !== 'DONE'}
+            <CallNumber phone={contactPhone} primary={/ligar|telefon|chamada/i.test(task.title)} />
           {/if}
           {#if open && task.editable && task.id && task.version != null && task.status !== 'DONE'}
             <form
@@ -885,7 +861,9 @@
                       value="postpone"
                       disabled={!!saving || !postponing}>Guardar prazo</button
                     >
-                    <span>O lembrete associado acompanha a mudança de prazo.</span>
+                    {#if task.dueTime}<span
+                        >Mantém a hora das {task.dueTime}. Para a alterar, edite a tarefa.</span
+                      >{:else}<span>Se houver lembrete, acompanha a mudança de prazo.</span>{/if}
                   </div>
                 </div>
               </div>
@@ -893,8 +871,8 @@
           {/if}
         </div>
       {/if}
-      {#if item.customer?.phone && (!open || !task || task.status === 'DONE')}
-        <CallNumber phone={item.customer.phone} />
+      {#if contactPhone && (!open || !task || task.status === 'DONE')}
+        <CallNumber phone={contactPhone} />
       {/if}
       {#if form?.action === 'follow-up' || form?.action === 'note'}
         <div class="resolution" tabindex="-1" bind:this={resolution}>
@@ -908,7 +886,7 @@
                   : 'Seguimento atualizado.'}
             </p>
             {#if form.action === 'follow-up' && continueTo}<a href={continueTo.url}
-                >Seguinte · {continueTo.name} <ArrowUpRight size={15} /></a
+                >Seguinte · {continueTo.name} <ArrowRight size={15} /></a
               >
             {:else if form.action === 'note'}<a href={detail + '&registos=recentes#registos'}
                 >Ver nota</a
@@ -1003,6 +981,8 @@
                   <label
                     >O que ficou combinado?
                     <textarea
+                      id="novo-contacto"
+                      bind:this={contactInput}
                       name="body"
                       rows="3"
                       required
@@ -1064,133 +1044,141 @@
       {#if formError && !form?.action}<p class="feedback problem" role="alert">{formError}</p>{/if}
     </header>
 
-    <section class="history" aria-labelledby="history-view-title" id="history-title">
-      <div class="history-top">
-        <h3 id="history-view-title">Conversa</h3>
-        {#if open && mailto && options.email.outgoing && options.email.inbox && !replyBlocked}
+    {#if phoneOnly}{@render records()}{:else}
+      <section class="history" aria-labelledby="history-view-title" id="history-title">
+        <div class="history-top">
+          <h3 id="history-view-title">Conversa</h3>
+          {#if open && mailto && options.email.outgoing && options.email.inbox && !replyBlocked}
+            <button
+              type="button"
+              class="history-link fresh-mail"
+              aria-label="Novo email"
+              bind:this={newEmailButton}
+              onclick={() => void reply(undefined, true)}
+            >
+              <MailPlus size={16} aria-hidden="true" /><span class="refresh-label">Novo email</span>
+            </button>
+          {/if}
+          <form method="POST" use:enhance={refreshHistory}>
+            <input type="hidden" name="action" value="refresh" />
+            <button
+              type="submit"
+              class="history-link"
+              disabled={refreshing || !!saving}
+              aria-busy={refreshing}
+              aria-label="Atualizar histórico"
+            >
+              <RefreshCw size={16} class={refreshing ? 'spinner' : ''} aria-hidden="true" /><span
+                class="refresh-label">Atualizar</span
+              >
+            </button>
+          </form>
+        </div>
+        {#if item.threads && (item.threads.length > 1 || history.conversa)}
+          <label class="conversations">
+            <span>Ver conversa</span>
+            <select
+              value={history.conversa ?? ''}
+              onchange={(e) => {
+                const value = e.currentTarget.value;
+                void goto(
+                  detail +
+                    (value ? '&conversa=' + encodeURIComponent(value) : '') +
+                    '#history-title',
+                );
+              }}
+            >
+              <option value="">Todos os assuntos</option>
+              {#each item.threads as thread (thread.id)}
+                <option value={thread.id}
+                  >{thread.needsReply ? 'Por responder · ' : ''}{thread.subject} · {dates.format(
+                    new Date(thread.lastActivity),
+                  )}</option
+                >
+              {/each}
+            </select>
+          </label>
+        {/if}
+        {#if refreshMessage}<p class="history-status" role="status">{refreshMessage}</p>{/if}
+        {#each resting as [key, saved] (key)}
           <button
             type="button"
-            class="history-link fresh-mail"
-            aria-label="Novo email"
-            bind:this={newEmailButton}
-            onclick={() => void reply(undefined, true)}
+            class="history-link draft-resume"
+            onclick={() => void reply(saved.target, key === 'new')}
           >
-            <MailPlus size={16} aria-hidden="true" /><span class="refresh-label">Novo email</span>
-          </button>
-        {/if}
-        <form method="POST" use:enhance={refreshHistory}>
-          <input type="hidden" name="action" value="refresh" />
-          <button
-            type="submit"
-            class="history-link"
-            disabled={refreshing || !!saving}
-            aria-busy={refreshing}
-            aria-label="Atualizar histórico"
-          >
-            <RefreshCw size={16} class={refreshing ? 'spinner' : ''} aria-hidden="true" /><span
-              class="refresh-label">Atualizar</span
+            <Reply size={15} />
+            <span
+              >{saved.checking ? 'Rever envio' : 'Retomar rascunho'} · {saved.subject ||
+                saved.target?.subject ||
+                'Novo email'}</span
             >
           </button>
-        </form>
-      </div>
-      {#if item.threads && (item.threads.length > 1 || history.conversa)}
-        <label class="conversations">
-          <span>Ver conversa</span>
-          <select
-            value={history.conversa ?? ''}
-            onchange={(e) => {
-              const value = e.currentTarget.value;
-              void goto(
-                detail + (value ? '&conversa=' + encodeURIComponent(value) : '') + '#history-title',
-              );
-            }}
+        {/each}
+        {#if emailStatus && !(composing && draft?.checking)}<p
+            class="email-feedback"
+            id="email-feedback"
+            tabindex="-1"
+            class:problem={emailStatus === 'FAILED' || emailStatus === 'UNCERTAIN'}
+            role="status"
           >
-            <option value="">Todos os assuntos</option>
-            {#each item.threads as thread (thread.id)}
-              <option value={thread.id}
-                >{thread.needsReply ? 'Por responder · ' : ''}{thread.subject} · {dates.format(
-                  new Date(thread.lastActivity),
-                )}</option
-              >
-            {/each}
-          </select>
-        </label>
-      {/if}
-      {#if refreshMessage}<p class="history-status" role="status">{refreshMessage}</p>{/if}
-      {#each resting as [key, saved] (key)}
-        <button
-          type="button"
-          class="history-link draft-resume"
-          onclick={() => void reply(saved.target, key === 'new')}
-        >
-          <Reply size={15} />
-          <span
-            >{saved.checking ? 'Rever envio' : 'Retomar rascunho'} · {saved.subject ||
-              saved.target?.subject ||
-              'Novo email'}</span
-          >
-        </button>
-      {/each}
-      {#if emailStatus && !(composing && draft?.checking)}<p
-          class="email-feedback"
-          id="email-feedback"
-          tabindex="-1"
-          class:problem={emailStatus === 'FAILED' || emailStatus === 'UNCERTAIN'}
-          role="status"
-        >
-          {statuses[emailStatus]}{emailStatus === 'UNCERTAIN'
-            ? '. Consulte o histórico ou os registos do Resend antes de repetir.'
-            : '.'}
-        </p>{/if}
-      {#if item.historyBefore || olderHistory}
-        <div class="history-pagination">
-          {#if item.historyBefore}<a
-              class="history-link"
-              href={conversationLink +
-                '&antes=' +
-                encodeURIComponent(item.historyBefore) +
-                '#history-title'}>Página anterior de mensagens</a
-            >{/if}
-          {#if olderHistory}<a class="history-link" href={conversationLink + '#history-title'}
-              >Mensagens mais recentes</a
-            >{/if}
-        </div>
-      {/if}
-      <OpportunityMessages
-        bind:this={messages}
-        previewed={open &&
-        emails.length === 1 &&
-        latest?.body &&
-        !latest.unavailable &&
-        !latest.attachments?.length &&
-        !history.conversa &&
-        !olderHistory
-          ? latest.id
-          : undefined}
-        entries={emails}
-        recentOnly={!!options.email.inbox}
-        buyer={item.buyerName}
-        focusMessage={history.mensagem}
-        href={detail}
-        {dates}
-        {statuses}
-        onReply={open && mailto && options.email.outgoing ? reply : undefined}
-        {replyId}
-        primaryReplyId={!replyBlocked ? item.latestReceived?.id : undefined}
-        {closeReply}
-        composer={composing && open && mailto && options.email.outgoing ? emailComposer : undefined}
-      />
-      {#if open && mailto && !options.email.outgoing}
-        <p class="hint">
-          Envio pelo CRM por configurar. Pode escrever ao comprador na aplicação de email.
-        </p>
-      {/if}
-    </section>
+            {statuses[emailStatus]}{emailStatus === 'UNCERTAIN'
+              ? '. Consulte o histórico ou os registos do Resend antes de repetir.'
+              : '.'}
+          </p>{/if}
+        {#if item.historyBefore || olderHistory}
+          <div class="history-pagination">
+            {#if item.historyBefore}<a
+                class="history-link"
+                href={conversationLink +
+                  '&antes=' +
+                  encodeURIComponent(item.historyBefore) +
+                  '#history-title'}>Página anterior de mensagens</a
+              >{/if}
+            {#if olderHistory}<a class="history-link" href={conversationLink + '#history-title'}
+                >Mensagens mais recentes</a
+              >{/if}
+          </div>
+        {/if}
+        <OpportunityMessages
+          bind:this={messages}
+          previewed={open &&
+          emails.length === 1 &&
+          latest?.body &&
+          !latest.unavailable &&
+          !latest.attachments?.length &&
+          !history.conversa &&
+          !olderHistory
+            ? latest.id
+            : undefined}
+          entries={emails}
+          recentOnly={!!options.email.inbox}
+          buyer={item.buyerName}
+          focusMessage={history.mensagem}
+          href={detail}
+          {dates}
+          {statuses}
+          onReply={open && mailto && options.email.outgoing ? reply : undefined}
+          {replyId}
+          primaryReplyId={!replyBlocked ? item.latestReceived?.id : undefined}
+          {closeReply}
+          composer={composing && open && mailto && options.email.outgoing
+            ? emailComposer
+            : undefined}
+        />
+        {#if open && mailto && !options.email.outgoing}
+          <p class="hint">
+            Envio pelo CRM por configurar. Pode escrever ao comprador na aplicação de email.
+          </p>
+        {/if}
+      </section>
+    {/if}
   </div>
   <aside class="case-file" aria-label="Dados e seguimento" id="ficha" tabindex="-1">
     <div class="file-title">
       <h3>Ficha do pedido</h3>
-      <a class="jump" href="#pedido">Conversa <ArrowUp size={15} aria-hidden="true" /></a>
+      <a class="jump" href="#pedido" title={phoneOnly ? 'Voltar ao pedido' : 'Voltar à conversa'}
+        >{phoneOnly ? 'Pedido' : 'Conversa'} <ArrowUp size={15} aria-hidden="true" /></a
+      >
     </div>
     <div class="owner" role="group" aria-label="Responsável pela oportunidade">
       {#if item.owner}
@@ -1227,21 +1215,22 @@
         {:else}
           <span>{item.vehicleLabel ?? 'Sem viatura associada'}</span>
         {/if}
-        {#if canSell && item.vehicle}
+        {#if canSell && item.vehicle && !completeBuyer}
           <a
             class="sale-link"
             class:primary-sale={primaryAction === 'sale'}
             href={crmPath('/viaturas/' + item.vehicle.id + '/vender?oportunidade=' + item.id)}
-            >Registar venda <ArrowUpRight size={14} aria-hidden="true" /></a
+            >Registar venda <ArrowRight size={14} aria-hidden="true" /></a
           >
         {:else if item.sale}
           <a class="sale-link" href={crmPath('/vendas/' + item.sale.id)}
-            >Ver registo de venda <ArrowUpRight size={14} aria-hidden="true" /></a
+            >Ver registo de venda <ArrowRight size={14} aria-hidden="true" /></a
           >
         {/if}
       </div>
     </div>
     <OpportunityCustomer
+      {completeBuyer}
       {item}
       {pending}
       {saving}
@@ -1392,55 +1381,60 @@
         </OpportunityDisclosure>
       </div>
     {/if}
-    <section class="activity" id="registos" aria-label="Registos internos">
-      <a
-        class="history-link"
-        href={activity
-          ? conversationLink + '#history-title'
-          : conversationLink + '&registos=recentes#registos'}
-        aria-expanded={!!activity}
-        ><History size={16} /> {activity ? 'Fechar registos' : 'Ver acompanhamento'}</a
-      >
-      {#if activity}
-        {#if activity.events.length}
-          <ul>
-            {#each [...activity.events].reverse() as entry (entry.id)}
-              <li>
-                <strong
-                  >{entry.kind === 'LOST'
-                    ? 'Oportunidade perdida'
-                    : entry.kind === 'WON'
-                      ? 'Venda registada'
-                      : entry.kind === 'THREAD'
-                        ? 'Conversa associada · ' + entry.subject
-                        : entry.kind === 'TASK'
-                          ? 'Tarefa · ' + entry.subject
-                          : entry.kind === 'STAGE'
-                            ? 'Etapa · ' + entry.subject
-                            : entry.subject}</strong
-                >
-                <span
-                  >{entry.actor?.name ?? 'Equipa'} · {dates.format(new Date(entry.createdAt))}</span
-                >
-                {#if entry.body}<p>{entry.body}</p>{/if}
-              </li>
-            {/each}
-          </ul>
-        {:else}<p class="hint">Ainda não há registos internos.</p>{/if}
-        {#if activity.before}<a
-            class="history-link"
-            href={detail + '&registos=' + encodeURIComponent(activity.before) + '#registos'}
-            >Registos anteriores</a
-          >{/if}
-        {#if activity.older}<a class="history-link" href={detail + '&registos=recentes#registos'}
-            >Mais recentes</a
-          >{/if}
-      {/if}
-    </section>
+    {#if !phoneOnly}{@render records()}{/if}
   </aside>
 </section>
 
+{#snippet records()}
+  <section class="activity" id="registos" aria-label="Registos internos">
+    <a
+      class="history-link"
+      href={activity
+        ? conversationLink + (phoneOnly ? '#pedido' : '#history-title')
+        : conversationLink + '&registos=recentes#registos'}
+      aria-expanded={!!activity}
+      ><History size={16} /> {activity ? 'Fechar registos' : 'Ver acompanhamento'}</a
+    >
+    {#if activity}
+      {#if activity.events.length}
+        <ul>
+          {#each [...activity.events].reverse() as entry (entry.id)}
+            <li>
+              <strong
+                >{entry.kind === 'LOST'
+                  ? 'Oportunidade perdida'
+                  : entry.kind === 'WON'
+                    ? 'Venda registada'
+                    : entry.kind === 'THREAD'
+                      ? 'Conversa associada · ' + entry.subject
+                      : entry.kind === 'TASK'
+                        ? 'Tarefa · ' + entry.subject
+                        : entry.kind === 'STAGE'
+                          ? 'Etapa · ' + entry.subject
+                          : entry.subject}</strong
+              >
+              <span
+                >{entry.actor?.name ?? 'Equipa'} · {dates.format(new Date(entry.createdAt))}</span
+              >
+              {#if entry.body}<p>{entry.body}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}<p class="hint">Ainda não há registos internos.</p>{/if}
+      {#if activity.before}<a
+          class="history-link"
+          href={detail + '&registos=' + encodeURIComponent(activity.before) + '#registos'}
+          >Registos anteriores</a
+        >{/if}
+      {#if activity.older}<a class="history-link" href={detail + '&registos=recentes#registos'}
+          >Mais recentes</a
+        >{/if}
+    {/if}
+  </section>
+{/snippet}
+
 <ConfirmDialog
+  protectEdits
   bind:open={confirmingDiscard}
   tone="danger"
   title="Descartar este rascunho?"
@@ -1452,6 +1446,7 @@
 
 {#if taskDialogOpen}
   <OpportunityTaskDialog
+    appointments={!!options.intake?.appointments}
     revision={item.revision}
     title={('Seguimento · ' + (item.vehicleLabel ?? 'Pedido comercial')).slice(0, 160)}
     vehicleLabel={item.vehicle ? item.vehicleLabel : null}
@@ -1488,44 +1483,13 @@
     border-radius: var(--radius-card);
   }
   .file-title,
-  .summary,
-  .glance,
-  .field-label,
   .jump {
     display: flex;
     align-items: center;
   }
-  .file-title,
-  .summary {
+  .file-title {
     justify-content: space-between;
     gap: 12px;
-  }
-  .summary {
-    align-items: start;
-  }
-  @container reader (max-width:759.99px) {
-    .summary {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0 10px;
-    }
-    .buyer {
-      display: contents;
-    }
-    .summary .jump {
-      grid-column: 2;
-      grid-row: 1 / 3;
-    }
-    .summary .buyer-email {
-      grid-column: 1 / -1;
-      justify-self: start;
-      min-width: 0;
-    }
-    .summary h2.long-name {
-      font-size: clamp(19px, 4.5cqi, 24px);
-    }
-  }
-  .file-title {
     min-height: 60px;
   }
   .file-title h3 {
@@ -1552,62 +1516,13 @@
     color: var(--color-text);
     background: var(--color-interaction-hover);
   }
-  .glance {
-    flex-wrap: wrap;
-    gap: 4px 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--color-text-muted);
-    margin-block: 8px;
-  }
-  .glance > * + *::before {
-    content: '·';
-    padding: 0 7px;
-  }
-  .glance strong {
-    color: var(--color-text);
-  }
-  .owner-label,
-  .field-label {
+  .owner-label {
     font-size: 12px;
     font-weight: 550;
     color: var(--color-text-muted);
   }
-  .field-label {
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .field-label .waiting {
-    margin-left: 4px;
-    color: var(--color-info);
-  }
-  .field-label .waiting::before {
-    content: '·';
-    margin-right: 8px;
-  }
-  h2 {
-    font: 800 clamp(26px, 5.25cqi, 36px)/1.08 var(--font-display);
-    letter-spacing: -0.025em;
-    margin-top: 5px;
-  }
-  h2.long-name {
-    font-size: clamp(20px, 4cqi, 26px);
-    line-height: 1.15;
-    text-wrap: balance;
-  }
-  .buyer-email {
-    display: inline-flex;
-    padding-block: 6px;
-    color: var(--color-text-muted);
-    font-size: 14px;
-    max-width: 100%;
-    text-align: left;
-  }
-  .buyer {
-    min-width: 0;
-  }
   .heading {
-    padding: 2px 0 16px;
+    padding: 0 0 16px;
     min-width: 0;
   }
   .history {
@@ -1616,13 +1531,6 @@
   @container reader (min-width: 760px) {
     .conversation {
       grid-template-columns: minmax(0, 1fr) clamp(254px, 31%, 316px);
-    }
-    .jump,
-    .glance {
-      display: none;
-    }
-    .heading {
-      padding-top: 5px;
     }
   }
   .vehicle {
@@ -1653,15 +1561,13 @@
     font-size: 13px;
   }
   .vehicle a:hover,
-  a.buyer-email:hover,
-  button.buyer-email:hover,
   .history-link:hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
   .sale-link.primary-sale {
-    color: white;
-    background: var(--color-red);
+    color: var(--action-ink);
+    background: var(--action);
     border-radius: var(--radius-btn);
     padding-inline: 12px;
     min-height: 44px;
@@ -1949,12 +1855,6 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
-  button.buyer-email {
-    cursor: pointer;
-    min-height: 24px;
-    max-width: 100%;
-    text-align: start;
-  }
   @container detail (max-width: 560px) {
     .discard span {
       display: none;
@@ -2120,13 +2020,6 @@
     textarea {
       font-size: 16px;
     }
-    button.buyer-email,
-    a.buyer-email {
-      min-height: 40px;
-    }
-    .glance {
-      margin-top: 0;
-    }
   }
   @container detail (max-width:550px) {
     .refresh-label {
@@ -2201,58 +2094,6 @@
     }
   }
 
-  .heading .summary h2 {
-    width: fit-content;
-    max-width: 100%;
-    font-size: clamp(26px, 6.45cqi, 40px);
-    letter-spacing: -0.032em;
-  }
-  .stock-check {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin: 12px 0;
-    min-width: 0;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    border-block: 1px solid var(--color-border);
-    padding: 14px 0;
-  }
-  .stock-check img {
-    flex: none;
-    width: clamp(90px, 31cqi, 146px);
-    aspect-ratio: 1.51;
-    height: auto;
-    object-fit: cover;
-    border-radius: 6px;
-  }
-  .stock-check > span {
-    display: grid;
-    gap: 4px;
-    line-height: 1.4;
-    min-width: 0;
-  }
-  .stock-check strong {
-    font: 700 clamp(17px, 3.8cqi, 23px)/1.14 var(--font-display);
-    letter-spacing: -0.02em;
-    color: var(--color-text);
-  }
-  .stock-check .availability {
-    display: flex;
-    align-items: center;
-    gap: 4px 10px;
-    flex-wrap: wrap;
-    font-weight: 600;
-    color: var(--color-warning);
-  }
-  .stock-check .free {
-    color: var(--color-success);
-  }
-  .stock-check b {
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
-  }
-  .stock-check:hover strong,
   .linked-task:hover {
     text-decoration: underline;
     text-underline-offset: 4px;
@@ -2267,32 +2108,6 @@
     gap: 7px;
     min-height: 44px;
   }
-  .quote {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin-top: 12px;
-    padding-left: 13px;
-    border-left: 2px solid var(--color-border-strong);
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1.44;
-    overflow-wrap: anywhere;
-  }
-  .quote :global(svg) {
-    color: var(--color-text-muted);
-    flex: none;
-  }
-  .quote:hover :global(svg) {
-    color: var(--color-red-soft);
-  }
-  .quote span {
-    display: -webkit-box;
-    line-clamp: 3;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
   .resolve .record {
     color: var(--color-text);
     background: var(--color-bg-3);
@@ -2304,17 +2119,10 @@
     opacity: 0.55;
   }
   @container detail (max-width:470px) {
-    .heading .stock-check {
-      margin-block: 10px;
-      padding-block: 10px;
-    }
     .heading .task-summary {
       margin: 8px 0;
       gap: 7px;
       padding-block: 10px;
-    }
-    .heading .quote {
-      font-size: 14px;
     }
   }
 
@@ -2356,12 +2164,12 @@
     padding: 0 12px;
   }
   .resolve .finish {
-    background: var(--color-red);
-    color: white;
+    background: var(--action);
+    color: var(--action-ink);
     min-width: 100px;
   }
   .resolve .finish:hover {
-    background: var(--color-red-deep);
+    background: var(--action-hover);
   }
   .decisions .defer {
     background: var(--color-bg-3);
@@ -2441,10 +2249,6 @@
     .resolve .finish {
       min-width: 88px;
     }
-    .stock-check {
-      font-size: 12px;
-      gap: 10px;
-    }
     .decisions .linked-task {
       margin: 0;
     }
@@ -2505,25 +2309,6 @@
       display: inline;
     }
   }
-  .won {
-    display: grid;
-    gap: 4px;
-    padding-block: 10px;
-    font: 550 14px/1.35 var(--font-sans);
-  }
-  .won strong {
-    color: var(--color-success);
-    font-size: 18px;
-  }
-  .won span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .won:hover span {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .heading .task-summary.archived {
     background: none;
     border-top: 1px solid var(--color-border);
@@ -2535,5 +2320,326 @@
   .archived .closed-context {
     font-weight: 600;
     color: var(--color-text-muted);
+  }
+  .heading .task-summary:not(.archived) {
+    --line: #ffffff2e;
+    position: relative;
+    isolation: isolate;
+    color: var(--night-text);
+    background: linear-gradient(112deg, var(--night) 35%, var(--night-plate));
+    border-radius: 23px;
+    margin: 14px 0 8px;
+    padding: 18px 18px 9px;
+    gap: 14px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .heading .task-summary:not(.archived)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    background: linear-gradient(
+      115deg,
+      transparent 71%,
+      #ffffff0d 71.2% 72.6%,
+      transparent 72.8% 74%,
+      #ffffff09 74.2% 74.9%,
+      transparent 75.1%
+    );
+    mask-image: linear-gradient(180deg, #000, transparent 55%);
+  }
+  .task-summary:not(.archived) .commitment {
+    gap: 6px;
+    font-size: 13px;
+    letter-spacing: 0;
+    color: var(--night-muted);
+  }
+  .task-summary:not(.archived) .commitment strong {
+    color: var(--night-text);
+    font: 695 clamp(17px, 4cqi, 22px)/1.3 var(--font-sans);
+    letter-spacing: -0.012em;
+  }
+  .task-summary:not(.archived) .commitment .overdue {
+    color: var(--night-warning);
+    font-weight: 700;
+  }
+  .task-summary:not(.archived) :global(.contact-number) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 46px;
+    gap: 5px 10px;
+    max-width: 380px;
+    color: var(--night-text);
+  }
+  .task-summary:not(.archived) :global(.contact-number small) {
+    grid-column: 1/-1;
+    color: var(--night-muted);
+  }
+  .task-summary:not(.archived) :global(.contact-number a) {
+    border-radius: 50px;
+    min-height: 47px;
+    font-size: 15px;
+    letter-spacing: 0.01em;
+  }
+  .task-summary:not(.archived) :global(.contact-number button) {
+    border-radius: 50px;
+    height: 46px;
+    color: var(--night-text);
+    background: #ffffff16;
+  }
+  .task-summary:not(.archived) :global(.contact-number button:hover) {
+    background: #ffffff28;
+  }
+  .task-summary:not(.archived) .resolve {
+    width: 100%;
+    justify-self: stretch;
+  }
+  .task-summary:not(.archived) .decisions {
+    display: flex;
+    width: 100%;
+    gap: 4px;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  .task-summary:not(.archived) .decisions > * {
+    min-height: 44px;
+    color: var(--night-text);
+    background: none;
+    border-radius: 16px;
+    padding-inline: 8px;
+    gap: 7px;
+    font: 630 13px/1.35 var(--font-sans);
+    margin: 0;
+  }
+  .task-summary:not(.archived) .decisions [aria-expanded='true'] {
+    background: #ffffff16;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .task-summary:not(.archived) .decisions :is(a, button):hover {
+      background: #ffffff16;
+    }
+  }
+  .task-summary:not(.archived) .decisions :is(a, button):global([data-crm-press]) {
+    background: #ffffff29;
+    color: var(--night-text);
+  }
+  .task-summary:not(.archived) .decisions a {
+    color: var(--night-muted);
+  }
+  .task-summary:not(.archived) :global(:is(a, button, input):focus-visible) {
+    outline: 2px solid var(--night-text);
+    outline-offset: -3px;
+  }
+  .task-summary .date-line {
+    padding: 10px 0;
+    gap: 10px;
+  }
+  .task-summary .date-line label {
+    min-width: 134px;
+  }
+  .task-summary .date-line input {
+    color: var(--night);
+    color-scheme: light;
+    background: var(--night-text);
+    min-height: 44px;
+  }
+  .task-summary .date-line .finish {
+    background: var(--action);
+    color: var(--action-ink);
+    padding-inline: 13px;
+  }
+  .task-summary .date-line .finish:hover {
+    background: var(--action-hover);
+  }
+  .task-summary .date-line span {
+    color: var(--night-muted);
+  }
+  .task-summary:not(.archived):not(:has(.resolve)) {
+    padding-bottom: 18px;
+  }
+  .heading .action-bar {
+    justify-content: space-between;
+  }
+  .heading .action-bar :global(.crm-action) {
+    border-radius: 99px;
+    min-height: 44px;
+    letter-spacing: 0;
+    font-weight: 650;
+  }
+  .heading .action-bar .manual > :global(button) {
+    min-height: 44px;
+  }
+  .history-top {
+    border: 0;
+  }
+  .history-top h3,
+  .file-title h3 {
+    letter-spacing: -0.025em;
+    font-size: 22px;
+  }
+  @container detail (width < 398px) {
+    .task-summary:not(.archived) .decisions > * {
+      padding-inline: 5px;
+    }
+  }
+  @container detail (width < 332px) {
+    .heading .task-summary:not(.archived) {
+      padding: 15px 13px 7px;
+      gap: 11px;
+    }
+    .task-summary:not(.archived) .decisions > * {
+      font-size: 12px;
+      gap: 4px;
+      padding-inline: 3px;
+    }
+    .task-summary:not(.archived) :global(.contact-number a) {
+      font-size: 14px;
+      padding-inline: 8px;
+    }
+    .task-summary .date-line button {
+      flex-grow: 1;
+    }
+  }
+  @container detail (width >= 574px) {
+    .heading .task-summary:not(.archived) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .task-summary .resolve {
+      grid-column: 1/-1;
+    }
+    .task-summary:not(:has(:global(.contact-number))) .commitment {
+      grid-column: 1/-1;
+    }
+    .task-summary:not(.archived) .decisions {
+      justify-content: start;
+      gap: 10px;
+    }
+  }
+
+  @container opportunities (min-width:800px) {
+    .conversation {
+      container: detail / inline-size;
+      row-gap: 14px;
+    }
+    .dialogue {
+      display: contents;
+    }
+    .conversation .heading {
+      grid-column: 1/-1;
+      padding: 0;
+    }
+    .conversation .history {
+      container: detail / inline-size;
+    }
+    .heading .task-summary:not(.archived) {
+      margin: 0 0 8px;
+      padding: 20px 22px 10px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 14px;
+    }
+    .task-summary .resolve {
+      grid-column: 1/-1;
+    }
+    .task-summary:not(:has(:global(.contact-number))) .commitment {
+      grid-column: 1/-1;
+    }
+    .task-summary:not(.archived) .commitment strong {
+      font: 690 clamp(18px, 2.7cqi, 22px)/1.32 var(--font-sans);
+      letter-spacing: -0.01em;
+    }
+    .task-summary:not(.archived) .commitment {
+      gap: 4px;
+      line-height: 1.45;
+    }
+    .task-summary:not(.archived) .decisions {
+      justify-content: end;
+      gap: 10px;
+      width: 100%;
+    }
+    .heading .task-summary:not(.archived) :global(.contact-number) {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .heading .task-summary:not(.archived) :global(.contact-number a) {
+      min-height: 46px;
+      padding: 0 16px;
+      letter-spacing: 0;
+      font-size: 15px;
+    }
+    .heading .task-summary:not(.archived) :global(.contact-number button) {
+      background: #ffffff16;
+      border-radius: 50px;
+      width: 44px;
+      height: 44px;
+    }
+    .heading .task-summary:not(.archived) :global(.contact-number small) {
+      width: 100%;
+      text-align: right;
+    }
+    .heading .task-summary:not(.archived):not(:has(.resolve)) {
+      padding-bottom: 20px;
+    }
+    .heading .action-bar {
+      justify-content: flex-start;
+      column-gap: 20px;
+    }
+  }
+  @media (max-height: 700px) {
+    @container opportunities (min-width:800px) {
+      .heading .task-summary:not(.archived) {
+        padding: 12px 18px 5px;
+        gap: 7px;
+      }
+      .heading .task-summary:not(.archived):not(:has(.resolve)) {
+        padding-bottom: 12px;
+      }
+    }
+  }
+
+  @container reader (min-width:760px) {
+    .case-file .file-title .jump {
+      width: 44px;
+      min-width: 44px;
+      padding: 0;
+      justify-content: center;
+      font-size: 0;
+      gap: 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @container opportunities (min-width:800px) {
+      .conversation .heading {
+        animation: none;
+      }
+      .heading .resolve,
+      .heading .action-bar,
+      .conversation .case-file,
+      .conversation .history {
+        animation: show-tools 0.23s var(--ease-brand);
+      }
+    }
+    @keyframes show-tools {
+      from {
+        opacity: 0.42;
+        translate: 0 -4px;
+      }
+      to {
+        opacity: 1;
+        translate: 0 0;
+      }
+    }
+  }
+  #novo-contacto {
+    scroll-margin-block-start: clamp(92px, 17vh, 164px);
+    scroll-margin-block-end: 115px;
   }
 </style>

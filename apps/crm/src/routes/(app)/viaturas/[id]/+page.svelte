@@ -1,19 +1,22 @@
 <script lang="ts">
+  import ModuleIcon from '$lib/components/shell/ModuleIcon.svelte';
   import SaleDocuments from '$lib/components/vehicle/SaleDocuments.svelte';
   import ReservationPanel from '$lib/components/vehicle/ReservationPanel.svelte';
   import VehiclePlate from '$lib/components/vehicle/VehiclePlate.svelte';
-  import BrandLogo from '$lib/components/vehicle/BrandLogo.svelte';
+  import { brand } from '$lib/brand/config';
+  import { fuels } from '$lib/components/vehicle/stock';
+  import StockComparison from '$lib/components/vehicle/StockComparison.svelte';
   import { crmPath } from '$lib/paths';
   import { vehiclePrincipalPath } from '$lib/vehicles/vehiclePrincipal';
   import { PUBLIC_WEBSITE_URL } from '$env/static/public';
   import { publishedVehicleUrl } from '$lib/utils/publicVehicleUrl';
   import {
     ArrowRightLeft,
-    MessagesSquare,
-    Calendar,
+    ArrowDown,
+    ArrowRight,
     CalendarPlus,
     Car,
-    Check,
+    Receipt,
     FileText,
     Files,
     History,
@@ -26,7 +29,7 @@
   import { websiteVisibility } from '$lib/vehicles/websiteVisibility';
   import StatusBadge from '$lib/components/brand/StatusBadge.svelte';
   import VehicleSpecifications from '$lib/components/vehicle/VehicleSpecifications.svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+
   import Button from '$lib/components/common/Button.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
@@ -34,7 +37,7 @@
   import ExpenseTable from '$lib/components/vehicle/ExpenseTable.svelte';
   import VehicleDeletePanel from '$lib/components/vehicle/VehicleDeletePanel.svelte';
   import ProfitCard from '$lib/components/vehicle/ProfitCard.svelte';
-  import { formatDate, formatEUR, formatLisbonDateTime } from '$lib/utils/format';
+  import { formatDate, formatEUR, formatKm, formatLisbonDateTime } from '$lib/utils/format';
   import type { PageData } from './$types';
 
   interface Props {
@@ -46,6 +49,16 @@
   // Reactive: when SvelteKit re-runs the load function after a form action,
   // `data` is reassigned and these derived values pick up the new vehicle.
   const v = $derived(data.vehicle);
+  let now = $state(Date.now());
+  const activeOffer = $derived(v.offer && Date.parse(v.offer.validUntil) > now ? v.offer : null);
+  $effect(() => {
+    if (!activeOffer) return;
+    const timeout = setTimeout(
+      () => (now = Date.now()),
+      Math.min(Math.max(0, Date.parse(activeOffer.validUntil) - Date.now() + 40), 2147483647),
+    );
+    return () => clearTimeout(timeout);
+  });
   const created = $derived(formatLisbonDateTime(v.createdAt));
   const edited = $derived(
     !created || Date.parse(v.updatedAt) > Date.parse(v.createdAt)
@@ -53,16 +66,23 @@
       : null,
   );
   const highlightStatus = $derived(data.homepageHighlight);
-  const highlightLabel = $derived({
-    live: 'Ver destaque',
-    hidden: 'Rever destaque',
-    unknown: 'Ver destaques',
-    none: 'Destacar viatura',
-  }[highlightStatus]);
+  const highlightLabel = $derived(
+    {
+      live: 'Ver destaque',
+      hidden: 'Rever destaque',
+      unknown: 'Ver destaques',
+      none: 'Destacar no site',
+    }[highlightStatus],
+  );
 
   const lisbonDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon' });
   const stockDays = $derived(
-    (Date.parse(lisbonDate.format(new Date())) - Date.parse(v.acquisitionDate.slice(0, 10))) / 86400000,
+    (Date.parse(lisbonDate.format(new Date())) - Date.parse(v.acquisitionDate.slice(0, 10))) /
+      86400000,
+  );
+  const stateOnly = $derived(v.status === 'RESERVED' && !v.reservation);
+  const canHighlight = $derived(
+    data.access?.editCatalog && websiteVisibility(v).visible && !!vehiclePrincipalPath(v),
   );
   const canSell = $derived(!v.sale && ['AVAILABLE', 'RESERVED', 'DOCS_PENDING'].includes(v.status));
 
@@ -85,155 +105,212 @@
 </script>
 
 <svelte:head>
-  <title>{v.brand} {v.model} · Auto Nunes Martins</title>
+  <title>{v.brand} {v.model} · {brand.name}</title>
 </svelte:head>
 
-<section class="vehicle-detail pt-8 pb-12">
-  <!-- Header -->
-  <div class="vehicle-heading crm-record-heading">
-    <div class="header-status">
-      <div class="vehicle-tags flex flex-wrap items-center gap-2">
-        {#if v.licensePlate}
-          <VehiclePlate plate={v.licensePlate} />
-        {/if}
+<section class="vehicle-detail">
+  <div class="vehicle-stage">
+    {@render gallery()}
+    <div class="vehicle-heading">
+      <div class="header-status">
+        {#if v.licensePlate}<VehiclePlate plate={v.licensePlate} />{/if}
         <StatusBadge status={v.status} appearance="dot" />
-        {#if v.vin}<span
-            class="vehicle-vin font-mono text-[10px] uppercase tracking-[0.25em] text-[var(--color-text-faint)]"
-          >
-            VIN {v.vin}
-          </span>{/if}
+        {#if (v.status === 'AVAILABLE' || v.status === 'RESERVED') && !v.sale && !v.soldDate}
+          <div class="present">
+            {#key v.id}<StockComparison
+                single
+                items={[{ id: v.id, brand: v.brand, model: v.model, licensePlate: v.licensePlate }]}
+              />{/key}
+          </div>
+        {/if}
       </div>
-      <div class="publication-tools vehicle-publication-frame">
-        <VehiclePublicationSummary embedded vehicle={v} history={data.facebookHistory ?? undefined}
-          publicHref={publishedVehicleUrl(PUBLIC_WEBSITE_URL, v)} />
-        {#if data.access?.editCatalog}
-          <a
-            class="highlight-action"
-            class:featured-vehicle-action={highlightStatus === 'live'}
-            href={crmPath(`/site/destaques?viatura=${encodeURIComponent(v.id)}`)}
-            aria-label={highlightLabel}
+      <div class="vehicle-title">
+        <h1>{v.brand} {v.model}</h1>
+        <div class="spec-run">
+          <span>{v.year}</span>
+          {#if v.mileage != null}<span>{formatKm(v.mileage)}</span>{/if}
+          <span>{fuels[v.fuel]}</span>
+          {#if v.publicTransmission}<span
+              >{v.publicTransmission === 'AUTOMATIC' ? 'Automática' : 'Manual'}</span
+            >{/if}
+        </div>
+      </div>
+      <div class="vehicle-actions">
+        <div class="asking-price" class:draft-rate={v.status === 'DRAFT'}>
+          {#if v.sale}
+            <span>Preço de venda</span>
+            <strong class="num-value">{formatEUR(v.sale.salePrice)}</strong>
+          {:else if activeOffer}
+            <span>Em campanha · até {formatLisbonDateTime(activeOffer.validUntil)}</span>
+            <strong class="num-value">{formatEUR(activeOffer.price)}</strong>
+            <small>Preço base {formatEUR(v.salePrice)}</small>
+          {:else if v.salePrice && Number(v.salePrice) > 0}
+            <span
+              >{v.status === 'DRAFT'
+                ? 'Preço indicado'
+                : v.publicPriceOnRequest
+                  ? 'Preço base · sob consulta no site'
+                  : v.basePriceOnly
+                    ? 'Preço base'
+                    : 'PVP'}</span
+            >
+            <strong class="num-value">{formatEUR(v.salePrice)}</strong>
+          {:else}
+            <span>Preço de venda</span><strong>Por definir</strong>
+          {/if}
+        </div>
+        {#if v.status === 'DRAFT'}
+          <div class="draft-stage">
+            <p>
+              Ainda fora do stock.{#if data.access?.editCatalog}
+                Confirma os dados para a disponibilizar.{/if}
+            </p>
+            {#if v.photos.length}<small
+                >{v.photos.length === 1 ? '1 fotografia' : v.photos.length + ' fotografias'}</small
+              >{/if}
+            {#if data.access?.editCatalog}
+              <Button
+                variant="primary"
+                class="finish-draft"
+                href={crmPath(
+                  data.access.createVehicle
+                    ? '/viaturas/nova?viatura=' + v.id
+                    : '/viaturas/' + v.id + '/editar',
+                )}
+              >
+                Completar ficha <ArrowRight size={17} />
+              </Button>
+            {/if}
+          </div>
+        {:else if data.access?.editCatalog}
+          <Button
+            variant="outline"
+            class="edit-vehicle-action"
+            neutralFeedback={false}
+            href={crmPath(`/viaturas/${v.id}/editar`)}
           >
-            <Star size={16} aria-hidden="true" fill={highlightStatus === 'live' ? 'currentColor' : 'none'} />
-            <span>{highlightStatus === 'none' ? 'Destacar' : highlightLabel}</span>
+            <Pencil size={16} />Editar
+          </Button>
+        {/if}
+        {#if canSell}
+          {#if v.reservation}
+            <p class="reservation-state">
+              Reserva de <a href={crmPath('/clientes/' + v.reservation.customer.id)}
+                >{v.reservation.customer.name}</a
+              >
+              · {Number(v.reservation.deposit) > 0
+                ? 'Sinal ' + formatEUR(v.reservation.deposit)
+                : 'Sem sinal'}
+            </p>
+          {:else if stateOnly}
+            <p class="reservation-state">
+              Marcada como reservada. Sem registo de cliente ou sinal associado à reserva.
+            </p>
+          {/if}
+          <div class="sale-actions">
+            <Button
+              variant="outline"
+              class="reserve-vehicle-action"
+              hasPopup="dialog"
+              onclick={() => (reserving = true)}
+            >
+              <CalendarPlus size={17} />{v.reservation
+                ? 'Ver reserva'
+                : stateOnly
+                  ? 'Gerir reserva'
+                  : 'Reservar'}
+            </Button>
+            <Button
+              variant="primary"
+              class="sell-vehicle-action"
+              href={crmPath(`/viaturas/${v.id}/vender`)}
+            >
+              Vender viatura <ArrowRight size={18} />
+            </Button>
+          </div>
+        {:else if v.sale}
+          <a class="sale-ref" href={crmPath('/vendas/' + v.sale.id + '#entrega')}>
+            <div>
+              <small>{deliveryLabels[v.sale.deliveryStatus] ?? 'Venda registada'}</small><strong
+                >{v.sale.customer.name}</strong
+              >
+            </div>
+            <span>Ver venda <ArrowRight size={17} /></span>
           </a>
         {/if}
       </div>
-    </div>
-    <div class="min-w-0">
-      <div class="vehicle-title">
-        <div class="vehicle-brand-mark" aria-hidden="true">
-          <BrandLogo name={v.brand} size={46} />
-          <Car size={25} />
-        </div>
-        <div class="min-w-0">
-          <PageTitle text={`${v.brand} `} accent={v.model} size="lg" />
-          <p class="vehicle-dates">
-            <Calendar size={14} aria-hidden="true" />
-            <span>Adquirida em <time datetime={v.acquisitionDate.slice(0, 10)}>{formatDate(v.acquisitionDate)}</time></span>
-            {#if v.soldDate}
-              <span>Vendida em <time datetime={v.soldDate.slice(0, 10)}>{formatDate(v.soldDate)}</time></span>
-            {:else if (canSell || v.status === 'DRAFT') && stockDays >= 0}
-              <span class="stock-days">{stockDays} {stockDays === 1 ? 'dia' : 'dias'} em stock</span>
-            {/if}
-          </p>
-        </div>
+      {#if v.description?.trim() || pendingCount}
+        <section class="next-steps" aria-label="Acompanhamento da viatura">
+          {#if v.description?.trim()}<div class="vehicle-notes">
+              <FileText size={17} aria-hidden="true" />
+              <p>{v.description}</p>
+            </div>{/if}
+          {#if pendingCount}
+            <a class="pending" href="#estado-documentos"
+              ><Files size={17} />{pendingDocs.length === 1 && pendingDocs[0]?.key === 'docs'
+                ? 'Rever documentação'
+                : pendingDocs.map((doc) => doc.label).join(' · ') + ' em falta'}
+              <ArrowDown size={16} /></a
+            >
+          {/if}
+        </section>
+      {/if}
+      <div class="shortcuts">
+        {#if v.licensePlate}<a
+            class="requests"
+            aria-label="Pedidos por matrícula"
+            href={crmPath('/oportunidades?filtro=todas&q=' + encodeURIComponent(v.licensePlate))}
+          >
+            <ModuleIcon type="oportunidades" size={17} /><span>Pedidos</span><span class="by-plate"
+              >por matrícula</span
+            >
+          </a>{/if}
+        <a href="#contas"><Receipt size={17} />Contas</a>
+        <a href="#estado-documentos"><Files size={17} />Documentos</a>
+      </div>
+      <div class="channel-row">
+        {@render channels()}
       </div>
       {#if !data.access?.editCatalog && websiteVisibility(v).state === 'blocked'}
-        <p class="vehicle-public-status mt-2 text-[13px] text-[var(--color-text-muted)]">
-          {websiteVisibility(v).detail}
-        </p>
+        <p class="vehicle-public-status">{websiteVisibility(v).detail}</p>
       {/if}
-    </div>
-    <div class="vehicle-actions">
-      <div class="asking-price">
-        <span>PVP</span>
-        {#if v.salePrice}
-          <strong class="num-value">{formatEUR(v.salePrice)}</strong>
-        {:else}
-          <span>Por definir</span>
+      <div class="vehicle-dates">
+        {#if !v.soldDate && v.status !== 'DRAFT' && canSell && stockDays >= 0}
+          <span class="stock-days">{stockDays} {stockDays === 1 ? 'dia' : 'dias'} em stock</span>
+        {/if}
+        <span
+          >Adquirida em <time datetime={v.acquisitionDate.slice(0, 10)}
+            >{formatDate(v.acquisitionDate)}</time
+          ></span
+        >
+        {#if v.soldDate}
+          <span
+            >Vendida em <time datetime={v.soldDate.slice(0, 10)}>{formatDate(v.soldDate)}</time
+            ></span
+          >
         {/if}
       </div>
-      {#if data.access?.editCatalog}
-        <Button
-          variant="outline"
-          class="edit-vehicle-action"
-          neutralFeedback={false}
-          href={crmPath(`/viaturas/${v.id}/editar`)}
-        >
-          <Pencil class="h-4 w-4" />
-          Editar
-        </Button>
-      {/if}
-      {#if canSell}
-        <div class="sale-actions">
-          <Button variant="outline" class="reserve-vehicle-action" hasPopup="dialog" onclick={() => reserving = true}>
-            <CalendarPlus class="h-4 w-4" />{v.reservation ? 'Ver reserva' : 'Reservar'}
-          </Button>
-          <Button variant="primary" class="sell-vehicle-action" href={crmPath(`/viaturas/${v.id}/vender`)}>
-            <Check class="h-4 w-4" />
-            Vender viatura
-          </Button>
-        </div>
-      {/if}
     </div>
   </div>
-
-  {#if v.licensePlate || v.sale || pendingCount || v.description?.trim()}
-    <section class="next-steps" aria-label="Acompanhamento da viatura">
-      {#if v.description?.trim()}<p class="vehicle-notes"><FileText size={17} aria-hidden="true"/><span>{v.description}</span></p>{/if}
-      <div>
-        {#if v.sale}
-          <a href={crmPath('/vendas/'+v.sale.id+'#entrega')}>{deliveryLabels[v.sale.deliveryStatus]??'Ver venda'}</a>
-        {/if}
-        {#if v.licensePlate}
-          <a href={crmPath('/oportunidades?filtro=todas&q='+encodeURIComponent(v.licensePlate))}>
-            <MessagesSquare size={16}/>Pedidos por matrícula
-          </a>
-        {/if}
-        {#if pendingCount}
-          <a class="pending" href="#estado-documentos">{pendingDocs.map(doc=>doc.label).join(' · ')} em falta</a>
-        {/if}
-      </div>
-    </section>
-  {/if}
   {#if canSell}
-    {#key v.id}<ReservationPanel bind:open={reserving} reservation={v.reservation} vehicleLabel={`${v.brand} ${v.model}${v.licensePlate ? ' · ' + v.licensePlate : ''}`} />{/key}
+    {#key v.id}<ReservationPanel
+        {stateOnly}
+        bind:open={reserving}
+        reservation={v.reservation}
+        vehicleLabel={`${v.brand} ${v.model}${v.licensePlate ? ' · ' + v.licensePlate : ''}`}
+      />{/key}
   {/if}
   {#if data.access?.socialPublishing && !data.access.editCatalog && websiteVisibility(v).visible}
     {#await data.signedPhotos then photos}
-      <FacebookPublication socialOnly id={v.id} details={v} photos={photos} online={true} publicationHistory={data.facebookHistory ?? undefined} />
+      <FacebookPublication
+        socialOnly
+        id={v.id}
+        details={v}
+        {photos}
+        online={true}
+        publicationHistory={data.facebookHistory ?? undefined}
+      />
     {:catch}<p role="status">Não foi possível carregar as fotografias para publicação.</p>{/await}
-  {/if}
-
-  <!-- The DRAFT banner always appears first for an inventory vehicle that is not ready for sale because its price is missing. The CTA opens the publication flow, which requires a price and description. -->
-  {#if v.status === 'DRAFT' && data.access?.editCatalog}
-    <a
-      href={crmPath(data.access.createVehicle ? `/viaturas/nova?viatura=${v.id}` : `/viaturas/${v.id}/editar`)}
-      class="vehicle-context-link flex items-center gap-3 p-4 pl-5 border bg-[color-mix(in_oklab,var(--color-warning)_8%,transparent)] hover:bg-[color-mix(in_oklab,var(--color-warning)_14%,transparent)] transition-colors group"
-      style="border-radius: var(--radius-btn); border-color: color-mix(in oklab, var(--color-warning) 45%, transparent);"
-    >
-      <span
-        class="inline-flex items-center justify-center h-9 w-9 rounded-full flex-shrink-0"
-        style="background: color-mix(in oklab, var(--color-warning) 25%, transparent);"
-      >
-        <Tag class="h-4 w-4" style="color: var(--color-warning);" />
-      </span>
-      <div class="flex-1 min-w-0">
-        <div class="font-display font-semibold text-[14px]" style="color: var(--color-warning);">
-          Esta viatura está em rascunho
-        </div>
-        <div class="mt-0.5 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
-          Complete os dados e escolha se conclui apenas no CRM ou também publica no site. Enquanto
-          estiver em rascunho não pode ser vendida nem aparece como disponível.
-        </div>
-      </div>
-      <span
-        class="text-xs font-semibold group-hover:translate-x-0.5 transition-transform flex-shrink-0"
-        style="color: var(--color-warning);"
-      >
-        Completar ficha →
-      </span>
-    </a>
   {/if}
 
   <!--
@@ -282,6 +359,160 @@
 
   <!-- Top grid: gallery + spec/profit -->
   <div class="vehicle-overview">
+    <div class="vehicle-sidebar">
+      <Panel>
+        <PanelHeader icon={Car} title="Especificações" />
+        {#key v.id}<VehicleSpecifications vehicle={v} />{/key}
+        {#if v.vin}<div class="vehicle-vin">VIN · {v.vin}</div>{/if}
+      </Panel>
+
+      <section
+        class="vehicle-document-status"
+        id="estado-documentos"
+        tabindex="-1"
+        aria-label="Documentação da viatura"
+      >
+        {#if !docsKnown || pendingCount === 0}
+          <div class="document-summary">
+            <FileText size={17} aria-hidden="true" />
+            <p>
+              {docsKnown
+                ? 'Sem pendências documentais'
+                : 'Não foi possível confirmar as pendências documentais.'}
+            </p>
+            {#if data.access?.editCatalog}<a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}
+                >Atualizar</a
+              >{/if}
+          </div>
+        {:else}
+          <Panel>
+            <PanelHeader icon={Files} title="Documentos pendentes" wrapTitle>
+              {#snippet actions()}
+                <span class="pending-count"
+                  >{pendingCount}<span class="sr-only"
+                    >{pendingCount === 1 ? ' PENDENTE' : ' PENDENTES'}</span
+                  ></span
+                >
+              {/snippet}
+            </PanelHeader>
+            <div class="pending-doc-body">
+              <ul class="pending-document-list">
+                {#each pendingDocs as document (document.key)}<li>
+                    {document.label}
+                  </li>{/each}
+              </ul>
+              {#if data.access?.editCatalog}<Button
+                  variant="outline"
+                  size="sm"
+                  href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</Button
+                >{/if}
+            </div>
+          </Panel>
+        {/if}
+      </section>
+    </div>
+    <section class="money-group" id="contas" aria-label="Contas da viatura" tabindex="-1">
+      <!-- Profit card -->
+      <ProfitCard
+        hasOffer={!!activeOffer}
+        purchasePrice={v.purchasePrice}
+        salePrice={v.salePrice}
+        expensesTotal={v.expensesTotal}
+        expensesVat={v.expensesVat}
+        figures={v.figures}
+        sale={v.sale
+          ? {
+              vatAmount: v.sale.vatAmount,
+              commission: v.sale.commission,
+              realProfit: v.sale.realProfit,
+            }
+          : null}
+      />
+
+      {#key v.id}<ExpenseTable
+          expenses={v.expenses}
+          total={v.expensesTotal}
+          vehicleStatus={v.status}
+        />{/key}
+    </section>
+  </div>
+
+  {#if v.sale}
+    {@const saleId = v.sale.id}
+    <Panel>
+      <PanelHeader
+        icon={Tag}
+        title="Venda registada"
+        meta={deliveryLabels[v.sale.deliveryStatus]}
+        wrapTitle
+      >
+        {#snippet actions()}
+          <Button variant="outline" size="sm" href={crmPath(`/vendas/${saleId}`)}>Ver venda</Button>
+        {/snippet}
+      </PanelHeader>
+      <div class="sale-information grid grid-cols-1 md:grid-cols-3 gap-5 text-[14px]">
+        <div>
+          <div class="crm-field-caption mb-1">Cliente</div>
+          <a
+            href={crmPath(`/clientes/${v.sale.customer.id}`)}
+            class="font-semibold hover:text-[var(--color-red)] transition-colors"
+          >
+            {v.sale.customer.name}
+          </a>
+          <div class="font-mono text-[11px] text-[var(--color-text-muted)] mt-0.5">
+            NIF {v.sale.customer.nif}
+          </div>
+        </div>
+        <div>
+          <div class="crm-field-caption mb-1">Data</div>
+          <time datetime={v.sale.saleDate.slice(0, 10)}>{formatDate(v.sale.saleDate)}</time>
+        </div>
+        <div>
+          <div class="crm-field-caption mb-1">Valor</div>
+          <div class="num-value text-[18px]">
+            {formatEUR(v.sale.salePrice)}
+          </div>
+        </div>
+      </div>
+    </Panel>
+    <SaleDocuments scope="sale" id={saleId} />
+  {/if}
+  {#if data.currentUser?.role === 'ADMIN'}<VehicleDeletePanel
+      id={v.id}
+      brand={v.brand}
+      model={v.model}
+      blocked={!!v.sale}
+    />{/if}
+  {#if created || edited}
+    <section class="vehicle-record-history" aria-label="Registo no CRM">
+      <dl class="vehicle-record-times">
+        {#if created}
+          <div>
+            <dt>
+              <span class="vehicle-record-icon" aria-hidden="true"><CalendarPlus size={16} /></span>
+              Adicionada ao CRM
+            </dt>
+            <dd><time datetime={v.createdAt}>{created}</time></dd>
+          </div>
+        {/if}
+        {#if edited}
+          <div
+            title="Última alteração guardada na ficha, incluindo fotografias, estado e publicação"
+          >
+            <dt>
+              <span class="vehicle-record-icon" aria-hidden="true"><History size={16} /></span>
+              Última edição
+            </dt>
+            <dd><time datetime={v.updatedAt}>{edited}</time></dd>
+          </div>
+        {/if}
+      </dl>
+    </section>
+  {/if}
+</section>
+
+{#snippet gallery()}
+  {#key v.id}
     <div class="vehicle-media">
       {#await data.signedPhotos}
         <PhotoGallery
@@ -299,7 +530,9 @@
           vehicleId={v.id}
           vehicleName={`${v.brand} ${v.model}`}
           photos={signedPhotos}
-          addPhotosHref={data.access?.editCatalog ? crmPath(`/viaturas/${v.id}/editar`) : undefined}
+          addPhotosHref={data.access?.editCatalog && v.status !== 'DRAFT'
+            ? crmPath(`/viaturas/${v.id}/editar#fotografias`)
+            : undefined}
           principalPath={vehiclePrincipalPath(v) ?? null}
           framing={v.galleryFraming ?? {}}
           editable={false}
@@ -316,471 +549,37 @@
           editable={false}
         />
       {/await}
-
-
     </div>
-
-    <div class="vehicle-sidebar">
-      <Panel>
-        <PanelHeader icon={Car} title="Especificações" />
-        {#key v.id}<VehicleSpecifications vehicle={v} />{/key}
-      </Panel>
-
-      <section class="vehicle-document-status" id="estado-documentos" tabindex="-1" aria-label="Documentação da viatura">
-        {#if !docsKnown || pendingCount === 0}
-          <div class="document-summary">
-            <FileText size={17} aria-hidden="true" />
-            <p>{docsKnown ? 'Sem pendências documentais' : 'Não foi possível confirmar as pendências documentais.'}</p>
-            {#if data.access?.editCatalog}<a href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</a>{/if}
-          </div>
-        {:else}
-          <Panel>
-            <PanelHeader icon={Files} title="Documentos pendentes" wrapTitle>
-              {#snippet actions()}
-                <span class="pending-count">{pendingCount}<span class="sr-only">{pendingCount === 1 ? ' PENDENTE' : ' PENDENTES'}</span></span>
-              {/snippet}
-            </PanelHeader>
-            <div class="pending-doc-body">
-              <ul class="pending-document-list">
-                {#each pendingDocs as document (document.key)}<li>
-                    {document.label}
-                  </li>{/each}
-              </ul>
-              {#if data.access?.editCatalog}<Button
-                variant="outline"
-                size="sm"
-                href={crmPath(`/viaturas/${v.id}/editar#documentos`)}>Atualizar</Button
-              >{/if}
-            </div>
-          </Panel>
-        {/if}
-      </section>
-      {#key v.id}<ExpenseTable expenses={v.expenses} total={v.expensesTotal} vehicleStatus={v.status} />{/key}
-    </div>
+  {/key}
+{/snippet}
+{#snippet channels()}
+  <div class="publication-tools vehicle-publication-frame">
+    <VehiclePublicationSummary
+      embedded
+      vehicle={v}
+      history={data.facebookHistory ?? undefined}
+      publicHref={publishedVehicleUrl(PUBLIC_WEBSITE_URL, v)}
+    />
+    {#if canHighlight}
+      <a
+        class="highlight-action"
+        class:featured-vehicle-action={highlightStatus === 'live'}
+        href={crmPath(`/site/destaques?viatura=${encodeURIComponent(v.id)}`)}
+        aria-label={highlightLabel}
+        title="Gerir destaques da página inicial do site"
+      >
+        <Star
+          size={16}
+          aria-hidden="true"
+          fill={highlightStatus === 'live' ? 'currentColor' : 'none'}
+        />
+        <span>{highlightLabel}</span>
+      </a>
+    {/if}
   </div>
-
-  <!-- Profit card -->
-  <ProfitCard
-    purchasePrice={v.purchasePrice}
-    salePrice={v.salePrice}
-    expensesTotal={v.expensesTotal}
-    expensesVat={v.expensesVat}
-    figures={v.figures}
-    sale={v.sale
-      ? {
-          vatAmount: v.sale.vatAmount,
-          commission: v.sale.commission,
-          realProfit: v.sale.realProfit,
-        }
-      : null}
-  />
-
-  {#if v.sale}
-    {@const saleId = v.sale.id}
-    <Panel>
-      <PanelHeader icon={Tag} title="Venda registada" meta={deliveryLabels[v.sale.deliveryStatus]} wrapTitle>
-        {#snippet actions()}
-          <Button variant="outline" size="sm" href={crmPath(`/vendas/${saleId}`)}>Ver venda</Button>
-        {/snippet}
-      </PanelHeader>
-      <div class="sale-information grid grid-cols-1 md:grid-cols-3 gap-5 text-[14px]">
-        <div>
-          <div class="crm-field-caption mb-1">
-            Cliente
-          </div>
-          <a
-            href={crmPath(`/clientes/${v.sale.customer.id}`)}
-            class="font-semibold hover:text-[var(--color-red)] transition-colors"
-          >
-            {v.sale.customer.name}
-          </a>
-          <div class="font-mono text-[11px] text-[var(--color-text-muted)] mt-0.5">
-            NIF {v.sale.customer.nif}
-          </div>
-        </div>
-        <div>
-          <div class="crm-field-caption mb-1">
-            Data
-          </div>
-          <time datetime={v.sale.saleDate.slice(0, 10)}>{formatDate(v.sale.saleDate)}</time>
-        </div>
-        <div>
-          <div class="crm-field-caption mb-1">
-            Valor
-          </div>
-          <div class="num-value text-[18px]">
-            {formatEUR(v.sale.salePrice)}
-          </div>
-        </div>
-      </div>
-    </Panel>
-    <SaleDocuments scope="sale" id={saleId} />
-  {/if}
-  {#if data.currentUser?.role === 'ADMIN'}<VehicleDeletePanel id={v.id} brand={v.brand} model={v.model} blocked={!!v.sale} />{/if}
-  {#if created || edited}
-    <section class="vehicle-record-history" aria-label="Registo no CRM">
-      <dl class="vehicle-record-times">
-        {#if created}
-          <div>
-            <dt>
-              <span class="vehicle-record-icon" aria-hidden="true"><CalendarPlus size={16} /></span>
-              Adicionada ao CRM
-            </dt>
-            <dd><time datetime={v.createdAt}>{created}</time></dd>
-          </div>
-        {/if}
-        {#if edited}
-          <div title="Última alteração guardada na ficha, incluindo fotografias, estado e publicação">
-            <dt>
-              <span class="vehicle-record-icon" aria-hidden="true"><History size={16} /></span>
-              Última edição
-            </dt>
-            <dd><time datetime={v.updatedAt}>{edited}</time></dd>
-          </div>
-        {/if}
-      </dl>
-    </section>
-  {/if}
-</section>
+{/snippet}
 
 <style>
-  .vehicle-heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 12px 20px;
-  }
-  .header-status {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px 12px;
-  }
-  .header-status .vehicle-tags {
-    margin: 0;
-    column-gap: 14px;
-  }
-  .vehicle-vin {
-    letter-spacing: 0.07em;
-  }
-  .vehicle-title {
-    display: flex;
-    align-items: center;
-    gap: 19px;
-  }
-  .vehicle-title :global(h1 > span) { color: var(--color-red-soft); }
-  .vehicle-brand-mark {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 64px;
-    height: 53px;
-    padding-inline-end: 17px;
-    border-inline-end: 1px solid var(--color-border-strong);
-    color: var(--color-text-muted);
-  }
-  .vehicle-brand-mark :global(img + svg) { display: none; }
-  .vehicle-dates {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 7px;
-    margin-top: 8px;
-    color: var(--color-text-muted);
-    font-size: 13px;
-  }
-  .vehicle-dates time {
-    color: var(--color-text);
-    font-weight: 550;
-  }
-  .stock-days::before { content: '·'; margin-right: 7px; }
-  .vehicle-record-history {
-    padding-block-start: 16px;
-    border-top: 1px solid var(--color-border);
-    color: var(--color-text-muted);
-  }
-  .vehicle-record-times {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px clamp(18px, 4vw, 44px);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .vehicle-record-times > div {
-    position: relative;
-    display: grid;
-    gap: 2px;
-    padding-inline-start: 42px;
-  }
-  .vehicle-record-icon {
-    position: absolute;
-    inset-inline-start: 0;
-    inset-block-start: 50%;
-    translate: 0 -50%;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--color-text) 5%, var(--color-bg-1));
-  }
-  .vehicle-record-times dd {
-    color: var(--color-text);
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .vehicle-notes {
-    display:flex;align-items:baseline;gap:8px;white-space:pre-line;
-    overflow-wrap: anywhere;
-    padding:0;
-    color: color-mix(in srgb, var(--color-text) 62%, var(--color-text-muted));
-    font: 500 14px/1.7 var(--font-sans);
-  }
-  .vehicle-detail {
-    --record-pad: clamp(14px, 1.65vw, 22px);
-    --record-gap: clamp(14px, 1.4vw, 20px);
-    container: vehicle-sheet / inline-size;
-    display: flex;
-    flex-direction: column;
-    gap: var(--record-gap);
-  }
-  .vehicle-overview {
-    display: grid;
-    gap: var(--record-gap);
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  }
-  .vehicle-media, .vehicle-sidebar {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--record-gap);
-  }
-  .vehicle-detail :global(.panel-header) {
-    padding: 9px var(--record-pad);
-    min-height: 58px;
-    background: linear-gradient(110deg, color-mix(in srgb, var(--color-text) 7%, var(--color-bg-1)), var(--color-bg-1) 76%);
-  }
-  .vehicle-detail :global(.panel-icon) {
-    width: 32px;
-    height: 32px;
-    flex-basis: 32px;
-    border: 0;
-    border-radius: 6px;
-    color: var(--color-text-muted);
-    background: color-mix(in srgb, var(--color-text) 4%, transparent);
-  }
-  .vehicle-detail :global(.panel-heading-title) {
-    font: 650 17px/1.3 var(--font-sans);
-    letter-spacing: -.025em;
-  }
-  .vehicle-detail :global(.panel-meta) {
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0;
-    text-transform: none;
-  }
-  .sale-information { padding: var(--record-pad); overflow-wrap: anywhere; }
-  .vehicle-actions :global(.crm-action) {
-    font-weight: 600;
-    padding-inline: 16px;
-    min-height: 44px;
-    height: auto;
-  }
-  .vehicle-actions :global(.crm-action:not(.sell-vehicle-action)) {
-    background-color: var(--color-bg-1);
-  }
-  .vehicle-actions :global(.crm-action:not(.sell-vehicle-action) svg) { color: var(--color-text-muted); }
-  .publication-tools {
-    display: flex;
-    align-items: center;
-    margin-inline-start: auto;
-  }
-  .publication-tools:not(:has(> *)) { display: none; }
-  .highlight-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 44px;
-    padding-inline: 13px;
-    position: relative;
-    isolation: isolate;
-    border-radius: inherit;
-    font: 600 12px var(--font-sans);
-    color: var(--color-text);
-    white-space: nowrap;
-  }
-  .publication-tools .highlight-action:not(:first-child)::before {
-    content: '';
-    position: absolute;
-    inset: 10px auto 10px 0;
-    width: 1px;
-    background: var(--color-border-strong);
-  }
-  .highlight-action::after {
-    content: '';
-    position: absolute;
-    inset: 5px;
-    z-index: -1;
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-2);
-    opacity: 0;
-  }
-  .highlight-action:is(:hover, :focus-visible)::after { opacity: 1; }
-  .highlight-action :global(svg) { color: var(--color-text-muted); }
-  .highlight-action:is(:hover, :focus-visible, .featured-vehicle-action) :global(svg) { color: var(--color-warning); }
-  .vehicle-actions, .sale-actions, .asking-price {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .asking-price {
-    flex-wrap: wrap;
-    align-items: baseline;
-    color: var(--color-text-muted);
-    font: 550 12px var(--font-sans);
-  }
-  .asking-price:not(:only-child) {
-    padding-right: 22px;
-    margin-right: 14px;
-    border-right: 1px solid var(--color-border-strong);
-  }
-  .asking-price strong {
-    color: var(--color-text);
-    font: 700 29px/1.35 var(--font-display);
-    letter-spacing: -.02em;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .vehicle-actions :global(.crm-action.edit-vehicle-action) {
-    border-color: var(--color-border-strong);
-    background-color: var(--color-bg-2);
-  }
-  .vehicle-actions :global(.crm-action:not(.sell-vehicle-action):is(:hover, :focus-visible)) {
-    background-color: var(--color-bg-2);
-    border-color: var(--color-border-strong);
-    color: var(--color-text);
-  }
-  .vehicle-actions :global(.crm-action:is(:hover, :focus-visible) svg) { color: currentColor; }
-  .vehicle-actions :global(.crm-action.edit-vehicle-action:hover) {
-    background-color: var(--color-bg-3);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .highlight-action::after { transition: opacity 180ms ease; }
-    .highlight-action :global(svg),
-    .vehicle-actions :global(.crm-action), .vehicle-actions :global(.crm-action svg),
-    .vehicle-document-status :global(a) {
-      transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 160ms var(--ease-brand);
-    }
-    .highlight-action:active :global(svg),
-    .vehicle-actions :global(.crm-action:active svg) { transform: scale(.9); }
-  }
-  @container vehicle-sheet (1030px <= width < 1110px) {
-    .vehicle-actions :global(.crm-action) { padding-inline: 12px; }
-    .asking-price:not(:only-child) { padding-right: 16px; margin-right: 8px; }
-    .asking-price strong { font-size: 26px; }
-  }
-  @container vehicle-sheet (width < 1030px) {
-    .vehicle-heading { grid-template-columns: minmax(0, 1fr); }
-    .vehicle-actions { width: 100%; flex-wrap: wrap; }
-    .asking-price:not(:only-child) { padding: 0; margin-right: auto; border: 0; }
-  }
-  @container vehicle-sheet (width < 830px) {
-    .vehicle-overview { grid-template-columns: minmax(0, 1fr); }
-  }
-  @container vehicle-sheet (width < 540px) {
-    .vehicle-detail :global(.panel-heading-title) { font-size: 15px; }
-    .vehicle-detail :global(.panel-header) { min-height: 54px; }
-    .header-status { gap: 8px; }
-    .header-status .vehicle-tags { flex: 1 1 140px; }
-    .vehicle-tags { min-width: 0; }
-    .vehicle-vin { flex-basis: 100%; }
-    .header-status :global(.published-channels) { flex-shrink: 0; padding: 0 4px; }
-    .header-status :global(.published-channels .caption),
-    .header-status :global(.published-channels > .publication-label) { display: none; }
-    .publication-tools :global(.site-link) { min-width: 36px; justify-content: center; }
-    .highlight-action { width: 44px; padding: 0; }
-    .highlight-action span { display: none; }
-  }
-  @container vehicle-sheet (width < 345px) {
-    .vehicle-dates { display: grid; grid-template-columns: auto 1fr; }
-    .vehicle-dates span { grid-column: 2; }
-    .stock-days::before { content: none; }
-  }
-  @media (max-width: 767px) {
-    .vehicle-detail {
-      padding-top: 16px;
-    }
-    .vehicle-heading {
-      gap: 12px;
-    }
-    .vehicle-title {
-      gap: 10px;
-    }
-    .vehicle-brand-mark {
-      width: 49px;
-      height: 43px;
-      padding-inline-end: 10px;
-    }
-    .vehicle-brand-mark :global(img) { max-width: 37px; max-height: 37px; }
-    .vehicle-dates { font-size: 11px; gap: 4px 5px; }
-    .stock-days::before { margin-right: 5px; }
-    .vehicle-title :global(h1) {
-      min-width: 0;
-      font-size: clamp(22px, 6.5vw, 28px);
-      line-height: 1.1;
-      overflow-wrap: anywhere;
-    }
-    .header-status .vehicle-tags {
-      gap: 5px 10px;
-    }
-    .vehicle-tags :global(.status-line) { font-size: 12px; gap: 6px; }
-    .vehicle-vin {
-      overflow-wrap: anywhere;
-    }
-    .vehicle-public-status {
-      overflow-wrap: anywhere;
-    }
-    .vehicle-actions {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 7px;
-    }
-    .asking-price strong { font-size: clamp(20px, 6.4vw, 25px); }
-    .sale-actions {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-      gap: 7px;
-    }
-    .vehicle-actions :global(.crm-action) {
-      min-width: 0;
-      min-height: 44px;
-      margin: 0;
-      padding: 6px 8px;
-      gap: 5px;
-      justify-content: center;
-      text-align: center;
-      white-space: normal;
-      font-size: 12px;
-      line-height: 1.2;
-    }
-    .vehicle-actions :global(.crm-action svg) {
-      flex: none;
-    }
-    .vehicle-context-link {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: 5px 8px;
-      padding: 10px;
-      overflow-wrap: anywhere;
-    }
-    .vehicle-context-link > :last-child {
-      grid-column: 2;
-    }
-  }
   .document-summary {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -812,7 +611,8 @@
     border-color: var(--color-border-strong);
     background-color: var(--color-bg-2);
   }
-  .pending-doc-body, .pending-document-list {
+  .pending-doc-body,
+  .pending-document-list {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -822,12 +622,18 @@
     justify-content: space-between;
     padding: 14px var(--record-pad);
   }
-  .pending-document-list { flex: 1 1 145px; }
+  .pending-document-list {
+    flex: 1 1 145px;
+  }
   .vehicle-document-status {
     --pending: var(--color-warning);
   }
   .vehicle-document-status :global(.panel-header) {
-    background: linear-gradient(105deg, color-mix(in srgb, var(--pending) 11%, var(--color-bg-1)), var(--color-bg-1));
+    background: linear-gradient(
+      105deg,
+      color-mix(in srgb, var(--pending) 11%, var(--color-bg-1)),
+      var(--color-bg-1)
+    );
     border-bottom-color: color-mix(in srgb, var(--pending) 15%, var(--color-border));
   }
   .vehicle-document-status :global(.panel-icon) {
@@ -857,14 +663,588 @@
     background: var(--color-warning);
   }
   @media (pointer: coarse) {
-    .vehicle-document-status :global(a) { min-height: 44px; }
+    .vehicle-document-status :global(a) {
+      min-height: 44px;
+    }
   }
-  .next-steps {display:grid;gap:5px}
-  .next-steps>div,.next-steps a{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .next-steps>div{gap:0 24px}
-  .next-steps a{min-height:44px;font:580 14px/1.35 var(--font-sans)}
-  .next-steps a:hover{text-decoration:underline;text-underline-offset:3px}
-  .next-steps .pending{color:var(--color-warning)}
-  #estado-documentos{scroll-margin-block:96px}
-  .vehicle-notes :global(svg){flex:none;align-self:start;margin-top:3px}
+
+  .vehicle-detail {
+    --record-pad: clamp(16px, 1.55vw, 24px);
+    padding-block: 22px 40px;
+    display: grid;
+    gap: 22px;
+    align-content: start;
+    color: var(--color-text);
+    min-width: 0;
+  }
+  .vehicle-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1.13fr) minmax(388px, 1fr);
+    align-items: start;
+    gap: clamp(25px, 3.8vw, 66px);
+  }
+  .vehicle-heading {
+    display: grid;
+    gap: 15px;
+    align-content: start;
+    min-width: 0;
+  }
+  .header-status,
+  .spec-run,
+  .vehicle-dates,
+  .publication-tools,
+  .channel-row,
+  .highlight-action,
+  .sale-ref,
+  .sale-ref span,
+  .next-steps a,
+  .vehicle-notes,
+  .shortcuts,
+  .shortcuts a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .header-status {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .header-status .present {
+    margin-left: auto;
+  }
+  h1 {
+    font: 735 clamp(31px, 2.95vw, 46px)/1.15 var(--font-display);
+    letter-spacing: -0.026em;
+    word-spacing: 0.027em;
+    overflow-wrap: anywhere;
+    max-width: 23ch;
+  }
+  .spec-run,
+  .vehicle-dates {
+    flex-wrap: wrap;
+    gap: 6px 13px;
+    color: var(--color-text-muted);
+    font: 530 14px/1.45 var(--font-sans);
+  }
+  .spec-run {
+    margin-top: 11px;
+    font-size: 16px;
+  }
+  .spec-run span + span::before,
+  .vehicle-dates span + span::before {
+    content: '';
+    display: inline-block;
+    width: 3px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--color-text-faint);
+    vertical-align: middle;
+    margin-right: 13px;
+  }
+  .stock-days {
+    color: var(--color-text);
+    font-weight: 655;
+  }
+  .vehicle-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px 10px;
+  }
+  .asking-price {
+    display: grid;
+    gap: 3px;
+  }
+  .asking-price span,
+  .asking-price small,
+  .sale-ref small {
+    font: 540 13px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .asking-price strong {
+    font: 675 clamp(28px, 2.4vw, 36px)/1.16 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.022em;
+    color: var(--color-text);
+  }
+  .asking-price.draft-rate {
+    grid-column: 1/-1;
+  }
+  .draft-stage {
+    grid-column: 1/-1;
+    display: grid;
+    gap: 3px;
+    color: var(--color-text);
+    font: 580 14px/1.5 var(--font-sans);
+  }
+  .draft-stage small {
+    font: 520 13px/1.38 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .draft-stage :global(.finish-draft) {
+    margin-top: 11px;
+    max-width: 380px;
+  }
+  .reservation-state {
+    grid-column: 1/-1;
+    color: var(--color-text-muted);
+    font: 535 14px/1.45 var(--font-sans);
+    overflow-wrap: anywhere;
+  }
+  .reservation-state a {
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .sale-actions {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: 10px;
+  }
+  .vehicle-actions :global(.crm-action) {
+    min-height: 46px;
+    padding: 0 16px;
+    font: 665 15px/1.34 var(--font-sans);
+    border-radius: 26px !important;
+    border: none;
+    gap: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .vehicle-actions :global(.crm-action:not(.sell-vehicle-action, .finish-draft)) {
+    background: var(--color-bg-1);
+    color: var(--color-text);
+  }
+  .vehicle-actions :global(.crm-action:not(.sell-vehicle-action, .finish-draft):hover) {
+    background: var(--color-bg-3);
+    color: var(--brand-text);
+  }
+  .vehicle-actions :global(.edit-vehicle-action) {
+    place-self: end;
+    min-height: 44px;
+  }
+  .shortcuts {
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    font: 625 14px/1.35 var(--font-sans);
+  }
+  .shortcuts .by-plate {
+    margin-left: -4px;
+  }
+  .shortcuts a,
+  .highlight-action {
+    min-height: 44px;
+    line-height: 1.35;
+  }
+  .shortcuts a :global(svg) {
+    color: var(--color-text-muted);
+  }
+  .channel-row {
+    flex-wrap: wrap;
+  }
+  .channel-row:not(:has(.publication-tools > *)) {
+    display: none;
+  }
+  .channel-row .publication-tools {
+    min-height: 0;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .channel-row :global(.published-channels) {
+    margin: 0;
+    padding: 0;
+  }
+  .highlight-action {
+    padding: 0 13px;
+    font: 645 13px/1.4 var(--font-sans);
+    background: var(--color-bg-1);
+    border-radius: 30px;
+  }
+  .highlight-action :global(svg) {
+    color: var(--color-text-muted);
+  }
+  .highlight-action.featured-vehicle-action :global(svg) {
+    color: var(--color-warning);
+  }
+  .next-steps,
+  .sale-ref {
+    display: grid;
+    align-content: start;
+    gap: 0;
+    overflow-wrap: anywhere;
+  }
+  .next-steps {
+    font: 535 14px/1.5 var(--font-sans);
+    background: var(--color-bg-1);
+    border-radius: 16px;
+    padding: 1px 14px;
+  }
+  .next-steps .vehicle-notes {
+    padding: 11px 0;
+    align-items: start;
+    gap: 10px;
+  }
+  .next-steps .vehicle-notes :global(svg) {
+    flex: none;
+    margin-top: 3px;
+    color: var(--color-text-muted);
+  }
+  .next-steps p {
+    white-space: pre-line;
+  }
+  .pending {
+    min-height: 44px;
+    font-weight: 625;
+    color: var(--color-warning);
+  }
+  .pending :global(svg) {
+    flex: none;
+  }
+  .pending :global(svg:last-child) {
+    margin-left: auto;
+  }
+  .sale-ref {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+    padding: 15px;
+    border-radius: 17px;
+    background: var(--color-bg-1);
+  }
+  .sale-ref strong {
+    display: block;
+    font: 690 17px/1.35 var(--font-display);
+  }
+  .sale-ref span {
+    font: 630 14px/1.35 var(--font-sans);
+    color: var(--brand-text);
+    white-space: nowrap;
+    flex: none;
+  }
+  .vehicle-public-status {
+    font: 500 14px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .vehicle-stage
+    :is(.shortcuts a, .highlight-action, .sale-ref, .pending):is(:hover, :focus-visible),
+  .vehicle-stage .shortcuts a:hover :global(svg) {
+    color: var(--brand-text);
+  }
+  .vehicle-stage :is(.shortcuts a, .highlight-action, .sale-ref, .pending):focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 3px;
+    border-radius: 10px;
+  }
+  .vehicle-media {
+    position: relative;
+    min-width: 0;
+  }
+  .vehicle-media :global(.detail-gallery) {
+    position: relative;
+    background: transparent;
+    border: 0;
+    border-radius: 22px !important;
+  }
+  .vehicle-media :global(.detail-gallery .public-crop) {
+    aspect-ratio: 1.5;
+    border-radius: 22px;
+    isolation: isolate;
+  }
+  .vehicle-media :global(.detail-gallery > .panel-header) {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    z-index: 3;
+    pointer-events: none;
+    min-height: 31px;
+    padding: 0 11px;
+    background: #0b0c10bb;
+    border: none;
+    gap: 8px;
+    border-radius: 25px;
+    display: flex;
+    align-items: center;
+  }
+  .vehicle-media
+    :global(
+      .detail-gallery
+        .panel-header
+        :is(.panel-icon, .panel-heading-title, .gallery-tools, .gallery-tools b)
+    ) {
+    color: white;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    font: 610 12px/1.3 var(--font-sans);
+  }
+  .vehicle-media :global(.panel-icon) {
+    width: 17px;
+    height: 17px;
+  }
+  .vehicle-media :global(.panel-icon svg) {
+    width: 16px;
+    height: 16px;
+  }
+  .vehicle-media :global(.thumbnail-frame) {
+    margin-top: 10px;
+    border: none;
+  }
+  .vehicle-media :global(.gallery-placeholder) {
+    border-radius: 22px;
+    min-height: 196px;
+    aspect-ratio: 1.9;
+    background: var(--color-bg-1);
+  }
+  .vehicle-media :global(.detail-gallery:has(.gallery-placeholder) > .panel-header) {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .vehicle-media :global(.gallery-placeholder a) {
+    font-weight: 655;
+    color: var(--brand-text);
+    min-height: 44px;
+  }
+  .vehicle-media :global(.detail-gallery .panel-header .panel-icon) {
+    flex-basis: 16px;
+  }
+  .vehicle-media :global(.detail-gallery .panel-header > div) {
+    gap: 6px;
+  }
+  .vehicle-media :global(.detail-gallery .panel-header .gallery-tools) {
+    font-size: 13px;
+  }
+  .vehicle-media :global(.detail-gallery .panel-header .panel-heading-title) {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+  }
+  .vehicle-overview {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+    align-items: start;
+  }
+  .vehicle-sidebar {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .vehicle-detail :global(.panel-surface) {
+    border: none;
+    box-shadow: none;
+  }
+  .vehicle-vin {
+    font: 540 14px/1.45 var(--font-sans);
+    padding: 12px var(--record-pad) 17px;
+    overflow-wrap: anywhere;
+    color: var(--color-text-muted);
+  }
+  .sale-information {
+    padding: var(--record-pad);
+    overflow-wrap: anywhere;
+  }
+  .vehicle-record-history,
+  .vehicle-record-times,
+  .vehicle-record-times > div,
+  .vehicle-record-times dt {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    font: 525 13px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .vehicle-record-times {
+    gap: 14px 26px;
+  }
+  .vehicle-record-times dd {
+    color: var(--color-text);
+  }
+  .money-group,
+  #estado-documentos {
+    scroll-margin: 20px;
+  }
+  .money-group {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  @media (max-width: 1100px) {
+    .vehicle-stage {
+      gap: 24px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .vehicle-heading {
+      gap: 11px;
+    }
+    .spec-run {
+      font-size: 14px;
+    }
+    .vehicle-media :global(.detail-gallery .public-crop) {
+      aspect-ratio: 1.24;
+    }
+    .vehicle-actions :global(.crm-action) {
+      font-size: 14px;
+      padding-inline: 12px;
+    }
+    .vehicle-dates {
+      font-size: 13px;
+    }
+    .shortcuts {
+      gap: 4px 15px;
+      font-size: 13px;
+    }
+  }
+  @media (max-width: 869px) {
+    .vehicle-detail {
+      padding-top: 10px;
+      gap: 15px;
+    }
+    .vehicle-stage,
+    .vehicle-overview {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 13px;
+    }
+    .vehicle-media :global(.detail-gallery .public-crop) {
+      aspect-ratio: 1.88;
+      border-radius: 19px;
+    }
+    .vehicle-media :global(.detail-gallery > .panel-header) {
+      top: 10px;
+      left: 10px;
+    }
+    .vehicle-media :global(.gallery-placeholder) {
+      min-height: 127px;
+      aspect-ratio: 2.72;
+      gap: 6px;
+      padding: 13px;
+    }
+    .header-status {
+      gap: 4px 9px;
+    }
+    .vehicle-heading {
+      gap: 10px;
+    }
+    h1 {
+      font-size: clamp(22px, 6.32vw, 32px);
+      max-width: 25ch;
+    }
+    .vehicle-title .spec-run {
+      margin-top: 6px;
+      gap: 4px 9px;
+    }
+    .spec-run span + span::before {
+      margin-right: 9px;
+    }
+    .asking-price strong {
+      font-size: clamp(23px, 6.6vw, 29px);
+    }
+    .vehicle-actions {
+      gap: 11px 8px;
+    }
+    .vehicle-actions :global(.crm-action) {
+      padding: 0 12px;
+      font-size: 14px;
+    }
+    .sale-actions {
+      gap: 9px;
+    }
+    .shortcuts {
+      gap: 0 17px;
+      font-size: 13px;
+    }
+    .shortcuts .by-plate {
+      display: none;
+    }
+    .shortcuts a {
+      gap: 5px;
+    }
+    .vehicle-dates {
+      font-size: 13px;
+      gap: 4px 8px;
+    }
+    .vehicle-dates span + span::before {
+      margin-right: 8px;
+    }
+    .vehicle-record-history {
+      padding-bottom: 10px;
+    }
+    .money-group,
+    #estado-documentos {
+      scroll-margin: 70px;
+    }
+  }
+  @media (max-width: 385px) {
+    .header-status {
+      gap: 5px 8px;
+    }
+    .channel-row .publication-tools {
+      gap: 6px;
+    }
+    .channel-row .highlight-action,
+    .channel-row :global(.site-link) {
+      padding-inline: 9px;
+      gap: 6px;
+    }
+    .header-status :global(.status-line) {
+      font-size: 12px;
+      gap: 5px;
+    }
+    .header-status :global(.one) {
+      padding-inline: 9px;
+      font-size: 12px;
+      gap: 4px;
+    }
+    .header-status :global(.one svg) {
+      display: none;
+    }
+    .vehicle-actions :global(.crm-action) {
+      font-size: 13px;
+      padding: 0 9px;
+      gap: 5px;
+    }
+    .vehicle-actions :global(.reserve-vehicle-action svg) {
+      display: none;
+    }
+    .vehicle-actions :global(.edit-vehicle-action) {
+      padding: 0 13px;
+    }
+    .shortcuts {
+      gap: 0 12px;
+    }
+    .shortcuts a {
+      min-width: 50px;
+    }
+    .shortcuts a :global(svg) {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .vehicle-stage :global(:is(a, button)) {
+      transition:
+        background 0.18s ease,
+        color 0.18s ease;
+    }
+    .vehicle-stage :global(:is(a, button)) :global(svg) {
+      transition: transform 0.19s var(--ease-brand);
+    }
+    .vehicle-stage :global(:is(a, button)):global([data-crm-press]) :global(svg) {
+      transform: scale(0.84);
+    }
+    .vehicle-stage .sale-ref:hover :global(svg),
+    .vehicle-actions :global(.sell-vehicle-action:hover svg) {
+      transform: translate(1px, -1px);
+    }
+  }
 </style>

@@ -44,6 +44,7 @@
   let {
     vehicle,
     listingDetails,
+    offer=null,
     websiteContentChanged = false,
     websiteUnconfirmed = false,
     photos = [],
@@ -72,6 +73,7 @@
   }: {
     vehicle: VehicleDetailResponse;
     listingDetails?: ReturnType<typeof listingDetailsFromForm>;
+    offer?:VehicleDetailResponse['offer']|null;
     websiteContentChanged?: boolean;
     websiteUnconfirmed?: boolean;
     photos?: SignedVariantPhoto[];
@@ -109,6 +111,7 @@
   const hiddenPrice = $derived(
     vehicle.publicPriceOnRequest && numericPrice === Number(vehicle.salePrice),
   );
+  const showCampaign=$derived(offer&&(listingDetails?.status??vehicle.status)==='AVAILABLE'&&!hiddenPrice?offer:null);
   const priceFormatter = new Intl.NumberFormat('pt-PT', {
     style: 'currency',
     currency: 'EUR',
@@ -449,7 +452,7 @@
   {/if}
 
   <div class="publication-editor" id={editorId} hidden={hidePublication}>
-    <div id="publicacao" class="publication-anchor"></div>
+    <div id="publicacao" role="group" aria-label="Publicação" tabindex="-1" class="publication-anchor"></div>
     {#snippet publicLink(slug: string)}
       <PublicVehicleLink href={publicVehicleUrl(PUBLIC_WEBSITE_URL, slug)} />
     {/snippet}
@@ -572,10 +575,20 @@
                   <h3>{brand}<br />{model}</h3>
                   {#if specs.version}<p class="preview-version">{specs.version}</p>{/if}
                   <p class="preview-price">
-                    <span>Preço da viatura</span>
-                    <strong>{price && numericPrice > 0 && !hiddenPrice
-                      ? priceFormatter.format(numericPrice)
-                      : 'Preço sob consulta'}</strong>
+                    {#if showCampaign}
+                      <span>Em campanha</span>
+                      <strong>{priceFormatter.format(Number(showCampaign.price))}</strong>
+                      {#if numericPrice>Number(showCampaign.price)}
+                        <span>Preço base <s>{priceFormatter.format(numericPrice)}</s></span>
+                      {:else}
+                        <span class="campaign-error">Reveja o preço base antes de guardar.</span>
+                      {/if}
+                    {:else}
+                      <span>{vehicle.basePriceOnly?'Preço base · campanha por confirmar':'Preço da viatura'}</span>
+                      <strong>{price && numericPrice > 0 && !hiddenPrice
+                        ? priceFormatter.format(numericPrice)
+                        : 'Preço sob consulta'}</strong>
+                    {/if}
                   </p>
                   <dl class="preview-specs">
                     <div><dt>Ano</dt><dd>{year}</dd></div>
@@ -919,8 +932,10 @@
     color: var(--color-text-muted);
     font-size: 11px;
   }
+  .preview-price span {font-size:13px}
+  .preview-price .campaign-error{color:var(--color-danger)}
   .preview-price strong {
-    font-family: var(--font-display);
+    font-family: var(--font-numeric);
     font-size: clamp(21px, 2.6vw, 35px);
     line-height: 1.2;
   }
@@ -978,8 +993,8 @@
     font-size: 13px;
   }
   .primary {
-    background: var(--color-red);
-    color: white;
+    background: var(--action);
+    color: var(--action-ink);
   }
   button:disabled {
     opacity: 0.45;

@@ -204,6 +204,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     ).toBeVisible();
     await file.getByRole('link', { name: 'Inês Carvalho', exact: true }).click();
     await expect(page.getByText('Este cliente ainda não tem compras registadas')).toBeVisible();
+    await page.getByRole('button', { name: /Ver pedidos anteriores/ }).click();
     await expect(page.getByRole('link', { name: /Informações sobre um citadino/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /Audi A3/ })).toHaveCount(0);
     await layout(page);
@@ -362,7 +363,9 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await layout(page);
     await by(page, 'Criar e abrir').click();
     await expect(file.getByRole('heading', { name: 'Miguel Santos', exact: true })).toBeVisible();
-    await expect(file.locator('.field-label').filter({ hasText: 'Email direto' })).toBeVisible();
+    await expect(
+      file.locator('.field-label:visible,.channel:visible').filter({ hasText: 'Email direto' }),
+    ).toBeVisible();
 
     const plus = by(file, 'Criar cliente');
     const panel = page.locator('#buyer-details');

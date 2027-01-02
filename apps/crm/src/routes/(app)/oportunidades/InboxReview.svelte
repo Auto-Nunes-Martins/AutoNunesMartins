@@ -336,6 +336,7 @@
   </div>
 </section>
 <ConfirmDialog
+  protectEdits
   bind:open={discard}
   tone="danger"
   title="Descartar a edição do novo pedido?"
@@ -533,8 +534,8 @@
     border-radius: var(--radius-btn);
   }
   .create.primary {
-    color: white;
-    background: var(--color-red);
+    color: var(--action-ink);
+    background: var(--action);
   }
   .create[aria-expanded='true'] :global(svg) {
     transform: rotate(45deg);
@@ -595,7 +596,7 @@
       background: var(--color-interaction-hover);
     }
     .create.primary:hover {
-      background: var(--color-red-deep);
+      background: var(--action-hover);
     }
   }
   @media (prefers-reduced-motion: no-preference) {

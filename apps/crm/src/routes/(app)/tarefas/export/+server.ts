@@ -45,13 +45,22 @@ export const GET: RequestHandler = async (event) => {
   const result = await tasksApi.list(event, params);
   const items = result.items;
 
-  const headers = ['Título', 'Estado', 'Prioridade', 'Responsável', 'Prazo', 'Recorrência'];
+  const headers = [
+    'Título',
+    'Estado',
+    'Prioridade',
+    'Responsável',
+    'Prazo',
+    'Hora (Lisboa)',
+    'Recorrência',
+  ];
   const rows = items.map((t) => [
     t.title,
     STATUS_LABELS[t.status] ?? t.status,
     PRIORITY_LABELS[t.priority] ?? t.priority,
     t.assignee?.name ?? '',
     fmtDate(t.dueDate),
+    t.dueTime ?? '',
     RECURRENCE_LABELS[t.recurrence] ?? t.recurrence,
   ]);
 

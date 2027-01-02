@@ -6,7 +6,8 @@
   import Amount from '../sale/SaleSummaryAmount.svelte';
 
   let {data,onInspect,picked=$bindable('')}:{data:DashboardPayload;picked?:string;onInspect:(key:string,measure:Metric)=>void}=$props();
-  const timeline=$derived(performanceFor(data,'all').series);
+  const overview=$derived(performanceFor(data,'all'));
+  const timeline=$derived(overview.series);
   const last=$derived(timeline.length-1);
 
   const index=$derived(picked && timeline.some(p=>p.key===picked)?timeline.findIndex(p=>p.key===picked):last);
@@ -39,7 +40,8 @@
         <small>{label}<ArrowDownRight size={15} strokeWidth={1.7} aria-hidden="true"/></small>
         <strong class:debt={n<0} class:long={fmt(metric,n).length>10}><Amount value={fmt(metric,n)} subtle/></strong>
         <span class="change">
-          {#if diff==null}Início da série
+          {#if index===last && overview.partial}Mês em curso
+          {:else if diff==null}Início da série
           {:else if !diff}Igual a {previous?.label}
           {:else}
             <b>{diff>0?'+':'−'}{fmt(metric,Math.abs(diff))}</b> face a {previous?.label}
@@ -65,13 +67,13 @@
     font-variant-numeric:tabular-nums;}
   .date{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:12px;}
   .read {display:grid;gap:4px;}
-  .read strong{font:800 italic clamp(30px,3.8cqi,76px)/1.02 var(--racing);text-transform:uppercase;letter-spacing:-.02em;color:var(--color-red-soft);}
+  .read strong{font:720 clamp(24px,2.4cqi,42px)/1.16 var(--font-display);letter-spacing:-.02em;color:var(--color-text);text-transform:capitalize;}
   .read span{display:block;}
   .buttons,button small{display:flex;align-items:center;justify-content:space-between;}
   .buttons{justify-content:flex-start;gap:7px;}
   button{box-shadow:none;background:none;border:0;border-radius:0;text-align:left;min-width:0;}
   .buttons button{width:37px;height:31px;display:grid;place-items:center;position:relative;color:var(--color-text);outline-offset:3px;}
-  .buttons button::before{content:'';position:absolute;inset:0;border:1px solid var(--color-border-strong);transform:skew(-12deg);}
+  .buttons button::before{content:'';position:absolute;inset:0;border:1px solid var(--color-border-strong);border-radius:50%;}
   .buttons button:hover:enabled::before {background:var(--color-interaction-hover);border-color:var(--color-text-muted);}
   .buttons button:disabled{opacity:.35;cursor:default;}
   small{font:550 clamp(11px,1cqi,13px)/1.25 var(--font-mono);text-transform:uppercase;letter-spacing:.045em;color:var(--color-text-muted);}
@@ -82,7 +84,7 @@
   .measured button :global(svg){opacity:.5;flex-shrink:0;}
   .measured button:is(:hover,:focus-visible){background:linear-gradient(125deg,var(--color-interaction-hover),transparent);}
   .measured button:is(:hover,:focus-visible) :global(svg){color:var(--color-red-soft);opacity:1;}
-  strong{font:600 clamp(28px,3.45cqi,72px)/1.08 var(--racing);color:var(--color-text);letter-spacing:-.01em;overflow-wrap:anywhere;max-width:100%;}
+  strong{font:620 clamp(18px,2.38cqi,38px)/1.18 var(--font-numeric);color:var(--color-text);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;}
   strong.debt{color:var(--color-danger);}
   strong.long{font-size:clamp(20px,2.44cqi,50px);}
   .change{font:440 clamp(12px,1.06cqi,16px)/1.36 var(--font-sans);color:var(--color-text-muted);overflow-wrap:anywhere;}
@@ -92,7 +94,7 @@
   .scale span{display:grid;place-items:center;color:var(--color-text-muted);font:500 11px/1.35 var(--font-mono);text-transform:uppercase;padding:7px 0;gap:9px;}
   .scale span::before{position:relative;content:'';width:1px;height:12px;background:var(--color-border-strong);}
   .scale span.current{color:var(--color-text);}
-  .scale .current::before{width:4px;transform:skew(-12deg) scaleY(1.6);background:var(--color-red-soft);box-shadow:0 0 10px color-mix(in srgb,var(--color-red-soft) 64%,transparent);}
+  .scale .current::before{width:4px;transform:scaleY(1.6);background:var(--color-red-soft);box-shadow:0 0 10px color-mix(in srgb,var(--color-red-soft) 64%,transparent);}
   .scale .past::before{background:var(--color-red-soft);}
   .line{height:1px;position:absolute;inset:13px calc(50% / var(--n)) auto;background:var(--color-border-strong);}
   .line::before{content:'';position:absolute;inset:0;background:linear-gradient(to right,transparent,var(--color-red-soft));transform-origin:left;scale:calc(var(--pos) / (var(--n) - 1)) 1;}

@@ -2,7 +2,7 @@
   import { warrantyFormUrl } from '$lib/vehicles/registrationForm';
   import { crmPath } from '$lib/paths';
   import { sessionFetch } from '$lib/auth/session';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { slide } from 'svelte/transition';
   import Panel from '$lib/components/common/Panel.svelte';
@@ -16,7 +16,8 @@
     scope,
     id,
     summary,
-  }: { scope: 'sale' | 'vehicle' | 'draft'; id: string; summary?: HTMLElement } = $props();
+    steps,identity,withCover=false,
+  }: { scope: 'sale' | 'vehicle' | 'draft'; id: string; summary?: HTMLElement; steps?: Snippet<[boolean]>;identity?:Snippet;withCover?:boolean } = $props();
   type Row = { id: string; name: string; warranty: boolean };
   let saved = $state<Row[]>([]);
   let pending = $state.raw<File[]>([]);
@@ -327,7 +328,9 @@
 {/snippet}
 
 {#if draft}
-  <section class="documents draft" aria-label="Documentos da venda" bind:this={draftRoot}>
+  <section class="documents draft" class:indexed={!!steps} class:with-identity={!!identity} class:withCover aria-label="Documentos da venda" bind:this={draftRoot}>
+    {@render identity?.()}
+    {@render steps?.(compact)}
     <Panel class="document-surface">
       <div class="expanded" bind:this={expanded} inert={compact} aria-hidden={compact}>
         <div class="document-body">
@@ -423,12 +426,19 @@
       position: relative;
       --fold: 0;
       --heading-handoff: clamp(0, var(--fold) * 32, 1);
-      --compact-label: clamp(0, (var(--fold) - .42) * 3.5, 1);
+      --compact-label: clamp(0, (var(--fold) - .44) * 4.3, 1);
       --compact-detail: clamp(0, (var(--fold) - .62) * 2.8, 1);
+    }
+    @media(min-width:1024px){
+      .draft.with-identity{--vehicle-lead:clamp(365px,39cqw,555px)}
+      .draft.with-identity.withCover{--thumb-width:58px}
+      .draft.with-identity .document-body{grid-template-columns: minmax(0, .7fr) minmax(0,1.3fr); gap:14px;padding-inline:16px}
+      .draft.with-identity .expanded :global(.print-options){padding-inline-start:13px;gap:6px}
+      .draft.with-identity .attachments-head h2{flex-wrap:wrap}
     }
     .draft :global(.document-surface) {
       position: relative;
-      margin-left: calc((100% - var(--column-width, 100%)) * var(--fold, 0));
+      margin-left: calc(var(--vehicle-lead,0px) + (100% - var(--column-width,100%) - var(--vehicle-lead,0px)) * var(--fold,0));
       height: var(--surface-height, auto);
       overflow: clip;
     }
@@ -443,11 +453,11 @@
     }
     .expanded {
       position: relative;
-      width: calc(100cqw - 2px);
+      width: calc(100cqw - var(--vehicle-lead,0px) - 2px);
       max-height: calc(45dvh - 2px);
       overflow: auto;
       scrollbar-width: thin;
-      opacity: clamp(0, 1.12 - var(--fold) * 1.85, 1);
+      opacity: clamp(0, 1.06 - var(--fold) * 2.45, 1);
       transform-origin: left top;
       transform: scale(calc(1 - var(--fold, 0) * var(--shrink, 0)));
     }
@@ -458,8 +468,8 @@
       position: absolute;
       right: 0;
       top: 0;
-      width: calc(var(--column-width, 100%) - 2px);
-      height: 72px;
+      width: calc(var(--column-width, 100%) - var(--thumb-width,0px) - 2px);
+      height: 58px;
       display: grid;
       grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
       align-items: center;
@@ -492,7 +502,7 @@
       inset: 0 auto auto -2px;
       white-space: nowrap;
       color: var(--color-text-muted);
-      opacity: calc(1 - var(--compact-label));
+      opacity: clamp(0, 1 - (var(--fold) - .21) * 4.65, 1);
       translate: 0 calc(-6px * var(--compact-label));
       pointer-events: none;
     }
@@ -568,6 +578,12 @@
     }
     @media (max-width: 1023px) {
       .draft{--fold:1}
+      .draft.indexed{--index-size:32%}
+      .draft.indexed :global(.document-surface){margin-left:var(--index-size);border-radius:0 var(--radius-card) var(--radius-card) 0!important}
+      .draft.indexed .toolbar{width:100%}
+      .draft.indexed .toolbar::after{content:'';position:absolute;inset:calc(50% - 12px) auto auto 0;height:24px;width:1px;background:var(--color-border)}
+      @media(min-width:415px){.draft.indexed{--index-size:30%}}
+      .draft.indexed .toolbar button{font-weight:625}
       .draft :global(.document-surface){height:56px}
       .toolbar{height:54px;padding:4px}
       .toolbar button{min-height:44px}

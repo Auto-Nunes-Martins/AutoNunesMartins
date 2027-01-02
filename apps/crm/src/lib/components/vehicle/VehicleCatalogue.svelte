@@ -1,8 +1,11 @@
-<script lang="ts" generics="Vehicle extends { id: string; brand: string; model: string }">
+<script
+  lang="ts"
+  generics="Vehicle extends { id: string; brand: string; model: string; licensePlate?:string|null; year:number }"
+>
   import { Check, Plus, Search } from 'lucide-svelte';
   import type { Snippet } from 'svelte';
-  import Panel from '$lib/components/common/Panel.svelte';
-  import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import { unitName } from '../site/catalogue';
+  import { scrollCues } from '$lib/interactions/scrollCues';
 
   let {
     vehicles,
@@ -14,7 +17,8 @@
     placeholder,
     empty,
     focusTarget,
-    fixedHeight = false,
+    fixedHeight = true,
+    limit,
     thumbnail,
     detail,
     intro,
@@ -30,6 +34,7 @@
     empty: string;
     focusTarget?: string;
     fixedHeight?: boolean;
+    limit?: number;
     thumbnail: Snippet<[Vehicle]>;
     detail: Snippet<[Vehicle]>;
     intro?: Snippet;
@@ -38,190 +43,280 @@
 </script>
 
 <section class="catalogue" class:fixed-height={fixedHeight} aria-label="Catálogo de viaturas">
-  <Panel class="vehicle-catalogue-panel">
-    <PanelHeader icon={Plus} title="Adicionar viaturas" {focusTarget} />
-    <div class="catalogue-body">
-      <label class="search">
-        <Search size={16} aria-hidden="true" />
-        <input type="search" aria-label={searchLabel} {placeholder} bind:value={query} />
-      </label>
-      {@render intro?.()}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (The overflow list can be scrolled with the keyboard.) -->
-      <ul class="candidates" aria-label="Viaturas elegíveis" tabindex="0">
-        {#each vehicles as vehicle (vehicle.id)}
-          {@const chosen = selected.has(vehicle.id)}
-          {@const name = `${vehicle.brand} ${vehicle.model}`}
-          {@const label = chosen ? `${name} adicionada` : `Adicionar ${name}`}
-          <li class="candidate" class:chosen>
-            <div class="thumbnail">{@render thumbnail(vehicle)}</div>
-            <div class="identity">
-              <strong>{name}</strong>
-              <span>{@render detail(vehicle)}</span>
-            </div>
-            <button
-              type="button"
-              class="add-button"
-              disabled={chosen || !canAdd}
-              aria-label={label}
-              title={label}
-              onclick={() => onAdd(vehicle)}
+  <header>
+    <h2 id={focusTarget} tabindex="-1">Adicionar viaturas</h2>
+    <span aria-live="polite"
+      >{vehicles.length} {vehicles.length === 1 ? 'viatura' : 'viaturas'}</span
+    >
+  </header>
+  <div class="catalogue-body">
+    <label class="search">
+      <Search size={16} aria-hidden="true" />
+      <input type="search" aria-label={searchLabel} {placeholder} bind:value={query} />
+    </label>
+    {#if limit && selected.size >= limit}
+      <p class="limit" role="status">
+        A seleção está cheia. Retire uma viatura antes de adicionar outra.
+      </p>
+    {/if}
+    {@render intro?.()}
+    <!-- Let the keyboard scroll the overflow list even if all rows are disabled. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <ul use:scrollCues class="candidates" aria-label="Viaturas elegíveis" tabindex="0">
+      {#each vehicles as vehicle (vehicle.id)}
+        {@const chosen = selected.has(vehicle.id)}
+        {@const name = vehicle.brand + ' ' + vehicle.model}
+        {@const label = chosen
+          ? `${name} adicionada · ${vehicle.licensePlate || vehicle.year}`
+          : `Adicionar ${unitName(vehicle)}`}
+        <li class="candidate" class:chosen>
+          <div class="thumbnail">{@render thumbnail(vehicle)}</div>
+          <div class="identity">
+            <strong>{name}</strong>
+            <span class="registration"
+              >{#if vehicle.licensePlate}<b>{vehicle.licensePlate}</b>{/if}<span
+                >{vehicle.year}</span
+              ></span
             >
-              {#if chosen}<Check size={17} aria-hidden="true" />
-              {:else}<Plus size={17} aria-hidden="true" />{/if}
-            </button>
-          </li>
-        {:else}
-          <li class="empty">{empty}</li>
-        {/each}
-      </ul>
-      {@render footer?.()}
-    </div>
-  </Panel>
+            <span>{@render detail(vehicle)}</span>
+          </div>
+          <button
+            type="button"
+            class="add-button"
+            disabled={chosen || !canAdd}
+            aria-label={label}
+            title={label}
+            onclick={() => onAdd(vehicle)}
+          >
+            {#if chosen}<Check size={17} aria-hidden="true" />
+            {:else}<Plus size={17} aria-hidden="true" />{/if}
+          </button>
+        </li>
+      {:else}
+        <li class="empty">{empty}</li>
+      {/each}
+    </ul>
+    {@render footer?.()}
+  </div>
 </section>
 
 <style>
   .catalogue {
     align-self: start;
     min-width: 0;
+    container: catalogue / inline-size;
+  }
+  header,
+  .registration,
+  .search,
+  .add-button {
+    display: flex;
+    align-items: center;
+  }
+  header {
+    min-height: 44px;
+    gap: 14px;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  h2 {
+    scroll-margin-block: 110px 180px;
+    font: 700 21px/1.26 var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  header span {
+    font: 540 13px/1.4 var(--font-sans);
+    color: var(--color-text-muted);
+    white-space: nowrap;
   }
   .catalogue-body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    justify-content: flex-start;
+    gap: 8px;
     min-height: 0;
-    padding: clamp(12px, 2vw, 20px);
-  }
-  .fixed-height {
-    /* The desktop panel keeps room for the equivalent of two campaign cards. */
-    block-size: 40rem;
-  }
-  .fixed-height > :global(.vehicle-catalogue-panel) {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-  .fixed-height .catalogue-body {
-    flex: 1;
   }
   .search {
-    display: flex;
-    align-items: center;
     gap: 10px;
-    flex: none;
-    min-height: 44px;
-    padding-inline: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
+    padding-inline: 16px;
+    border: 1px solid transparent;
+    border-radius: 26px;
     color: var(--color-text-muted);
+    --color-control: var(--color-bg-1);
+    --crm-field-edge: transparent;
+    --crm-field-focus: var(--brand-focus);
   }
-  .search :global(svg) {
-    flex: none;
-  }
-  .search input {
-    width: 100%;
+  input {
     min-width: 0;
-    padding-inline: 0;
-    outline: none;
-    border: 0;
-    background: transparent;
+    width: 100%;
+    font-size: 15px;
     color: var(--color-text);
   }
-  .candidates:focus-visible,
-  .search:focus-within {
-    outline: 2px solid var(--color-red);
-    outline-offset: 2px;
+  input::placeholder {
+    color: var(--color-text-muted);
   }
   .candidates {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    max-height: min(50svh, 420px);
+    scroll-padding-block: 18px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
     min-height: 0;
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-    padding: 2px;
-    margin: 0 -2px;
-    list-style: none;
   }
   .fixed-height .candidates {
-    flex: 1;
-    max-height: none;
+    max-height: max(248px, min(64rem, 100dvh - 286px));
+    overflow: auto;
+    padding-right: 6px;
+  }
+  .candidates:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 3px;
+    border-radius: 10px;
   }
   .candidate {
-    flex: none;
+    position: relative;
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) 44px;
+    grid-template-columns: clamp(72px, 24cqw, 123px) minmax(0, 1fr) 44px;
+    gap: 14px;
     align-items: center;
-    gap: 9px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-btn);
-    padding: 4px 6px;
-    transition:
-      border-color 160ms ease,
-      background-color 160ms ease;
+    padding: 15px 0;
   }
-  .candidate.chosen {
-    border-color: color-mix(in srgb, var(--color-red) 65%, var(--color-border));
-    background: color-mix(in srgb, var(--color-red) 5%, transparent);
+  .candidate + .candidate {
+    border-top: 1px solid var(--color-border);
   }
   .thumbnail {
+    display: block;
     min-width: 0;
-    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: 14px;
+    aspect-ratio: 4/3;
+    background: var(--color-bg-3);
   }
   .identity {
+    min-width: 0;
     display: grid;
     gap: 4px;
+    line-height: 1.35;
+    color: var(--color-text-muted);
     font-size: 13px;
-    line-height: 1.25;
+    font-weight: 510;
     overflow-wrap: anywhere;
   }
-  .identity span,
-  .empty {
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
+  strong {
+    color: var(--color-text);
+    font: 665 16px/1.34 var(--font-sans);
+    text-wrap: pretty;
   }
-  .empty {
-    padding: 14px;
+  .registration {
+    gap: 4px 11px;
+    flex-wrap: wrap;
     font-size: 13px;
   }
+  .registration b {
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+  .identity > span:last-child {
+    font-variant-numeric: tabular-nums;
+  }
   .add-button {
-    display: grid;
-    min-height: 44px;
-    place-items: center;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-btn);
+    place-content: center;
+    background: var(--color-text);
+    color: var(--color-bg-1);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    transition:
+      background 0.16s ease,
+      color 0.16s ease;
   }
-  .add-button:not(:disabled):hover {
-    border-color: var(--color-red);
-  }
-  .add-button:disabled {
-    opacity: 0.55;
+  .add-button::after {
+    content: '';
+    position: absolute;
+    inset: 2px 0;
+    border-radius: 14px;
   }
   .chosen .add-button {
-    border-color: transparent;
-    color: var(--color-red);
-    opacity: 1;
+    background: var(--brand-faint);
+    color: var(--brand-text);
   }
-  @media (prefers-reduced-motion: reduce) {
+  .add-button:disabled {
+    cursor: default;
+  }
+  .candidate:not(.chosen) .add-button:disabled {
+    background: var(--color-bg-3);
+    color: var(--color-text-muted);
+  }
+  .add-button:focus-visible {
+    outline: none;
+  }
+  .add-button:focus-visible::after {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: -1px;
+  }
+  .limit {
+    color: var(--color-text-muted);
+    font: 550 14px/1.45 var(--font-sans);
+    padding-top: 6px;
+  }
+  .thumbnail:has(:global(button)) {
+    z-index: 1;
+  }
+  .empty {
+    color: var(--color-text-muted);
+    padding: 24px 4px;
+    line-height: 1.5;
+  }
+  @media (hover: hover) {
+    .add-button:enabled:hover {
+      background: var(--action);
+      color: var(--action-ink);
+    }
+    .candidate:has(.add-button:enabled:hover) strong {
+      color: var(--brand-text);
+    }
+  }
+  .add-button:enabled:global([data-crm-press]) {
+    background: var(--action-pressed);
+    color: var(--action-ink);
+  }
+  .add-button:enabled:global([data-crm-press])::after {
+    background: var(--color-interaction-hover);
+  }
+  @media (pointer: coarse) {
+    input {
+      font-size: 16px;
+    }
+  }
+  @container catalogue (max-width:382px) {
     .candidate {
-      transition: none;
+      gap: 10px;
+      grid-template-columns: clamp(68px, 23cqw, 84px) minmax(0, 1fr) 44px;
+      padding-block: 13px;
+    }
+    .registration {
+      font-size: 12px;
+      gap: 6px;
+    }
+    .registration b {
+      letter-spacing: 0.01em;
+    }
+    .identity {
+      font-size: 13px;
+    }
+    strong {
+      font-size: 15px;
+    }
+    h2 {
+      font-size: 19px;
     }
   }
-  @media (max-width: 600px) {
-    .candidate {
-      grid-template-columns: 52px minmax(0, 1fr) 44px;
-    }
-    .candidates {
-      max-height: min(46svh, 340px);
-    }
-  }
-  @container (max-width: 670px) {
-    .fixed-height {
-      block-size: auto;
-    }
+  @media (max-width: 880px) {
     .fixed-height .candidates {
-      flex: none;
-      max-height: min(46svh, 340px);
+      max-height: none;
+      overflow: visible;
+      padding-right: 0;
     }
   }
 </style>

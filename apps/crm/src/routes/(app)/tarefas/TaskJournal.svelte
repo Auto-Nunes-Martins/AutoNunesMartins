@@ -76,8 +76,12 @@
         >
       {/each}
     </nav>
-    <a class="back" href="#task-top" aria-label="Voltar ao quadro" title="Voltar ao quadro"
-      ><ArrowUp size={16} /><span>Quadro</span></a
+    <a
+      class="back"
+      href="#task-top"
+      aria-label="Voltar ao início das tarefas"
+      title="Voltar ao início das tarefas"
+      ><ArrowUp size={18} aria-hidden="true" /><span>Topo</span></a
     >
   </header>
   {#if !activity}
@@ -219,16 +223,15 @@
     background: var(--color-bg-1);
     position: relative;
     isolation: isolate;
-    border-radius: var(--radius-btn);
+    border-radius: 25px;
   }
   nav::before {
     content: '';
     position: absolute;
     inset: 3px auto 3px 3px;
     width: calc((100% - 6px) / 4);
-    background: var(--color-bg-3);
-    border: 1px solid var(--color-border);
-    border-radius: calc(var(--radius-btn) - 2px);
+    background: var(--color-text);
+    border-radius: 24px;
     transform: translateX(calc(100% * var(--position)));
     z-index: -1;
   }
@@ -247,7 +250,15 @@
   nav a {
     padding: 0 12px;
   }
-  nav a[aria-current],
+  nav a[aria-current] {
+    color: var(--color-bg-1);
+    font-weight: 680;
+  }
+  nav a:global([data-crm-press]),
+  .back:global([data-crm-press]) {
+    color: var(--action-ink);
+    background: var(--action-pressed);
+  }
   .notice a,
   .notice button {
     color: var(--color-text);

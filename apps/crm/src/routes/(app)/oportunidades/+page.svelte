@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { scrollCues } from '$lib/interactions/scrollCues';
+  import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
   import {
     Archive,
     ArrowLeft,
@@ -7,12 +9,15 @@
     ChevronLeft,
     ChevronRight,
     CircleAlert,
+    Plus,
     RefreshCw,
     Search,
     Settings,
     SlidersHorizontal,
     X,
   } from 'lucide-svelte';
+  import { brand } from '$lib/brand/config';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
   import { tick } from 'svelte';
   import { navigating, page as currentPage } from '$app/state';
   import { afterNavigate, goto, onNavigate } from '$app/navigation';
@@ -24,6 +29,7 @@
   import OpportunityConversation from './OpportunityConversation.svelte';
   import InboxReview from './InboxReview.svelte';
   import QueueEmpty from './QueueEmpty.svelte';
+  import RequestPreview from './RequestPreview.svelte';
   import QueueRows from './QueueRows.svelte';
   import { full, linkFor, priorities, tabs, teamWorkload } from './queue';
   import type { OpportunityFilter } from '@anm/types';
@@ -36,6 +42,9 @@
   const mailbox = $derived(box?.mailbox ?? data.list.mailbox);
   const active = $derived(box?.selected?.id ?? data.selected?.id);
   const reading = $derived(!!active);
+  const first = $derived(!reading && !box ? data.list.items[0] : undefined);
+  const spread = $derived(!box && (reading || !!first));
+  const twoPanes = () => !!queueScroll?.offsetWidth && !!reader?.offsetWidth && spread;
   const folder = $derived(data.archived ? 'arquivo' : 'entrada');
   const view = $derived(box ?? data.list);
   const q = $derived(data.q ?? '');
@@ -64,7 +73,7 @@
     if (refining)
       void tick().then(() =>
         document
-          .querySelector<HTMLInputElement>('.refinements input[type=search]')
+          .querySelector<HTMLInputElement>('.queue-query input[type=search]')
           ?.focus({ preventScroll: true }),
       );
     else refineButton?.focus({ preventScroll: true });
@@ -100,8 +109,8 @@
           ? 'conversa'
           : 'conversas'
         : view.total === 1
-          ? 'oportunidade'
-          : 'oportunidades'),
+          ? 'pedido'
+          : 'pedidos'),
   );
   const position = $derived(view.items.findIndex((r) => r.id === active));
   // After a reply or claim the current record can leave its filter. Retain
@@ -137,6 +146,28 @@
       return;
     const previous = from.url.searchParams.get('id');
     if (!previous) return;
+    if (twoPanes()) {
+      // The list remains mounted. Restore focus only when closing the same
+      // request, leaving a deliberate search/filter change in its own control.
+      const current = new URLSearchParams(from.url.search);
+      for (const field of [
+        'id',
+        'mensagem',
+        'antes',
+        'conversa',
+        'registos',
+        'feito',
+        'responder',
+        'viatura',
+      ])
+        current.delete(field);
+      const sameQueue = ['q', 'ordem', 'responsavel', 'pagina', 'filtro'].every((key) => {
+        const fallback = key === 'filtro' ? 'abertas' : '';
+        return (current.get(key) || fallback) === (to.url.searchParams.get(key) || fallback);
+      });
+      if (sameQueue) rowFor(previous)?.focus({ preventScroll: true });
+      return;
+    }
     const anchor = queueAnchor?.list === back ? queueAnchor : undefined;
     queueAnchor = undefined;
     const row = rowFor(previous);
@@ -158,6 +189,7 @@
   });
   // Match only the current buyer and car, keeping the fixed shell in place.
   onNavigate((nav) => {
+    if (twoPanes()) return;
     const from = nav.from?.url,
       to = nav.to?.url;
     if (from?.pathname === root && to?.pathname === root && !from.searchParams.has('id')) {
@@ -196,17 +228,21 @@
       if (!block) return [];
       const elements = Array.from(
         block.querySelectorAll<HTMLElement>(
-          '.picture:has(img),.person strong,.buyer h2,.stock-check img',
+          '.picture:has(img),.person strong,.buyer h2,.stock-check img,.face .portrait,.portrait-place .portrait',
         ),
       );
       for (const el of elements) {
-        el.style.viewTransitionName = el.matches('img,.picture') ? 'request-car' : 'request-buyer';
+        el.style.viewTransitionName = el.matches('.portrait')
+          ? 'request-face'
+          : el.matches('img,.picture')
+            ? 'request-car'
+            : 'request-buyer';
       }
       if (!elements.length) return [];
       // Only remove nearby text in the path of the photograph or buyer.
       // These small snapshots stay independent of the two page masks.
       const copy = block.querySelectorAll<HTMLElement>(
-        '.step,.person>span,.who,.direction,.activity,.shortcut,.picture:not(:has(img)),.buyer-email,.quote,.stock-check>span,.buyer>.field-label,.glance,.won',
+        '.step,.person>span,.excerpt,.who,.priority-label,.direction,.activity,.shortcut,.picture:not(:has(img)),.buyer-address,.jump,.quote,.stock-check>span,.buyer>.field-label,.glance,.won',
       );
       for (const [i, el] of Array.from(copy).entries()) {
         el.style.viewTransitionName = (block.dataset.request ? 'detail-copy-' : 'row-copy-') + i;
@@ -335,12 +371,15 @@
     void tick().then(() => {
       if (!valid) return;
       if (pane && !sameList) pane.scrollTop = 0;
+      if (body && previous !== current && !location.hash) body.scrollTop = 0;
       const row = pane?.querySelector<HTMLElement>('[aria-current="page"]');
       if (row && pane?.clientHeight) {
         const bounds = pane.getBoundingClientRect();
         const rect = row.getBoundingClientRect();
-        if (rect.top < bounds.top) pane.scrollTop += rect.top - bounds.top;
-        else if (rect.bottom > bounds.bottom) pane.scrollTop += rect.bottom - bounds.bottom;
+        const edge = Math.max(0, Math.min(20, (bounds.height - rect.height) / 2));
+        if (rect.top < bounds.top + edge) pane.scrollTop += rect.top - bounds.top - edge;
+        else if (rect.bottom > bounds.bottom - edge)
+          pane.scrollTop += rect.bottom - bounds.bottom + edge;
       }
       if (
         current &&
@@ -358,14 +397,16 @@
   });
 </script>
 
-<svelte:head><title>Oportunidades | Auto Nunes Martins</title></svelte:head>
+<svelte:head><title>Pedidos · {brand.name}</title></svelte:head>
 
 {#snippet search()}
-  <form role="search" method="GET" action={root} class="search">
+  <form role="search" method="GET" action={root} class="search crm-lookup">
     {#if !box && data.owner}<input type="hidden" name="responsavel" value={data.owner} />{/if}
     {#if !box && data.order === 'recent'}<input type="hidden" name="ordem" value="recentes" />{/if}
     <input type="hidden" name={box ? 'caixa' : 'filtro'} value={box ? folder : data.filter} />
-    <button type="submit" aria-label="Pesquisar"><Search size={17} aria-hidden="true" /></button>
+    <button type="submit" aria-label="Pesquisar pedidos" title="Pesquisar só nos pedidos"
+      ><Search size={18} aria-hidden="true" /></button
+    >
     {#key q + folder + !!box}
       <input
         type="search"
@@ -428,18 +469,34 @@
   {/if}
 {/snippet}
 
-<section class="list-frame workspace" class:reading use:press data-sveltekit-preload-data="off">
+<section
+  class="list-frame workspace"
+  class:reading
+  class:spread
+  use:press
+  data-sveltekit-preload-data="off"
+>
   <div class="workspace-layout">
-    {#if reading}<h1 class="sr-only">{box ? 'Emails por associar' : 'Oportunidades'}</h1>{/if}
+    {#if reading}<h1 class="sr-only detail-title">
+        {box ? 'Emails por associar' : 'Pedidos'}
+      </h1>{/if}
     <section class="queue" aria-label="Caixa de oportunidades" aria-busy={!!pending}>
       {#if box && !reading}
         <a class="home" href={lastRequests}
           ><ArrowLeft size={17} aria-hidden="true" /> Voltar aos pedidos</a
         >
       {/if}
-      {#if !box && !reading}
+      {#if !box}
         <header class="work-head">
-          <ListTitle title="Oportunidades" />
+          <CollectionTitle title="Pedidos" compact={spread}>{view.total}</CollectionTitle>
+          {#if data.options.intake}
+            <a
+              class="intake-new"
+              href={root + '/novo'}
+              aria-label="Novo pedido"
+              title="Registar chamada ou visita"><Plus size={18} aria-hidden="true" />Novo</a
+            >
+          {/if}
           <div class="work-tools">
             {#if hasMailbox}<a
                 href={root + '?caixa=entrada'}
@@ -449,9 +506,24 @@
               >{/if}
             {@render tools()}
           </div>
+          <button
+            class="refine-toggle"
+            class:engaged={refining || !!q || !!picked}
+            bind:this={refineButton}
+            onclick={toggleFilters}
+            aria-expanded={refining}
+            aria-controls="refinements"
+            aria-label="Pesquisar e filtrar oportunidades"
+            title="Pesquisar e filtrar oportunidades"
+          >
+            <SlidersHorizontal size={17} /><span>Procurar e filtrar</span>
+          </button>
         </header>
+        <div class="queue-query" class:revealed={refining}>
+          <div>{@render search()}</div>
+        </div>
         <div class="work-strip">
-          <nav class="tabs" aria-label="Filtrar oportunidades">
+          <nav class="crm-filter-line slices" use:selectionTrack aria-label="Filtrar oportunidades">
             <a
               href={navigate('abertas', data.owner, 'priority')}
               aria-current={data.filter === 'abertas' && data.order !== 'recent'
@@ -472,37 +544,22 @@
             <a
               href={navigate('todas', data.owner, 'recent')}
               aria-current={data.filter === 'todas' ? 'page' : undefined}
-              ><span class="mobile-label">Todos</span><span class="wide-label">Todas</span></a
+              ><span class="mobile-label">Todos</span><span class="wide-label">Todos</span></a
             >
           </nav>
-          <span class="work-total">{count}</span>
-          <button
-            class="refine-toggle"
-            class:engaged={refining || !!q || !!picked}
-            bind:this={refineButton}
-            onclick={toggleFilters}
-            aria-expanded={refining}
-            aria-controls="refinements"
-            aria-label="Pesquisar e filtrar oportunidades"
-            title="Pesquisar e filtrar oportunidades"
-          >
-            <SlidersHorizontal size={17} /><span>Procurar e filtrar</span>
-          </button>
+          <span class="sr-only" aria-live="polite">{count}</span>
         </div>
         <div class="refinements" id="refinements" inert={!refining} class:opened={refining}>
           <div>
             <div class="filter-line">
-              {@render search()}
               <select
                 aria-label="Responsável"
                 value={data.owner || ''}
-                onchange={(e) =>
-                  void goto(
-                    navigate(
-                      data.filter === 'minhas' ? 'abertas' : data.filter,
-                      e.currentTarget.value,
-                    ),
-                  )}
+                onchange={(e) => {
+                  const value = e.currentTarget.value;
+                  e.currentTarget.value = data.owner || '';
+                  void goto(navigate(data.filter === 'minhas' ? 'abertas' : data.filter, value));
+                }}
               >
                 <option value="">Toda a equipa</option>
                 {#each data.options.users as user}<option value={user.id}>{user.name}</option
@@ -511,13 +568,11 @@
               <select
                 aria-label="Ver fila"
                 value={data.filter}
-                onchange={(e) =>
-                  void goto(
-                    navigate(
-                      e.currentTarget.value as OpportunityFilter,
-                      e.currentTarget.value === 'minhas' ? undefined : data.owner,
-                    ),
-                  )}
+                onchange={(e) => {
+                  const value = e.currentTarget.value as OpportunityFilter;
+                  e.currentTarget.value = data.filter;
+                  void goto(navigate(value, value === 'minhas' ? undefined : data.owner));
+                }}
               >
                 {#each allFilters as opt}
                   <option value={opt.value}
@@ -588,7 +643,7 @@
         </div>
       {/if}
 
-      {#if reading || box}
+      {#if box}
         <div class="refine" class:filtered={!!priority}>
           {#if reading}
             <select
@@ -654,7 +709,7 @@
         </div>
       {/if}
       {#if pending}<span class="sr-only" role="status">A abrir…</span>{/if}
-      <div class="queue-scroll" bind:this={queueScroll}>
+      <div class="queue-scroll crm-scroll-cues" use:scrollCues bind:this={queueScroll}>
         {#if view.items.length}
           <QueueRows
             list={data.list}
@@ -682,18 +737,36 @@
       {#if view.page > 1 || view.page < pages}
         <nav class="pagination" aria-label="Páginas de oportunidades">
           {#if view.page > 1}<a href={href(data.filter, view.page - 1)} aria-label="Página anterior"
-              ><ChevronLeft size={17} /><span>Anterior</span></a
+              ><ChevronLeft size={17} /><span>Página anterior</span></a
             >{/if}
-          <span>Página {view.page} de {Math.max(1, pages)}</span>
+          <span class="page-indicator">
+            <span class="range"
+              >{#if view.total > 0 && view.items.length}{(view.page - 1) * view.pageSize +
+                  1}–{Math.min(view.page * view.pageSize, view.total)} de {view.total}{/if}</span
+            >
+            <span class="pages">Página {view.page} de {Math.max(1, pages)}</span>
+          </span>
           {#if view.page < pages}<a
               href={href(data.filter, view.page + 1)}
-              aria-label="Página seguinte"><span>Seguinte</span><ChevronRight size={17} /></a
+              aria-label="Página seguinte"><span>Página seguinte</span><ChevronRight size={17} /></a
             >{/if}
         </nav>
       {/if}
     </section>
 
-    {#if reading}
+    {#if first}
+      <div class="reader preview" bind:this={reader} tabindex="-1">
+        {#key first.id}
+          <RequestPreview
+            item={first}
+            preview={data.list.preview}
+            href={select(first.id)}
+            following={data.list.items[1] ? select(data.list.items[1].id) : undefined}
+            outgoing={data.options.email.outgoing}
+          />
+        {/key}
+      </div>
+    {:else if reading}
       <div class="reader" bind:this={reader} tabindex="-1">
         <nav class="stepper" aria-label={box ? 'Percorrer emails' : 'Percorrer pedidos'}>
           <a
@@ -701,22 +774,19 @@
             href={direct && lastRequests !== root ? lastRequests : back}
             aria-label={box ? 'Voltar à lista de emails' : 'Lista de oportunidades'}
           >
-            <ArrowLeft size={17} aria-hidden="true" />{box
-              ? data.archived
-                ? 'Arquivo'
-                : 'Lista de emails'
-              : 'Pedidos'}
+            <ArrowLeft size={17} aria-hidden="true" />
+            {#if box}{data.archived ? 'Arquivo' : 'Lista de emails'}{:else}<span
+                class="return-narrow">Pedidos</span
+              ><span class="return-wide">Fechar ficha</span>{/if}
           </a>
-          {#if data.selected?.state === 'WON' && data.selected.sale && !data.selected.sale.cancelledAt}
-            <a class="sale-link" href={crmPath('/vendas/' + data.selected.sale.id)}
-              >Ver venda <ChevronRight size={17} /></a
-            >
-          {:else if view.total > 0}
+          {#if view.total > 0}
             <div class="directions">
               <span class="step-count" title={count}
                 >{position >= 0
                   ? (view.page - 1) * view.pageSize + position + 1 + ' de ' + view.total
-                  : 'Fora da fila'}</span
+                  : data.selected?.state === 'WON'
+                    ? 'Encerrado'
+                    : 'Fora da fila'}</span
               >
               {#if before}
                 <a
@@ -733,7 +803,11 @@
                 <a
                   class="next"
                   aria-label={box ? 'Email seguinte' : 'Pedido seguinte'}
-                  href={select(after.id)}><span>Seguinte</span><ChevronRight size={17} /></a
+                  href={select(after.id)}
+                  ><span
+                    ><span class="entity-label">{box ? 'Email' : 'Pedido'}&nbsp;</span
+                    >seguinte</span
+                  ><ChevronRight size={17} /></a
                 >
               {:else if view.page < pages}
                 <a class="next" aria-label="Página seguinte" href={href(data.filter, view.page + 1)}
@@ -963,6 +1037,16 @@
     background: var(--color-bg-2);
     color: var(--color-text);
   }
+  .pagination .range,
+  .entity-label {
+    display: none;
+  }
+  .stepper .next > span::first-letter {
+    text-transform: uppercase;
+  }
+  .stepper .next > span {
+    display: block;
+  }
   .pagination {
     justify-content: center;
     gap: 10px;
@@ -1080,7 +1164,7 @@
   .reading .settings span {
     display: none;
   }
-  .reading .search {
+  .reading .page-heading .search {
     order: 4;
     width: 100%;
   }
@@ -1329,7 +1413,6 @@
     justify-content: space-between;
   }
   .work-tools,
-  .work-total,
   .applied,
   .filter-line a,
   .refine-toggle {
@@ -1359,23 +1442,71 @@
       display: inline;
     }
   }
-  .work-strip {
-    border-bottom: 1px solid var(--color-border);
-    justify-content: space-between;
+  .work-head .work-tools {
+    margin-left: auto;
+  }
+  .work-head .intake-new {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     gap: 4px;
-    margin-bottom: 12px;
+    padding-inline: 12px;
+    border-radius: 32px;
+    min-height: 44px;
+    background: var(--color-text);
+    color: var(--color-bg-1);
+    font: 680 13px/1.2 var(--font-sans);
+    margin-left: auto;
   }
-  .work-strip .tabs {
-    gap: 26px;
-    margin-right: auto;
+  .intake-new + .work-tools {
+    margin-left: 0;
   }
-  .work-strip .tabs a {
-    min-height: 46px;
-    font-size: 15px;
-    letter-spacing: -0.012em;
+  .intake-new:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 3px;
   }
-  .work-total {
-    margin-right: 16px;
+  .work-head .intake-new:global([data-crm-press]) {
+    color: var(--action-ink);
+    background: var(--action-pressed);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .work-head .intake-new:hover {
+      color: var(--action-ink);
+      background: var(--action-hover);
+    }
+  }
+  @media (max-width: 355px) {
+    .work-head .intake-new {
+      padding-inline: 9px;
+      gap: 2px;
+    }
+    .work-head a.intake-new ~ .refine-toggle {
+      margin-left: 0;
+    }
+  }
+  .work-strip {
+    display: flex;
+    align-items: center;
+    margin-bottom: 16px;
+    justify-content: flex-start;
+  }
+  .slices {
+    max-width: 100%;
+  }
+  .refine-toggle {
+    margin-left: 0;
+    border-radius: 99px;
+    background: var(--color-bg-1);
+    padding: 0 16px;
+    cursor: pointer;
+    box-shadow: 0 1px 5px #0f101607;
+  }
+  .refine-toggle:hover {
+    background: var(--color-bg-3);
+  }
+  .refine-toggle.engaged {
+    background: var(--brand-faint);
+    color: var(--brand-text);
   }
   .refine-toggle {
     gap: 9px;
@@ -1405,11 +1536,6 @@
     padding: 5px 2px 16px;
     flex-wrap: wrap;
     gap: 10px;
-  }
-  .filter-line .search {
-    flex: 1;
-    min-width: 220px;
-    order: 0;
   }
   .filter-line select {
     background: var(--color-bg-1);
@@ -1450,21 +1576,31 @@
     }
   }
   @container queue (max-width:740px) {
-    .work-total,
     .refine-toggle span {
       display: none;
     }
-    .work-strip .tabs {
-      gap: clamp(10px, 4cqi, 20px);
-    }
-    .work-strip .tabs a {
-      font-size: clamp(12px, 4cqi, 15px);
-    }
     .work-strip {
-      margin-bottom: 6px;
+      margin-bottom: 12px;
     }
-    .filter-line .search {
-      flex-basis: 100%;
+    .slices {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      gap: 0;
+      max-width: 435px;
+    }
+    .slices a {
+      font-size: clamp(12.5px, 3.62cqi, 14px);
+      padding-inline: 0;
+      min-height: 44px;
+    }
+    .refine-toggle {
+      padding: 0;
+    }
+    .refine-toggle :global(svg) {
+      width: 20px;
+      height: 20px;
     }
     .filter-line select {
       width: calc(50% - 5px);
@@ -1474,10 +1610,6 @@
     .work-tools .settings span,
     .refine-toggle span {
       display: inline;
-    }
-    .filter-line .search {
-      flex: 1 1 190px;
-      min-width: 166px;
     }
     .filter-line select {
       flex: 1 1 154px;
@@ -1491,9 +1623,6 @@
     .work-head {
       margin-bottom: 6px;
     }
-    .work-total {
-      display: none;
-    }
   }
   @media (max-width: 767px) {
     .workspace:not(.reading) {
@@ -1502,12 +1631,21 @@
     .work-head {
       margin-bottom: 0;
     }
-    .work-head :global(h1) {
-      position: absolute;
-      clip-path: inset(50%);
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
+    .work-head {
+      justify-content: flex-start;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 9px 0 11px;
+    }
+    .work-head:not(:has(.intake-new)) .refine-toggle {
+      margin-left: auto;
+    }
+    .work-head .work-tools {
+      order: 2;
+      width: 100%;
+    }
+    .work-head .work-tools .refresh {
+      margin-left: auto;
     }
     .work-tools:not(:has(> a:not(.settings))) {
       display: none;
@@ -1522,12 +1660,18 @@
       margin-left: auto;
     }
   }
+  @container queue (width < 325px) {
+    .slices a {
+      padding-inline: 0;
+      font-size: 12.5px;
+    }
+  }
   /* Keep the shell still. Let the outgoing text leave before revealing
      the next controls so labels cannot read as a single overprinted row. */
   :global(html[data-request-transition] .topbar) {
     view-transition-name: request-top;
   }
-  :global(html[data-request-transition] .bottom-nav) {
+  :global(html[data-request-transition] .travel.mobile) {
     view-transition-name: request-nav;
   }
   :global(html[data-request-transition] .sidebar) {
@@ -1588,11 +1732,13 @@
     border-radius: 6px;
     box-shadow: 0 0 0 4px var(--color-bg-0);
   }
+  :global(::view-transition-old(request-face)),
   :global(::view-transition-old(request-buyer)),
   :global(::view-transition-old(request-car)) {
     animation: none;
     opacity: 0;
   }
+  :global(::view-transition-new(request-face)),
   :global(::view-transition-new(request-buyer)),
   :global(::view-transition-new(request-car)) {
     animation: none;
@@ -1606,16 +1752,411 @@
     border-radius: 6px;
   }
   :global(::view-transition-group(request-car)),
+  :global(::view-transition-group(request-face)),
   :global(::view-transition-group(request-buyer)) {
     animation-duration: 0.29s;
     animation-timing-function: cubic-bezier(0.36, 0.1, 0.18, 1);
   }
-  .stepper .sale-link {
-    display: inline-flex;
-    align-items: center;
-    color: var(--color-red);
-    margin-left: auto;
+  .stepper {
+    font-weight: 620;
+    margin-bottom: 12px;
+  }
+  .stepper .back {
+    font-size: 14px;
+    gap: 8px;
+    color: var(--color-text);
+    font-weight: 680;
+  }
+  .directions {
+    gap: 4px;
+  }
+  .step-count {
+    padding-inline: 6px;
+    white-space: nowrap;
+    letter-spacing: 0;
+  }
+  .directions :is(.next, .icon) {
+    border-radius: 24px;
+    min-width: 44px;
     min-height: 44px;
-    font-weight: 600;
+    justify-content: center;
+    position: relative;
+    isolation: isolate;
+    margin: 0;
+  }
+  .directions :is(.next, .icon)::after {
+    position: absolute;
+    content: '';
+    inset: 3px 0;
+    background: var(--color-bg-1);
+    z-index: -1;
+    border-radius: 22px;
+  }
+  .directions :is(.next, .icon):hover::after {
+    background: var(--color-bg-3);
+  }
+  @media (max-width: 767px) {
+    .workspace.reading {
+      padding-top: 0;
+    }
+    .stepper {
+      margin-bottom: 8px;
+    }
+    .stepper .back {
+      padding-right: 4px;
+    }
+  }
+
+  .workspace.spread {
+    max-width: 1580px;
+    margin: auto;
+  }
+  .workspace.spread:not(.reading) {
+    padding-top: 18px;
+  }
+  .reader.preview,
+  .return-wide {
+    display: none;
+  }
+  .queue-query {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    opacity: 0;
+  }
+  .queue-query > div {
+    overflow: clip;
+    min-height: 0;
+  }
+  .queue-query .search {
+    width: calc(100% - 4px);
+    margin: 4px 2px 8px;
+    border-radius: 22px;
+    border: 0;
+    min-height: 44px;
+  }
+  .queue-query .search input {
+    padding-right: 7px;
+  }
+  .queue-query .search button {
+    min-height: 44px;
+  }
+  .queue-query .search:focus-within {
+    box-shadow: none;
+    outline-offset: -2px;
+  }
+  .queue-query.revealed {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    opacity: 1;
+  }
+  .work-strip {
+    position: relative;
+  }
+  .queue[aria-busy='true'] .work-strip::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -7px;
+    height: 2px;
+    background: var(--brand-text);
+  }
+  .queue[aria-busy='true'] .queue-scroll {
+    cursor: progress;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .queue-query {
+      transition:
+        grid-template-rows 260ms var(--ease-brand),
+        opacity 0.16s,
+        visibility 260ms;
+    }
+    .queue[aria-busy='true'] .work-strip::after {
+      animation: move-line 1.15s ease infinite;
+      transform-origin: left center;
+    }
+    @keyframes move-line {
+      0% {
+        scale: 0 1;
+      }
+      80%,
+      100% {
+        scale: 1 1;
+      }
+    }
+  }
+  @container opportunities (min-width:800px) {
+    .spread .workspace-layout {
+      display: grid;
+      grid-template-columns: clamp(335px, 31%, 439px) minmax(0, 1fr);
+      gap: clamp(19px, 2.4cqi, 42px);
+      align-items: start;
+    }
+    .spread .queue {
+      --space: calc(var(--crm-desktop-header-height, 76px) + 35px);
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 15px;
+      min-width: 0;
+      height: calc(100dvh - var(--space));
+      min-height: 445px;
+    }
+    .spread .queue > * {
+      flex: none;
+    }
+    .spread .queue .queue-scroll {
+      margin-inline: 0;
+    }
+    .workspace.spread .queue .queue-scroll {
+      flex: 1 1 auto;
+      min-height: 150px;
+      overflow: auto;
+      max-height: none;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      padding: 3px 6px 5px 0;
+      scroll-padding-block: 16px;
+      scrollbar-color: var(--color-text-faint) transparent;
+    }
+    .spread .queue .pagination {
+      margin-top: 5px;
+      flex-shrink: 0;
+      min-height: 44px;
+      font-size: 13px;
+      gap: 5px;
+      justify-content: flex-end;
+      align-items: center;
+      flex-wrap: nowrap;
+    }
+    .spread .queue .pagination .page-indicator {
+      margin-right: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .spread .queue .pagination .range:not(:empty) {
+      display: inline;
+      color: var(--color-text);
+      font-weight: 620;
+    }
+    .spread .queue .pagination .pages {
+      color: var(--color-text-muted);
+      font-size: 12px;
+    }
+    .spread .queue .pagination a {
+      height: 44px;
+      width: 44px;
+      background: var(--color-bg-1);
+      border-radius: 24px;
+    }
+    .spread .queue .pagination a span {
+      display: none;
+    }
+    .spread .stepper .next .entity-label {
+      display: inline;
+    }
+    .spread .queue .pagination a:hover {
+      background: var(--color-bg-3);
+    }
+    .spread .queue .pagination a:global([data-crm-press]) {
+      color: var(--brand-text);
+    }
+    .spread .queue .pagination a:focus-visible {
+      outline: 2px solid var(--brand-focus);
+      outline-offset: -2px;
+    }
+    .spread .queue .pagination a {
+      border-radius: 24px;
+      padding-inline: 8px;
+      font-size: 13px;
+    }
+    .spread .queue .work-head {
+      margin-bottom: 5px;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .spread .queue .work-tools {
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .spread .work-tools .settings span,
+    .spread .detail-title,
+    .spread .return-narrow {
+      display: none;
+    }
+    .spread .return-wide,
+    .spread .reader.preview {
+      display: block;
+    }
+    .spread .work-strip {
+      margin-bottom: 12px;
+    }
+    .spread .queue-query {
+      grid-template-rows: 1fr;
+      visibility: visible;
+      opacity: 1;
+    }
+    .spread .queue .work-head .refine-toggle {
+      background: var(--color-bg-1);
+      border-radius: 50%;
+      min-width: 44px;
+      padding: 0;
+    }
+    .spread .queue .work-head .refine-toggle:hover {
+      background: var(--color-bg-3);
+    }
+    .spread .queue .work-head .refine-toggle.engaged {
+      color: var(--brand-text);
+      background: var(--brand-faint);
+    }
+    .spread .reader {
+      animation: none;
+      border-left: 1px solid var(--color-border);
+      padding-inline-start: clamp(21px, 2.6cqi, 44px);
+      min-height: calc(100dvh - var(--crm-desktop-header-height) - 40px);
+    }
+    .spread .stepper {
+      margin-bottom: 16px;
+    }
+    .spread .stepper a {
+      min-height: 44px;
+      margin-block: 0;
+    }
+    .spread .stepper .next {
+      margin-right: 0;
+    }
+    .spread .applied {
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .spread .queue .filter-line select {
+      min-width: 0;
+    }
+  }
+  @media (max-width: 767px) {
+    .workspace.spread:not(.reading) {
+      padding-top: 1px;
+    }
+  }
+  @media (max-height: 700px) {
+    .workspace.spread,
+    .workspace.spread:not(.reading) {
+      padding-top: 6px;
+    }
+    @media (max-width: 767px) {
+      .workspace.spread:not(.reading) {
+        padding-top: 1px;
+      }
+    }
+    @container opportunities (min-width:800px) {
+      .spread .stepper {
+        margin-bottom: 9px;
+      }
+      .spread .queue {
+        --space: calc(var(--crm-desktop-header-height, 76px) + 18px);
+      }
+      .spread .work-strip {
+        margin-bottom: 7px;
+      }
+      .spread .pagination {
+        margin: 0;
+      }
+    }
+  }
+  @media (max-height: 515px) {
+    .workspace.spread .queue {
+      position: static;
+      height: auto;
+    }
+    .workspace.spread .queue .queue-scroll {
+      max-height: 80dvh;
+    }
+  }
+  @container queue (max-width:405px) {
+    .spread .mobile-label {
+      display: inline;
+    }
+    .spread .wide-label {
+      display: none;
+    }
+    .spread .work-tools:has(.refresh) {
+      order: 3;
+      flex: 1 0 100%;
+      justify-content: space-between;
+    }
+    .spread .work-head:has(.refresh):not(:has(.intake-new)) .refine-toggle {
+      margin-left: auto;
+    }
+    .spread .work-tools .refresh {
+      margin-left: auto;
+    }
+    .spread .pagination a span {
+      display: none;
+    }
+  }
+  @container opportunities (min-width:800px) {
+    .spread .reader:focus-visible {
+      outline: none;
+    }
+    .spread .reader:focus-visible :global(.summary .buyer h2) {
+      text-decoration: underline;
+      text-decoration-color: var(--brand-focus);
+      text-underline-offset: 0.18em;
+      text-decoration-thickness: 2px;
+    }
+  }
+  :global(::view-transition-group(request-face)) {
+    border-radius: 50%;
+    overflow: hidden;
+  }
+  @media (min-width: 850px) and (min-height: 516px) {
+    :global(.main-content:has(.workspace.spread)) {
+      padding-bottom: 0;
+    }
+    .workspace.spread {
+      padding-bottom: 0;
+    }
+    @container opportunities (min-width:800px) {
+      .spread .workspace-layout {
+        --pane-height: calc(100dvh - var(--crm-desktop-header-height, 76px) - 25px);
+        height: var(--pane-height);
+      }
+      .workspace.spread .workspace-layout .queue,
+      .workspace.spread .workspace-layout .reader {
+        position: relative;
+        top: auto;
+        height: 100%;
+        min-height: 0;
+        overflow-x: clip;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-border-strong) transparent;
+      }
+      .workspace.spread .workspace-layout .reader {
+        scroll-padding-block: 16px;
+        scrollbar-gutter: stable;
+        padding-inline-end: 10px;
+        padding-bottom: 24px;
+      }
+      .workspace.spread .workspace-layout .queue {
+        scrollbar-gutter: auto;
+      }
+      .workspace.spread .workspace-layout .reader:focus {
+        outline: none;
+      }
+      .workspace.spread .workspace-layout .queue .queue-scroll {
+        min-height: 112px;
+      }
+    }
+    @media (max-height: 700px) {
+      @container opportunities (min-width:800px) {
+        .spread .workspace-layout {
+          --pane-height: calc(100dvh - var(--crm-desktop-header-height, 76px) - 7px);
+        }
+      }
+    }
   }
 </style>

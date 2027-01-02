@@ -69,21 +69,18 @@
 
 <style>
   .panel-header {
-    background: color-mix(in oklab, var(--color-bg-2) 45%, transparent);
+    background: none;min-height:54px;padding-inline:var(--record-pad,18px);
   }
   .panel-icon {
     display: grid;
-    flex: 0 0 30px;
-    width: 30px;
-    height: 30px;
+    flex:0 0 20px;width:20px;height:20px;
     place-items: center;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: var(--color-bg-1);
+    background:none;
   }
+  .panel-icon :global(svg){width:19px;height:19px}
   .panel-heading-title {
     color: var(--color-text);
-    font: 650 15px/1.35 var(--font-sans);
+    font: 715 17px/1.34 var(--font-display);
     letter-spacing: -0.01em;
   }
   .wrap-title {
@@ -93,7 +90,7 @@
   .panel-meta {
     margin-inline-start: 4px;
     color: var(--color-text-muted);
-    font: 500 12px/1.35 var(--font-sans);
+    font: 530 13px/1.35 var(--font-sans);
   }
   .meta-count {
     flex: none;

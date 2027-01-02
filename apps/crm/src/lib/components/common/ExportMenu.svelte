@@ -31,9 +31,10 @@
     /** Additional classes applied to the button. */
     class?: string;
     label?: string;
+    inFlow?:boolean;
   }
 
-  let { baseHref, label = 'Exportar', extraQuery = '', size = 'md', class: className = '' }: Props = $props();
+  let {baseHref, inFlow=false,label='Exportar', extraQuery = '', size = 'md', class: className = '' }: Props = $props();
 
   let isOpen = $state(false);
   let menuEl = $state<HTMLDivElement | null>(null);
@@ -116,7 +117,7 @@
     aria-haspopup="menu"
     aria-expanded={isOpen}
     aria-controls={menuId}
-    aria-label={label}
+    aria-label={label} title={label}
     class="crm-secondary inline-flex items-center justify-center gap-2 border border-[var(--color-border)] text-[var(--color-text)] text-xs font-semibold transition-colors {sizeClass} {className}"
     style="border-radius: var(--radius-btn);"
   >
@@ -138,9 +139,11 @@
       aria-label="Formato de exportação"
       onkeydown={onMenuKey}
       tabindex="-1"
+      class:embedded={inFlow}
       class="absolute right-0 top-[calc(100%+6px)] min-w-[180px] border border-[var(--color-border)] shadow-xl z-50 panel-surface overflow-hidden"
       style="border-radius: var(--radius-card);"
     >
+      <div class="scope">{label}{#if label==="Exportar seleção"||label==="Exportar lista"} · Uso interno{/if}</div>
       <a
         href={buildHref('csv')}
         role="menuitem"
@@ -178,6 +181,12 @@
 </div>
 
 <style>
+ .panel-surface.embedded{position:relative;inset:auto;box-shadow:none;margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+ .embedded .scope{grid-column:1/-1}
+ .embedded .format-link{padding:9px;justify-content:center}
+ .embedded .format-link :global(.crm-field-caption){display:none}
+
+.scope{padding:9px 12px;color:var(--color-text-muted);font:625 12px/1.3 var(--font-sans)}
   .panel-surface { padding: 5px; }
   .format-link {
     display: flex;
@@ -193,7 +202,7 @@
   .format-link:is(:hover, :focus-visible) :global(svg) { color: var(--color-text); }
   :global([data-theme='dark']) .panel-surface,
   :global(html:not([data-theme='light'])) .panel-surface {
-    background: linear-gradient(180deg, #131316 0%, #101012 100%);
+    background: var(--color-bg-elevated);
   }
   :global([data-theme='light']) .panel-surface {
     background: var(--color-bg-elevated);

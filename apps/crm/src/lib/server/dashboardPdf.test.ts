@@ -5,9 +5,18 @@ import { buildDashboardPdf } from './dashboardPdf';
 import { buildPdfTable } from './exports';
 import type { DashboardPayload } from './dashboard';
 
+// Pin the display identity separately from the configuration used by each stand.
+vi.mock('$lib/brand/config', () => ({
+  brand: {
+    name: 'Auto Nunes Martins',
+    caption: 'Comércio de Automóveis',
+    primary: '#e30613',
+    secondary: '#596885',
+  },
+}));
 afterEach(() => vi.useRealTimers());
 
-it('preserves the exact dashboard and table PDF bytes recorded before the module extraction', async () => {
+it('keeps the internal dashboard and table PDF layouts stable for a fixed brand', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-01T12:00:00.000Z'));
   const money = { current: '12345.67', previous: '10000.00', deltaPct: 23.46 };
@@ -51,9 +60,9 @@ it('preserves the exact dashboard and table PDF bytes recorded before the module
   );
   expect(fiscalPdf.getPageCount()).toBe(2);
   const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-  // Generated from ad704756 with the same fixed clock and locked pdf-lib version.
+  // The configurable report header uses this fixed clock and the locked pdf-lib version.
   expect(digest(await buildDashboardPdf(data))).toBe(
-    'e40b22fe166e9c19fe819872d9415b6f910910d892be54376810769b4553b42c',
+    '6fffebb0448df2c6d51c29e1b4cced6b11d127e2da8d74db4e2dfacfe6e4a020',
   );
   expect(
     digest(
@@ -66,5 +75,5 @@ it('preserves the exact dashboard and table PDF bytes recorded before the module
         ],
       }),
     ),
-  ).toBe('e0940d0ed41b49fa59bd0cde23c4a330d6c1bf06e44bc4939cc5e1060ef59f60');
+  ).toBe('420ffcc2b13354dddca6b8c8c88266246e8aacd96e16988ca6ee88c18ba00d5e');
 });

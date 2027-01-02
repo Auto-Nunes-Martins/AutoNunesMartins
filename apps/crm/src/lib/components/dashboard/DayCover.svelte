@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {Play, Pause, ArrowLeft, ArrowRight, ArrowUpRight, Maximize, Globe, SlidersHorizontal, CarFront} from 'lucide-svelte';
+  import {Play, Pause, ArrowLeft, ArrowRight, Maximize, Globe, SlidersHorizontal, CarFront} from 'lucide-svelte';
   import { PUBLIC_BACKEND_URL, PUBLIC_WEBSITE_URL } from '$env/static/public';
   import { crmPath } from '$lib/paths';
   import { publicVehiclePhotoUrl } from '$lib/photos/publicVehiclePhoto';
@@ -128,7 +128,7 @@
     <strong>{#key current.id}{car.price?formatEUR(car.price).replace(/,00(?=\s)/,''):'Sob consulta'}{/key}</strong>
     {@render explore?.()}
     {#if car.slug}<a class="external" href={publicVehicleUrl(PUBLIC_WEBSITE_URL,car.slug)} target="_blank" rel="noopener noreferrer" aria-label="Ver ficha pública"><span>Ver no site</span><Globe size={17}/></a>{/if}
-    <a class="open" href={crmPath('/viaturas/'+current.id)}>Ver ficha <ArrowUpRight size={16}/></a>
+    <a class="open" href={crmPath('/viaturas/'+current.id)}>Ver ficha <ArrowRight size={16}/></a>
   </footer>
 </div>
 
@@ -163,7 +163,7 @@
   .plate {position:absolute;top:clamp(12px,3cqi,20px);left:clamp(12px,3cqi,20px);z-index:7;pointer-events:none;}
   .screen {position:absolute;right:13px;top:13px;z-index:7;color:white;background:#0b0b0f73;backdrop-filter:blur(12px);border:1px solid #fff3;}
   .screen:hover{background:#09090bc9;}
-  .timer{position:absolute;inset:auto 0 0;background:#ff3a4a;z-index:8;height:3px;transform-origin:left;pointer-events:none;}
+  .timer{position:absolute;inset:auto 0 0;background:var(--brand-bright);z-index:8;height:3px;transform-origin:left;pointer-events:none;}
   .details{gap:16px;margin-top:clamp(15px,3.6cqi,28px);}
   .logo{flex:none;padding-right:16px;border-right:1px solid var(--dash-line);}
   .ident{flex:1;min-width:0;display:grid;gap:7px;}

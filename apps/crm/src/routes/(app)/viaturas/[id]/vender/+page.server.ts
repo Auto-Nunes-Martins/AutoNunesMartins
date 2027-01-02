@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
   try {
-    const vehicle = await vehiclesApi.get(event, event.params.id);
+    const vehicle = await vehiclesApi.get(event, event.params.id, true);
     if (vehicle.sale) {
       throw redirect(302, crmPath(`/viaturas/${event.params.id}`));
     }
@@ -37,7 +37,7 @@ export const load: PageServerLoad = async (event) => {
     if (suggestedCustomerId && !customers.items.some((item) => item.id === suggestedCustomerId)) {
       try {
         const { sales, ...contact } = await customersApi.get(event, suggestedCustomerId);
-        customers.items.unshift({ ...contact, _count: { sales: sales.length } });
+        customers.items.unshift({ ...contact, opportunities:undefined, _count: { sales: sales.length } });
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 404)) throw err;
       }
@@ -54,6 +54,7 @@ export const load: PageServerLoad = async (event) => {
       opportunityContext: opportunity ? {
         id: opportunity.id, subject: opportunity.subject, stage: opportunity.stage,
         lastActivity: opportunity.lastActivity,
+        ...(opportunity.origin==='PHONE'||opportunity.origin==='VISIT'?{manualOrigin:opportunity.origin,websiteEnquiry:false}:{}),
       } : null,
       suggestedCustomerId: customers.items.some((item) => item.id === suggestedCustomerId) ? suggestedCustomerId : '',
     };

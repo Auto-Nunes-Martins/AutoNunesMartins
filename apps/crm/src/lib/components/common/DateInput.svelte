@@ -4,6 +4,8 @@
   import DateEntry from './DateEntry.svelte';
   import type { HTMLInputAttributes } from 'svelte/elements';
   type Props = Omit<HTMLInputAttributes, 'type' | 'value'> & { value?: string | null; oncommit?: (iso: string) => void };
+  // This Svelte component forwards native input attributes. Only the linter compiles it as a custom element.
+  // svelte-ignore custom_element_props_identifier
   let { value = $bindable(''), ...props }: Props = $props();
   let input = $state<HTMLInputElement>(null!);
   let trigger: HTMLButtonElement;
@@ -298,17 +300,17 @@
   }
   .date-trigger {
     position: absolute;
-    right: 4px;
+    right: 0;
     top: 50%;
     translate: 0 -50%;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     display: grid;
     place-items: center;
     color: var(--color-text-muted);
     background: transparent;
     border: 0;
-    border-radius: var(--radius-btn);
+    border-radius: var(--crm-field-radius, var(--radius-btn));
     cursor: pointer;
   }
   .date-trigger:hover {
@@ -371,7 +373,7 @@
   }
   .date-heading {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) 76px 28px;
+    grid-template-columns: 28px minmax(0, 1fr) 82px 28px;
     align-items: center;
     gap: 3px;
     margin-bottom: 12px;
@@ -444,8 +446,8 @@
     box-shadow: inset 0 0 0 1px var(--color-border-strong);
   }
   .date-day[aria-pressed='true'] {
-    background: var(--color-red);
-    color: white;
+    background: var(--action);
+    color: var(--action-ink);
   }
   .crm-date-popover button:disabled {
     opacity: 0.3;

@@ -5,8 +5,8 @@
   import { enhance } from '$lib/auth/enhance';
   import { formFeedback, markFormSaved } from '$lib/forms/formFeedback';
   import { toast } from 'svelte-sonner';
-  import { ArrowRightLeft, Check, Tag } from 'lucide-svelte';
-  import PageTitle from '$lib/components/brand/PageTitle.svelte';
+  import { ArrowRightLeft, Calculator, Tag } from 'lucide-svelte';
+  import VehiclePlate from '$lib/components/vehicle/VehiclePlate.svelte';
   import Panel from '$lib/components/common/Panel.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
   import Button from '$lib/components/common/Button.svelte';
@@ -19,11 +19,13 @@
 
   let { data }: Props = $props();
   const v = $derived(data.vehicle);
+  const expenses = $derived(Number(v.expensesTotal) - Number(v.expensesVat ?? 0));
 
   // Prefill the current vehicle description when one exists, including
   // descriptions inherited from trade-in notes, so staff can edit it
   // instead of starting from scratch.
-  let salePriceInput = $state('');
+  const recordedPrice = untrack(() => data.vehicle.salePrice ?? '');
+  let salePriceInput = $state(recordedPrice);
   let descriptionInput = $state(untrack(() => data.vehicle.description ?? ''));
   let submitting = $state(false);
 
@@ -33,7 +35,6 @@
   const projectedMargin = $derived.by(() => {
     const price = Number(salePriceInput);
     const purchase = Number(v.purchasePrice);
-    const expenses = Number(v.expensesTotal) - Number(v.expensesVat ?? 0);
     if (!Number.isFinite(price) || price <= 0) return null;
     const margin = price - purchase - expenses;
     if (price - purchase <= 0) return { margin, vat: 0, profit: margin };
@@ -43,27 +44,27 @@
 </script>
 
 <svelte:head>
-  <title>Completar ficha · {v.brand} {v.model}</title>
+  <title>Entrada no stock · {v.brand} {v.model}</title>
 </svelte:head>
 
-<section class="pt-8 pb-12 space-y-6">
-  <div>
-    <PageTitle text="Completar ficha" size="lg" />
-    <p
-      class="mt-2 text-[13px] text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1"
-    >
-      <span style="color: var(--color-warning);">●</span>
-      <span>Rascunho</span>
-      <span class="text-[var(--color-text-faint)]">·</span>
-      <span>{v.brand} {v.model}</span>
-      <span class="text-[var(--color-text-faint)]">·</span>
-      <span>{v.licensePlate ?? v.vin}</span>
-    </p>
-    <p class="mt-3 text-[13px] text-[var(--color-text-muted)]">
-      Disponibilize a viatura no stock. A publicação no site é gerida separadamente na edição da
-      ficha.
-    </p>
-  </div>
+<section class="finish-draft crm-entry">
+  <header>
+    <div>
+      <span class="draft-state">Rascunho</span>
+      <h1>Entrada no stock</h1>
+    </div>
+    <div class="identity">
+      <strong>{v.brand} {v.model}</strong>
+      {#if v.licensePlate}<VehiclePlate plate={v.licensePlate} />
+      {:else if v.vin}<span class="id">VIN {v.vin}</span>{/if}
+    </div>
+    <p>Esta opção exige preço e descrição. A viatura fica disponível apenas no CRM.</p>
+    {#if data.access?.createVehicle && data.access.editCatalog}
+      <a href={crmPath('/viaturas/nova?viatura=' + v.id)}
+        >Preparar a ficha com fotografias e canais</a
+      >
+    {/if}
+  </header>
 
   <!-- Origem (banner laranja) — recorda ao vendedor de onde veio o carro. -->
   {#if v.sourceTradeIn}
@@ -93,6 +94,7 @@
     action="?/publish"
     use:formFeedback
     use:enhance={({ cancel, formElement }) => {
+      if (submitting) return cancel();
       if (!salePriceInput || Number(salePriceInput) <= 0) {
         toast.error('Indica o preço de venda.');
         cancel();
@@ -121,45 +123,33 @@
         }
       };
     }}
-    class="grid grid-cols-1 lg:grid-cols-12 gap-6"
+    class="draft-fields"
   >
     <!-- LEFT: publication fields -->
-    <div class="lg:col-span-7">
+    <div>
       <Panel>
-        <PanelHeader icon={Tag} title="Definir preço e descrição" />
+        <PanelHeader icon={Tag} title="Preço e descrição" wrapTitle level={2} />
         <div class="p-5 space-y-4">
           <label class="flex flex-col">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Preço de venda *
-            </span>
+            <span class="crm-field-caption mb-1.5"> Preço de venda * </span>
             <NumericInput
               name="salePrice"
               unit="€"
               min={0}
               required
               bind:value={salePriceInput}
-              placeholder="6 500,00"
+              aria-describedby={recordedPrice ? 'recorded-price' : undefined}
+              placeholder="Indicar preço"
               class="h-11 px-3 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] tabular-nums outline-none focus:border-[var(--color-red)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--color-red)_12%,transparent)] transition-colors"
               style="border-radius: var(--radius-btn);"
             />
-            <span
-              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
-            >
-              Preço de aquisição: {formatEUR(v.purchasePrice)}
-              {#if Number(v.expensesTotal) > 0}
-                · despesas: {formatEUR(Number(v.expensesTotal) - Number(v.expensesVat ?? 0))}
-              {/if}
-            </span>
+            {#if recordedPrice}<span class="saved-price" id="recorded-price"
+                >No rascunho <strong>{formatEUR(recordedPrice)}</strong></span
+              >{/if}
           </label>
 
           <label class="flex flex-col">
-            <span
-              class="crm-field-caption mb-1.5"
-            >
-              Descrição *
-            </span>
+            <span class="crm-field-caption mb-1.5"> Descrição * </span>
             <textarea
               name="description"
               bind:value={descriptionInput}
@@ -170,10 +160,8 @@
               class="px-3 py-2 bg-[var(--color-bg-1)] border border-[var(--color-border)] text-[14px] outline-none focus:border-[var(--color-red)] transition-colors resize-y"
               style="border-radius: var(--radius-btn);"
             ></textarea>
-            <span
-              class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed"
-            >
-              {descriptionInput.length}/2000 — visível na página da viatura.
+            <span class="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed">
+              {descriptionInput.length}/2000 caracteres
             </span>
           </label>
         </div>
@@ -181,78 +169,246 @@
     </div>
 
     <!-- RIGHT: margin preview, using the /vender logic for information only -->
-    <div class="lg:col-span-5">
+    <div>
       <Panel>
-        <PanelHeader icon={Check} title="Projeção de margem" meta="REGIME MARGEM 23/123" />
-        <div class="p-5 space-y-4">
-          {#if projectedMargin === null}
-            <div
-              class="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-text-faint)] py-8 text-center"
-            >
-              Define um preço para veres a projeção.
+        <PanelHeader icon={Calculator} title="Resultado estimado" wrapTitle level={2} />
+        <div class="estimate">
+          <dl>
+            <div>
+              <dt>Preço de aquisição</dt>
+              <dd>{formatEUR(v.purchasePrice)}</dd>
             </div>
-          {:else}
-            <div class="grid grid-cols-2 gap-4">
+            <div>
+              <dt>Despesas sem IVA</dt>
+              <dd>{formatEUR(expenses)}</dd>
+            </div>
+            {#if projectedMargin}
               <div>
-                <div
-                  class="crm-field-caption mb-1.5"
-                >
-                  Margem
-                </div>
-                <div class="num-value text-[18px]">
-                  {formatEUR(projectedMargin.margin.toFixed(2))}
-                </div>
+                <dt>Margem</dt>
+                <dd>{formatEUR(projectedMargin.margin.toFixed(2))}</dd>
               </div>
               <div>
-                <div
-                  class="crm-field-caption mb-1.5"
-                >
-                  IVA (23/123)
-                </div>
-                <div
-                  class="num-value text-[18px] text-[var(--color-warning)]"
-                >
-                  {formatEUR(projectedMargin.vat.toFixed(2))}
-                </div>
+                <dt>IVA estimado</dt>
+                <dd>{formatEUR(projectedMargin.vat.toFixed(2))}</dd>
               </div>
-            </div>
-            <div class="border-t border-[var(--color-border)] pt-4">
-              <div
-                class="crm-field-caption mb-1.5"
+            {/if}
+          </dl>
+          <div class="result" aria-live="polite">
+            {#if projectedMargin}
+              <span>Lucro projetado</span>
+              <strong class:loss={projectedMargin.profit < 0}
+                >{formatEUR(projectedMargin.profit.toFixed(2))}</strong
               >
-                Lucro projetado
-              </div>
-              <div
-                class="num-value text-[26px] md:text-[36px]"
-                style="color: {projectedMargin.profit < 0
-                  ? 'var(--color-red)'
-                  : 'var(--color-success)'};"
-              >
-                {formatEUR(projectedMargin.profit.toFixed(2))}
-              </div>
-              {#if projectedMargin.profit < 0}
-                <div
-                  class="mt-1 text-xs text-[var(--color-red)]"
-                >
-                  Preço abaixo do custo — vais ter prejuízo.
-                </div>
-              {/if}
-            </div>
-          {/if}
+              {#if projectedMargin.profit < 0}<p class="loss">
+                  O preço fica abaixo do custo estimado.
+                </p>{/if}
+            {:else}
+              Indica o preço de venda para calcular a margem.
+            {/if}
+          </div>
+          <p>Simulação pelo regime da margem (23/123).</p>
         </div>
       </Panel>
     </div>
 
-    <div class="lg:col-span-12 flex items-center justify-end gap-3 pt-2">
+    <div class="draft-buttons">
       <Button variant="ghost" href={crmPath(`/viaturas/${v.id}`)}>Cancelar</Button>
       <Button
         variant="primary"
         type="submit"
         loading={submitting}
-        disabled={submitting || !salePriceInput || !descriptionInput.trim()}
+        disabled={submitting || !(Number(salePriceInput) > 0) || !descriptionInput.trim()}
       >
         Disponibilizar no stock
       </Button>
     </div>
   </form>
 </section>
+
+<style>
+  .finish-draft {
+    max-width: 980px;
+    padding: clamp(10px, 2vw, 30px) 0 64px;
+    margin: 0 auto;
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 20px;
+    align-items: end;
+  }
+  h1 {
+    font: 740 clamp(25px, 4vw, 36px)/1.2 var(--font-display);
+    letter-spacing: -0.03em;
+  }
+  .draft-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-warning);
+    font: 655 13px/1.3 var(--font-sans);
+    margin-bottom: 5px;
+  }
+  .draft-state::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  .saved-price {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+    font: 500 13px/1.5 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .saved-price strong {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-weight: 625;
+  }
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .id {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  header > p,
+  header > a {
+    grid-column: 1/-1;
+    font: 500 14px/1.55 var(--font-sans);
+  }
+  header > p {
+    margin-top: 11px;
+    color: var(--color-text-muted);
+  }
+  header > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    width: fit-content;
+    font-weight: 650;
+    font-size: 13px;
+    color: var(--brand-text);
+  }
+  header > a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  header > a:focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 3px;
+  }
+  .draft-fields {
+    display: grid;
+    min-width: 0;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  }
+  .draft-fields > div {
+    min-width: 0;
+  }
+  .draft-fields :global(.panel-surface) {
+    border: 0;
+    box-shadow: none;
+    border-radius: 22px;
+  }
+  .draft-fields :global(.panel-header) {
+    padding: 18px 20px 0;
+    border: none;
+    min-height: 0;
+  }
+  .draft-fields :global(.panel-heading-title) {
+    font-size: 18px;
+  }
+  .draft-fields :global(.text-xs) {
+    font-size: 13px;
+  }
+  .estimate {
+    padding: 18px 20px;
+    color: var(--color-text-muted);
+    font: 530 14px/1.5 var(--font-sans);
+  }
+  dl {
+    display: grid;
+    gap: 13px;
+  }
+  dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 3px 14px;
+  }
+  dd {
+    margin-left: auto;
+    font: 540 17px/1.35 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+  .result {
+    border-top: 1px solid var(--color-border);
+    padding-top: 16px;
+    margin-top: 18px;
+    display: grid;
+    gap: 6px;
+  }
+  .result strong {
+    font: 600 clamp(22px, 6.6vw, 32px)/1.2 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+  .result .loss {
+    color: var(--color-danger);
+  }
+  .estimate > p {
+    margin: 12px 0 0;
+    font-size: 13px;
+  }
+  .draft-buttons {
+    grid-column: 1/-1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  @media (max-width: 820px) {
+    header,
+    .draft-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .identity {
+      margin-top: 11px;
+    }
+    .draft-fields {
+      gap: 14px;
+    }
+    .finish-draft {
+      max-width: 600px;
+    }
+  }
+  @media (max-width: 370px) {
+    .draft-buttons :global(button) {
+      flex: 1 0 100%;
+      min-height: 48px;
+    }
+    .draft-buttons :global(a) {
+      flex: 1 0 100%;
+    }
+  }
+</style>

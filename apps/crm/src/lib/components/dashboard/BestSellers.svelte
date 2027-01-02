@@ -1,6 +1,6 @@
 <script lang="ts">
   import { crmPath } from '$lib/paths';
-  import { ArrowUpRight } from 'lucide-svelte';
+  import { ArrowRight } from 'lucide-svelte';
   import BrandLogo from '../vehicle/BrandLogo.svelte';
   import { bucketQuery, type Performance } from './performance';
   import { formatEUR } from '$lib/utils/format';
@@ -54,7 +54,7 @@
             {/if}
             <BrandLogo name={item.brand} size={gallery?42:26} />
             <div class="name">
-              <strong>{item.brand}{#if gallery}<span class="model">{item.model}</span>{:else} {item.model}{/if}</strong>
+              <strong>{#if gallery}{item.brand}<span class="model">{item.model}</span>{:else}{item.brand + ' ' + item.model}{/if}</strong>
             </div>
             <div class="number">
               <strong>{item.count}</strong><span
@@ -71,7 +71,7 @@
         {/each}
       </div>
       <a class="link" href={crmPath('/vendas' + report.query)}
-        >Ver vendas do período <ArrowUpRight size={16} /></a
+        >Ver vendas do período <ArrowRight size={16} /></a
       >
     </div>
     <div class="pane" inert={!detail}>
@@ -85,8 +85,8 @@
         {/each}
       </dl>
       <div class="actions">
-        <a class="link" href={crmPath('/vendas' + scope)}>Vendas <ArrowUpRight size={15} /></a>
-        <a class="link" href={crmPath('/financeiro' + scope)}>Despesas <ArrowUpRight size={15} /></a
+        <a class="link" href={crmPath('/vendas' + scope)}>Vendas <ArrowRight size={15} /></a>
+        <a class="link" href={crmPath('/financeiro' + scope)}>Despesas <ArrowRight size={15} /></a
         >
       </div>
     </div>

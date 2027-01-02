@@ -1,3 +1,4 @@
+import { saleToolbarBottom } from './saleToolbar';
 import { tick } from 'svelte';
 import { followDisclosure } from '$lib/photos/reorderMotion';
 
@@ -16,12 +17,9 @@ function feedbackInset(target: HTMLElement) {
   let inset = 0;
   const header = document.querySelector<HTMLElement>('.topbar');
   if (header && getComputedStyle(header).position === 'fixed') inset = header.offsetHeight;
-  const toolbar = document.querySelector<HTMLElement>('.edit-save');
-  if (target.closest('.sale-workflow .sale-fields') && matchMedia('(max-width: 1023px)').matches) {
-    const docs = document.querySelector<HTMLElement>('.sale-documents .document-surface');
-    if (docs && docs.getBoundingClientRect().top <= inset + 16)
-      inset = Math.max(inset, docs.getBoundingClientRect().bottom);
-  }
+  const toolbar = target.closest('.creation-wizard,.vehicle-form.guided')?.querySelector<HTMLElement>('.preparation-bar,.requirement-bar') ??
+    document.querySelector<HTMLElement>('.edit-save');
+  if (target.closest('.sale-workflow .sale-fields')) return saleToolbarBottom(target) + 18;
   if (toolbar && !toolbar.contains(target)) {
     const box = toolbar.getBoundingClientRect();
     if (box.top >= -1 && box.top <= inset + 24) inset = Math.max(inset, box.bottom);

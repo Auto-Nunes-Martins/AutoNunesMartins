@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpRight, ArrowDown } from 'lucide-svelte';
+  import { ArrowRight, ArrowDown } from 'lucide-svelte';
   import { salesChartGeometry } from './salesChartGeometry';
   import { crmPath } from '$lib/paths';
   import { formatEUR, formatInt } from '$lib/utils/format';
@@ -36,7 +36,7 @@
 
 <section class="snapshot" aria-label="Este mês e stock atual" class:nostock={stock === undefined}>
   <a href={salesLink}>
-    <span>Vendas <small>· {elapsed}</small></span>
+    <span>Vendas <small class="elapsed">{elapsed}</small></span>
     <div class="amount">
       <strong>{formatInt(kpis.vendasMes.count)}</strong>
       <div class="mini-sales" aria-hidden="true">
@@ -51,10 +51,10 @@
       >
     </div>
     <small class="context">{previous} · {formatInt(kpis.vendasMes.previousCount)}</small>
-    <ArrowUpRight size={16} aria-hidden="true" />
+    <ArrowRight size={16} aria-hidden="true" />
   </a>
   <a class="revenue" href={salesLink}>
-    <span>Faturação <small>· {elapsed}</small></span>
+    <span>Faturação <small class="elapsed">{elapsed}</small></span>
     <div class="amount" class:long={amount.length > 11}>
       <strong>{amount}</strong>
       {#if trend.points.length > 1}
@@ -94,10 +94,14 @@
       {/if}
     </div>
     <small class="context">{previous} · {chartMoney(Number(kpis.faturacaoMes.previous))}</small>
-    <ArrowUpRight size={16} aria-hidden="true" />
+    <ArrowRight size={16} aria-hidden="true" />
   </a>
-  <button onclick={() => goTo('financas')} aria-controls="financas" title="Ver finanças deste mês">
-    <span>Margem <small>· {elapsed}</small></span>
+  <button
+    onclick={() => goTo('margem')}
+    aria-controls="margem"
+    title="Ver a margem das vendas deste mês"
+  >
+    <span>Margem <small class="elapsed">{elapsed}</small></span>
     <div class="amount margin">
       <strong>{margin === null ? '—' : percentage.format(margin) + '%'}</strong>
     </div>
@@ -209,12 +213,22 @@
   .snapshot > :last-child::after {
     right: 0;
   }
-  .snapshot > :is(:hover, :focus-visible)::after {
+  .snapshot > :focus-visible::after {
     scale: 1;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .snapshot > :hover::after {
+      scale: 1;
+    }
   }
   .snapshot > * > span {
     font: 600 clamp(13px, 1cqi, 15px)/1.4 var(--font-sans);
     color: color-mix(in srgb, var(--color-text) 88%, transparent);
+  }
+  @container snapshot (width>=900px) {
+    .elapsed::before {
+      content: '· ';
+    }
   }
   small {
     font-size: 0.93em;
@@ -277,7 +291,7 @@
     display: none;
   }
   @container snapshot (width < 790px) {
-    .context {
+    .snapshot > :not(:last-child) .context {
       display: none;
     }
   }
@@ -316,6 +330,7 @@
       font-size: 13px;
     }
     .snapshot > * {
+      justify-content: flex-start;
       gap: 4px;
     }
     .amount:not(.long) svg {

@@ -15,6 +15,9 @@ import * as runtime from 'svelte/internal/server';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import * as week from './dashboard/week';
+import * as dayClock from './task/lisbonClock';
+import {scrollCues} from '$lib/interactions/scrollCues';
+import {humanEvent} from '$lib/activity/humanEvent';
 import * as format from '$lib/utils/format';
 import * as taskPresentation from '$lib/components/task/presentation';
 import { linkedRow } from '$lib/lists/linkedRow';
@@ -36,6 +39,9 @@ function fromSource(source: string, file: string): OverviewComponent {
     const specifier = node.moduleSpecifier.text;
     let value: unknown;
     if (specifier === 'svelte/internal/server') value = runtime;
+    else if (specifier === '$lib/activity/humanEvent') value={humanEvent};
+    else if (specifier === '$lib/interactions/scrollCues') value={scrollCues};
+    else if (specifier === '$lib/components/task/lisbonClock') value=dayClock;
     else if (specifier === './week') value = week;
     else if (specifier === 'svelte') value = svelte;
     else if (specifier === 'svelte/motion') value = motion;
@@ -158,7 +164,9 @@ describe('dashboard operational overview', () => {
         expect(html).not.toContain('invalid.example');
         expect(html).not.toContain('color:lime');
       } else {
-        expect(html).toContain('Viatura em destaque na homepage.');
+        expect(html).toContain('Destaques do site');
+        expect(html).toContain('Abrir ficha de Test Car');
+        expect(html).not.toContain('undefined');
       }
       expect(html).toContain('--photo-desktop:24% 62%;--photo-mobile:41% 70%');
       const srcset = html.match(/<img[^>]+srcset="([^"]+)"/)?.[1];
@@ -210,9 +218,10 @@ describe('dashboard operational overview', () => {
       '14/10',
       'Geral',
       '15/10',
-      'Utilizador de teste',
+      'A meu cargo',
     ])
       expect(content).toContain(expected);
+    expect(html).toMatch(/title="[^"]*Utilizador de teste/);
     expect(content).toMatch(/atras/i);
     expect(html).toContain('/tarefas/task-general/editar');
     expect(html).toContain('/tarefas/task-assigned/editar');
@@ -228,13 +237,14 @@ describe('dashboard operational overview', () => {
             id: 'other',
             title: 'Outra pessoa',
             priority: 'URGENT',
-            assignee: { id: 'other-user', name: 'Outra pessoa' },
+            assignee: { id: 'other-user', name: 'Responsável adicional' },
           },
           { ...base, id: 'late', title: 'Prazo ultrapassado', isOverdue: true, assignee: null },
           { ...base, id: 'mine', title: 'Tarefa própria', assignee: { id: 'me', name: 'Eu' } },
         ],
       },
     }).body;
+    expect(text(html)).toContain('Responsável adicional');
     expect(html.indexOf('/tarefas/late/editar')).toBeLessThan(
       html.indexOf('/tarefas/other/editar'),
     );

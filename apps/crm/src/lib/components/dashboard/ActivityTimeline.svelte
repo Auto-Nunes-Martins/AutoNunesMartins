@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { humanEvent } from '$lib/activity/humanEvent';
   import SelectionRail from './SelectionRail.svelte';
-  import { Activity, ArrowDown, ArrowUpRight, ChevronRight } from 'lucide-svelte';
+  import { Activity, ArrowDown, ArrowRight, ChevronRight } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   import { activityHref } from '$lib/activity/activityNavigation';
   import { activityStyle, activityContextText } from '$lib/activity/activityPresentation';
@@ -76,7 +77,7 @@
 <section class="journal" data-design={view} class:quiet={!items.length} aria-label="Atividade recente">
   <header>
     <h2>Atividade recente</h2>
-    <a href={crmPath('/atividade')}>Histórico <ArrowUpRight size={15} aria-hidden="true" /></a>
+    <a href={crmPath('/atividade')}>Histórico <ArrowRight size={15} aria-hidden="true" /></a>
   </header>
 
   {#if items.length}
@@ -154,7 +155,7 @@
                     {/if}
                   </span>
                   <div class="detail">
-                    <strong>{item.message}</strong>
+                    <strong>{humanEvent(item.message)}</strong>
                     {#if context}<p>{context}</p>{/if}
                     <small>{item.actor?.name || 'Sistema'}</small>
                   </div>
@@ -487,12 +488,12 @@
      fixed-width time column, so the message always starts in the same place. */
   [data-design='agenda'] li::after, [data-design='cockpit'] li::after,
   [data-design='galeria'] li::after {display:none;}
-  h3{display:flex;align-items:center;gap:14px;font:italic 480 20px/1.2 var(--editorial);margin:18px 0 6px;}
+  h3{display:flex;align-items:center;gap:14px;font:705 20px/1.2 var(--font-sans);margin:18px 0 6px;}
   h3::after{content:'';flex:1;height:1px;background:var(--color-border-strong);}
   [data-design='agenda'] ol {padding-inline-end:6px;}
   [data-design='agenda'] .entry {border-bottom:1px dotted var(--color-border-strong);padding-block:15px;border-radius:0;}
   [data-design='agenda'] .entry time,[data-design='cockpit'] time{order:-1;min-width:42px;padding-top:1px;}
-  [data-design='agenda'] .entry time {font:500 17px/1.3 var(--editorial);font-variant-numeric:lining-nums;color:var(--color-text);}
+  [data-design='agenda'] .entry time {font:600 16px/1.3 var(--font-numeric);font-variant-numeric:lining-nums;color:var(--color-text);}
   [data-design='agenda'] .entry .mark {display:none;}
   [data-design='agenda'] strong {font-weight:550;font-size:14px;}
   [data-design='cockpit'] .entry{border-bottom:1px solid var(--color-border);padding:10px 4px;gap:10px;min-height:59px;}
@@ -517,7 +518,7 @@
   [data-design='panorama'] .entry{padding-left:2px;gap:14px;min-height:78px;}
   [data-design='panorama'] li::after{left:17px;top:44px;}
   [data-design='panorama'] a.entry:is(:hover,:focus-visible) .mark {box-shadow:0 0 0 1px var(--color-red-soft);}
-  [data-design='panorama'] time{font:600 14px/1.35 'Barlow Condensed',var(--font-sans);text-transform:uppercase;letter-spacing:.045em;}
+  [data-design='panorama'] time{font:600 14px/1.35 var(--font-numeric);}
   [data-design='pulso'] .filters.frequencies{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:0;gap:6px;margin-block:8px 0;}
   .filters.frequencies > button {height:auto;min-height:63px;position:relative;display:grid;justify-items:start;gap:3px;white-space:nowrap;background:var(--color-bg-2);border-radius:5px;padding:8px clamp(4px,2cqi,14px) 9px;overflow:hidden;font-size:clamp(11px,3cqi,13px);}
   .frequencies > button:is(:hover,[aria-pressed='true']){background:var(--color-bg-3);}

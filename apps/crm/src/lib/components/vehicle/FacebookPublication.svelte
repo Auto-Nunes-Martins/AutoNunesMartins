@@ -350,7 +350,7 @@
 
 <section id="publicacao-facebook" class="destinations" aria-labelledby={controlsId + '-title'}>
   <header class="heading" class:has-summary={!historyOnly} class:compact-summary={channelSummaries}>
-    <h3 id={controlsId + '-title'}><Send size={18} aria-hidden="true" /><span class="heading-divider" aria-hidden="true"></span>
+    <h3 id={controlsId + '-title'} tabindex="-1"><Send size={18} aria-hidden="true" /><span class="heading-divider" aria-hidden="true"></span>
       {historyOnly || socialOnly ? 'Facebook' : 'Destinos de publicação'}
     </h3>
     {#if !historyOnly && allowSocial && !socialOnly}
@@ -872,7 +872,15 @@
     min-width: 0;
     min-height: calc(var(--summary-icon-height) + 2 * var(--summary-block-padding) + 2px);
   }
+  .compact-summary .destination-summary-slot:not(:has(.destination-group)) { display: none; }
+  /* Reservar a linha no passo de preparação evita deslocar o seletor sob o dedo. */
+  .heading:not(.compact-summary) .destination-summary-slot:not(:has(.destination-group))::after {
+    content: 'Sem destinos selecionados';
+    font: 550 13px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+  }
   .heading.compact-summary { padding-bottom: 8px; }
+  .heading h3:focus-visible { outline: 2px solid var(--color-red); outline-offset: 4px; border-radius: 6px; }
   @container publication (max-width: 620px) {
     .heading.has-summary:not(.compact-summary) { grid-template-columns: minmax(0, 1fr); }
   }

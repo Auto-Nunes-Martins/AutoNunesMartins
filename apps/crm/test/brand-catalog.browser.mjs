@@ -49,7 +49,7 @@ before(async () => {
   await write('review.css', "@import '../../src/app.css';\n@source '../../src';");
   await write(
     'client.js',
-    `import './review.css';import {installSimpleSelects} from '$lib/forms/simpleSelect';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});installSimpleSelects();window.reviewReady=true;`,
+    `import './review.css';import '../../test/fixtures/brand.ts';import {installSimpleSelects} from '$lib/forms/simpleSelect';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});installSimpleSelects();window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -227,7 +227,7 @@ for (const width of [390,1366]) test('catalogue selection, keyboard and retained
  await page.getByRole('button',{name:'Guardar teste',exact:true}).click(); await page.waitForFunction(()=>document.querySelector('#payload').textContent.includes('Citroën'));
  assert.equal(JSON.parse(await page.locator('#payload').textContent()).brand,'Citroën');
  await combo.click();await combo.fill('Brand invented');assert.equal(await page.locator('input[type=hidden][name=brand]').inputValue(),'');
- assert.ok((await page.locator('.brand-list').textContent()).includes('Nenhuma marca encontrada'));assert.equal(await combo.evaluate(el=>el.validity.valid),false);
+ assert.ok((await page.locator('.brand-list').textContent()).includes('Sem resultados. Escolhe uma marca registada.'));assert.equal(await combo.evaluate(el=>el.validity.valid),false);
  await combo.fill('SKODA'); await page.getByRole('option',{name:'Škoda',exact:true}).click();assert.equal(await combo.inputValue(),'Škoda');
  await combo.click();await combo.fill('RENAULT');await page.getByRole('option',{name:'Renault',exact:true}).click();
  await combo.click();await combo.fill('vol');

@@ -1,5 +1,6 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
-import { customersApi, type CustomerListParams } from '$lib/server/customers';
+import { customersFilters } from '$lib/lists/listFilters';
+import { customersApi } from '$lib/server/customers';
 import { buildCsv, buildPdfTable } from '$lib/server/exports';
 
 function fmtDate(s: string | null): string {
@@ -11,11 +12,7 @@ export const GET: RequestHandler = async (event) => {
   const sp = event.url.searchParams;
   const format = sp.get('format') === 'pdf' ? 'pdf' : 'csv';
 
-  const params: CustomerListParams = {
-    q: sp.get('q') ?? undefined,
-    sortBy: (sp.get('sortBy') as CustomerListParams['sortBy']) ?? 'createdAt',
-    sortDir: sp.get('sortDir') === 'asc' ? 'asc' : 'desc',
-  };
+  const params = customersFilters(event.url);
 
   let items: Awaited<ReturnType<typeof customersApi.list>>['items'] = [];
   let page = 1;
@@ -27,7 +24,7 @@ export const GET: RequestHandler = async (event) => {
     if (page > 100) break;
   }
 
-  const headers = ['Nome', 'NIF', 'Telefone', 'Email', 'Morada', 'Compras', 'Último contacto'];
+  const headers = ['Nome', 'NIF', 'Telefone', 'Email', 'Morada', 'Compras', 'Contacto ou compra'];
   const rows = items.map((c) => [
     c.name,
     c.nif,

@@ -13,7 +13,9 @@
   } from 'lucide-svelte';
   import { enhance } from '$lib/auth/enhance';
   import StaffAvatar from '$lib/components/common/StaffAvatar.svelte';
-  import ListTitle from '$lib/components/common/ListTitle.svelte';
+  import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
+  import { brand } from '$lib/brand/config';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
   import '$lib/styles/administration.css';
   import { crmPath } from '$lib/paths';
   import type { PageProps } from './$types';
@@ -62,23 +64,30 @@
   }
 </script>
 
-<svelte:head><title>Equipa e acessos · Auto Nunes Martins</title></svelte:head>
-<div class="admin-page people">
+<svelte:head><title>Equipa e acessos · {brand.name}</title></svelte:head>
+<div class="admin-page people crm-entry">
   <header>
-    <div class="page-title"><ListTitle title="Equipa e acessos" /></div>
+    <div class="page-title"><CollectionTitle title="Equipa" /></div>
     <div class="summary">
       <span>{active.length} {active.length === 1 ? 'membro ativo' : 'membros ativos'}</span>
       <span>{admins} {admins === 1 ? 'administrador' : 'administradores'}</span>
     </div>
     <div class="tools">
-      <a class="config" aria-label="Configurar permissões" href={crmPath('/equipa/permissoes')}
-        ><KeyRound size={16} />
-        <span><span class="config-verb">Configurar{' '}</span>permissões</span></a
+      <a class="config" aria-label="Configurar permissões" href={crmPath('/equipa/permissoes')}>
+        <KeyRound size={17} aria-hidden="true" />
+        <span><span class="config-verb">Configurar&nbsp;</span>permissões</span>
+      </a>
+      <a
+        class="invite"
+        class:local={!!data.accountNotice}
+        aria-label={data.accountNotice ? 'Convites e contas de demonstração' : 'Adicionar pessoa'}
+        href={crmPath('/equipa/adicionar')}
       >
-      <a class="invite" aria-label="Adicionar pessoa" href={crmPath('/equipa/adicionar')}
-        ><UserPlus size={17} />
-        <span>Adicionar<span class="person-noun">{' '}pessoa</span></span></a
-      >
+        <UserPlus size={18} aria-hidden="true" />
+        {#if data.accountNotice}Convites{:else}<span
+            >Adicionar<span class="person-noun">&nbsp;pessoa</span></span
+          >{/if}
+      </a>
     </div>
   </header>
   <section class="directory" aria-label="Diretório de pessoas">
@@ -89,7 +98,7 @@
           bind:this={search}
           type="search"
           aria-label="Pesquisar na equipa"
-          placeholder="Pesquisar"
+          placeholder="Nome ou email"
           bind:value={query}
         />
         {#if query}<button
@@ -102,8 +111,8 @@
           >{/if}
       </div>
       <div
-        class="switch"
-        class:archive={view === 'Desativados'}
+        class="switch crm-switch crm-mode"
+        use:selectionTrack
         aria-label="Estado do perfil"
         role="group"
       >
@@ -164,10 +173,12 @@
     >
     {#if filtered.length}
       <div class="head grid-row" aria-hidden="true">
-        <span>Nome e email · Últimos 30 dias</span><span>Perfil</span><span class="since"
-          >No CRM desde</span
+        <span>Nome e email</span><span>Perfil</span><span class="since">No CRM desde</span>
+        <span class="stats"
+          ><strong>Últimos 30 dias</strong><span>Vendas<br />registadas</span><span
+            >Viaturas<br />adicionadas</span
+          ><span>Tarefas<br />concluídas</span></span
         >
-        <span class="stats"><span>Vendas</span><span>Viaturas</span><span>Tarefas</span></span>
       </div>
       <div class="roster">
         {#each filtered as person (person.id)}
@@ -322,7 +333,7 @@
                     <p class="joined">No CRM desde {date.format(new Date(person.createdAt))}</p>
                   </section>
                 </div>
-                {#if editable && person.role === 'MANAGER'}
+                {#if editable && person.role === 'MANAGER' && !data.accountNotice}
                   <div class="remove">
                     <button
                       class="remove-toggle"
@@ -373,7 +384,6 @@
           </article>
         {/each}
       </div>
-      <p class="note">Os números referem-se aos últimos 30 dias.</p>
     {:else}
       <div class="empty" transition:fade={{ duration: prefersReducedMotion.current ? 0 : 100 }}>
         {query
@@ -415,8 +425,7 @@
   header {
     gap: 20px;
     flex-wrap: wrap;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--color-border);
+    padding-bottom: 0;
   }
   .summary {
     gap: 10px;
@@ -457,10 +466,11 @@
   .invite,
   .save,
   .danger {
-    background: var(--color-red);
-    color: white;
+    background: var(--action);
+    color: var(--action-ink);
     padding: 8px 17px;
-    border-radius: var(--radius-btn);
+    border-radius: 28px;
+    font-weight: 650;
   }
   .save:disabled,
   .danger:disabled {
@@ -479,7 +489,7 @@
     text-underline-offset: 4px;
   }
   .bar {
-    margin: 20px 0 16px;
+    margin: 18px 0 12px;
     gap: 14px;
   }
   .compare {
@@ -505,7 +515,8 @@
   .search-field {
     position: relative;
     border: 1px solid var(--color-border);
-    border-radius: var(--crm-field-radius);
+    border-radius: 24px;
+    --color-control: var(--color-bg-1);
     min-width: 0;
     flex: 1;
     color: var(--color-text-muted);
@@ -518,7 +529,7 @@
   .search-field button {
     position: absolute;
     right: 2px;
-    width: 42px;
+    width: 44px;
   }
   .search-field input {
     width: 100%;
@@ -530,36 +541,11 @@
     display: none;
   }
   .switch {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    position: relative;
-    isolation: isolate;
-    border-radius: var(--radius-btn);
-    background: var(--color-bg-1);
-    box-shadow: inset 0 0 0 1px var(--color-border);
-  }
-  .switch::before {
-    content: '';
-    position: absolute;
-    inset: 3px auto 3px 3px;
-    width: calc(50% - 3px);
-    border: 1px solid var(--color-border);
-    border-radius: calc(var(--radius-btn) - 2px);
-    background: var(--color-bg-3);
-    z-index: -1;
-    transition: transform 0.2s var(--ease-brand);
-  }
-  .archive::before {
-    transform: translateX(100%);
+    flex-shrink: 0;
   }
   .switch button {
-    padding-inline: 14px;
-    font-size: 13px;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-btn);
-  }
-  .switch button[aria-pressed='true'] {
-    color: var(--color-text);
+    padding-inline: 13px;
+    font-size: 14px;
   }
   .switch span {
     font-variant-numeric: tabular-nums;
@@ -593,18 +579,32 @@
   .grid-row {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(0, 1fr) 16% 20% minmax(240px, 25%) 20px;
+    grid-template-columns: minmax(0, 1fr) 16% 18% minmax(282px, 27%) 20px;
     gap: 14px;
     padding: 0 var(--pad);
   }
   .head,
-  .note,
   .joined {
     color: var(--color-text-muted);
     font-size: 13px;
   }
   .head {
-    height: 42px;
+    min-height: 76px;
+    align-items: end;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .head .stats strong {
+    grid-column: 1/-1;
+    color: var(--color-text);
+    font-weight: 620;
+    letter-spacing: 0;
+    padding-bottom: 5px;
+    margin-bottom: 5px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .head .stats {
+    font-size: 12px;
   }
   .stats {
     display: grid;
@@ -612,12 +612,9 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  .roster {
+  .roster article.open {
     background: var(--color-bg-1);
-    border-radius: var(--radius-card);
-  }
-  article + article {
-    border-top: 1px solid var(--color-border);
+    border-radius: 20px;
   }
   .person {
     min-height: 77px;
@@ -677,11 +674,6 @@
   }
   .role :global(svg) {
     color: var(--color-text-muted);
-  }
-  .note {
-    margin-top: 13px;
-    padding-right: 20px;
-    text-align: right;
   }
   .inside {
     padding: 20px var(--pad);
@@ -790,7 +782,7 @@
     .invite:hover,
     .save:enabled:hover,
     .danger:enabled:hover {
-      background: var(--color-red-deep);
+      background: var(--action-hover);
     }
     .config:hover > span,
     .compare:hover span,
@@ -799,7 +791,7 @@
       text-decoration: underline;
     }
     .remove-toggle:hover {
-      color: var(--color-red-soft);
+      color: var(--color-danger);
     }
     .search-field input:hover,
     form select:hover {
@@ -811,7 +803,7 @@
       display: none;
     }
     .grid-row {
-      grid-template-columns: minmax(0, 1fr) 160px minmax(220px, 30%) 20px;
+      grid-template-columns: minmax(0, 1fr) 142px minmax(276px, 33%) 20px;
     }
     .since {
       display: none;
@@ -836,7 +828,6 @@
       width: min(100%, 300px);
     }
     .stats,
-    .note,
     .head {
       display: none;
     }
@@ -880,21 +871,33 @@
       margin-top: 14px;
       margin-bottom: 0;
     }
-    .tools,
+    .tools {
+      display: flex;
+      gap: 12px;
+      flex-wrap: nowrap;
+    }
     .switch {
       width: 100%;
-    }
-    .tools {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px;
+    }
+    .switch button {
+      font-size: 13px;
+      padding-inline: 5px;
+    }
+    .config-verb,
+    .person-noun {
+      display: none;
+    }
+    .config > span::first-letter {
+      text-transform: uppercase;
     }
     .tools a {
       font-size: 13px;
       gap: 5px;
     }
     .invite {
-      padding-inline: 6px;
+      padding-inline: 11px;
     }
     .config :global(svg) {
       display: none;
@@ -965,11 +968,11 @@
     .config-verb {
       display: none;
     }
-    .config > span::first-letter {
-      text-transform: uppercase;
+    .tools {
+      gap: 9px;
     }
-    .tools .config :global(svg) {
-      display: block;
+    .tools a {
+      font-size: 12px;
     }
     .access form {
       grid-template-columns: 1fr;
@@ -981,7 +984,6 @@
   @media (prefers-reduced-motion: reduce) {
     button,
     a,
-    .switch::before,
     .compare :global(svg),
     .person :global(.chevron) {
       transition: none;
@@ -992,7 +994,7 @@
     align-items: center;
     margin-right: 15px;
     min-height: 44px;
-    color: var(--color-red);
+    color: var(--brand-text);
     font: 590 14px var(--font-sans);
   }
   .work-link:hover {
@@ -1016,6 +1018,58 @@
     }
     .person .role {
       font-weight: 550;
+    }
+  }
+  .invite.local {
+    background: var(--color-bg-1);
+    color: var(--color-text);
+  }
+  .invite.local:is(:hover, :global([data-crm-press])) {
+    background: var(--color-bg-3);
+  }
+  .invite:not(.local):global([data-crm-press]),
+  .save:enabled:global([data-crm-press]) {
+    background: var(--action-pressed);
+  }
+  .danger:enabled {
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 9%, var(--color-bg-1));
+  }
+  .danger:enabled:is(:hover, :global([data-crm-press])) {
+    background: color-mix(in srgb, var(--color-danger) 14%, var(--color-bg-1));
+  }
+  .permissions {
+    background: var(--color-bg-1);
+    border-radius: 20px;
+    padding: 8px 12px 12px;
+  }
+  .permissions th,
+  .permissions td {
+    overflow-wrap: anywhere;
+  }
+  .permissions tr:last-child > * {
+    border-bottom: 0;
+  }
+  @container team (max-width:540px) {
+    .permissions {
+      padding: 4px 8px 8px;
+    }
+    .compare {
+      justify-self: start;
+    }
+    .bar {
+      row-gap: 6px;
+      margin-top: 12px;
+    }
+    .person,
+    .person .email {
+      overflow-wrap: anywhere;
+    }
+    article.open {
+      margin-inline: -8px;
+    }
+    article.open .person {
+      padding-inline: 8px;
     }
   }
 </style>

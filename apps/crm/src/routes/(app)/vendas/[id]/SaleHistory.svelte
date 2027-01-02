@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { humanEvent } from '$lib/activity/humanEvent';
   import { invalidateAll } from '$app/navigation';
-  import { ArrowUpRight, RefreshCw, Search, X } from 'lucide-svelte';
+  import { ArrowRight, RefreshCw, Search, X } from 'lucide-svelte';
   import StaffSignature from '$lib/components/common/StaffSignature.svelte';
   import ErrorRecovery from '$lib/components/common/ErrorRecovery.svelte';
   import Skeleton from '$lib/components/common/Skeleton.svelte';
@@ -216,9 +217,9 @@
                   <div class="message">
                     {#if target}
                       <a href={crmPath('/viaturas/' + target)}
-                        >{@render eventText(item.message || style.label)}
+                        >{@render eventText(humanEvent(item.message || style.label))}
                         {received?.licensePlate ?? received?.vin ?? ''}
-                        <ArrowUpRight size={14} aria-hidden="true" /></a
+                        <ArrowRight size={14} aria-hidden="true" /></a
                       >
                     {:else}
                       {@render eventText(

@@ -570,7 +570,7 @@
                   </span>
                 {:else if isPrimary}
                   <span
-                    class="absolute top-0.5 left-0.5 px-1 py-0.5 bg-[var(--color-red)] text-white font-mono text-[8px] uppercase tracking-[0.15em]"
+                    class="absolute top-0.5 left-0.5 px-1 py-0.5 bg-[var(--action)] text-[color:var(--action-ink)] font-mono text-[8px] uppercase tracking-[0.15em]"
                     style="border-radius: 2px;"
                   >
                     Foto principal
@@ -583,7 +583,7 @@
                         disabled={disabled || busy}
                         onclick={() => setPrimary(p.path)}
                         title="Definir como principal"
-                        class="bg-black/60 hover:bg-[var(--color-red)] text-white p-1"
+                        class="bg-black/60 hover:bg-[var(--action)] text-white hover:text-[color:var(--action-ink)] p-1"
                         style="border-radius: 2px;"
                       >
                         <Star class="h-3 w-3" />
@@ -594,7 +594,7 @@
                       disabled={disabled || busy}
                       onclick={() => deletePhoto(p.path)}
                       title="Eliminar"
-                      class="bg-black/60 hover:bg-[var(--color-red)] text-white p-1"
+                      class="bg-black/60 hover:bg-[var(--action)] text-white hover:text-[color:var(--action-ink)] p-1"
                       style="border-radius: 2px;"
                     >
                       <Trash2 class="h-3 w-3" />

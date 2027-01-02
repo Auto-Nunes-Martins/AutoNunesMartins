@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { useMedia } from '$lib/media/presentation';
+  const { portrait } = useMedia();
   let {
     name,
     imageUrl = null,
@@ -9,6 +11,7 @@
     size?: number;
   } = $props();
 
+  const photo = $derived(portrait(name, imageUrl));
   let failedSource = $state<string>();
   const initials = $derived(
     name
@@ -21,13 +24,13 @@
 </script>
 
 <span class="avatar" style:--avatar-size={size + 'px'} aria-hidden="true">
-  {#if imageUrl && imageUrl !== failedSource}
+  {#if photo && photo !== failedSource}
     <img
-      src={imageUrl}
+      src={photo}
       alt=""
       referrerpolicy="no-referrer"
       loading="lazy"
-      onerror={() => (failedSource = imageUrl ?? undefined)}
+      onerror={() => (failedSource = photo ?? undefined)}
     />
   {:else}
     <span class="initials">{initials}</span>
@@ -41,7 +44,7 @@
     flex: none;
     width: var(--avatar-size);
     height: var(--avatar-size);
-    border: 1px solid var(--color-border-strong);
+    border: 0;
     border-radius: 50%;
     overflow: hidden;
     background: var(--color-bg-3);

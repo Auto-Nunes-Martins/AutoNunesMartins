@@ -211,7 +211,7 @@
       {#if recovered}<aside class="recovered-draft status-surface" data-tone="warning" aria-label="Dados locais recuperados"
           aria-describedby={creationAttempted || creationConflict ? recoveryHintId : undefined}>
           <div>
-            <p><strong>Recuperámos o seu preenchimento</strong></p>
+            <p><strong>Dados recuperados</strong></p>
             <p>Estes dados estavam guardados neste dispositivo.</p>
             {#if creationAttempted || creationConflict}<p id={recoveryHintId}>Verifique o pedido de criação abaixo antes de descartar estes dados.</p>{/if}
           </div>
@@ -244,7 +244,7 @@
   <p class="draft-status" role="status">{ready ? status : 'A recuperar rascunho…'}</p>
 </div>
 <ConfirmDialog
-  bind:open={confirmCancel}
+  protectEdits bind:open={confirmCancel}
   title={cancelIntent === 'reset' ? 'Descartar os dados recuperados?' : 'Cancelar criação?'}
   message={cancelIntent === 'reset'
     ? resetHasNewEdits

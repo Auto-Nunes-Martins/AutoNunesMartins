@@ -1,3 +1,4 @@
+import { deliveryDateError } from '@anm/types/sale';
 import { crmPath } from '$lib/paths';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
@@ -255,6 +256,8 @@ export const actions: Actions = {
     if (!parsed.success) {
       return fail(400, { error: parsed.error.issues[0]?.message ?? 'Dados inválidos' });
     }
+    const issue=deliveryDateError(parsed.data.deliveryStatus,parsed.data.deliveryDate);
+    if(issue) return fail(400,{error:issue});
     try {
       await salesApi.updateDelivery(event, event.params.id, {
         deliveryStatus: parsed.data.deliveryStatus,

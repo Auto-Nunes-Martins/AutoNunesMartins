@@ -35,12 +35,10 @@
   }: Props = $props();
 
   const variantClass = {
-    primary:
-      'bg-[var(--color-red)] hover:bg-[var(--color-red-soft)] text-white font-sans font-semibold',
+    primary: 'font-sans font-semibold',
     outline:
       'border border-[var(--color-border)] hover:border-[var(--color-border-strong)] text-[var(--color-text)] font-sans font-medium',
-    ghost:
-      'text-[var(--color-text-muted)] hover:text-[var(--color-text)] font-sans font-medium',
+    ghost: 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] font-sans font-medium',
     danger:
       'bg-transparent border border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)] text-[var(--color-danger)] hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,transparent)] font-sans font-semibold',
   };
@@ -59,6 +57,7 @@
   <a
     {href}
     data-primary={variant === 'primary' ? '' : undefined}
+    data-destructive={variant === 'danger' ? '' : undefined}
     data-sveltekit-reload={reload || undefined}
     aria-disabled={disabled || loading ? 'true' : undefined}
     tabindex={disabled || loading ? -1 : undefined}
@@ -68,13 +67,14 @@
     }}
     class="crm-action {baseClass} {variantClass[variant]} {sizeClass[size]} {className}"
     class:crm-secondary={variant === 'outline' && neutralFeedback}
-    style="border-radius: var(--radius-btn);"
+    style="border-radius: var(--action-radius, 32px);"
   >
     {@render children?.()}
   </a>
 {:else}
   <button
     data-primary={variant === 'primary' ? '' : undefined}
+    data-destructive={variant === 'danger' ? '' : undefined}
     aria-haspopup={hasPopup}
     {type}
     {form}
@@ -83,7 +83,7 @@
     onclick={(e) => onclick?.(e)}
     class="crm-action {baseClass} {variantClass[variant]} {sizeClass[size]} {className}"
     class:crm-secondary={variant === 'outline' && neutralFeedback}
-    style="border-radius: var(--radius-btn);"
+    style="border-radius: var(--action-radius, 32px);"
   >
     {#if loading}
       <span
@@ -97,14 +97,52 @@
 <style>
   .crm-action {
     white-space: nowrap;
-    transition-property: color, background-color, border-color, outline-color, fill, stroke, box-shadow;
+    font-weight: 645;
+    letter-spacing: 0;
+    transition-property:
+      color, background-color, border-color, outline-color, fill, stroke, box-shadow;
+  }
+  @media (pointer: coarse) {
+    .crm-action {
+      min-height: 44px;
+    }
   }
   a[aria-disabled='true'] {
     opacity: 0.4;
     cursor: not-allowed;
   }
+  .crm-action[data-primary] {
+    background-color: var(--action);
+    color: var(--action-ink);
+  }
+  @media (hover: hover) {
+    .crm-action[data-primary]:not(:disabled, [aria-disabled='true']):hover {
+      background-color: var(--action-hover);
+    }
+  }
+  .crm-action[data-primary]:global([data-crm-press]):not(:disabled, [aria-disabled='true']) {
+    background-color: var(--action-pressed);
+  }
+  .crm-action[data-primary]:is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+    background-color: var(--color-bg-3);
+    color: var(--color-text-muted);
+    opacity: 1;
+    cursor: not-allowed;
+  }
+  .crm-action[data-destructive] {
+    --press-tint: transparent;
+  }
+  .crm-action[data-destructive]:global([data-crm-press]):not(:disabled, [aria-disabled='true']) {
+    border-color: currentColor;
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+  }
+  .crm-action[aria-busy='true'] {
+    opacity: 1;
+    cursor: progress;
+  }
   .crm-action:focus-visible {
-    outline: 2px solid var(--color-red);
+    outline: 2px solid var(--brand-focus);
     outline-offset: 3px;
   }
   @media (max-width: 767px) {

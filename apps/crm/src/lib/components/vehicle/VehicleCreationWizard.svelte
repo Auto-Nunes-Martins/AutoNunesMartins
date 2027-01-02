@@ -27,7 +27,13 @@
   } from '$lib/forms/vehicleEditErrors';
   import type { VehicleDetailResponse } from '$lib/server/vehicles';
   import type { SignedVariantPhoto } from '$lib/photos/vehicleImage';
-  import { listingDetailsFromForm, publicDraftFromForm, resolveFacebookSelection, stagedPhotoFeedback, type EditPhoto } from './vehicleEditDraft';
+  import {
+    listingDetailsFromForm,
+    publicDraftFromForm,
+    resolveFacebookSelection,
+    stagedPhotoFeedback,
+    type EditPhoto,
+  } from './vehicleEditDraft';
   import {
     creationDetailsIssues,
     creationStatus,
@@ -41,7 +47,9 @@
   import VehicleForm from './VehicleForm.svelte';
   import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
   import Button from '$lib/components/common/Button.svelte';
-  import { ArrowLeft, Trash2 } from 'lucide-svelte';
+  import { ArrowDown, Trash2 } from 'lucide-svelte';
+  import { formatEUR } from '$lib/utils/format';
+  import VehiclePlate from './VehiclePlate.svelte';
   import {
     isNewCreation,
     forgetCreation,
@@ -61,6 +69,7 @@
     draftOwner: string | null;
   } = $props();
   let websitePublished = $state(untrack(() => vehicle.webPublished));
+  let identityPlate = $state(untrack(() => vehicle.licensePlate ?? ''));
   const completionAction = $derived(websitePublished ? 'publish' : 'crm');
   let facebookEnabled = $state(false);
   let facebookSelection = $state<FacebookSelection | null>(null);
@@ -160,6 +169,7 @@
     const internal = new FormData(current.internal);
     const details = vehicleDetailsFromForm(internal);
     listingDetails = listingDetailsFromForm(internal);
+    identityPlate = details.licensePlate ?? '';
     const publication = publicDraftFromForm(new FormData(current.publication));
     if (action !== 'draft') publication.published = action === 'publish';
     const principal = root.querySelector<HTMLElement>('.photo-card.is-cover')?.dataset.photoPath;
@@ -250,7 +260,9 @@
             if (localFile) urls.push(url);
             return { ...signed, ...photo, url };
           });
-          draftState = newCreation ? 'Dados recuperados neste dispositivo' : 'Rascunho recuperado neste dispositivo';
+          draftState = newCreation
+            ? 'Dados recuperados neste dispositivo'
+            : 'Rascunho recuperado neste dispositivo';
         } else if (saved) {
           message =
             'A ficha foi alterada desde o rascunho anterior. Mantivemos a versão atual do CRM.';
@@ -276,7 +288,9 @@
           draftTone = value;
           draftState =
             value === 'saved'
-              ? newCreation ? 'Dados guardados neste dispositivo' : 'Rascunho guardado neste dispositivo'
+              ? newCreation
+                ? 'Dados guardados neste dispositivo'
+                : 'Rascunho guardado neste dispositivo'
               : value === 'saving'
                 ? 'A guardar neste dispositivo…'
                 : 'Não foi possível guardar neste dispositivo';
@@ -351,6 +365,16 @@
       cancelling = false;
     }
   }
+  function chooseChannels(event: MouseEvent) {
+    const target =
+      root.querySelector<HTMLElement>('#publicacao-facebook h3') ??
+      root.querySelector<HTMLElement>('#web-publication-title');
+    if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const destinations = target.closest('section')?.querySelector<HTMLElement>('.channels');
+    void revealFeedback(target, destinations ?? target);
+  }
+
   async function changeStep(next: number) {
     if (saving || cancelling || discarded || needsReload) return;
     if (next === step) return;
@@ -469,7 +493,8 @@
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.path)
           throw Error(
-            result.error ?? 'Não foi possível enviar esta fotografia para o CRM. O rascunho foi mantido.',
+            result.error ??
+              'Não foi possível enviar esta fotografia para o CRM. O rascunho foi mantido.',
           );
         photo.uploadedPath = result.path;
         await autosave?.flush();
@@ -554,7 +579,9 @@
         year: draft.details.year,
         detail:
           action === 'publish'
-            ? onlineUrl ? 'O anúncio já está disponível no website.' : 'A publicação no website ficou por confirmar.'
+            ? onlineUrl
+              ? 'O anúncio já está disponível no website.'
+              : 'A publicação no website ficou por confirmar.'
             : 'Entrada confirmada. Ainda não publicada no website.',
         photo: photoDraft.find((photo) => photo.path === draft.paths[0]),
         onlineUrl,
@@ -589,23 +616,69 @@
   }
 </script>
 
-<section bind:this={root} class="creation-wizard" aria-busy={!ready} inert={!ready} oninput={changed} onchange={changed}>
+<section
+  bind:this={root}
+  class="creation-wizard"
+  aria-busy={!ready}
+  inert={!ready}
+  oninput={changed}
+  onchange={changed}
+>
   {#key ready}
-    <nav class="wizard-steps" aria-label="Etapas da criação de viatura">
-      <button
-        type="button"
-        aria-current={step === 1 ? 'step' : undefined}
-        disabled={saving || cancelling || discarded || needsReload}
-        onclick={() => void changeStep(1)}><span>1</span><strong>Dados da viatura</strong></button
-      >
-      <button
-        type="button"
-        aria-current={step === 2 ? 'step' : undefined}
-        disabled={saving || cancelling || discarded || needsReload}
-        onclick={() => void changeStep(2)}
-        ><span>2</span><strong>Preparar a ficha</strong></button
-      >
-    </nav>
+    <header class="draft-identification">
+      <div>
+        <p><span>Rascunho</span><span>Passo {step} de 2</span></p>
+        <h1>{listingDetails?.brand || baseline.brand} {listingDetails?.model || baseline.model}</h1>
+      </div>
+      <div class="ready-facts">
+        {#if identityPlate}<VehiclePlate plate={identityPlate} />{/if}
+        {#if listingDetails?.year}<span>{listingDetails.year}</span>{/if}
+        {#if listingDetails?.salePrice && Number(listingDetails.salePrice) > 0}
+          <strong>{formatEUR(listingDetails.salePrice)}</strong>
+        {:else}
+          <span>Preço por definir</span>
+        {/if}
+      </div>
+    </header>
+    <div class="preparation-bar">
+      <nav class="wizard-steps" aria-label="Etapas da criação de viatura" style:--stage={step - 1}>
+        <button
+          type="button"
+          aria-current={step === 1 ? 'step' : undefined}
+          title="Dados da viatura"
+          disabled={saving || cancelling || discarded || needsReload}
+          onclick={() => void changeStep(1)}
+        >
+          <span>1</span>Dados
+        </button>
+        <button
+          type="button"
+          aria-current={step === 2 ? 'step' : undefined}
+          title="Preparar a ficha"
+          disabled={saving || cancelling || discarded || needsReload}
+          onclick={() => void changeStep(2)}
+        >
+          <span>2</span>Preparar
+        </button>
+      </nav>
+      {#if step === 1}
+        <Button
+          disabled={saving || cancelling || discarded || needsReload}
+          onclick={() => void changeStep(2)}>Continuar</Button
+        >
+      {:else}
+        <Button
+          disabled={saving ||
+            cancelling ||
+            discarded ||
+            needsReload ||
+            completionIssues.length > 0 ||
+            (facebookEnabled && !facebookSelection)}
+          onclick={() => void save()}
+          >{websitePublished || facebookEnabled ? 'Concluir e publicar' : 'Concluir'}</Button
+        >
+      {/if}
+    </div>
     {#if saving}<VehicleSaveProgress
         phase={savePhase}
         completed={preparedPhotos}
@@ -614,30 +687,62 @@
         verifyAfterSave={completionAction === 'publish'}
         label={progress || 'A verificar o rascunho…'}
       />{/if}
-    {#if issues.length}<div class="creation-errors crm-form-error-summary crm-validation-summary status-surface" data-tone="danger" role="region" aria-labelledby={issuesHeadingId} aria-describedby={`${issuesHeadingId}-hint`} tabindex="-1">
+    {#if issues.length}<div
+        class="creation-errors crm-form-error-summary crm-validation-summary status-surface"
+        data-tone="danger"
+        role="region"
+        aria-labelledby={issuesHeadingId}
+        aria-describedby={`${issuesHeadingId}-hint`}
+        tabindex="-1"
+      >
         <strong id={issuesHeadingId}>{validationSummaryTitle(issues.length)}</strong>
         <p id={`${issuesHeadingId}-hint`}>Os dados e as fotografias foram mantidos.</p>
         <ul class="crm-validation-items">
           {#each issues as issue}
             {@const summary = editIssueSummary(issue)}
-            <li><button type="button" onclick={() => void visitIssue(issue)}>
-              <span>{summary.label}<span class="crm-validation-detail">{summary.detail}</span></span>
-            </button></li>
+            <li>
+              <button type="button" onclick={() => void visitIssue(issue)}>
+                <span
+                  >{summary.label}<span class="crm-validation-detail">{summary.detail}</span></span
+                >
+              </button>
+            </li>
           {/each}
         </ul>
       </div>{/if}
     <header class="creation-step-header">
       <div>
-        <h2 id={stepHeadingId} tabindex="-1">{step === 1 ? 'Dados da viatura' : 'Preparar a ficha'}</h2>
+        <h2 id={stepHeadingId} tabindex="-1">{step === 1 ? 'Dados da viatura' : 'Ao concluir'}</h2>
         {#if step === 2}
-          <p class="flow-note">Adicione fotografias e escolha onde publicar. As escolhas são aplicadas ao concluir.</p>
+          <p class="channels" aria-live="polite">
+            <strong
+              >{websitePublished || facebookEnabled
+                ? 'Stock do stand'
+                : 'Só no stock do stand'}</strong
+            >
+            {#if websitePublished}<span>Site</span>{/if}
+            {#if facebookEnabled}<span>Facebook</span>{/if}
+          </p>
         {/if}
       </div>
       {#if step === 2}
-        <Button variant="outline" disabled={saving || cancelling || discarded || needsReload}
-          onclick={() => void changeStep(1)}><ArrowLeft size={16} aria-hidden="true" />Voltar aos dados</Button>
+        <a class="to-channels" href="#publicacao" onclick={chooseChannels}
+          >Escolher canais <ArrowDown size={16} /></a
+        >
       {/if}
     </header>
+    {#if step === 2 && completionIssues.length}
+      <div class="creation-requirements" aria-live="polite">
+        <strong>Antes de concluir</strong>
+        <ul>
+          {#each completionIssues as issue}
+            <li>
+              <button type="button" onclick={() => void visitIssue(issue)}>{issue.message}</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     <!-- Keep both panels mounted: File/blob references, selection and editor history survive back/next. -->
     <div class:step-one={step === 1} class:step-two={step === 2}>
       <WebPublicationPanel
@@ -654,7 +759,9 @@
         onDiscardPrepared={(paths) => photoStaging.discard(paths)}
         bind:photoDraft
         disabled={saving || cancelling || discarded || needsReload}
-        onsaveall={() => { if (step === 2) void save(); }}
+        onsaveall={() => {
+          if (step === 2) void save();
+        }}
         onstatechange={() => void refresh()}
       >
         {#snippet vehicleDetails(characteristics)}
@@ -672,15 +779,39 @@
         {/snippet}
       </WebPublicationPanel>
     </div>
-    {#if message}<div class="creation-errors crm-validation-summary status-surface" data-tone="danger"
-        data-creation-failure role="region" tabindex="-1" aria-labelledby={`${issuesHeadingId}-message`}>
+    {#if message}<div
+        class="creation-errors crm-validation-summary status-surface"
+        data-tone="danger"
+        data-creation-failure
+        role="region"
+        tabindex="-1"
+        aria-labelledby={`${issuesHeadingId}-message`}
+      >
         <p id={`${issuesHeadingId}-message`}>{message}</p>
       </div>{/if}
     {#if needsReload}<a href={crmPath(`/viaturas/${baseline.id}`)}
         >Abrir ficha guardada para confirmar →</a
       >{/if}
-    <footer class="creation-footer editor-action-strip" data-state={saving || cancelling ? 'saving' : message || needsReload ? 'error' : draftTone}>
-      <p class="editor-action-status" role="status">{!ready ? 'A recuperar rascunho…' : saving ? progress || 'A guardar…' : cancelling ? 'A cancelar…' : message || needsReload ? 'Rever alterações' : draftState || (newCreation ? 'Criação em curso' : baseline.status === 'DRAFT' ? 'Rascunho' : 'Alterações na viatura')}</p>
+    <footer
+      class="creation-footer editor-action-strip"
+      data-state={saving || cancelling ? 'saving' : message || needsReload ? 'error' : draftTone}
+    >
+      <p class="editor-action-status" role="status">
+        {!ready
+          ? 'A recuperar rascunho…'
+          : saving
+            ? progress || 'A guardar…'
+            : cancelling
+              ? 'A cancelar…'
+              : message || needsReload
+                ? 'Rever alterações'
+                : draftState ||
+                  (newCreation
+                    ? 'Criação em curso'
+                    : baseline.status === 'DRAFT'
+                      ? 'Rascunho'
+                      : 'Alterações na viatura')}
+      </p>
       <div class="creation-actions editor-action-buttons">
         {#if baseline.status === 'DRAFT'}
           {#if newCreation}<Button
@@ -698,28 +829,12 @@
               <Trash2 size={15} aria-hidden="true" />Eliminar rascunho
             </Button>{/if}
         {/if}
-        {#if step === 1}
-          <Button size="lg" disabled={saving || cancelling || discarded || needsReload}
-            onclick={() => void changeStep(2)}>Continuar</Button>
-        {:else}
-          <Button size="lg" disabled={saving || cancelling || discarded || needsReload || completionIssues.length > 0 || (facebookEnabled && !facebookSelection)}
-            onclick={() => void save()}>Concluir</Button>
-        {/if}
       </div>
     </footer>
-    {#if step === 2 && completionIssues.length}
-      <div class="creation-requirements" aria-live="polite">
-        <strong>Para concluir:</strong>
-        <ul>
-          {#each completionIssues as issue}<li>
-              <button type="button" onclick={() => void visitIssue(issue)}>{issue.message}</button>
-            </li>{/each}
-        </ul>
-      </div>
-    {/if}
   {/key}
 </section>
 <ConfirmDialog
+  protectEdits={newCreation}
   bind:open={confirmCancel}
   title={newCreation ? 'Cancelar criação?' : 'Eliminar rascunho?'}
   message="Os dados e as fotografias deste rascunho serão descartados. Esta ação não pode ser desfeita."
@@ -741,43 +856,264 @@
 <style>
   .creation-wizard {
     display: grid;
-    gap: 24px;
+    gap: 16px;
     min-width: 0;
+    --stage-offset: calc(var(--crm-sticky-offset, 10px) + 82px);
+  }
+  .draft-identification {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .draft-identification p,
+  .ready-facts,
+  .channels {
+    display: flex;
+    align-items: center;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    font: 585 14px/1.35 var(--font-sans);
+    color: var(--color-text-muted);
+  }
+  .draft-identification p {
+    font-size: 13px;
+    font-weight: 625;
+  }
+  .draft-identification p span:first-child {
+    color: var(--brand-text);
+  }
+  h1 {
+    font: 740 clamp(24px, 3vw, 34px)/1.18 var(--font-display);
+    letter-spacing: -0.02em;
+    margin-top: 3px;
+    overflow-wrap: anywhere;
+  }
+  .ready-facts strong {
+    font: 625 20px/1.2 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+  .preparation-bar {
+    position: sticky;
+    top: var(--crm-sticky-offset, 10px);
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 36px;
+    background: var(--night);
+    gap: 10px;
+    padding: 7px;
+  }
+  .preparation-bar :global(.crm-action) {
+    min-height: 44px;
+    height: auto;
+    padding-block: 8px;
+    line-height: 1.26;
+    font-size: 14px;
+    font-weight: 645;
+    min-width: 126px;
   }
   .wizard-steps {
-    display: flex;
-    gap: 20px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    isolation: isolate;
+    width: min(350px, 60%);
+  }
+  .wizard-steps::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 50%;
+    z-index: -1;
+    background: var(--night-plate);
+    border-radius: 28px;
+    translate: calc(var(--stage) * 100%) 0;
   }
   .wizard-steps button {
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex: 1;
-    text-align: left;
-    padding: 14px 0;
-    border-bottom: 2px solid var(--color-border);
-    font-size: 13px;
+    justify-content: center;
+    gap: 8px;
+    color: var(--night-muted);
+    font: 610 14px/1.35 var(--font-sans);
+    border-radius: 28px;
+    min-height: 44px;
   }
   .wizard-steps span {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--color-border);
-    border-radius: 50%;
+    color: var(--night-muted);
+    font: 665 13px/1 var(--font-numeric);
   }
   .wizard-steps [aria-current] {
-    border-color: var(--color-red);
+    color: var(--night-text);
   }
   .wizard-steps [aria-current] span {
-    background: var(--color-red);
-    color: white;
+    color: var(--brand-bright);
   }
-  .flow-note,
-  .creation-requirements {
-    font-size: 13px;
-    line-height: 1.6;
+  .wizard-steps button:global([data-crm-press]) {
+    background: rgb(255 255 255/0.14);
+  }
+  .preparation-bar :global(button:focus-visible) {
+    outline: 2px solid white;
+    outline-offset: -2px;
+  }
+  .creation-step-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding-inline: 4px;
+  }
+  .creation-step-header h2 {
     color: var(--color-text-muted);
+    font: 575 13px/1.45 var(--font-sans);
+    scroll-margin-block-start: var(--stage-offset);
+  }
+  .channels {
+    color: var(--color-text);
+    gap: 4px 7px;
+  }
+  .channels strong {
+    font: 715 clamp(15px, 3vw, 19px)/1.36 var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .channels span {
+    font-size: 13px;
+    font-weight: 645;
+    color: var(--brand-text);
+  }
+  .channels span::before {
+    content: '+';
+    padding-inline-end: 6px;
+  }
+  .to-channels {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 22px;
+    min-height: 44px;
+    color: var(--brand-text);
+    font: 650 14px/1.3 var(--font-sans);
+  }
+  .creation-wizard :global(:is(input, textarea, select, .publication-anchor, .photo-draft)) {
+    scroll-margin-block-start: var(--stage-offset);
+  }
+  .creation-requirements {
+    font-size: 14px;
+    line-height: 1.42;
+    color: var(--color-text);
+  }
+  .creation-requirements li button {
+    min-height: 44px;
+  }
+  .step-two :global(.photo-draft),
+  .step-two :global(#publicacao-facebook) {
+    background: var(--color-bg-1);
+    border: 0;
+  }
+  .creation-wizard .creation-footer {
+    padding: 8px 0;
+    border: 0;
+    background: transparent;
+  }
+  .creation-wizard .creation-actions :global(.crm-action) {
+    min-height: 44px;
+  }
+  .creation-wizard .creation-footer .editor-action-status {
+    font-size: 13px;
+  }
+  @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+    .preparation-bar {
+      transition: top 0.2s ease;
+    }
+  }
+  @media (max-width: 600px) {
+    .draft-identification {
+      gap: 9px;
+    }
+    .ready-facts {
+      gap: 5px 10px;
+    }
+    .ready-facts strong {
+      font-size: 18px;
+    }
+    .wizard-steps button {
+      font-size: 13px;
+      gap: 5px;
+    }
+    .preparation-bar :global(.crm-action) {
+      padding: 8px 13px;
+      min-width: 100px;
+      max-width: 38%;
+      font-size: 13px;
+    }
+    .preparation-bar {
+      gap: 5px;
+      padding: 6px;
+    }
+    .creation-wizard {
+      gap: 12px;
+    }
+    .to-channels {
+      font-size: 13px;
+      gap: 2px;
+    }
+    .channels strong {
+      font-size: 15px;
+    }
+  }
+  @media (max-width: 365px) {
+    .wizard-steps span {
+      display: none;
+    }
+    .wizard-steps button {
+      font-size: 12.75px;
+    }
+    .to-channels {
+      font-size: 12.5px;
+    }
+    .creation-step-header {
+      gap: 3px;
+      padding: 0;
+    }
+    .channels strong {
+      font-size: 14px;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wizard-steps button:not([aria-current]):hover {
+      color: var(--night-text);
+      background: rgb(255 255 255/0.08);
+    }
+    .to-channels:hover :global(svg) {
+      translate: 0 3px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .wizard-steps::before {
+      transition: translate 0.26s var(--ease-brand);
+    }
+    .wizard-steps button,
+    .to-channels :global(svg) {
+      transition:
+        background 0.19s,
+        color 0.19s,
+        translate 0.22s var(--ease-brand);
+    }
+    .step-one,
+    .step-two {
+      animation: panes 0.24s var(--ease-brand);
+    }
+    @keyframes panes {
+      from {
+        opacity: 0.71;
+        transform: translateY(5px);
+      }
+    }
   }
   .step-one :global(.photo-draft),
   .step-one :global(.publication-editor) {
@@ -789,22 +1125,6 @@
   .step-two {
     display: grid;
     gap: 24px;
-  }
-  .creation-actions :global(button) { border-radius: var(--radius-btn); }
-  .creation-step-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 20px;
-  }
-  .creation-step-header h2 {
-    font-size: clamp(20px, 2.5vw, 26px);
-    font-weight: 650;
-    scroll-margin-block: 82px;
-  }
-  .creation-step-header .flow-note {
-    margin-top: 4px;
   }
   button:disabled {
     opacity: 0.45;
@@ -837,9 +1157,6 @@
     .creation-actions {
       width: 100%;
       justify-content: flex-end;
-    }
-    .wizard-steps {
-      gap: 12px;
     }
   }
 </style>

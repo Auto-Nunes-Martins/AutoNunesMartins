@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { brand as dealership } from '$lib/brand/config';
   import CrmBrandHead from '$lib/components/brand/CrmBrandHead.svelte';
   import Wordmark from '$lib/components/brand/Wordmark.svelte';
   import { crmPath } from '$lib/paths';
 </script>
 
 <svelte:head>
-  <title>Política de Privacidade do CRM — Auto Nunes Martins</title>
+  <title>Política de Privacidade do CRM — {dealership.name}</title>
 </svelte:head>
 <CrmBrandHead />
 

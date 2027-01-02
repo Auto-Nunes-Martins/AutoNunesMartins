@@ -1,13 +1,40 @@
 :root {
   --crm-field-text-size: 14px;
   --crm-field-radius: 7px;
-  --crm-field-edge: var(--color-control-border, color-mix(in srgb, var(--color-text) 17%, transparent));
+  --crm-field-edge: var(
+    --color-control-border,
+    color-mix(in srgb, var(--color-text) 17%, transparent)
+  );
   --crm-field-hover: color-mix(in srgb, var(--crm-field-edge) 74%, var(--color-text-muted));
   --crm-field-ring: 0 0 0 3px color-mix(in srgb, var(--color-text) 7%, transparent);
 }
 @media (pointer: coarse) {
   :root {
     --crm-field-text-size: 16px;
+  }
+}
+
+:is(.crm-entry, .work-register .filter-options) {
+  --crm-field-radius: 15px;
+  --crm-field-label-color: var(--color-text);
+  --crm-field-label-font: 645 13px/1.45 var(--font-sans);
+  --crm-field-height: 50px;
+  --crm-field-text-size: 15px;
+  --crm-value-weight: 530;
+  --crm-field-edge: transparent;
+  --crm-field-hover: var(--color-border-strong);
+  --crm-field-focus: var(--brand-focus);
+  --crm-field-ring: 0 0 0 3px var(--brand-faint);
+  --color-control: color-mix(in srgb, var(--color-text) 5%, var(--color-bg-1));
+}
+@media (pointer: coarse) {
+  :is(.crm-entry, .work-register .filter-options) {
+    --crm-field-text-size: 16px;
+  }
+}
+@media (forced-colors: active) {
+  :is(.crm-entry, .work-register .filter-options) {
+    --crm-field-edge: ButtonText;
   }
 }
 
@@ -136,7 +163,7 @@
 
 /* One visual language for controls, including specifications rendered in the vehicle panel. */
 :is(.crm-form-layout, main, dialog)
-  label:has(
+  label:not(:where(.crm-composed *)):has(
     > :is(
       input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
           [type='search']
@@ -158,7 +185,7 @@
   text-transform: none;
 }
 :is(.crm-form-layout, main, dialog)
-  label:has(
+  label:not(:where(.crm-composed *)):has(
     > :is(
       input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not(
           [type='search']
@@ -182,13 +209,13 @@
     [type='search']
   ):not([type='file']):not([type='range']):not([type='color']):not([type='submit']):not(
     [type='button']
-  ):not([type='reset']):not([data-inline-edit], .brand-query) {
+  ):not([type='reset']):not([data-inline-edit], .brand-query, :where(.crm-composed *)) {
   /* Inline field styles also reference the button radius. Scope it to the control. */
   --radius-btn: var(--crm-field-radius);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--crm-field-height, 44px);
   padding: 8px 12px;
   border: 1px solid var(--crm-field-edge);
   border-radius: var(--radius-btn);
@@ -196,17 +223,20 @@
   color: var(--crm-field-value-color, var(--color-text));
   font-family: var(--font-sans);
   font-size: var(--crm-field-text-size);
-  font-weight: 400;
+  font-weight: var(--crm-value-weight, 400);
   line-height: 1.5;
   letter-spacing: normal;
   text-transform: none;
   outline: none;
-  transition: border-color 160ms, box-shadow 160ms, background-color 140ms;
+  transition:
+    border-color 160ms,
+    box-shadow 160ms,
+    background-color 140ms;
   &:enabled:hover:not(:focus, [aria-invalid='true']) {
     border-color: var(--crm-field-hover);
   }
   &:focus:not([aria-invalid='true']) {
-    border-color: var(--color-text-muted);
+    border-color: var(--crm-field-focus, var(--color-text-muted));
     box-shadow: var(--crm-field-ring);
   }
 }
@@ -215,8 +245,8 @@
     [type='search']
   ):not([type='file']):not([type='range']):not([type='color']):not([type='submit']):not(
     [type='button']
-  ):not([type='reset']):not([data-inline-edit], .brand-query) {
-  height: 44px;
+  ):not([type='reset']):not([data-inline-edit], .brand-query, :where(.crm-composed *)) {
+  height: var(--crm-field-height, 44px);
 }
 @media (forced-colors: active) {
   :is(.crm-form-layout, main, dialog) :is(input, select, textarea):focus-visible {
@@ -290,16 +320,22 @@ input[type='date']::-webkit-calendar-picker-indicator:hover {
 
 /* A search surface belongs to the whole compound control, not its inner text box. */
 :is(main, header, dialog) :is(div, label):has(> input[type='search']):has(> svg),
-.gs-input-shell, .customer-search, .qt-input, :is(main, dialog) label:not(:has(> svg)) > input[type='search'] {
+.gs-input-shell,
+.customer-search,
+:is(main, dialog) label:not(:has(> svg)) > input[type='search'] {
   box-sizing: border-box;
   height: 44px;
   min-height: 44px;
   background-color: var(--color-control, var(--color-bg-0)) !important;
   border-color: var(--crm-field-edge);
-  transition: border-color 160ms, box-shadow 160ms;
-  &:hover { border-color: var(--crm-field-hover); }
+  transition:
+    border-color 160ms,
+    box-shadow 160ms;
+  &:hover {
+    border-color: var(--crm-field-hover);
+  }
   &:focus-within {
-    border-color: var(--color-text-muted);
+    border-color: var(--crm-field-focus, var(--color-text-muted));
     box-shadow: var(--crm-field-ring);
   }
 }

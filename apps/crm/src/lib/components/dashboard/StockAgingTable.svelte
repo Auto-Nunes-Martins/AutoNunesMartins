@@ -1,7 +1,7 @@
 <script lang="ts">
   import { photoFallback } from '$lib/photos/vehicleImage';
   import { crmPath } from '$lib/paths';
-  import { ArrowUpRight, Car, ChevronLeft, ChevronRight } from 'lucide-svelte';
+  import { ArrowRight, Car, ChevronLeft, ChevronRight } from 'lucide-svelte';
   import { formatEUR, formatInt } from '$lib/utils/format';
   import type { DashboardAnalytics, StockAgedRow } from '$lib/server/dashboard';
 
@@ -50,7 +50,7 @@
       <h3 id="watch-heading">Viaturas a rever</h3>
       {#if total}
         <a href={crmPath('/viaturas?agedStock=true')}
-          >Ver todas ({total})<ArrowUpRight size={15} aria-hidden="true" /></a
+          >Ver todas ({total})<ArrowRight size={15} aria-hidden="true" /></a
         >
       {/if}
     </div>

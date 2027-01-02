@@ -1,0 +1,268 @@
+/* Internal editing surface only. The customer website never imports this stylesheet. */
+.showcase-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.56fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(28px, 4.2vw, 70px);
+}
+.showcase-grid > :is(.catalogue, .curation) {
+  min-width: 0;
+  align-self: start;
+}
+.showcase-grid > .curation {
+  container: curation / inline-size;
+}
+.showcase-grid > .catalogue {
+  position: sticky;
+  top: calc(var(--crm-sticky-offset, 76px) + 10px);
+}
+.showcase-grid .candidates[data-scroll-after] {
+  --more-after: 18px;
+}
+.showcase-grid .candidates[data-scroll-before] {
+  --more-before: 18px;
+}
+.showcase-grid .candidates {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--more-before, 0px),
+    #000 calc(100% - var(--more-after, 0px)),
+    transparent
+  );
+}
+.curation .selection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.curation .selection-heading h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: 700 21px/1.26 var(--font-display);
+  letter-spacing: -0.02em;
+  scroll-margin-block: 96px 185px;
+}
+.curation .selection-heading h2 span {
+  color: var(--color-text-muted);
+  font: 550 14px/1.25 var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.curation .catalog-link {
+  display: none;
+  min-height: 44px;
+  color: var(--brand-text);
+  font: 635 14px/1.35 var(--font-sans);
+  align-items: center;
+  gap: 5px;
+  border-radius: 22px;
+}
+.curation .context-message,
+.curation .status-surface,
+.curation .instruction {
+  font: 500 14px/1.5 var(--font-sans);
+  color: var(--color-text-muted);
+  max-width: 62ch;
+}
+.curation .instruction {
+  margin-bottom: 20px;
+}
+.curation .context-message {
+  margin-bottom: 12px;
+}
+.curation .frame-photo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 24px;
+  background: var(--color-bg-1);
+  color: var(--color-text);
+  font: 625 14px/1.35 var(--font-sans);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+  scroll-margin-block: 110px 192px;
+}
+.curation .frame-photo:disabled {
+  color: var(--color-text-muted);
+}
+.curation .frame-photo[aria-expanded='true'] {
+  background: var(--color-text);
+  color: var(--color-bg-1);
+}
+@media (hover: hover) {
+  .curation .frame-photo[aria-expanded='false']:enabled:hover {
+    background: var(--color-bg-3);
+  }
+  .curation .catalog-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+.curation .frame-photo:enabled[data-crm-press] {
+  box-shadow: inset 0 0 0 36px var(--color-interaction-active);
+}
+.curation .unit-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px 11px;
+  flex-wrap: wrap;
+  font: 520 14px/1.35 var(--font-sans);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.curation .unit-meta .vehicle-plate {
+  --plate-height: 20px;
+  font-size: 13px;
+}
+.curation .absence {
+  color: var(--color-text-muted);
+  margin-block: 18px;
+  font: 510 15px/1.52 var(--font-sans);
+  max-width: 50ch;
+}
+.showcase-commit {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 0;
+  margin-top: 8px;
+  background: var(--color-bg-0);
+  font: 550 14px/1.4 var(--font-sans);
+}
+.showcase-commit::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 14px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--color-bg-0));
+}
+.showcase-commit .tools,
+.showcase-commit .revert {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.showcase-commit .tools {
+  margin-left: auto;
+}
+.showcase-commit .revert {
+  min-height: 44px;
+  padding-inline: 13px;
+  font: 625 14px/1.2 var(--font-sans);
+  color: var(--color-text);
+  border-radius: 24px;
+}
+.showcase-commit .revert:is(:hover, [data-crm-press]) {
+  background: var(--color-interaction-hover);
+}
+.showcase-commit [role='alert'] {
+  color: var(--color-danger);
+  flex: 1 1 270px;
+  line-height: 1.55;
+}
+.showcase-commit [role='status'] {
+  color: var(--color-text-muted);
+}
+.showcase-grid :is(button, input, select) {
+  scroll-margin-block: 110px 174px;
+}
+@media (max-width: 880px) {
+  .showcase-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .showcase-grid > .catalogue {
+    position: static;
+  }
+  .curation .catalog-link {
+    display: inline-flex;
+  }
+  .curation .instruction {
+    margin-bottom: 12px;
+  }
+  .curation .selection-heading {
+    margin-bottom: 6px;
+  }
+}
+@media (max-width: 767px) {
+  .showcase-commit {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    padding: 8px 0;
+    gap: 7px;
+  }
+  .showcase-commit::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 23px;
+    background: var(--color-bg-0);
+    pointer-events: none;
+  }
+  .showcase-commit span.status-summary {
+    font-size: 13px;
+  }
+  .showcase-commit .tools {
+    gap: 4px;
+  }
+}
+@media (max-width: 570px) {
+  .showcase-commit .extra {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .showcase-commit .revert {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .showcase-commit .crm-action {
+    padding-inline: 16px;
+    min-height: 44px;
+  }
+}
+@container curation (max-width:375px) {
+  .curation .selection-heading h2 {
+    font-size: 18px;
+    gap: 7px;
+  }
+  .curation .selection-heading h2 span {
+    font-size: 13px;
+  }
+  .curation .catalog-link {
+    font-size: 13px;
+  }
+  .curation .frame-photo {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+}
+html[data-keyboard] .showcase-commit {
+  position: relative;
+  bottom: 0;
+}
+@media (max-height: 460px) {
+  .showcase-commit {
+    position: relative;
+    bottom: 0;
+  }
+}

@@ -48,5 +48,13 @@ it('restores a filtered list or the selected request without persisting form sta
   expect(returnStep('/oportunidades', '?id=abc', 0)?.href).toBe('/oportunidades?id=abc');
   expect(recordTarget('/oportunidades', '?id=abc')?.title).toBe('Pedido');
   expect(returnStep('/viaturas/x/vender', '', 0)).toBeUndefined();
+  expect(recordTarget('/viaturas/car-1/vender', '?oportunidade=lead-3')).toMatchObject({
+    href: '/oportunidades?id=lead-3',
+    label: 'Pedido',
+  });
+  expect(recordTarget('/viaturas/c1/vender', '?oportunidade=evil%26q%3Dno')).toMatchObject({
+    href: '/viaturas/c1',
+  });
+  expect(returnStep('/oportunidades', '?q=Peugeot&id=abc', 90)?.label).toBe('Pedido');
   expect(returnStep('//example.invalid', '', 0)).toBeUndefined();
 });

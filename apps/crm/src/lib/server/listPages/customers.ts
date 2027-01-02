@@ -8,16 +8,18 @@ export type CustomerListStream = CustomerListResponse & { _error?: string; _stat
 export const load = (event: RequestEvent) => {
   const params = customersFilters(event.url);
 
-  const listPromise: Promise<CustomerListStream> = customersApi.list(event, params).catch(
-    (err): CustomerListStream => ({
-      items: [],
-      total: 0,
-      page: 1,
-      pageSize: 25,
-      totalPages: 0,
-      ...apiFailure(err),
-    }),
-  );
+  const listPromise: Promise<CustomerListStream> = customersApi
+    .list(event, { ...params, context: '1' })
+    .catch(
+      (err): CustomerListStream => ({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 25,
+        totalPages: 0,
+        ...apiFailure(err),
+      }),
+    );
 
   return {
     filters: params,

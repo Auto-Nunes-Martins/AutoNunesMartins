@@ -26,7 +26,7 @@
     <span
       >{compact
         ? status.visible
-          ? 'No website'
+          ? 'No site'
           : status.state === 'blocked' && vehicle.webPublished
             ? 'Site oculto'
             : 'Só CRM'
@@ -49,9 +49,21 @@
     color: var(--color-text-muted);
   }
   .website-status.live {
-    color: var(--color-website);
-    border-color: color-mix(in srgb, var(--color-website) 55%, transparent);
-    background: color-mix(in srgb, var(--color-website) 12%, var(--color-bg-1));
+    color: var(--color-text);
+    border-color: var(--color-border);
+    background: var(--color-bg-1);
+  }
+  .website-status.live.compact {
+    --state-tag-font: var(--font-sans);
+    --state-tag-size: 12px;
+    --state-tag-transform: none;
+    --state-tag-spacing: 0;
+    --state-tag-padding: 0;
+    --state-tag-height: 20px;
+    background: transparent;
+    border: 0;
+    color: var(--color-text-muted);
+    font-weight: 560;
   }
   .website-status.blocked {
     color: var(--color-warning);

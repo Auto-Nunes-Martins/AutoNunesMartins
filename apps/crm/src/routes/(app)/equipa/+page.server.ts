@@ -37,6 +37,8 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
   remove: async (event) => {
+    if (event.locals.accountNotice)
+      return fail(503, { id: '', message: event.locals.accountNotice });
     const data = await event.request.formData();
     const id = String(data.get('id') ?? '');
     try {

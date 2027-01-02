@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { tasksApi, usersApi, type TaskListParams } from '$lib/server/tasks';
+import { tasksApi, type TaskListParams } from '$lib/server/tasks';
 import { activityApi } from '$lib/server/activity';
 import { taskEventFilters, taskEventType } from './taskJournal';
 
@@ -8,9 +8,10 @@ export const load: PageServerLoad = async (event) => {
   const sp = event.url.searchParams;
   const activityType = taskEventType(sp.get('activityType'));
   const requestedActivityPage = Number(sp.get('activityPage') ?? 1);
-  const activityPage = Number.isSafeInteger(requestedActivityPage) && requestedActivityPage > 0
-    ? requestedActivityPage
-    : 1;
+  const activityPage =
+    Number.isSafeInteger(requestedActivityPage) && requestedActivityPage > 0
+      ? requestedActivityPage
+      : 1;
   const scopeRaw = sp.get('scope');
   const scope: TaskListParams['scope'] =
     scopeRaw === 'mine' || scopeRaw === 'general' ? scopeRaw : 'all';
@@ -26,19 +27,24 @@ export const load: PageServerLoad = async (event) => {
   try {
     // Latest task events for the bottom feed — created, status changed,
     // completed. Filters by entityType too so backend can use its index.
-    const [tasks, users, activity] = await Promise.all([
+    const [tasks, activity] = await Promise.all([
       tasksApi.list(event, { ...params, order: 'board' }),
-      usersApi.list(event),
-      activityApi.list(event, {
-        type: activityType || taskEventFilters.map(filter => filter.id).filter(Boolean).join(','),
-        entityType: 'task',
-        page: activityPage,
-        pageSize: 14,
-      }).catch(() => null), // Board operations remain available if only the journal fails.
+      activityApi
+        .list(event, {
+          type:
+            activityType ||
+            taskEventFilters
+              .map((filter) => filter.id)
+              .filter(Boolean)
+              .join(','),
+          entityType: 'task',
+          page: activityPage,
+          pageSize: 14,
+        })
+        .catch(() => null), // Board operations remain available if only the journal fails.
     ]);
     return {
       tasks: tasks.items,
-      users: users.items,
       filters: params,
       taskActivity: activity,
       activityType,
@@ -46,7 +52,6 @@ export const load: PageServerLoad = async (event) => {
   } catch (err) {
     return {
       tasks: [],
-      users: [],
       filters: params,
       taskActivity: null,
       activityType,

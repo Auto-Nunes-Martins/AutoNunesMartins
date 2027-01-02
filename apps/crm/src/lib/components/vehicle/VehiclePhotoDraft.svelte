@@ -6,6 +6,7 @@
   import { Camera, Plus, Upload, X, TriangleAlert } from 'lucide-svelte';
   import ProgressivePhoto from '$lib/components/common/ProgressivePhoto.svelte';
   import PanelHeader from '$lib/components/brand/PanelHeader.svelte';
+  import '$lib/styles/vehiclePhotoEditor.css';
   import PublicPhotoPicker from './PublicPhotoPicker.svelte';
   import type { EditPhoto } from './vehicleEditDraft';
   import { photoFraming, type GalleryPhotoFraming } from '@anm/types';
@@ -45,10 +46,9 @@
   let fileInput: HTMLInputElement;
   let uploadButton = $state<HTMLButtonElement>();
   let gallery: HTMLElement;
-  const layout = $derived(!editing ? 'default' : !photos.length ? 'empty' : photos.length === 1 ? 'single' : 'multiple');
+  const layout = $derived(!photos.length ? 'empty' : photos.length === 1 ? 'single' : 'multiple');
   // Only animate the change of layout, never a reorder or an image decoding.
   $effect.pre(() => {
-    if (!editing) return;
     const collapsed = layout === 'empty';
     if (!gallery) return;
     const previous = gallery.getBoundingClientRect().height;
@@ -175,7 +175,7 @@
     if (photos.length > previousCount) {
       // An empty editor expands in place. Jumping straight to the last thumbnail
       // would scroll the page before the gallery has even opened.
-      revealPath = editing && !previousCount ? '' : photos[photos.length - 1]!.path;
+      revealPath = !previousCount ? '' : photos[photos.length - 1]!.path;
     }
     rejectedPhotos = rejected;
   }
@@ -259,10 +259,10 @@
     {#if layout === 'empty'}
       <button class="empty-gallery" type="button" bind:this={uploadButton} {disabled}
         aria-controls={uploadId} aria-label="Adicionar fotografias" onclick={() => fileInput.click()}>
-        <span class="empty-image"><Camera size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+        <span class="empty-image"><Camera size={24} strokeWidth={1.9} aria-hidden="true" /></span>
         <span class="empty-copy">
           <strong>Adicionar fotografias</strong>
-          <span>A primeira será a foto principal. Pode alterar a ordem antes de guardar.</span>
+          <span>A primeira será a principal. Pode reordenar antes de guardar.</span>
         </span>
         <span class="empty-action"><Upload size={16} aria-hidden="true" />Escolher ficheiros</span>
       </button>
@@ -332,7 +332,7 @@
             >
           </div>
           <PublicPhotoPicker
-            {editing}
+            editing
             dense
             {revealPath}
             {persistedCoverPath}
@@ -357,7 +357,7 @@
             primaryPath={cover?.path}
           >
             {#snippet addPhoto()}
-              {#if !editing || (photos.length > 4 && photos.length < 20)}
+              {#if photos.length > 4 && photos.length < 20}
                 <button
                   type="button"
                   class="add-photo-card"
@@ -424,7 +424,7 @@
     overflow: hidden;
   }
   .draft-content {
-    padding: 28px 24px 24px;
+    padding: 16px 20px 20px;
     container-type: inline-size;
     container-name: vehicle-photos;
   }
@@ -524,17 +524,17 @@
     min-height: 44px;
     padding: 10px 14px;
     flex-shrink: 0;
-    border: 1px solid var(--color-red);
+    border: 1px solid transparent;
     border-radius: var(--radius-btn);
-    background: var(--color-red);
-    color: white;
+    background: var(--color-bg-2);
+    color: var(--color-text);
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
   }
-  .upload-button:hover {
-    background: var(--color-red-soft);
-    border-color: var(--color-red-soft);
+  .upload-button:hover:enabled {
+    background: var(--color-bg-3);
+    border-color: var(--color-border-strong);
   }
   .add-photo-card {
     display: flex;

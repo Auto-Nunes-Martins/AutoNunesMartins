@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import type { VehicleDetailResponse } from '$lib/server/vehicles';
 import {
   publicDraftFromForm,
+  changedVehicleAreas,
   publicEditKey,
   reviewVehicleEdit,
   savedInternalDraft,
@@ -96,4 +97,31 @@ it('does not keep a staged upload pending after it appears in the verified saved
   );
   expect(review.pending).toEqual([]);
   expect(review.photos[0]).toEqual({ path: 'attached', url: 'https://photos.fixture/attached' });
+});
+it('identifies only the changes still pending on the car', () => {
+  const car = {
+    brand: 'VW',
+    model: 'Golf',
+    acquisitionDate: '2026-10-12',
+    year: 2022,
+    mileage: 30000,
+    status: 'AVAILABLE',
+    purchasePrice: '12500.00',
+    salePrice: '19500.00',
+    pendingDocFlags: { imt: false, docs: false, registration: false, financing: false },
+  } as VehicleDetailResponse;
+  const draft: ReturnType<typeof savedInternalDraft> = {
+    ...savedInternalDraft(car),
+    salePrice: '19500',
+    purchasePrice: '12500.0',
+  };
+  expect(changedVehicleAreas(car, draft)).toEqual([]);
+  draft.salePrice = '20500';
+  expect(changedVehicleAreas(car, draft)).toEqual(['Preço base']);
+  draft.salePrice = car.salePrice;
+  draft.pendingDocFlags.imt = true;
+  draft.description = 'Confirmar a data';
+  expect(changedVehicleAreas(car, draft)).toEqual(['Notas', 'Documentação']);
+  draft.salePrice = null;
+  expect(changedVehicleAreas(car, draft)).toContain('Preço base');
 });

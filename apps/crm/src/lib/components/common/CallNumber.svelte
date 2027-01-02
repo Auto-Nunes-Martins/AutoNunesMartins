@@ -18,12 +18,18 @@
   }
 </script>
 
-<div class="contact-number" class:primary>
+<div class="contact-number" class:primary class:international={phone.length > 12}>
   {#if /^\+?\d{3,15}$/.test(number)}
-    <a href={'tel:' + number}><Phone size={16} /> <span>Ligar</span> {phone}</a>
+    <a href={'tel:' + number} aria-label={'Ligar ' + phone}
+      ><span class="call"><Phone size={16} aria-hidden="true" /><span>Ligar</span></span>
+      <bdi>{phone}</bdi></a
+    >
   {:else}<span>{phone}</span>{/if}
   <button type="button" aria-label="Copiar número" title="Copiar número" onclick={copy}>
-    {#if status === 'Número copiado.'}<Check size={18} />{:else}<Copy size={17} />{/if}
+    {#if status === 'Número copiado.'}<Check size={18} aria-hidden="true" />{:else}<Copy
+        size={17}
+        aria-hidden="true"
+      />{/if}
   </button>
   <small role="status">{status}</small>
 </div>
@@ -53,15 +59,31 @@
     user-select: text;
     overflow-wrap: anywhere;
   }
-  a span {
+  .call {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .call span {
     display: none;
   }
-  .primary a {
-    background: var(--color-red);
-    padding: 0 16px;
-    color: white;
+  bdi {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
-  .primary a span {
+  .primary a {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    max-width: 100%;
+  }
+  .primary a {
+    background: var(--action);
+    padding: 0 16px;
+    color: var(--action-ink);
+  }
+  .primary .call span {
     display: inline;
   }
   a:hover {
@@ -72,8 +94,14 @@
     background: var(--color-interaction-hover);
   }
   .primary a:hover {
-    background: var(--color-red-deep);
+    background: var(--action-hover);
     text-decoration: none;
+  }
+  .primary a:global([data-crm-press]) {
+    background: var(--action-pressed);
+  }
+  .primary :global(svg) {
+    flex: none;
   }
   small {
     color: var(--color-text-muted);

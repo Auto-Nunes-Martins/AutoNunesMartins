@@ -530,6 +530,12 @@ for (const width of [1440, 390]) {
         await expect(page.getByText('Conversa arquivada.')).toBeVisible();
         assert.equal(calls.filter((s) => s.startsWith('POST ')).length, 2);
         await link('Voltar aos pedidos').click();
+        await expect(page.locator('.applied')).toContainText('Inês');
+        if (
+          (await button('Pesquisar e filtrar oportunidades').getAttribute('aria-expanded')) !==
+          'true'
+        )
+          await button('Pesquisar e filtrar oportunidades').click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
         await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
@@ -589,7 +595,7 @@ for (const width of [1440, 390]) {
           // Exercise the toast dismissal as well as the deep link.
           const notification = page
             .locator('[data-sonner-toast]')
-            .filter({ hasText: 'Tarefa guardada.' });
+            .filter({ hasText: 'Tarefa criada.' });
           await expect(notification).toBeVisible();
           await notification.locator('[data-close-button]').tap();
           await expect(notification).toBeHidden();
@@ -600,7 +606,7 @@ for (const width of [1440, 390]) {
         await expect(file.locator('#registos')).toContainText('Cliente associado');
         assert.equal(calls.filter((call) => call.startsWith('PATCH ')).length, 3);
         assert.equal(calls.filter((call) => call.startsWith('POST ')).length, 2);
-        await expect(page.getByText('Tarefa guardada.', { exact: false })).toBeHidden({
+        await expect(page.getByText('Tarefa criada.', { exact: false })).toBeHidden({
           timeout: 8000,
         });
         await shot(page, width, 'reuniao');
@@ -634,7 +640,10 @@ for (const width of [1440, 390]) {
         manager = false;
         await page.goto(origin + '/oportunidades?filtro=por-responder&q=In%C3%AAs&id=indisponivel');
         await expect(page.getByRole('heading', { name: 'Pedido indisponível' })).toBeVisible();
+        await expect(page.locator('[data-crm-feedback]').first()).toBeAttached({ timeout: 30000 });
         await link('Voltar aos pedidos').click();
+        await expect(page.locator('.applied')).toContainText('Inês');
+        if ((await refine.getAttribute('aria-expanded')) !== 'true') await refine.click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
         await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
@@ -805,11 +814,11 @@ test(
         const openNotice = async () => {
           await page.evaluate(() => window.scrollTo(0, 0));
           await button('Alertas').click();
-          await expect(link('Abrir oportunidade')).toHaveAttribute(
+          await expect(link('Abrir pedido')).toHaveAttribute(
             'href',
             new RegExp('id=bmw&conversa=' + visitId + '#history-title'),
           );
-          await link('Abrir oportunidade').click();
+          await link('Abrir pedido').click();
         };
         try {
           await page.goto(origin + '/oportunidades?filtro=por-responder&q=In%C3%AAs&id=audi');
@@ -833,6 +842,9 @@ test(
           await expect(file.locator('[name=replyToEventId]')).toHaveValue('obrigada');
           await button('Fechar resposta').click();
           await link('Lista de oportunidades').click();
+          await expect(page.locator('.applied')).toContainText('Inês');
+          const refine = button('Pesquisar e filtrar oportunidades');
+          if ((await refine.getAttribute('aria-expanded')) !== 'true') await refine.click();
           await expect(
             page.getByRole('searchbox', { name: 'Pesquisar oportunidades' }),
           ).toHaveValue('Inês');

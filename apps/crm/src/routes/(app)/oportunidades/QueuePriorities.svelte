@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlarmClock, ArrowUpRight, Mail, Reply, UserRound } from 'lucide-svelte';
+  import { AlarmClock, ArrowRight, Mail, Reply, UserRound } from 'lucide-svelte';
   import type { OpportunityFilter, OpportunityWorkload, MailboxStatus } from '@anm/types';
   import { priorities, linkFor } from './queue';
 
@@ -67,7 +67,7 @@
           >{configured ? 'Indisponível' : 'Email por ligar'}</small
         >{/if}
     </span>
-    <ArrowUpRight size={16} aria-hidden="true" class="arrow" />
+    <ArrowRight size={16} aria-hidden="true" class="arrow" />
   </a>
 </nav>
 

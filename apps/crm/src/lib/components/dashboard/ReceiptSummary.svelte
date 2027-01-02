@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpRight, ChevronDown } from 'lucide-svelte';
+  import { ArrowRight, ChevronDown } from 'lucide-svelte';
   import { crmPath } from '$lib/paths';
   import type { SalesChartData } from '$lib/server/dashboard';
   import { chartMoney, bucketQuery, type Performance } from './performance';
@@ -32,53 +32,84 @@
 </script>
 
 {#if ledger}
+  {@const sales = '/vendas' + report.query + '&vista=acompanhamento'}
   <section class="receipts" aria-label="Recebimentos das vendas do período">
     <header>
-      <h2>Recebimentos</h2>
-      <span>Vendas de {report.label}</span>
-      <a href={crmPath('/vendas' + report.query)}
-        >Ver vendas <ArrowUpRight size={15} aria-hidden="true" /></a
-      >
-    </header>
-    <div class="ledger" class:review={ledger.unreviewed > 0} aria-live="polite" aria-atomic="true">
       <div>
-        <span>Já recebido</span>
-        <strong><Amount value={chartMoney(ledger.received)} /></strong>
+        <h2>Recebimentos</h2>
+        <p>Vendas de {report.label}</p>
       </div>
-      <div class="share">
-        {#if ledger.unreviewed}
+      <a href={crmPath(sales)}>Ver vendas <ArrowRight size={16} aria-hidden="true" /></a>
+    </header>
+    <div class="ledger" class:extended={!!ledger.unreviewed || !!ledger.credits} aria-live="polite">
+      <div class="cash">
+        <span>Total recebido</span>
+        <strong class:long={chartMoney(ledger.received).length > 13}
+          ><Amount value={chartMoney(ledger.received)} /></strong
+        >
+      </div>
+      <a class="due" href={crmPath(sales + '&balance=DUE')}>
+        <span>Por receber <ArrowRight size={15} aria-hidden="true" /></span>
+        {#if ledger.unreviewed === report.current.count && ledger.unreviewed > 0}
+          <b>Por apurar</b>
+        {:else}
+          <strong class:long={chartMoney(ledger.due).length > 13}
+            ><Amount value={chartMoney(ledger.due)} /></strong
+          >
+        {/if}
+      </a>
+      {#if ledger.unreviewed}
+        <a class="review" href={crmPath(sales + '&balance=UNVERIFIED')}>
           <span
             >{ledger.unreviewed === 1
               ? '1 venda por conferir'
-              : ledger.unreviewed + ' vendas por conferir'}</span
+              : ledger.unreviewed + ' vendas por conferir'}
+            <ArrowRight size={15} aria-hidden="true" /></span
           >
-          <small>O saldo em aberto inclui apenas vendas conferidas.</small>
-        {:else if ledger.share !== null}
-          <span>{display} recebido</span>
+          {#if ledger.unreviewedValue != null}<small
+              >Preço de venda · <b>{chartMoney(ledger.unreviewedValue)}</b></small
+            >{/if}
+          <small>Saldo por apurar. Só as vendas conferidas contam para o total por receber.</small>
+        </a>
+      {:else if ledger.share !== null}
+        <div class="ratio">
+          <span>{display} dos pagamentos</span>
           <div class="track" data-draw aria-hidden="true">
             <div style:transform={'scaleX(' + ledger.share + ')'}></div>
           </div>
-        {:else}
-          <span
-            >{report.current.count ? 'Sem montantes a receber' : 'Sem vendas neste período'}</span
-          >
-        {/if}
-      </div>
-      <div class="due">
-        <span>Por receber{ledger.unreviewed ? ' · confirmado' : ''}</span>
-        <strong><Amount value={chartMoney(ledger.due)} /></strong>
-      </div>
+        </div>
+      {:else if !ledger.credits}
+        <span>{report.current.count ? 'Sem montantes a receber' : 'Sem vendas neste período'}</span>
+      {/if}
+      {#if ledger.credits}
+        <a class="credit" href={crmPath(sales + '&balance=CREDIT')}
+          >Crédito a rever <b>{chartMoney(ledger.credits)}</b><ArrowRight
+            size={15}
+            aria-hidden="true"
+          /></a
+        >
+      {/if}
     </div>
+    <footer>
+      <div>
+        {#if ledger.tradeIns}<p>
+            Retomas nas vendas conferidas · <b>{chartMoney(ledger.tradeIns)}</b>
+          </p>{/if}
+        <p>Pagamentos registados nestas vendas, independentemente da data de entrada.</p>
+      </div>
+      {#if rows.length > 1}
+        <button
+          type="button"
+          class="disclosure"
+          aria-controls={listId}
+          aria-expanded={expanded}
+          onclick={() => (expanded = !expanded)}
+        >
+          Detalhe mensal <ChevronDown size={16} aria-hidden="true" />
+        </button>
+      {/if}
+    </footer>
     {#if rows.length > 1}
-      <button
-        type="button"
-        class="disclosure"
-        aria-controls={listId}
-        aria-expanded={expanded}
-        onclick={() => (expanded = !expanded)}
-      >
-        Detalhe mensal <ChevronDown size={16} aria-hidden="true" />
-      </button>
       <div class="history-list" id={listId} inert={!expanded}>
         <div>
           <div class="column-labels" aria-hidden="true">
@@ -87,18 +118,24 @@
           {#each rows as row (row.key)}
             {@const totals = row.totals}
             {#if totals}
-              <a href={crmPath('/vendas' + bucketQuery(row.key))}>
+              <a href={crmPath('/vendas' + bucketQuery(row.key) + '&vista=acompanhamento')}>
                 <b>{row.title}</b>
                 <span><span class="sr-only">Recebido </span>{chartMoney(totals.received)}</span>
                 {#if totals.unreviewed}
                   <small>Por conferir</small>
+                {:else if totals.credits}
+                  <small>Com crédito</small>
                 {:else if totals.share !== null}
                   <span class="mini-track" aria-hidden="true"
                     ><i style:--paid={totals.share}></i></span
                   >
                 {:else}<small>Sem saldo</small>{/if}
-                <span><span class="sr-only">Por receber </span>{chartMoney(totals.due)}</span>
-                <ArrowUpRight size={14} aria-hidden="true" />
+                <span
+                  ><span class="sr-only">Por receber </span>{totals.unreviewed && !totals.due
+                    ? 'Por apurar'
+                    : chartMoney(totals.due)}</span
+                >
+                <ArrowRight size={14} aria-hidden="true" />
               </a>
             {/if}
           {/each}
@@ -110,59 +147,147 @@
 
 <style>
   .receipts {
-    border-top: 1px solid var(--dash-line);
-    padding-block: var(--dash-section-gap);
+    container: ledger/inline-size;
     min-width: 0;
-    container: ledger / inline-size;
+    color: var(--color-text-muted);
+    font: 530 13px/1.45 var(--font-sans);
+    font-variant-numeric: tabular-nums;
   }
   header,
-  a {
+  footer,
+  header > div,
+  a,
+  button,
+  .ledger span {
     display: flex;
     align-items: center;
+    gap: 7px;
   }
-  header {
-    gap: 0 20px;
+  header,
+  footer {
+    justify-content: space-between;
     flex-wrap: wrap;
-    margin-bottom: clamp(16px, 1.8cqi, 30px);
+  }
+  header > div {
+    flex-wrap: wrap;
+    gap: 3px 14px;
+    align-items: baseline;
   }
   h2 {
-    font: 650 var(--dash-title, 18px)/1.3 var(--font-sans);
-    letter-spacing: -0.025em;
+    color: var(--color-text);
+    font: 730 var(--dash-title, 19px)/1.3 var(--font-display);
+    letter-spacing: -0.02em;
   }
-  header span,
   a,
-  .ledger span,
-  small {
-    font: 400 13px/1.45 var(--font-sans);
+  button {
+    min-height: 44px;
+    color: var(--color-text);
+    font-weight: 655;
+    border-radius: 12px;
+  }
+  a:global([data-crm-press]),
+  button:global([data-crm-press]) {
+    background: var(--color-interaction-active);
+  }
+  .receipts :global(svg) {
+    flex: none;
+  }
+  .ledger {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.3fr);
+    column-gap: clamp(10px, 2.4cqi, 26px);
+    align-items: center;
+    padding-block: 8px;
+  }
+  .ledger > div,
+  .ledger > a:not(.credit) {
+    padding: 6px 0;
+    display: grid;
+    align-content: center;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ledger span {
+    font-weight: 590;
+    font-size: 13px;
     color: var(--color-text-muted);
   }
-  a {
-    gap: 6px;
-    min-height: 42px;
-    margin-left: auto;
-    font-weight: 500;
-  }
-  a:hover,
-  a:focus-visible {
+  .ledger strong,
+  .ledger .due > b {
     color: var(--color-text);
+    font: 635 clamp(18px, 3cqi, 29px)/1.28 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ledger strong.long {
+    font-size: clamp(16px, 2.5cqi, 24px);
+  }
+  .ledger .review {
+    padding-left: clamp(12px, 1.9cqi, 23px) !important;
+    border-inline-start: 1px solid var(--dash-line);
+    border-radius: 0 12px 12px 0;
+  }
+  .ledger .review span,
+  .credit {
+    color: var(--color-warning);
+    font-weight: 660;
+  }
+  small,
+  footer p {
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--color-text-muted);
+    font-weight: 525;
+  }
+  b {
+    white-space: nowrap;
+    color: var(--color-text);
+    font-weight: 665;
+  }
+  .credit {
+    grid-column: 1/-1;
+    width: fit-content;
+    flex-wrap: wrap;
+    column-gap: 12px;
+  }
+  .ratio {
+    gap: 10px !important;
+  }
+  .track,
+  .mini-track {
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--color-border);
+  }
+  .track > div,
+  .mini-track i {
+    height: 100%;
+    width: 100%;
+    display: block;
+    background: var(--action-edge);
+    transform-origin: left center;
+    border-radius: inherit;
+  }
+  .mini-track i {
+    transform: scaleX(var(--paid));
+  }
+  footer {
+    border-top: 1px solid var(--dash-line);
+    padding-block: 8px 0;
+    gap: 4px 15px;
+  }
+  footer > div {
+    flex: 1 1 270px;
+    min-width: 0;
   }
   .disclosure {
-    box-shadow: none;
-    border-radius: var(--radius-btn);
-    padding-inline: 12px;
-    display: flex;
-    align-items: center;
+    font-size: 13px;
     gap: 6px;
-    min-height: 38px;
-    font: 500 13px/1.35 var(--font-sans);
-    margin: 14px auto -6px;
-    color: var(--color-text-muted);
-  }
-  .disclosure:is(:hover, :focus-visible, [aria-expanded='true']) {
-    color: var(--color-text);
-  }
-  .disclosure:is(:hover, :focus-visible) {
-    background-color: var(--color-interaction-hover);
+    padding: 0 11px;
+    background: var(--color-bg-3);
   }
   .disclosure[aria-expanded='true'] :global(svg) {
     rotate: 180deg;
@@ -170,6 +295,7 @@
   .history-list {
     display: grid;
     grid-template-rows: 1fr;
+    opacity: 1;
   }
   .history-list[inert] {
     grid-template-rows: 0fr;
@@ -177,224 +303,180 @@
   }
   .history-list > div {
     min-height: 0;
-    overflow: clip;
+    overflow: hidden;
+    padding-inline: 3px;
+    margin-inline: -3px;
   }
   .column-labels,
   .history-list a {
     display: grid;
-    grid-template-columns: minmax(74px, 0.8fr) 1fr 2.4fr 1fr 16px;
-    gap: 14px;
-    min-height: 46px;
-    border-top: 1px solid var(--dash-line);
-    font-variant-numeric: tabular-nums;
+    gap: 10px;
+    grid-template-columns: 1fr 1.15fr 1fr 1.15fr 18px;
+    font-size: 13px;
+    text-align: right;
+    align-items: center;
+    padding: 5px 7px;
   }
   .column-labels {
-    border: 0;
-    align-items: end;
-    min-height: 40px;
-    padding-bottom: 8px;
+    padding-top: 18px;
     font-size: 12px;
-    color: var(--color-text-muted);
   }
   .column-labels span:last-child {
     grid-column: 4;
-    text-align: right;
+  }
+  .history-list a {
+    border-block-start: 1px solid var(--dash-line);
+    border-radius: 5px;
+    font-weight: 555;
   }
   .history-list a:focus-visible {
     outline-offset: -2px;
   }
-  .history-list a:is(:hover, :focus-visible) {
-    background-color: var(--color-interaction-hover);
+  .history-list a > span {
+    white-space: nowrap;
   }
+  .history-list a small {
+    text-align: center;
+  }
+  .column-labels span:first-child,
   .history-list b {
-    font-weight: 550;
-    color: var(--color-text);
+    text-align: left;
   }
-  .history-list a > span:last-of-type {
-    text-align: right;
-  }
-  .mini-track {
-    height: 4px;
-    background: var(--color-border);
-  }
-  .mini-track i {
-    display: block;
-    height: 100%;
-    background: var(--color-text-muted);
-    transform-origin: left;
-    transform: scaleX(var(--paid));
-  }
-  [inert] .mini-track i {
-    transform: scaleX(0);
-  }
-  .history-list small {
-    text-align: center;
-    margin: 0;
-  }
-  @container ledger (width < 620px) {
-    .column-labels span:last-child {
-      grid-column: 3;
+  @media (hover: hover) and (pointer: fine) {
+    a:hover,
+    .ledger a:hover span {
+      color: var(--brand-text);
     }
-    .column-labels span:nth-child(2) {
-      text-align: right;
-    }
-    .column-labels,
-    .history-list a {
-      font-size: 12px;
-      grid-template-columns: 63px 1fr 1fr 14px;
-      gap: 6px;
-      padding-block: 10px;
-      overflow-wrap: anywhere;
-    }
-    .history-list a > span {
-      text-align: right;
-    }
-    .history-list a > :global(svg) {
-      grid-area: 1/4;
-    }
-    .mini-track,
-    .history-list small {
-      grid-area: 2/1/3/-1;
-    }
-  }
-  .ledger {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) minmax(0, 1.1fr);
-    gap: var(--dash-gap);
-    align-items: center;
-  }
-  .ledger > div {
-    min-width: 0;
-  }
-  strong {
-    display: block;
-    font: 700 clamp(22px, 2.15cqi, 34px)/1.18 var(--font-display);
-    margin-top: 5px;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .due {
-    text-align: right;
-  }
-  .track {
-    width: 100%;
-    height: 8px;
-    background: var(--color-border);
-    margin-top: 14px;
-    overflow: hidden;
-  }
-  .track div {
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--color-text) 76%, transparent),
-      var(--color-text)
-    );
-    transform-origin: left;
-  }
-  .share {
-    text-align: center;
-  }
-  .review .share span {
-    color: var(--color-text);
-  }
-  small {
-    display: block;
-    margin-top: 3px;
-  }
-  @container dashboard (width >= 1050px) {
-    .receipts {
-      display: grid;
-      grid-template-columns: minmax(185px, 0.7fr) minmax(0, 3fr) auto;
-      gap: 0 24px;
-      align-items: center;
-    }
-    header {
-      display: grid;
-      gap: 4px;
-      margin: 0;
-    }
-    header a {
-      margin: 0;
-      min-height: 32px;
-      justify-self: start;
-    }
-    .disclosure {
-      margin: 0;
-      background: var(--color-bg-2);
-      color: var(--color-text);
-    }
-    .ledger {
-      border-inline-start: 1px solid var(--dash-line);
-      padding-inline-start: clamp(16px, 2.4cqi, 42px);
-    }
-    .history-list {
-      grid-column: 1/-1;
-    }
-  }
-  @container ledger (width < 790px) {
-    .ledger {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px 12px;
-      align-items: start;
-    }
-    .share {
-      grid-row: 2;
-      grid-column: 1/-1;
-      text-align: left;
-    }
-    .track {
-      margin-top: 6px;
-    }
-    strong {
-      font-size: clamp(19px, 5.25cqi, 26px);
-    }
-    header span {
-      order: 1;
-      flex-basis: 100%;
+    .history-list a:hover,
+    .disclosure:hover {
+      background: var(--color-interaction-hover);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
     .history-list {
       transition:
-        grid-template-rows 480ms var(--ease-brand),
-        opacity 330ms;
+        grid-template-rows 0.3s var(--ease-brand),
+        opacity 0.2s ease;
     }
-    .disclosure,
     .disclosure :global(svg) {
-      transition:
-        background-color 260ms,
-        rotate 360ms var(--ease-brand),
-        color 250ms;
+      transition: rotate 0.24s var(--ease-brand);
     }
-    .mini-track i {
-      transition: transform 550ms var(--ease-brand);
-    }
-    .track div {
-      transition: transform 0.48s var(--ease-brand);
-    }
-    .track {
-      animation: open-track 0.55s var(--ease-brand);
-    }
-    @keyframes open-track {
-      from {
-        clip-path: inset(0 100% 0 0);
-      }
-      to {
-        clip-path: inset(0);
-      }
+    .track > div {
+      transition: transform 0.35s var(--ease-brand);
     }
     a,
-    a :global(svg) {
+    button {
       transition:
-        color 0.24s,
-        background-color 260ms,
-        translate 0.32s var(--ease-brand);
+        background 0.16s ease,
+        color 0.16s ease;
     }
-    a:is(:hover, :focus-visible) :global(svg) {
-      translate: 2px -2px;
+  }
+  @container ledger (width < 790px) {
+    .ledger {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ledger strong,
+    .ledger .due > b {
+      font-size: clamp(17px, 4.7cqi, 25px);
+    }
+    .ledger > :nth-child(n + 3) {
+      grid-column: 1/-1;
+    }
+    .ledger .review {
+      border-left: none;
+      padding: 10px 0 5px !important;
+      border-radius: 10px;
+      gap: 2px !important;
+    }
+    .ratio {
+      margin-top: 8px;
+    }
+  }
+  @container ledger (width < 620px) {
+    header > div {
+      display: block;
+    }
+    .ledger span {
+      font-size: 12px;
+    }
+    .column-labels,
+    .history-list a {
+      grid-template-columns: 0.94fr 1fr 1fr 15px;
+      gap: 6px;
+      padding-inline: 0;
+      font-size: 12px;
+    }
+    .column-labels span:last-child {
+      grid-column: 3;
+    }
+    .history-list a small {
+      grid-area: 2/1/3/4;
+      text-align: left;
+    }
+    .mini-track {
+      display: none;
+    }
+    .ledger:has(strong.long) {
+      grid-template-columns: 1fr;
+    }
+  }
+  @container ledger (width < 448px) {
+    header > div {
+      flex: 1 1 130px;
+    }
+    .ledger {
+      align-items: start;
+    }
+
+    .ledger .due span {
+      gap: 3px;
+    }
+    .history-list a {
+      grid-template-columns: 1fr 1fr 16px;
+      grid-template-rows: auto auto;
+      gap: 4px 10px;
+      padding-block: 10px;
+    }
+    .history-list a > span {
+      text-align: left;
+    }
+    .history-list b {
+      grid-column: 1/2;
+    }
+    .history-list a small {
+      grid-area: 1/2/2/3;
+    }
+    .history-list a :global(svg) {
+      grid-area: 1/3/3/4;
+    }
+    .history-list a > span:last-of-type {
+      grid-area: 2/2/3/3;
+    }
+    .history-list a > span:nth-child(2) {
+      grid-area: 2/1/3/2;
+    }
+    .history-list a .sr-only {
+      position: static;
+      width: auto;
+      height: auto;
+      display: block;
+      clip-path: none;
+      clip: auto;
+      margin: 0;
+      color: var(--color-text-muted);
+      font-size: 11px;
+    }
+    .column-labels {
+      display: none;
+    }
+  }
+  @container ledger (width < 277px) {
+    .ledger {
+      grid-template-columns: 1fr;
+    }
+    .ledger strong,
+    .ledger .due > b {
+      font-size: 21px;
     }
   }
 </style>

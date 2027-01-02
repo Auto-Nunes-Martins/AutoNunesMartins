@@ -1,310 +1,522 @@
 <script lang="ts">
-  import { ChevronDown } from 'lucide-svelte';
+  import { Check, ChevronDown, Plus } from 'lucide-svelte';
+  import { receiptPayers, type SaleReceiptEntry } from '@anm/types';
   import { formatEUR } from '$lib/utils/format';
+  import SaleSummaryAmount from './SaleSummaryAmount.svelte';
   import type { SaleBalance } from './saleBalance';
   import type { SaleDetailResponse } from '$lib/server/sales';
 
+  type Payer = SaleReceiptEntry['payer'];
   let {
     sale,
     balance,
-    projection,
+    documentsHref,
+    projection = 0,
     canShowTrade,
     showTrade = $bindable(false),
+    onadd,
+    disabled = false,
   }: {
     sale: SaleDetailResponse;
+    documentsHref?: string;
     balance: SaleBalance;
-    projection: number;
+    projection?: number;
     canShowTrade: boolean;
     showTrade?: boolean;
+    onadd: (event: MouseEvent, payer: Payer) => void;
+    disabled?: boolean;
   } = $props();
 
   const euros = (cents: number) => formatEUR(cents / 100);
-  const dueLabel = (cents: number) =>
-    !sale.receiptsReviewed
-      ? 'por confirmar'
-      : cents < 0
-        ? 'crédito a rever'
-        : cents === 0
-          ? ''
-          : 'por receber';
   const total = $derived(Math.round(Number(sale.salePrice) * 100));
-  const amount = $derived(euros(Math.abs(balance.remaining)));
-  // A retoma é uma parcela do preço, separada do dinheiro já recebido.
+  const split = $derived(sale.financeExpected != null && !!sale.receiptsReviewed);
+  const settled = $derived(sale.receiptsReviewed && balance.remaining === 0);
+  const deposits = $derived(
+    (sale.receipts ?? []).reduce(
+      (sum, r) =>
+        r.voidReason || r.kind !== 'DEPOSIT' ? sum : sum + Math.round(Number(r.amount) * 100),
+      0,
+    ),
+  );
+  const paidLabel = $derived(
+    !sale.receiptsReviewed
+      ? 'Registado'
+      : balance.paid > 0 && deposits === balance.paid
+        ? 'Sinal recebido'
+        : 'Recebido',
+  );
+  const remainingLabel = $derived(
+    balance.remaining < 0 ? 'Crédito a rever' : settled ? 'Saldo' : 'Por receber',
+  );
+  const canAdd = $derived(!sale.cancelledAt && balance.remaining > 0);
   const chart = $derived(
     sale.receiptsReviewed && !sale.cancelledAt && total > 0 && balance.remaining >= 0,
   );
-  const part = (cents: number) => (total ? Math.min(100, Math.max(0, (cents / total) * 100)) : 0);
-  const paid = $derived(part(balance.paid));
-  const trade = $derived(part(total - balance.net));
-  const preview = $derived(part(projection));
+  const part = (cents: number) =>
+    (total ? Math.min(100, Math.max(0, (cents / total) * 100)) : 0) + '%';
+  const payers = $derived([
+    { key: 'CUSTOMER', due: balance.customerRemaining, received: balance.customerPaid },
+    { key: 'LENDER', due: balance.lenderRemaining, received: balance.lenderPaid },
+  ] as const);
+  const preferred = $derived(
+    balance.customerRemaining === 0 && balance.lenderRemaining ? 'LENDER' : 'CUSTOMER',
+  );
 </script>
 
-<div class="breakdown" class:cancelled={!!sale.cancelledAt} class:chart>
-  {#if !sale.cancelledAt}
-    <div
-      class="balance"
-      class:large={amount.length > 12}
-      class:long={amount.length > 15}
-      class:attention={!sale.receiptsReviewed || balance.remaining < 0}
-      class:paid={sale.receiptsReviewed && balance.remaining === 0}
-    >
-      {#if chart}
-        <svg class="payment-arcs" viewBox="0 0 120 120" aria-hidden="true">
-          <g transform="rotate(-90 60 60)" fill="none" stroke-width="6">
-            <circle cx="60" cy="60" r="56" stroke="var(--track)" />
-            <circle
-              cx="60"
-              cy="60"
-              r="56"
-              stroke="var(--color-info)"
-              pathLength="100"
-              stroke-dasharray={trade + ' 100'}
-            />
-            <circle
-              cx="60"
-              cy="60"
-              r="56"
-              stroke="var(--color-success)"
-              pathLength="100"
-              stroke-dasharray={paid + ' 100'}
-              stroke-dashoffset={-trade}
-            />
-            <circle
-              cx="60"
-              cy="60"
-              r="56"
-              stroke="var(--color-success)"
-              stroke-opacity=".38"
-              pathLength="100"
-              stroke-dasharray={preview + ' 100'}
-              stroke-dashoffset={-(trade + paid)}
-            />
-          </g>
-        </svg>
-      {/if}
-      <span>{sale.receiptsReviewed && balance.remaining === 0 ? 'Saldo' : balance.title}</span>
-      {#if sale.receiptsReviewed}<strong>{balance.remaining === 0 ? 'Liquidado' : amount}</strong
-        >{/if}
-    </div>
-  {/if}
-
-  <div class="numbers">
-    <div class="key">
-      {#if !sale.receiptsReviewed && !sale.receipts?.length}
-        <span>Sem recebimentos registados</span>
+<div class="account" class:cancelled={!!sale.cancelledAt} class:unverified={!sale.receiptsReviewed}>
+  <div class="price">
+    <span>{sale.cancelledAt ? 'Venda original' : 'Total da venda'}</span>
+    <strong>{formatEUR(sale.salePrice)}</strong>
+  </div>
+  <div class="totals">
+    <div class="money">
+      {#if sale.receiptsReviewed || sale.receipts?.some((r) => !r.voidReason)}<span
+          >{paidLabel}</span
+        >{:else}<span>Movimentos</span>{/if}
+      {#if !sale.receiptsReviewed && !sale.receipts?.some((r) => !r.voidReason)}
+        <strong class="unknown">Nenhum</strong>
       {:else}
-        <span class="money">{sale.receiptsReviewed ? 'Recebido' : 'Registado'}</span>
-        <b>{euros(balance.paid)}</b>
+        <strong><SaleSummaryAmount value={euros(balance.paid)} /></strong>
       {/if}
     </div>
-    {#if sale.tradeIn}
-      {#if canShowTrade}
-        <button
-          type="button"
-          class="key trade"
-          aria-expanded={showTrade}
-          onclick={() => (showTrade = !showTrade)}
-        >
-          <span class="allowance">Retoma <ChevronDown size={15} aria-hidden="true" /></span>
-          <b>{formatEUR(sale.tradeIn.allowanceValue)}</b>
-        </button>
-      {:else}
-        <div class="key">
-          <span class="allowance">Retoma</span><b>{formatEUR(sale.tradeIn.allowanceValue)}</b>
-        </div>
-      {/if}
-    {/if}
-    {#if sale.receiptsReviewed && !sale.cancelledAt && balance.lenderRemaining !== null && balance.customerRemaining !== null}
-      <dl class="payer-balances" aria-label="Saldo por pagador">
-        <div>
-          <dt>Cliente <span>{dueLabel(balance.customerRemaining)}</span></dt>
-          <dd>
-            {balance.customerRemaining === 0
-              ? 'Nada por receber'
-              : euros(Math.abs(balance.customerRemaining))}
-          </dd>
-        </div>
-        <div>
-          <dt>Financeira <span>{dueLabel(balance.lenderRemaining)}</span></dt>
-          <dd>
-            {balance.lenderRemaining === 0
-              ? 'Nada por receber'
-              : euros(Math.abs(balance.lenderRemaining))}
-          </dd>
-        </div>
-      </dl>
+    {#if !sale.cancelledAt}
+      <div class="balance-link" class:warn={balance.remaining < 0 || !sale.receiptsReviewed}>
+        {#if sale.receiptsReviewed}
+          <span>{remainingLabel}</span>
+          {#if settled}
+            <strong><Check size={18} strokeWidth={2.6} aria-hidden="true" /> Liquidado</strong>
+          {:else}
+            <strong><SaleSummaryAmount value={euros(Math.abs(balance.remaining))} /></strong>
+          {/if}
+        {:else}
+          <span>Saldo</span>
+          <strong class="unknown">Por confirmar</strong>
+        {/if}
+      </div>
     {/if}
   </div>
+  {#if chart}
+    <div class="rail" aria-hidden="true">
+      <div class="trade-portion" style:width={part(total - balance.net)}></div>
+      <div class="paid-portion" style:width={part(balance.paid)}></div>
+      <div class="proposed-portion" style:width={part(projection)}></div>
+    </div>
+  {/if}
+  {#if deposits && deposits !== balance.paid}
+    <small>Inclui {euros(deposits)} de sinal.</small>
+  {/if}
+  {#if sale.tradeIn}
+    {#if canShowTrade}
+      <button
+        type="button"
+        class="trade"
+        aria-expanded={showTrade}
+        onclick={() => (showTrade = !showTrade)}
+      >
+        <span>Retoma <ChevronDown size={16} aria-hidden="true" /></span>
+        <b>{formatEUR(sale.tradeIn.allowanceValue)}</b>
+      </button>
+    {:else}
+      <div class="trade"><span>Retoma</span><b>{formatEUR(sale.tradeIn.allowanceValue)}</b></div>
+    {/if}
+  {/if}
 </div>
 
+{#if !sale.cancelledAt}
+  {#if !sale.receiptsReviewed}
+    <p class="unconfirmed">
+      Confirme os pagamentos nos documentos da venda. Registe apenas os movimentos em falta.
+    </p>
+    {#if documentsHref}<a href={documentsHref} class="source">Consultar documentos</a>{/if}
+  {/if}
+  <div class="payer-balances">
+    {#if split}
+      {#each payers as row (row.key)}
+        {@const due = row.due ?? 0}
+        {@const canPay = canAdd && due > 0}
+        <div class="payer" class:done={due === 0} class:over={due < 0}>
+          <div class="who">
+            <b>{receiptPayers[row.key]}</b>
+            <small
+              >{row.received
+                ? euros(row.received) + ' recebidos'
+                : due > 0
+                  ? 'Sem entradas'
+                  : 'Sem movimentos'}</small
+            >
+          </div>
+          <div class="due">
+            {#if due === 0}
+              <span class="complete"
+                ><Check size={15} strokeWidth={2.4} aria-hidden="true" />Nada por receber</span
+              >
+            {:else}
+              {#if due < 0}<small>Crédito a rever</small>{:else}<small>Por receber</small>{/if}
+              <strong><SaleSummaryAmount value={euros(Math.abs(due))} /></strong>
+            {/if}
+          </div>
+          {#if canPay}
+            <button
+              type="button"
+              class="add"
+              class:add-receipt={preferred === row.key}
+              aria-label={'Registar recebimento ' +
+                (row.key === 'CUSTOMER' ? 'do cliente' : 'da financeira')}
+              title={'Registar recebimento ' +
+                (row.key === 'CUSTOMER' ? 'do cliente' : 'da financeira')}
+              {disabled}
+              onclick={(e) => onadd(e, row.key)}
+            >
+              <span
+                ><Plus size={17} strokeWidth={2.4} aria-hidden="true" /><span class="action-text"
+                  >Registar</span
+                ></span
+              >
+            </button>
+          {/if}
+        </div>
+      {/each}
+    {:else}
+      {#if balance.lenderPaid > 0}
+        <p>
+          Registado · Financeira {euros(balance.lenderPaid)}{#if balance.customerPaid}, cliente {euros(
+              balance.customerPaid,
+            )}{/if}.
+        </p>
+      {/if}
+      {#if canAdd}
+        <div class="no-split">
+          {#if sale.receiptsReviewed}<span>Sem repartição definida</span>{/if}
+          <button
+            type="button"
+            class="add add-receipt"
+            {disabled}
+            onclick={(e) => onadd(e, preferred)}
+          >
+            <span><Plus size={17} strokeWidth={2.4} aria-hidden="true" />Registar recebimento</span>
+          </button>
+        </div>
+      {/if}
+    {/if}
+  </div>
+{/if}
+
 <style>
-  .breakdown {
-    --track: color-mix(in srgb, var(--color-text-muted) 20%, var(--color-bg-1));
-    color: var(--color-text);
-    display: grid;
-    grid-template-columns: minmax(178px, 33%) minmax(0, 1fr);
-    gap: clamp(24px, 6cqi, 60px);
-    align-items: center;
-  }
-  .breakdown.cancelled {
-    display: block;
-  }
-  .balance {
-    position: relative;
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: 3px;
-    container-type: inline-size;
-  }
-  .chart .balance {
-    aspect-ratio: 1;
-    width: 100%;
-    max-width: 220px;
-    justify-self: center;
-  }
-  .payment-arcs {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-  }
-  .balance span {
-    font: 550 14px/1.3 var(--font-sans);
-    color: var(--color-text-muted);
-    text-align: center;
-  }
-  strong {
-    font: 735 clamp(20px, 12.7cqi, 29px)/1.28 var(--font-display);
-    letter-spacing: -0.02em;
-    white-space: nowrap;
+  .account {
+    --edge: clamp(15px, 4.35cqi, 23px);
+    border-radius: 21px;
+    padding: 14px var(--edge) 18px;
+    background: linear-gradient(112deg, var(--night) 23%, var(--night-plate));
+    color: var(--night-text);
+    font: 520 14px/1.35 var(--font-sans);
     font-variant-numeric: tabular-nums;
   }
-  .large strong {
-    font-size: 10.1cqi;
-  }
-  .long strong {
-    font-size: 8.6cqi;
-  }
-  .attention span {
-    color: var(--color-warning);
-  }
-  .paid :is(strong, span) {
-    color: var(--color-success);
-  }
-  .numbers {
-    min-width: 0;
-  }
-  .key,
-  .payer-balances div {
-    width: 100%;
+  .price,
+  .totals,
+  .trade,
+  .no-split {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    text-align: left;
-    gap: 0 12px;
-    min-height: 39px;
+    gap: 6px 12px;
+    flex-wrap: wrap;
   }
-  .key span,
-  dt {
+  .price {
+    padding-bottom: 10px;
+    border-bottom: 1px solid #ffffff25;
+  }
+  .price span,
+  .totals > div > span,
+  small {
+    color: var(--night-muted);
+    font: 520 clamp(12px, 3.8cqi, 14px)/1.4 var(--font-sans);
+  }
+  .price strong,
+  .trade b {
+    font: 550 clamp(15px, 4.8cqi, 19px)/1.3 var(--font-numeric);
+  }
+  .totals {
+    padding-top: 10px;
+    align-items: flex-end;
+  }
+  .totals > div {
+    display: grid;
+    gap: 3px;
+    flex: 0 0 auto;
+  }
+  .totals strong {
+    white-space: nowrap;
+    display: block;
+    font: 600 clamp(17px, 5.6cqi, 30px)/1.15 var(--font-numeric);
+    letter-spacing: -0.006em;
+  }
+  .balance-link {
+    text-align: right;
+    margin-left: auto;
+  }
+  .balance-link strong :global(svg) {
+    display: inline-block;
+    vertical-align: -2px;
+  }
+  .totals .unknown {
+    font: 680 clamp(14px, 4.25cqi, 22px)/1.35 var(--font-display);
+  }
+  .totals .warn strong {
+    color: var(--night-warning);
+  }
+  .rail {
+    width: 100%;
+    margin-top: 15px;
+    height: 7px;
     display: flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--color-text-muted);
-    font: 500 15px/1.4 var(--font-sans);
+    overflow: hidden;
+    border-radius: 8px;
+    background: #ffffff30;
   }
-  .chart .key span::before {
+  .rail > div {
+    flex: 0 1 auto;
+  }
+  .trade-portion {
+    background: var(--night-muted);
+  }
+  .paid-portion {
+    background: var(--brand-bright);
+  }
+  .money > span::before {
     content: '';
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--color-info);
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--brand-bright);
+    margin-right: 6px;
   }
-  .chart .key span.money::before {
-    background: var(--color-success);
+  .unverified .money > span::before,
+  .cancelled .money > span::before {
+    display: none;
+  }
+  .proposed-portion {
+    background: repeating-linear-gradient(130deg, var(--night-text) 0 2px, transparent 2px 4px);
+  }
+  .account > small {
+    display: block;
+    margin-top: 8px;
+  }
+  .account:has(.trade) {
+    padding-bottom: 6px;
   }
   .trade {
-    background: none;
-    color: inherit;
+    margin-top: 4px;
+    width: 100%;
+    min-height: 44px;
+    font-weight: 600;
     cursor: pointer;
+  }
+  .trade > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .trade > span::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--night-muted);
   }
   .trade[aria-expanded='true'] :global(svg) {
     transform: rotate(180deg);
   }
-  .trade[aria-expanded='true'] span {
-    color: var(--color-text);
+  .trade:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 10px;
   }
-  b,
-  dd {
-    margin: 0 0 0 auto;
-    white-space: nowrap;
-    font: 620 17px/1.44 var(--font-sans);
-    font-variant-numeric: tabular-nums;
+  .payer,
+  .no-split {
+    min-height: 69px;
+    border-bottom: 1px solid var(--color-border);
   }
-  dl {
-    margin: 10px 0 0;
-    padding-top: 10px;
-    border-top: 1px solid var(--color-border);
-  }
-  dt {
-    color: var(--color-text);
-  }
-  .payer-balances dt span {
+  .no-split {
     color: var(--color-text-muted);
     font-size: 13px;
+    padding-block: 6px;
+  }
+  .no-split .add {
+    margin-left: auto;
+  }
+  .payer {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 4px 10px;
+    align-items: center;
+    padding-block: 9px;
+  }
+  .payer .due {
+    margin-left: auto;
+    text-align: right;
+  }
+  .payer .due:last-child {
+    grid-column: 2/-1;
+  }
+  .who b {
+    display: block;
+    font-weight: 670;
+    font-size: 15px;
+  }
+  .payer small {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 13px;
+    overflow-wrap: normal;
+  }
+  .due strong {
+    font: 600 clamp(16px, 5.2cqi, 21px)/1.15 var(--font-numeric);
+    white-space: nowrap;
+  }
+  .payer.over .due {
+    color: var(--color-warning);
+  }
+  .complete {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 620;
+    font-size: 13px;
+    color: var(--color-success);
+  }
+  .add {
+    min-width: 44px;
+    min-height: 45px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    border-radius: 26px;
+  }
+  .add > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--action);
+    color: var(--action-ink);
+    font: 680 13px/1.3 var(--font-sans);
+    min-height: 40px;
+    padding-inline: 14px;
+    border-radius: 28px;
+  }
+  .add:disabled {
+    opacity: 0.52;
+    cursor: default;
+  }
+  .add:focus-visible {
+    outline-offset: 2px;
+  }
+  .add:global([data-crm-press]) > span {
+    background: var(--action-pressed);
+    scale: 0.94;
+  }
+  p {
+    color: var(--color-text-muted);
+    font-size: 13px;
+    line-height: 1.55;
+    margin-top: 12px;
+  }
+  .source {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--brand-text);
+  }
+  .source:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .unconfirmed {
+    color: var(--color-warning);
+  }
+  @container ledger (max-width:510px) {
+    .payer .add > span {
+      padding-inline: 10px;
+      font-size: 12px;
+    }
+    .payer .add :global(svg) {
+      display: none;
+    }
+    .payer {
+      gap: 4px 7px;
+    }
+  }
+  @container ledger (max-width:329px) {
+    .payer .add :global(svg) {
+      display: block;
+    }
+    .payer .add {
+      height: 46px;
+    }
+    .payer .add > span {
+      width: 38px;
+      height: 38px;
+      min-height: 0;
+      padding: 0;
+    }
+    .action-text {
+      display: none;
+    }
+  }
+  @container ledger (max-width:342px) {
+    .account {
+      padding-block: 11px 13px;
+    }
+    .price {
+      padding-bottom: 7px;
+    }
+    .totals {
+      padding-top: 7px;
+    }
+    .rail {
+      margin-top: 10px;
+      height: 6px;
+    }
+    .payer {
+      column-gap: 9px;
+      min-height: 56px;
+      padding-block: 5px;
+    }
+    .payer small {
+      font-size: 12px;
+    }
+    .who small {
+      max-width: 122px;
+    }
+    .who b {
+      font-size: 14px;
+    }
+    .payer .complete {
+      font-size: 12px;
+    }
   }
   @media (hover: hover) and (pointer: fine) {
-    .trade:hover span {
-      color: var(--color-text);
-      text-decoration: underline;
-      text-underline-offset: 4px;
+    .add:enabled:hover > span {
+      background: var(--action-hover);
+    }
+    .trade:hover {
+      color: var(--brand-bright);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .trade span {
-      transition: color 0.14s ease;
+    .rail > div {
+      transition: width 290ms var(--ease-brand);
     }
     .trade :global(svg) {
-      transition: transform 175ms var(--ease-brand);
+      transition: transform 190ms var(--ease-brand);
     }
-    .payment-arcs circle {
+    .add > span {
       transition:
-        stroke-dasharray 0.22s var(--ease-brand),
-        stroke-dashoffset 0.22s var(--ease-brand);
-    }
-  }
-  @media (pointer: coarse) {
-    .trade {
-      min-height: 44px;
-    }
-  }
-  @container ledger (max-width:540px) {
-    .breakdown {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 16px;
-    }
-    .chart .balance {
-      width: 186px;
-    }
-    .key,
-    .payer-balances div {
-      min-height: 36px;
-    }
-    .trade.key {
-      min-height: 44px;
-    }
-    b,
-    dd {
-      font-size: 16px;
-    }
-    .payer-balances dt span {
-      font-size: 12px;
-    }
-    .balance:not(:has(svg)) strong {
-      font-size: clamp(20px, 7cqi, 29px);
+        scale 0.16s var(--ease-brand),
+        background 0.18s ease;
     }
   }
 </style>

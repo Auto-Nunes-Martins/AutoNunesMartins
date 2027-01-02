@@ -134,9 +134,9 @@
 {#if onreorder}<p id={scrollId + '-instructions'} class="sr-only">Arraste o cartão para ordenar, ou use Espaço e as setas. No telemóvel, mantenha premido antes de arrastar.</p>{/if}
 {#each selected as path}<input type="hidden" name="vehiclePhotoPaths" value={path} {form} />{/each}
 {#if onframing}<p class="crop-hint">{allowed.length === 1
-  ? 'Use «Enquadrar» para ajustar a área visível no anúncio.'
+  ? 'A opção «Enquadrar» ajusta a área visível no anúncio.'
   : editing ? 'Arraste para ordenar ou use a estrela para escolher a foto principal.'
-  : 'As miniaturas mostram o recorte da ficha pública neste ecrã. Use «Enquadrar» para deslocar a fotografia.'}</p>{/if}
+  : 'As miniaturas mostram o recorte da ficha pública neste ecrã. A opção «Enquadrar» permite deslocar a fotografia.'}</p>{/if}
 <div class="photo-grid-shell" class:dense>
 <!-- The gallery region supports keyboard access. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -214,14 +214,14 @@
         role="group"
         aria-label={'Ações da fotografia ' + (index + 1)}
       >
-        {#if onframing && photo}<button type="button" disabled={pending || dragging || preparing} onclick={() => { framingDraft = framing[item.path]; framingPath = framingPath === item.path ? undefined : item.path; }} aria-expanded={framingPath === item.path} aria-label="Enquadrar" title="Enquadrar fotografia">{#if editing}<Crop size={15} aria-hidden="true" />{/if}<span>Enquadrar</span></button>{/if}
+        {#if onframing && photo}<button type="button" disabled={pending || dragging || preparing} onclick={() => { framingDraft = framing[item.path]; framingPath = framingPath === item.path ? undefined : item.path; }} aria-expanded={framingPath === item.path} aria-label="Enquadrar" title="Enquadrar fotografia">{#if editing}<Crop size={17} aria-hidden="true" />{/if}<span>Enquadrar</span></button>{/if}
         {#if onprimary}<button
             type="button"
             class="set-cover"
             disabled={pending || dragging || isPrincipal}
             aria-label={'Definir fotografia ' + (index + 1) + ' como principal'}
             title={isPrincipal ? 'Foto principal' : 'Definir como foto principal'}
-            onclick={() => setCover(item.path)}><Star size={16} fill={editing && isPrincipal ? "currentColor" : "none"} aria-hidden="true" /><span>Principal</span></button
+            onclick={() => setCover(item.path)}><Star size={17} fill={editing && isPrincipal ? "currentColor" : "none"} aria-hidden="true" /><span>Principal</span></button
           >{/if}
         {#if ondelete}<button
             type="button"
@@ -229,7 +229,7 @@
             disabled={pending || dragging}
             aria-label={'Eliminar fotografia ' + (index + 1)}
             title={staged ? 'Eliminar do CRM e do site ao guardar' : 'Eliminar fotografia do CRM e do site'}
-            onclick={() => ondelete?.(item.path)}><Trash2 size={14} /></button
+            onclick={() => ondelete?.(item.path)}><Trash2 size={16} aria-hidden="true" /></button
           >{/if}
       </div>
       </div>
@@ -481,8 +481,8 @@
   }
   @media (max-width: 480px) {
     .photo-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+      gap: 10px;
     }
     .photo-footer {
       padding: 10px;
@@ -546,8 +546,9 @@
   .editor-card .primary-badge { left: 7px; bottom: 7px; }
   .editor-card .primary-badge :global(svg), .editor-card .photo-pending :global(svg) { color: #ffd17a; flex: none; }
   .editor-card .photo-footer { padding: 6px; background: var(--color-bg-1); }
-  .editor-card .actions { display: grid; grid-template-columns: minmax(0, 1fr) 36px 36px; gap: 4px; }
+  .editor-card .actions { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 4px; }
   .editor-card .actions button {
+    min-height: 44px;
     background: transparent;
     border-color: transparent;
     color: var(--color-text-muted);
@@ -583,7 +584,7 @@
     box-shadow: 0 18px 36px #0005, 0 4px 10px #0004, 0 0 0 2px var(--color-text);
   }
   .editor-card:global(#dnd-action-dragged-el) .order-index { visibility: hidden; }
-  @container editor-photo (max-width: 190px) {
+  @container editor-photo (max-width: 215px) {
     .editor-card .actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
     .editor-card .actions button span { display: none; }
     .editor-card .photo-footer { padding: 4px; }
@@ -591,6 +592,9 @@
     .editor-card .photo-pending, .editor-card .primary-badge { font-size: 10px; padding: 3px 4px; }
   }
   @container editor-photo (max-width: 145px) {
+    .editor-card .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .editor-card .actions button[aria-expanded] { grid-column: 1 / -1; }
+    .editor-card .actions button[aria-expanded] span { display: inline; }
     .editor-card .photo-pending :global(svg) { display: none; }
     .editor-card .order-index { top: 4px; right: 4px; }
     .editor-card .photo-pending { top: 4px; left: 4px; }

@@ -59,7 +59,7 @@
       <FileClock size={17} aria-hidden="true" />
       <div>
         <h2 id="followup-heading">
-          {documents.length ? 'Documentos pendentes' : 'Documentos da venda'}
+          {documents.length ? 'Documentação em falta' : 'Documentos da venda'}
         </h2>
         {#if documents.length}<p>{documents.join(' · ')}</p>{/if}
       </div>
@@ -197,7 +197,7 @@
     color: var(--color-text);
     font-size: 13px;
     font-weight: 550;
-    min-height: 36px;
+    min-height: 44px;
     box-shadow: none;
     transition: color 145ms;
   }
@@ -237,7 +237,7 @@
     background-color: var(--color-bg-1);
     padding-inline: 10px;
     border: var(--rule);
-    border-radius: var(--radius-btn);
+    border-radius: 12px;
     font-size: 14px;
     color: var(--color-text);
   }
@@ -262,7 +262,7 @@
     .summary {flex-direction:row;align-items:center;justify-content:space-between;gap:3px 14px}
     .doc-card{margin-top:9px;padding-top:10px}
   }
-  .save :global(.crm-action){max-width:100%;white-space:normal;height:auto;min-height:36px;line-height:1.3;padding-block:6px}
+  .save :global(.crm-action){max-width:100%;white-space:normal;height:auto;min-height:44px;line-height:1.3;padding-block:6px}
   @media (pointer: coarse) {
     .tools {
       gap: 0 22px;

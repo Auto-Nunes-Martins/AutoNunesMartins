@@ -1,7 +1,7 @@
 <script lang="ts">
   import { X, MousePointer2 } from 'lucide-svelte';
   import { salesChartGeometry } from './salesChartGeometry';
-  import { chartMoney, metrics, metricValue, type Metric, type Performance } from './performance';
+  import { readingIndex, chartMoney, metrics, metricValue, type Metric, type Performance } from './performance';
   let {
     report,
     metric,
@@ -52,10 +52,7 @@
   );
   const chart = $derived(salesChartGeometry(values, former, 60));
   const reference = $derived(salesChartGeometry(former, values, 60));
-  const selected = $derived.by(() => {
-    const index = series.findIndex((row) => row.key === detailKey);
-    return index >= 0 ? index : series.length - 1;
-  });
+  const selected = $derived(readingIndex(report, metric, detailKey));
 
   const row = $derived(series[active]!);
   const empty = $derived(!values.some(Boolean));
@@ -291,7 +288,9 @@
         >
       {/if}
     </div>
-    {#if change != null}<div
+    {#if report.partial}
+        <small class="partial">Período em curso · {report.partial}</small>
+      {:else if change != null}<div
         class="total"
         title={report.previous
           ? report.previousLabel + ' · ' + metricValue(metric, report.previous[metric])
@@ -334,7 +333,7 @@
     background: var(--color-bg-2);
     border-radius: var(--radius-btn);
     padding: 0 10px;
-    min-height: 36px;
+    min-height: 44px;
     color: var(--color-text);
     box-shadow: none;
   }
@@ -472,8 +471,8 @@
     translate: -50% 0;
   }
   .column {
-    width: min(53%, 82px);
-    border-radius: 3px 3px 0 0;
+    width: min(55%, 76px);
+    border-radius: 6px 6px 1px 1px;
     background: linear-gradient(
       to bottom,
       currentColor,
@@ -492,10 +491,11 @@
     );
   }
   .current .column {
-    opacity: 0.68;
-    color: var(--color-red-soft);
+    opacity: .8;
+    color: var(--action-edge);
   }
   .current .negative {
+    color:var(--color-danger);
     opacity: 0.82;
   }
   .dot {
@@ -543,7 +543,7 @@
     overflow-wrap: anywhere;
     padding: 4px 9px;
     border: 1px solid var(--color-border-strong);
-    box-shadow: 0 4px 12px #0002;
+    box-shadow: none;
     border-radius: var(--radius-btn);
     background: color-mix(in srgb, var(--color-bg-0) 96%, transparent);
     font: 480 12px/1.45 var(--font-sans);
@@ -551,7 +551,7 @@
     text-align: center;
   }
   .readout b {
-    font-weight: 500;
+    font:615 14px/1.25 var(--font-numeric);font-variant-numeric:tabular-nums;white-space:nowrap;
   }
   .readout span {
     font-size: 11px;
@@ -625,6 +625,7 @@
     flex-wrap: wrap;
     gap: 3px 8px;
   }
+  .partial{font-size:12px;line-height:1.4;color:var(--color-text-muted);font-weight:550}
   .total small {
     font-size: 12px;
     color: var(--color-text-muted);

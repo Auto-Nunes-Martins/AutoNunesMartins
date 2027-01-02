@@ -24,7 +24,7 @@ before(async () => {
   );
   await write(
     'client.js',
-    `import './review.css';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});`,
+    `import './review.css';import '../../test/fixtures/brand.ts';import {hydrate} from 'svelte';import App from './App.svelte';hydrate(App,{target:document.querySelector('#app')});window.reviewReady=true;`,
   );
   await write(
     'ssr.js',
@@ -98,6 +98,8 @@ for (const width of [390, 1366])
       try {
         const response = await page.goto(origin);
         assert.ok(response.ok(), await page.locator('body').innerText());
+        await page.waitForFunction(()=>window.reviewReady);
+        await page.getByRole('button',{name:/Características, documentos e notas/}).click();
         await page.getByRole('group', { name: 'Características e equipamento' }).waitFor();
         await page.locator('[name="publicTransmission"]').selectOption('MANUAL');
         const values = {

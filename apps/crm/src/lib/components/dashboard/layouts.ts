@@ -18,43 +18,48 @@ export interface ShowcaseControls {
 export const layouts = [
   {
     id: 'original',
-    name: 'Hoje',
+    name: 'O meu dia',
     hint: 'Pedidos, entregas e resultados',
     blocks: ['day', 'operations', 'business'],
   },
   {
     id: 'panorama',
-    name: 'Panorama',
-    hint: 'Montra panorâmica',
+    name: 'Destaques',
+    hint: 'Montra e evolução mensal',
     blocks: ['day', 'business', 'operations'],
   },
   {
     id: 'cockpit',
-    name: 'Cockpit',
-    hint: 'Consola de operações',
+    name: 'Operação',
+    hint: 'Stock, tarefas e simulação',
     blocks: ['operations', 'day', 'business'],
   },
   {
     id: 'agenda',
-    name: 'Agenda',
-    hint: 'Prazos e tarefas da semana',
+    name: 'Semana',
+    hint: 'Prazos dos próximos sete dias',
     blocks: ['day', 'operations', 'business'],
   },
   {
     id: 'galeria',
-    name: 'Galeria',
-    hint: 'Comparar viaturas',
+    name: 'Comparar',
+    hint: 'Destaques lado a lado',
     blocks: ['operations', 'day', 'business'],
   },
   {
     id: 'pulso',
-    name: 'Pulso',
-    hint: 'Evolução e rentabilidade',
+    name: 'Resultados',
+    hint: 'Evolução dos últimos 12 meses',
     blocks: ['business', 'day', 'operations'],
   },
 ] as const;
 export type LayoutId = (typeof layouts)[number]['id'];
-export const resolveLayout = (id?: string) => layouts.find((view) => view.id === id) ?? layouts[0];
+// The team account has no sales history or management scenarios here.
+// Keep its saved id intact if full access returns later.
+export const layoutsFor = (personal: boolean) =>
+  personal ? layouts.filter(({ id }) => id !== 'pulso' && id !== 'cockpit') : layouts;
+export const resolveLayout = (id?: string, personal = false) =>
+  layoutsFor(personal).find((view) => view.id === id) ?? layouts[0];
 
 export function layoutCookie(user?: string | null) {
   return 'anm-view-' + encodeURIComponent(user || 'local');

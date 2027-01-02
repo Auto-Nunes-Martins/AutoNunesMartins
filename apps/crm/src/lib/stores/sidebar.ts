@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
+import { tick } from 'svelte';
 
 export type SidebarState = 'expanded' | 'collapsed';
 
@@ -66,7 +67,11 @@ function createMobileDrawer() {
     close: () => set(false),
     dismiss: () => {
       set(false);
-      if (browser) document.getElementById('crm-drawer-trigger')?.focus({ preventScroll: true });
+      if (browser)
+        void tick().then(() => {
+          if (!get({ subscribe }))
+            document.getElementById('crm-drawer-trigger')?.focus({ preventScroll: true });
+        });
     },
     toggle: () => update((v) => !v),
   };

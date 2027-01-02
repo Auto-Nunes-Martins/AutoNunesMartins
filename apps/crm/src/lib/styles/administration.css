@@ -1,10 +1,8 @@
-/* Only the team directory and the two settings tabs use this frame. */
+/* Shared frame for management pages. Keep the same left edge as the work lists. */
 .admin-page {
-  --rail: 40px;
-  --content-max: 1480px;
-  width: min(var(--content-max), 100% - var(--rail));
-  margin-left: clamp(0px, (100% - var(--content-max))/2, 100% - var(--content-max) - var(--rail));
-  padding: 24px 0 96px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 20px 0 64px;
   min-width: 0;
 }
 .admin-page .page-title {
@@ -14,15 +12,6 @@
 }
 @media (max-width: 767px) {
   .admin-page {
-    --rail: 0px;
-    padding-block: 0 32px;
-  }
-  .admin-page .page-title {
-    position: absolute;
-    width: 1px;
-    min-height: 0;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    padding: 10px 0 30px;
   }
 }

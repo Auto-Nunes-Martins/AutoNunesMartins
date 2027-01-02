@@ -1,8 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Monitor, Smartphone, RotateCcw } from 'lucide-svelte';
+  import { Monitor, Smartphone, RotateCcw, Scan, Shrink } from 'lucide-svelte';
+  import { selectionTrack } from '$lib/interactions/selectionTrack';
   import { reusablePhoto } from '$lib/photos/reusablePhoto';
-  import { featuredFramingPosition, featuredFramingRatio } from '$lib/highlights/homepageHighlights';
+  import {
+    featuredFramingPosition,
+    featuredFramingRatio,
+  } from '$lib/highlights/homepageHighlights';
   import { photoFraming, photoGeometry, type PhotoFraming, type PhotoPosition } from '@anm/types';
   let {
     src,
@@ -30,6 +34,7 @@
     loading?: boolean;
     onchange: (value: PhotoFraming | undefined) => void;
   } = $props();
+  const hintId = $props.id();
   let device = $state<'desktop' | 'mobile'>('desktop');
   const position: PhotoPosition = $derived(
     context === 'featured'
@@ -52,8 +57,10 @@
   const defaultFit = 'cover';
   const fit = $derived(
     position.fit === 'auto'
-      ? naturalSize.height > naturalSize.width ? 'contain' : 'cover'
-      : position.fit ?? defaultFit,
+      ? naturalSize.height > naturalSize.width
+        ? 'contain'
+        : 'cover'
+      : (position.fit ?? defaultFit),
   );
   const horizontalLocked = $derived(fit === 'contain' && naturalSize.height > naturalSize.width);
   const verticalLocked = $derived(fit === 'contain' && naturalSize.width > naturalSize.height);
@@ -62,16 +69,17 @@
   const zoom = $derived(position.zoom ?? 1);
   const title = $derived(
     context === 'featured'
-      ? 'Destaque da homepage'
+      ? 'Foto em destaque'
       : context === 'card'
         ? 'Cartão da viatura'
         : context === 'campaign'
-          ? 'Oferta por tempo limitado'
+          ? 'Foto da campanha'
           : 'Imagem na galeria',
   );
   let start:
     | {
         id: number;
+        original?: PhotoFraming;
         x: number;
         y: number;
         position: { x: number; y: number };
@@ -93,7 +101,7 @@
     });
   }
   function begin(event: PointerEvent) {
-    if (disabled || !image?.naturalWidth || event.button !== 0) return;
+    if (disabled || start || !image?.naturalWidth || event.button !== 0) return;
     const frame = event.currentTarget as HTMLElement;
     const geometry = photoGeometry(
       { width: image.naturalWidth, height: image.naturalHeight },
@@ -104,6 +112,7 @@
     if (!geometry) return;
     start = {
       id: event.pointerId,
+      original: $state.snapshot(value),
       x: event.clientX,
       y: event.clientY,
       position: { ...position },
@@ -121,8 +130,19 @@
         (Math.abs(start.overflowY) > 0.5 ? ((event.clientY - start.y) / start.overflowY) * 100 : 0),
     );
   }
+  function cancelDrag() {
+    if (!start) return;
+    const original = start.original;
+    start = undefined;
+    if (!disabled) onchange(original);
+  }
   function keydown(event: KeyboardEvent) {
     if (disabled) return;
+    if (start && event.key === 'Escape') {
+      event.preventDefault();
+      cancelDrag();
+      return;
+    }
     const step = event.shiftKey ? 10 : 2;
     const geometry =
       image &&
@@ -167,38 +187,28 @@
         : 'Enquadramento da imagem na galeria'}
 >
   {#if destinations}<div class="destination-selector">{@render destinations()}</div>{/if}
-  <div class="heading">
-    <div class="editing-title"><span>A editar</span><strong>{title}</strong></div>
+  <div class="top-tools">
+    <strong>{title}</strong>
     <button
       class="reset"
       type="button"
       aria-label="Repor original"
+      title="Repor original"
       {disabled}
-      onclick={() => onchange(undefined)}><RotateCcw size={14} aria-hidden="true" /> Repor</button
+      onclick={() => onchange(undefined)}
+      ><RotateCcw size={16} aria-hidden="true" /> Original</button
     >
-  </div>
-  <div class="toolbar">
-    <div class="devices" role="group" aria-label="Pré-visualização por dispositivo">
+    <div
+      class="devices crm-switch crm-mode"
+      use:selectionTrack
+      role="group"
+      aria-label="Pré-visualização por dispositivo"
+    >
       <button type="button" aria-pressed={device === 'desktop'} onclick={() => (device = 'desktop')}
         ><Monitor size={15} aria-hidden="true" /> Computador</button
       >
       <button type="button" aria-pressed={device === 'mobile'} onclick={() => (device = 'mobile')}
         ><Smartphone size={15} aria-hidden="true" /> Telemóvel</button
-      >
-    </div>
-    <div class="modes" role="group" aria-label="Apresentação">
-      <button
-        type="button"
-        {disabled}
-        aria-pressed={fit === 'cover'}
-        onclick={() => set(position.x, position.y, { fit: 'cover' })}>Preencher</button
-      >
-      <button
-        type="button"
-        {disabled}
-        aria-pressed={fit === 'contain'}
-        onclick={() => set(position.x, position.y, { fit: 'contain', zoom: 1 })}
-        >Foto inteira</button
       >
     </div>
   </div>
@@ -211,6 +221,7 @@
       role="slider"
       tabindex={disabled ? -1 : 0}
       aria-label="Posição da fotografia"
+      aria-describedby={hintId}
       aria-valuemin="0"
       aria-valuemax="100"
       aria-valuenow={verticalPosition}
@@ -219,9 +230,15 @@
       onkeydown={keydown}
       onpointerdown={begin}
       onpointermove={move}
-      onpointerup={() => (start = undefined)}
-      onpointercancel={() => (start = undefined)}
-      onlostpointercapture={() => (start = undefined)}
+      onpointerup={(event) => {
+        if (event.pointerId === start?.id) start = undefined;
+      }}
+      onpointercancel={(event) => {
+        if (event.pointerId === start?.id) cancelDrag();
+      }}
+      onlostpointercapture={(event) => {
+        if (event.pointerId === start?.id) cancelDrag();
+      }}
     >
       <img
         bind:this={image}
@@ -240,175 +257,110 @@
       {#if loading}<span class="loading-photo" role="status">A carregar fotografias…</span>{/if}
     </div>
   </div>
-  <p class="hint">
-    {horizontalLocked
-      ? 'Centrada na horizontal · arraste para ajustar a altura.'
-      : verticalLocked
-        ? 'Centrada na vertical · arraste para ajustar os lados.'
-      : 'Arraste a fotografia para ajustar o enquadramento.'}
-  </p>
   <div class="zoom-control">
-    <label class="range-label"
-      >Zoom <output>{Math.round(zoom * 100)}%</output>
+    <label class="range-label">
+      Zoom
       <input
-        aria-label="Zoom"
         type="range"
         min="1"
         max="3"
         step="0.01"
         value={zoom}
+        aria-label="Zoom"
+        aria-valuetext={Math.round(zoom * 100) + '%'}
+        style:--filled={(zoom - 1) * 50 + '%'}
         {disabled}
         oninput={(event) =>
           set(position.x, position.y, { zoom: Number(event.currentTarget.value) })}
       />
+      <output>{Math.round(zoom * 100)}%</output>
     </label>
+    <div class="modes" role="group" aria-label="Apresentação">
+      <button
+        type="button"
+        {disabled}
+        aria-pressed={fit === 'cover'}
+        onclick={() => set(position.x, position.y, { fit: 'cover' })}
+      >
+        <Scan size={16} aria-hidden="true" />Preencher
+      </button>
+      <button
+        type="button"
+        {disabled}
+        aria-pressed={fit === 'contain'}
+        onclick={() => set(position.x, position.y, { fit: 'contain', zoom: 1 })}
+      >
+        <Shrink size={16} aria-hidden="true" />Foto inteira
+      </button>
+    </div>
   </div>
-  <p class="note">
-    Pré-visualização de referência para {device === 'desktop' ? 'computador' : 'telemóvel'}. O
-    recorte adapta-se ao espaço disponível.
+  <p class="hint" id={hintId}>
+    <span class="drag-help">
+      {horizontalLocked
+        ? 'Centrada na horizontal. Arraste na vertical.'
+        : verticalLocked
+          ? 'Centrada na vertical. Arraste para os lados.'
+          : 'Arraste para ajustar a posição.'}
+    </span>
+    <span class="keys-help">Use as setas para mover e Shift para avançar mais.</span>
+    <span class="detail">O recorte final depende do ecrã.</span>
   </p>
   {#if actions}<div class="editor-actions">{@render actions()}</div>{/if}
 </section>
 
 <style>
-  .loading-photo { position: absolute; inset: 0; display: grid; place-items: center; background: #16191bb8; color: white; font-size: 12px; pointer-events: none; }
-  .editor-actions {
-    margin-top: 20px;
-    padding-top: 18px;
-    border-top: 1px solid var(--color-border);
-  }
   .framing {
-    padding: clamp(14px, 3vw, 24px);
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: var(--color-bg-1);
+    container: photo-tool / inline-size;
     min-width: 0;
-  }
-  .heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .editing-title {
-    display: grid;
-    gap: 4px;
-    padding-left: 10px;
-    border-left: 2px solid var(--color-red);
-  }
-  .editing-title > span {
-    color: var(--color-text-muted);
-    font-size: 11px;
-  }
-  strong {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 36px;
-    padding: 6px 10px;
-    border: 1px solid transparent;
-    border-radius: 6px;
     color: var(--color-text);
-    background: transparent;
-    cursor: pointer;
-    font-size: 12px;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  button:focus-visible,
-  input:focus-visible,
-  .preview:focus-visible {
-    outline: 2px solid var(--color-text-muted);
-    outline-offset: 3px;
-  }
-  .devices,
-  .modes {
-    display: flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 8px;
-    background: var(--color-bg-2);
-  }
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-block: 18px 14px;
-  }
-  .reset {
-    color: var(--color-text-muted);
-    padding-inline: 6px;
-  }
-  .reset:hover {
-    color: var(--color-text);
-    background: var(--color-bg-2);
+    margin: 4px 0 16px;
   }
   .destination-selector {
-    margin-bottom: 20px;
-    border-bottom: 1px solid var(--color-border);
+    margin-bottom: 10px;
   }
-  .zoom-control {
-    margin-block: 18px 14px;
+  .top-tools,
+  .reset,
+  .zoom-control,
+  .modes,
+  .modes button {
+    display: flex;
+    align-items: center;
   }
-  .range-label {
+  .top-tools {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 6px 12px;
-    color: var(--color-text);
-    font-size: 12px;
+    gap: 8px;
   }
-  output {
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  input[type='range'] {
-    grid-column: 1 / -1;
+  .top-tools .devices {
+    grid-column: 1/-1;
     width: 100%;
-    accent-color: var(--color-text-muted);
-    cursor: pointer;
   }
-  input:disabled {
-    opacity: 0.35;
-    cursor: default;
+  .top-tools strong {
+    font: 685 17px/1.26 var(--font-sans);
+    letter-spacing: -0.01em;
   }
-  [aria-pressed='true'] {
-    background: var(--color-bg-elevated);
-    border-color: var(--color-border);
-    box-shadow: 0 1px 3px #00000012;
-    color: var(--color-text);
-  }
-  p {
-    font-size: 12px;
-    line-height: 1.6;
+  .reset,
+  .modes button {
+    min-height: 44px;
+    gap: 7px;
+    justify-content: center;
+    padding-inline: 12px;
+    border-radius: 26px;
+    font: 620 14px/1.2 var(--font-sans);
     color: var(--color-text-muted);
-    margin: 10px 0;
   }
-  .preview {
-    position: relative;
-    width: 100%;
-    overflow: hidden;
-    background: #191b1c;
-    border-radius: 6px;
-    touch-action: none;
-    cursor: grab;
-    user-select: none;
+  .reset {
+    margin-right: -8px;
+    flex-shrink: 0;
   }
-  .preview:active {
-    cursor: grabbing;
+  .devices {
+    max-width: 392px;
+    margin: 0 auto 12px;
   }
-  .preview.mobile {
-    max-width: 390px;
-    margin-inline: auto;
+  .devices > button {
+    flex: 1 1 50%;
+    min-width: 0;
+    padding-inline: 8px;
   }
   .preview-shell {
     container-type: inline-size;
@@ -418,7 +370,39 @@
   }
   .preview-shell.mobile {
     max-width: 390px;
-    margin-inline: auto;
+  }
+  .preview {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 16px;
+    background: var(--night);
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    isolation: isolate;
+    scroll-margin-block: 98px 172px;
+  }
+  .preview[aria-disabled='true'] {
+    cursor: default;
+  }
+  .preview[aria-disabled='false']:active {
+    cursor: grabbing;
+  }
+  .preview::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background-image:
+      linear-gradient(to right, transparent calc(100% - 1px), #ffffff85 0),
+      linear-gradient(to bottom, transparent calc(100% - 1px), #ffffff85 0);
+    background-size: calc(100% / 3) calc(100% / 3);
+    background-position: 1px 1px;
+  }
+  .preview[aria-disabled='false']:is(:focus-visible, :active)::after {
+    opacity: 0.68;
   }
   .preview.card {
     height: calc(100cqw / 1.4 + 60px);
@@ -430,26 +414,216 @@
     object-fit: cover;
     pointer-events: none;
   }
-  .note {
-    font-size: 11px;
-    margin-bottom: 0;
+  .loading-photo {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--night) 78%, transparent);
+    color: var(--night-text);
+    font-size: 14px;
+    pointer-events: none;
+  }
+  .zoom-control {
+    justify-content: space-between;
+    gap: 22px;
+    margin-top: 12px;
+  }
+  .modes {
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .modes button[aria-pressed='true'] {
+    color: var(--brand-text);
+    background: var(--brand-faint);
+  }
+  .range-label {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) 4ch;
+    gap: 12px;
+    font: 625 14px/1.3 var(--font-sans);
+    flex: 1 1 auto;
+    padding-right: 6px;
+  }
+  output {
+    text-align: right;
+    font: 605 15px/1.25 var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+  }
+  input {
+    --track: linear-gradient(
+      to right,
+      var(--action) 0 var(--filled),
+      var(--color-border-strong) var(--filled) 100%
+    );
+    display: block;
+    appearance: none;
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    accent-color: var(--action);
+    border-radius: 8px;
+    scroll-margin-block: 110px 195px;
+  }
+  input::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 5px;
+    background: var(--track);
+  }
+  input::-moz-range-track {
+    height: 5px;
+    border-radius: 5px;
+    background: var(--track);
+  }
+  input::-webkit-slider-thumb {
+    appearance: none;
+    height: 20px;
+    width: 20px;
+    border-radius: 50%;
+    margin-top: -7.5px;
+    border: 3px solid var(--color-bg-1);
+    background: var(--action);
+    box-shadow:
+      0 0 0 1px var(--color-border),
+      0 2px 6px #0001;
+  }
+  input::-moz-range-thumb {
+    height: 15px;
+    width: 15px;
+    border-radius: 50%;
+    border: 3px solid var(--color-bg-1);
+    background: var(--action);
+    box-shadow: 0 0 0 1px var(--color-border);
+  }
+  input:active::-webkit-slider-thumb {
+    border-width: 1px;
   }
   .hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     text-align: center;
-    font-size: 11px;
-    margin-block: 9px 0;
+    gap: 2px 0.4em;
+    margin: 8px auto 0;
+    color: var(--color-text-muted);
+    font: 500 13px/1.5 var(--font-sans);
   }
-  @media (max-width: 500px) {
-    .toolbar {
+  .keys-help,
+  .framing:has(.preview:focus-visible) .drag-help {
+    display: none;
+  }
+  .framing:has(.preview:focus-visible) .keys-help {
+    display: inline;
+  }
+  .editor-actions {
+    margin-top: 12px;
+  }
+  :is(button, input, .preview):focus-visible {
+    outline: 2px solid var(--brand-focus);
+    outline-offset: 2px;
+  }
+  button:disabled,
+  input:disabled {
+    opacity: 0.55;
+  }
+  @media (hover: hover) {
+    .reset:enabled:hover,
+    .modes button[aria-pressed='false']:enabled:hover {
+      color: var(--color-text);
+      background: var(--color-interaction-hover);
+    }
+  }
+  :is(.reset, .modes button):enabled:global([data-crm-press]) {
+    box-shadow: inset 0 0 0 35px var(--color-interaction-active);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .preview {
+      transition: aspect-ratio 0.3s var(--ease-brand);
+    }
+    .preview-shell {
+      transition: max-width 0.3s var(--ease-brand);
+    }
+    .preview::after,
+    button {
+      transition:
+        opacity 0.15s,
+        background 0.17s,
+        color 0.17s,
+        box-shadow 0.12s;
+    }
+  }
+  @container photo-tool (min-width:570px) {
+    .top-tools {
+      grid-template-columns: minmax(0, 1fr) 274px auto;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .top-tools .reset {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    .top-tools .devices {
+      grid-column: 2;
+      grid-row: 1;
+      margin: 0;
+    }
+    .devices > button {
+      font-size: 13px;
+    }
+  }
+  @container photo-tool (max-width:525px) {
+    .zoom-control {
+      display: flex;
+      flex-direction: column;
       align-items: stretch;
+      gap: 2px;
+      margin-top: 4px;
     }
-    .devices,
-    .modes {
-      width: 100%;
-    }
-    .devices button,
     .modes button {
-      flex: 1;
+      flex: 1 1 50%;
+      padding-inline: 6px;
+    }
+    .modes {
+      align-self: center;
+      width: 100%;
+      max-width: 334px;
+    }
+    .hint {
+      font-size: 12px;
+      gap: 0 4px;
+    }
+  }
+  @container photo-tool (max-width:340px) {
+    .devices > button,
+    .modes button,
+    .reset {
+      font-size: 13px;
+      padding-inline: 5px;
+      gap: 5px;
+    }
+    .top-tools {
+      gap: 6px;
+    }
+    .top-tools strong {
+      font-size: 16px;
+    }
+    .reset {
+      margin-right: -2px;
+    }
+  }
+  @media (forced-colors: active) {
+    .modes button[aria-pressed='true'] {
+      outline: 2px solid Highlight;
+      outline-offset: -3px;
+    }
+    input {
+      appearance: auto;
     }
   }
 </style>

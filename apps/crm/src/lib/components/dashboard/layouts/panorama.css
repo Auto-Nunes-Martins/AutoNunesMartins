@@ -1,115 +1,45 @@
-/* A single automotive cover, followed by numbered sections. */
-main .dashboard[data-view='panorama'] {
-  --edge:24px;
-  --racing:'Barlow Condensed','Barlow',sans-serif;
-  --dash-gap:clamp(26px,2.4vw,48px);
-  --color-red-soft:#ff414c;
-  --radius-card:2px;
-  --dash-title:clamp(25px,2.25vw,42px);
-  padding-block-start:0;
+/* A photograph-led review of vehicles featured on the dealership website. */
+main .dashboard[data-view='panorama'] .opening {
+  display: grid;
+  gap: 12px;
 }
-[data-theme='light'] main .dashboard[data-view='panorama'] {--color-red-soft:#ab2131;}
-main .dashboard[data-view='panorama'] .opening .showroom:not(:fullscreen) {
-  margin-inline:calc(-1 * var(--edge));
-  background:#080808;
-  border-radius:0;
-  box-shadow:none;
-  color:#fff;
-  --color-red-soft:#ff3b48;
-  --color-text:#fff;
-  --color-text-muted:#c6c6c6;
-  --color-bg-1:#0c0c0e;
-  --color-bg-2:#232324;
-  --dash-line:#fff2;
+main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) {
+  border: 0;
+  border-radius: 22px;
 }
-main .dashboard[data-view='panorama'] .intro {position:relative;align-self:start;padding:20px 0;}
-main .dashboard[data-view='panorama'] .intro nav button {font:600 16px/1.1 var(--racing);text-transform:uppercase;letter-spacing:.045em;}
-main .dashboard[data-view='panorama'] .intro nav button svg {display:none;}
-main .dashboard[data-view='panorama'] .intro nav button[aria-current] {background:none;color:var(--color-red-soft);}
-main .dashboard[data-view='panorama'] .opening .showroom:not(:fullscreen) .scene .hero-block {--pad:clamp(25px,3.8cqi,96px);background:#08080a;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .atmosphere.is-active {opacity:.27;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy::before {display:none;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy h2 {
-  font:italic 800 clamp(40px,6.45cqi,160px)/.93 var(--racing);
-  text-transform:uppercase;letter-spacing:-.02em;padding:.04em .1em .1em .05em;
-  margin-left:-.06em;
+main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-block {
+  border: 0;
+  box-shadow: none;
 }
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy h2 span {color:#ff3944;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy .links .primary {
-  background:#ea0a17;color:#fff;box-shadow:none;border:0;border-radius:1px;
+main .dashboard[data-view='panorama'] .showroom .hero-copy h2 {
+  font: 740 clamp(31px, 4cqi, 64px)/1.07 var(--font-display);
+  letter-spacing: -0.022em;
 }
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .links .primary:hover {background:#fff;color:#161616;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .description {display:none;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .eyebrow {color:#eee;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::after {
-  background:linear-gradient(180deg,#070709f5,#070709be 15%,transparent 36%),linear-gradient(90deg,#0b0b0f99,#0b080999 31%,transparent 60%),linear-gradient(0deg,#070708ed,transparent 26%);
+main .dashboard[data-view='panorama'] .showroom .hero-copy h2 span {
+  color: inherit;
 }
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .lineup .rail {background:#0d0e10;border-block:1px solid #fff1;}
-main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .lineup .rail button {gap:clamp(10px,1.45cqi,32px);padding:clamp(14px,1.35cqi,26px) clamp(18px,2.45cqi,54px);}
-main .dashboard[data-view='panorama'] .lineup .rail .rank {display:block;font:800 italic clamp(26px,2.5cqi,52px)/1 var(--racing);color:#727479;}
-main .dashboard[data-view='panorama'] .lineup .rail [aria-pressed='true'] .rank {color:var(--color-red-soft);}
-main .dashboard[data-view='panorama'] .lineup .rail .thumbnail {border-radius:0;width:clamp(68px,7cqi,135px);clip-path:polygon(10% 0,100% 0,90% 100%,0 100%);}
-main .dashboard[data-view='panorama'] .lineup .rail .info strong {font:600 clamp(17px,1.5cqi,28px)/1 var(--racing);letter-spacing:.01em;text-transform:uppercase;}
-main .dashboard[data-view='panorama'] .lineup .rail .info small {font-family:var(--font-mono);}
-main .dashboard[data-view='panorama'] :is(.work,.overview,.stock,.journal,.updates,.receipts) h2{
-  font:800 italic var(--dash-title)/1.1 var(--racing);letter-spacing:.01em;text-transform:uppercase;display:flex;align-items:center;gap:12px;
+main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .hero-copy .links .primary {
+  background: var(--action);
+  color: var(--action-ink);
+  border-radius: 24px;
+  padding-inline: 16px;
 }
-main .dashboard[data-view='panorama'] .work h2 .date {display:none;}
-main .dashboard[data-view='panorama'] .work h2::before {content:'01';}
-main .dashboard[data-view='panorama'] #resumo h2::before {content:'02';}
-main .dashboard[data-view='panorama'] #financas h2::before {content:'03';}
-main .dashboard[data-view='panorama'] #stock h2::before {content:'04';}
-main .dashboard[data-view='panorama'] :is(.work,.stock,.overview) h2::before{color:var(--color-red-soft);font-weight:800;}
-main .dashboard[data-view='panorama'] .work .actions .create {background:var(--color-text);color:var(--color-bg-0);box-shadow:none;}
-main .dashboard[data-view='panorama'] .work .actions .create:hover {color:#fff;background:var(--color-red);}
-main .dashboard[data-view='panorama'] .work .task-slot .task-copy {font-size:clamp(16px,1.95cqi,22px);}
-main .dashboard[data-view='panorama'] .work .task-slot .task-copy .task-caption {font:500 13px/1.4 var(--font-sans);}
-main .dashboard[data-view='panorama'] .work .task-slot .task-meta {font-family:var(--font-mono);}
-main .dashboard[data-view='panorama'] .overview .measures button strong {font:600 clamp(25px,2.45cqi,46px)/1.1 var(--racing);}
-main .dashboard[data-view='panorama'] .stock .readout strong {font:600 clamp(40px,8cqi,86px)/1 var(--racing);}
-@media(min-width:1000px) and (min-height:570px){
-  @container dashboard (width >= 960px){
-    main .dashboard[data-view='panorama'] .intro {position:sticky;top:0;}
-    main .dashboard[data-view='panorama'] .intro::before {inset:-1px calc(-1 * var(--edge)) 0;}
+main .dashboard[data-view='panorama'] .showroom .hero-copy .links .primary:hover {
+  background: var(--action-pressed);
+}
+main .dashboard[data-view='panorama'] .showroom .links > a,
+main .dashboard[data-view='panorama'] .showroom .links button {
+  min-height: 44px;
+  min-width: 44px;
+}
+main .dashboard[data-view='panorama'] .showroom .links .manage {
+  border-radius: 50%;
+}
+@container showroom (width < 620px) {
+  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .hero-copy .description {
+    display: none;
   }
-}
-@container dashboard (width>=960px){
-  main .dashboard[data-view='panorama'] .intro:not(.docked) :is(nav button,.trigger, .download>div>button){text-shadow:0 1px 5px #000b;}
-  main .dashboard[data-view='panorama'] .intro:not(.docked) .trigger {background:#0b0b0e50;}
-  main .dashboard[data-view='panorama'] .intro:not(.docked) .trigger:hover {background:#2a2a2daf;}
-  main .dashboard[data-view='panorama'] > .opening,main .dashboard[data-view='panorama'] > .intro {grid-area:1/1;}
-  main .dashboard[data-view='panorama'] .intro:not(.docked) {color:white;--color-text:#fff;--color-text-muted:#e7e7e9;--color-bg-1:#181818;--color-bg-elevated:#181818;--color-bg-0:#080809;--color-bg-2:#27272c;--color-border:#ffffff36;--color-border-strong:#ffffff5a;--color-interaction-hover:#ffffff1a;--color-red-soft:#ff4954;}
-  main .dashboard[data-view='panorama'] .opening .showroom:not(:fullscreen) .hero-block {padding-top:96px;}
-  main .dashboard[data-view='panorama'] .opening .showroom:not(:fullscreen) .hero-block.without-highlight {padding-top:122px;}
-  main .dashboard[data-view='panorama'] .opening .showroom:not(:fullscreen) .hero-block .screen {top:112px;right:var(--edge);}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight) {min-height:clamp(500px,45cqi,900px);}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-photo {height:100%;width:73%;mask-image:linear-gradient(90deg,transparent 0%,#0001 9%,#000 37%);}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy {gap:clamp(22px,2cqi,46px);padding-block:36px 46px;max-width:51%;width:51%;}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy h2 {font-size:clamp(48px,6.6cqi,158px);}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .specs {margin-top:clamp(15px,2cqi,46px);}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .links .primary {min-height:50px;padding-inline:24px;}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene footer {bottom:34px;}
-}
-@container dashboard (width<960px){
-  main .dashboard[data-view='panorama'] > .opening {margin-top:calc(-1 * var(--dash-gap));}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-block:not(.without-highlight)::after{background:linear-gradient(0deg,#08080a 0%,transparent 34%,transparent 75%,#060609a1);}
-}
-@media (width < 768px) {main .dashboard[data-view='panorama'] {--edge:16px;}}
-@container dashboard (width < 550px) {
-  main .dashboard[data-view='panorama'] .intro {padding:16px 0 8px;}
-  main .dashboard[data-view='panorama'] .intro nav button {font-size:14px;}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-block {--pad:16px;}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .hero-copy h2 {font-size:clamp(38px,11cqi,58px);}
-  main .dashboard[data-view='panorama'] .lineup .rail .info strong {font-size:16px;}
-  main .dashboard[data-view='panorama'] .lineup .rail .rank {font-size:22px;}
-  main .dashboard[data-view='panorama'] .work h2::before {display:none;}
-}
-@media(prefers-reduced-motion:no-preference){
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .identity h2 {transition:translate .65s var(--ease-brand),opacity .45s,filter .55s;}
-  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .scene .identity[inert] h2 {translate:-12px 0;opacity:0;filter:blur(4px);}
-  main .dashboard[data-view='panorama'] .lineup .rail .rank {transition:color .34s;}
-  @supports (animation-timeline:view()) {
-    main .dashboard[data-view='panorama'] .opening .showroom:not(:fullscreen) .scene .identities {animation:panorama-exit linear both;animation-timeline:view();animation-range:exit 0% exit 100%;}
-    @keyframes panorama-exit {to{translate:0 12%;opacity:.45;}}
+  main .dashboard[data-view='panorama'] .showroom:not(:fullscreen) .hero-copy h2 {
+    font-size: clamp(23px, 6.6cqi, 32px);
   }
 }

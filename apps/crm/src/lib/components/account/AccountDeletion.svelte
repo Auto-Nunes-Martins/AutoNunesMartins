@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { credentialViewport } from '$lib/account/credentialViewport';
   import DialogDismiss from '$lib/components/common/DialogDismiss.svelte';
   import { onDestroy, tick } from 'svelte';
   import { useClerkContext } from 'svelte-clerk';
@@ -31,6 +32,7 @@
   let identityLabel = $state('');
   let accountId = '';
   let sessionId = '';
+  let opener = $state<HTMLButtonElement>();
   let generation = 0;
   let active = true;
   let phrase = $state('');
@@ -53,12 +55,18 @@
   }
   function cancel() {
     if (['deleting', 'checking', 'uncertain', 'deleted'].includes(phase)) return;
-    generation++;
+    const restore = active && sameIdentity();
+    const token = ++generation;
     verification?.cancel();
     dialog?.close();
     phase = 'closed';
     reset();
     onbusychange?.(false);
+    if (restore)
+      void tick().then(() => {
+        if (active && token === generation && opener?.isConnected && !opener.disabled)
+          opener.focus({ preventScroll: true });
+      });
   }
   onDestroy(() => {
     active = false;
@@ -98,6 +106,8 @@
     await tick();
     clearFormErrors(form);
     dialog.showModal();
+    dialog.scrollTop = 0;
+    dialog.querySelector<HTMLElement>('#account-delete-title')?.focus({ preventScroll: true });
   }
   async function goToEntry(deleted: boolean) {
     if (ctx.user && ctx.user.id !== accountId) {
@@ -111,8 +121,8 @@
         await ctx.clerk?.signOut({ sessionId });
       } catch {
         message = deleted
-          ? 'Conta eliminada. Não foi possível terminar a sessão no navegador. Abra a página de entrada.'
-          : 'Não foi possível terminar a sessão. Abra a página de entrada para confirmar o acesso.';
+          ? 'Conta eliminada. Não foi possível terminar a sessão no navegador. Abre a página de entrada.'
+          : 'Não foi possível terminar a sessão. Abre a página de entrada para confirmar o acesso.';
         return;
       }
     }
@@ -124,8 +134,8 @@
       });
     } catch {
       message = deleted
-        ? 'Conta eliminada. Abra a página de entrada para continuar.'
-        : 'Abra a página de entrada para confirmar o acesso.';
+        ? 'Conta eliminada. Abre a página de entrada para continuar.'
+        : 'Abre a página de entrada para confirmar o acesso.';
     }
   }
   async function submit(event: SubmitEvent) {
@@ -136,12 +146,13 @@
     if (phrase.trim() !== 'ELIMINAR')
       issues.push({
         path: ['deleteConfirmation'],
-        message: 'Escreva ELIMINAR para confirmar esta ação.',
+        message: 'Escreve ELIMINAR para confirmar esta ação.',
       });
     if (!acknowledged)
       issues.push({
         path: ['sharedAccess'],
-        message: 'Confirme que compreende a perda de acesso nas aplicações que partilham esta conta.',
+        message:
+          'Confirma que compreendes a perda de acesso nas aplicações que partilham esta conta.',
       });
     if (issues.length) {
       showFormErrors(form, { issues });
@@ -191,7 +202,7 @@
       } else {
         phase = 'uncertain';
         message =
-          'O pedido foi enviado, mas não foi possível confirmar o resultado. Não será repetido automaticamente. Verifique o estado da conta antes de continuar.';
+          'O pedido foi enviado, mas não foi possível confirmar o resultado. Não será repetido automaticamente. Verifica o estado da conta antes de continuar.';
       }
     }
   }
@@ -204,42 +215,104 @@
       if (result.id !== accountId || !sameIdentity()) throw new Error('Identity changed');
       phase = 'confirm';
       message =
-        'A conta continua disponível. Nenhum novo pedido de eliminação foi enviado. Pode cancelar ou confirmar de novo.';
+        'A conta continua disponível. Nenhum novo pedido de eliminação foi enviado. Podes cancelar ou confirmar de novo.';
     } catch {
       if (active) {
         phase = 'uncertain';
         message =
-          'Ainda não foi possível confirmar o estado. Uma sessão terminada não prova que a conta foi eliminada. Volte à entrada para verificar o acesso; não foi enviado outro pedido de eliminação.';
+          'Ainda não foi possível confirmar o estado. Uma sessão terminada não prova que a conta foi eliminada. Volta à entrada para verificar o acesso. Não foi enviado outro pedido de eliminação.';
       }
     }
   }
 </script>
 
 {#if ctx.isLoaded && ctx.user}
-  <section class="account-danger-zone status-surface" data-tone="danger" aria-labelledby="account-delete-heading">
-    <div><h2 id="account-delete-heading"><TriangleAlert size={16} aria-hidden="true" />Eliminar conta</h2><p>Elimina a sua conta de acesso, incluindo nas outras aplicações e no ambiente de teste que a partilham. No CRM, as viaturas, clientes, vendas, fotografias e histórico da empresa são preservados.</p></div>
-    {#if allowed}<button class="account-delete-action status-surface-action" type="button" disabled={disabled || phase !== 'closed'} onclick={open}><Trash2 size={15} aria-hidden="true" />Eliminar a minha conta</button>
-    {:else}<p>A eliminação da própria conta não está permitida para este acesso. Esta opção tem de ser disponibilizada pelo responsável pela configuração das contas.</p>{/if}
+  <section
+    class="account-danger-zone status-surface"
+    data-tone="danger"
+    aria-labelledby="account-delete-heading"
+  >
+    <div>
+      <h2 id="account-delete-heading">
+        <TriangleAlert size={16} aria-hidden="true" />Eliminar conta
+      </h2>
+      <p>
+        Elimina a tua conta de acesso, incluindo nas outras aplicações e no ambiente de teste que a
+        partilham. No CRM, as viaturas, clientes, vendas, fotografias e histórico da empresa são
+        preservados.
+      </p>
+    </div>
+    {#if allowed}<button
+        bind:this={opener}
+        class="account-delete-action status-surface-action"
+        type="button"
+        disabled={disabled || phase !== 'closed'}
+        onclick={open}><Trash2 size={15} aria-hidden="true" />Eliminar a minha conta</button
+      >
+    {:else}<p>
+        A eliminação da própria conta não está permitida para este acesso. Esta opção tem de ser
+        disponibilizada pelo responsável pela configuração das contas.
+      </p>{/if}
   </section>
 {/if}
-<dialog bind:this={dialog} class="account-delete-dialog" aria-labelledby="account-delete-title" oncancel={e => { e.preventDefault(); cancel(); }}>
+<dialog
+  use:credentialViewport
+  bind:this={dialog}
+  class="account-delete-dialog crm-dialog-motion crm-entry"
+  aria-labelledby="account-delete-title"
+  oncancel={(e) => {
+    e.preventDefault();
+    cancel();
+  }}
+>
   <form bind:this={form} class="account-form" onsubmit={submit} novalidate>
-    <span class="account-eyebrow">Eliminar conta de acesso</span><h2 id="account-delete-title">Esta ação é permanente</h2>
+    <span class="account-eyebrow">Eliminar conta de acesso</span>
+    <h2 id="account-delete-title" tabindex="-1">Esta ação é permanente</h2>
     <p>Conta a eliminar: <strong>{identityLabel}</strong></p>
-    <p>Deixará de poder entrar com esta identidade no CRM, nas outras aplicações e no ambiente de teste que usam a mesma conta de acesso.</p>
-    <p>No CRM, esta ação não apaga viaturas, clientes, vendas, fotografias nem histórico da empresa. As referências e a auditoria do trabalho realizado são preservadas.</p>
+    <p>
+      Deixas de poder entrar com esta identidade no CRM, nas outras aplicações e no ambiente de
+      teste que usam a mesma conta de acesso.
+    </p>
+    <p>
+      No CRM, esta ação não apaga viaturas, clientes, vendas, fotografias nem histórico da empresa.
+      As referências e a auditoria do trabalho realizado são preservadas.
+    </p>
     {#if message}<p role="status">{message}</p>{/if}
     {#if phase === 'deleted'}<Button onclick={() => goToEntry(true)}>Ir para a entrada</Button>
-    {:else if phase === 'uncertain' || phase === 'checking'}<div class="account-actions"><Button variant="outline" loading={phase === 'checking'} onclick={checkAccount}>Verificar estado da conta</Button><Button variant="ghost" disabled={working} onclick={() => goToEntry(false)}>Voltar à entrada</Button></div>
+    {:else if phase === 'uncertain' || phase === 'checking'}<div class="account-actions">
+        <Button variant="outline" loading={phase === 'checking'} onclick={checkAccount}
+          >Verificar estado da conta</Button
+        ><Button variant="ghost" disabled={working} onclick={() => goToEntry(false)}
+          >Voltar à entrada</Button
+        >
+      </div>
     {:else}
       <fieldset disabled={working}>
-        <label for="account-delete-confirmation">Escreva ELIMINAR para confirmar</label><input id="account-delete-confirmation" name="deleteConfirmation" autocomplete="off" spellcheck="false" bind:value={phrase} />
-        <label class="account-check"><input name="sharedAccess" type="checkbox" bind:checked={acknowledged} />Compreendo que também perco o acesso nas aplicações que partilham esta conta.</label>
+        <label for="account-delete-confirmation">Escreve ELIMINAR para confirmar</label><input
+          id="account-delete-confirmation"
+          name="deleteConfirmation"
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={phrase}
+        />
+        <label class="account-check"
+          ><input name="sharedAccess" type="checkbox" bind:checked={acknowledged} />Compreendo que
+          também perco o acesso nas aplicações que partilham esta conta.</label
+        >
       </fieldset>
-      <div class="account-actions"><Button variant="outline" disabled={phase === 'deleting'} onclick={cancel}>Manter a conta</Button><Button variant="danger" type="submit" loading={working} disabled={working}>Eliminar definitivamente a minha conta</Button></div>
+      <div class="account-actions">
+        <Button variant="outline" disabled={phase === 'deleting'} onclick={cancel}
+          >Manter a conta</Button
+        ><Button variant="danger" type="submit" loading={working} disabled={working}
+          >Eliminar definitivamente a minha conta</Button
+        >
+      </div>
     {/if}
   </form>
-  <DialogDismiss ondismiss={cancel} disabled={['deleting', 'checking', 'uncertain', 'deleted'].includes(phase)} />
+  <DialogDismiss
+    ondismiss={cancel}
+    disabled={['deleting', 'checking', 'uncertain', 'deleted'].includes(phase)}
+  />
 </dialog>
 <AccountVerification bind:this={verification} />
 
@@ -263,6 +336,7 @@
     margin: 0 0 6px;
   }
   .account-danger-zone p {
+    color: var(--color-text-muted);
     font-size: 13px;
     line-height: 1.7;
     max-width: 75ch;
@@ -273,7 +347,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font: italic 700 24px/1.2 var(--font-display);
+    font: 720 clamp(21px, 4vw, 24px)/1.2 var(--font-display);
     margin: 6px 0 10px;
     color: var(--color-danger);
   }
@@ -288,14 +362,38 @@
     color: var(--color-text);
   }
   .account-delete-dialog {
-    width: min(580px, calc(100vw - 32px));
-    max-height: calc(100dvh - 32px);
+    inset: var(--challenge-top, 0) 0 var(--challenge-bottom, 0);
+    margin: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+    max-width: none;
+    width: min(550px, calc(100vw - 24px));
+    max-height: calc(var(--challenge-height, 100dvh) - 24px);
     overflow: auto;
     padding: 0;
-    border: 1px solid var(--color-border-strong);
+    border: none;
     border-radius: var(--radius-card);
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-1);
     color: var(--color-text);
+  }
+  .account-delete-dialog :global(.dialog-dismiss) {
+    width: 44px;
+    height: 44px;
+    inset: 5px 5px auto auto;
+    border-radius: 50%;
+  }
+  .account-delete-dialog :global(.account-actions .crm-action) {
+    height: auto;
+    min-height: 44px;
+    padding-block: 10px;
+    white-space: normal;
+    line-height: 1.35;
+    max-width: 100%;
+  }
+  @media (max-width: 490px) {
+    .account-delete-dialog :global(.account-actions .crm-action) {
+      width: 100%;
+    }
   }
   .account-delete-dialog::backdrop {
     background: #0009;

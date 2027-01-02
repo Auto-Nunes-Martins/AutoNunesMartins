@@ -21,6 +21,7 @@ interface VehicleStatsResponse {
 }
 
 interface TaskStatsResponse {
+  appointments?: boolean;
   /** Tasks assigned to the current user OR unassigned ("general"), not DONE. */
   mineActive: number;
 }
@@ -93,5 +94,12 @@ export const load: LayoutServerLoad = async (event) => {
     optionalStats<VehicleStatsResponse>('/api/vehicles/stats'),
     optionalStats<TaskStatsResponse>('/api/tasks/stats'),
   ]);
-  return { clerkUserId: userId, currentUser: me.user, access: me.access, vehicleStats, taskStats };
+  return {
+    accountNotice: event.locals.accountNotice,
+    clerkUserId: userId,
+    currentUser: me.user,
+    access: me.access,
+    vehicleStats,
+    taskStats,
+  };
 };
