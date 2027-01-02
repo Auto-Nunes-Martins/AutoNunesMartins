@@ -24,6 +24,7 @@ let vite,
   browser,
   origin,
   attachments = [],
+  longQueue = false,
   longLabels = false;
 const longContact = (row) =>
   longLabels && row?.id === 'joana'
@@ -147,7 +148,12 @@ before(async () => {
       if (failList) return reply({ error: 'Falha de teste.' }, 503);
       p.set('filtro', searchParams.get('filter') || 'abertas');
       const list = demo.read(dataUrl).list;
-      return reply({ ...list, items: list.items.map(longContact) });
+      const items = list.items.map(longContact);
+      if (longQueue) {
+        while (items.length < 25) items.push({ ...items[0], id: 'extra-' + items.length });
+        return reply({ ...list, items, total: items.length });
+      }
+      return reply({ ...list, items });
     }
     if (pathname === '/api/opportunities/inbox') {
       p.set('caixa', searchParams.get('folder') === 'archived' ? 'arquivo' : 'entrada');
@@ -718,6 +724,65 @@ test(
         ['POST /api/opportunities/bmw/email'],
       );
     } finally {
+      await context.close();
+    }
+  },
+);
+
+test(
+  'long mobile queue keeps the same document, position and focus through a shorter detail',
+  { timeout: 90000 },
+  async () => {
+    demo.reset();
+    calls = [];
+    const context = await openSession(390);
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    longQueue = true;
+    try {
+      await page.goto(origin + '/oportunidades', { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await expect(page.locator('[data-crm-feedback]').first()).toBeAttached({ timeout: 30000 });
+      const first = page.locator('.queue-item').first();
+      await expect(page.locator('.queue-item')).toHaveCount(25);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        window.observedSwaps = 0;
+        new MutationObserver((changes) => {
+          for (const change of changes) if (change.oldValue === null) window.observedSwaps++;
+        }).observe(document.documentElement, {
+          attributes: true,
+          attributeOldValue: true,
+          attributeFilter: ['data-request-transition'],
+        });
+      });
+      const extent = () => page.locator('.workspace').evaluate((el) => el.offsetHeight);
+      const settled = async () => {
+        await expect(page.locator('[data-request-transition]')).toHaveCount(0);
+        await expect(page.locator('.workspace [style*="view-transition-name"]')).toHaveCount(0);
+        await expect
+          .poll(() => page.locator('.workspace').evaluate((el) => el.style.minHeight))
+          .toBe('');
+      };
+      await shot(page, 390, 'fila-antes');
+      const before = await extent();
+      const top = (await first.boundingBox()).y;
+      await first.tap();
+      await expect(page.getByRole('region', { name: 'Ficha do pedido' })).toBeVisible({
+        timeout: 15000,
+      });
+      await settled();
+      assert.ok((await extent()) < before);
+      await shot(page, 390, 'ficha-curta');
+      await page.getByRole('link', { name: 'Lista de pedidos', exact: true }).tap();
+      await expect(first).toBeFocused();
+      await settled();
+      assert.ok(Math.abs((await first.boundingBox()).y - top) < 1);
+      assert.equal(await page.evaluate(() => window.observedSwaps), 2);
+      assert.deepEqual(errors, []);
+      assert.ok(calls.every((s) => s.startsWith('GET ')));
+    } finally {
+      longQueue = false;
       await context.close();
     }
   },

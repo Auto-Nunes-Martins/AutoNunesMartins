@@ -287,6 +287,11 @@
     };
     const before = mark();
     if (!before.length) return;
+    // Retain the outgoing scroll extent while SvelteKit restores the target
+    // position. WebKit can lose the page if a long queue collapses during
+    // that layout pass. Release it once the snapshots have been taken.
+    const surface = before[0].closest<HTMLElement>('.workspace');
+    if (surface) surface.style.minHeight = Math.ceil(surface.getBoundingClientRect().height) + 'px';
     return new Promise<void>((resolve) => {
       let elements = before;
       document.documentElement.dataset.requestTransition = '';
@@ -308,6 +313,10 @@
         elements = mark();
       });
       currentTransition = animation;
+      const releaseHeight = () => {
+        if (currentTransition === animation) surface?.style.removeProperty('min-height');
+      };
+      void animation.ready.then(releaseHeight, releaseHeight);
       void animation.finished
         .finally(() => {
           resolve();
