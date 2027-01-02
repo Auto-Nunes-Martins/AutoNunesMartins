@@ -130,7 +130,7 @@ test(
       const timer = cards.first().locator('.term time');
       await expect(timer).toHaveAttribute('datetime', editor.items[0].endsAt);
       await expect(timer).toHaveAttribute('title', 'Hora de Lisboa');
-      await expect(timer).toContainText(/Até .*\d{2}:\d{2}/);
+      await expect(timer).toContainText(/Até\s+\d{2}\/\d{2}\/\d{4}\s+às\s+\d{2}:\d{2}/);
       const before = await timer.textContent();
       await days.fill('9');
       await expect(timer).toContainText('Fim previsto');

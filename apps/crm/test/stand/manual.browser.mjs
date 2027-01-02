@@ -91,7 +91,11 @@ export async function intakeContext({ p, go, shot, button }) {
   await go('/clientes/customer000006');
   const create = button('Criar').filter({ visible: true });
   await create.click();
-  const link = p.getByRole('link', { name: 'Novo pedido', exact: true }).filter({ visible: true });
+  const link = p
+    .locator('.create-options.visible')
+    .getByRole('link', { name: 'Novo pedido', exact: true });
+  await expect(create).toHaveAttribute('aria-expanded', 'true');
+  await expect(p.locator('main a.add')).toHaveAttribute('href', /cliente=customer000006/);
   await expect(link).toHaveAttribute('href', /cliente=customer000006/);
   await link.click();
   const { field, phone: tel, review, name } = fields(p);

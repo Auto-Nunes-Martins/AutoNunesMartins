@@ -943,6 +943,17 @@ workflow(
   },
 );
 
+// Check the 14:00 appointment while it is still pending. These edits
+// restore its date, time and status. The next queue journey then completes
+// it as Pedro's follow-up after the operator reschedules Inês's call.
+workflow('Receber 320 · número partilhado, revisão e recuperação', 320, 'dark', intakeChoice);
+workflow('Receber 1440 · cliente e viatura escolhidos', 1440, 'light', intakeContext);
+workflow('Receber 390 · da chamada às 15h30 até à venda', 390, 'light', intakeJourney);
+workflow('Agenda 390 · marcar, corrigir, confirmar e recuperar', 390, 'light', proveSchedule);
+workflow('Agenda 320 · concluir e desfazer', 320, 'dark', completeTask);
+workflow('Agenda 1440 · concluir e desfazer', 1440, 'light', completeTask);
+workflow('Agenda 390 · âmbito e regresso à pesquisa', 390, 'dark', taskFilters);
+
 workflow(
   'Pedido antigo, contacto protegido, nota, adiamento, compromisso seguinte e regresso',
   390,
@@ -1040,8 +1051,23 @@ workflow(
     const check = p.locator('[name=reviewedVehicleNotes]');
     if (await check.count()) await check.check();
     const price = p.locator('[name=salePrice]');
-    await price.fill('22800');
+    await price.fill('23280,25');
     await price.blur();
+    const entered = await price.inputValue();
+    expect(entered.replace(/\s/g, '')).toContain('23280,25');
+    const beforeTask = p.url();
+    await button('Criar').tap();
+    await button('Nova tarefa rápida').tap();
+    await expect(p.locator('.qt-panel')).toBeFocused();
+    await shot('pausa-comercial');
+    await p.locator('.qt-panel .qt-close').tap();
+    await expect(p.locator('.qt-panel')).not.toBeVisible();
+    await expect(p).toHaveURL(beforeTask);
+    await expect(price).toHaveValue(entered);
+    await expect(p.locator('[name=customerId]')).toHaveValue('customer000000');
+    await expect(p.locator('[name=opportunityId]')).toHaveValue(
+      new URL(beforeTask).searchParams.get('oportunidade'),
+    );
     await price.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const shortcut = p.locator('.pocket-balance');
     await expect(shortcut).toHaveCSS('opacity', '1');
@@ -1058,11 +1084,17 @@ workflow(
     const save = button('Registar venda');
     await save.scrollIntoViewIfNeeded();
     await expect(shortcut).toHaveCSS('opacity', '0');
+    const car = p.locator('.closing-car');
+    await expect(car).toContainText('Peugeot 3008');
+    await expect(car.locator('.registration')).toHaveText('XX-10-ZZ');
+    await expect(car).toBeInViewport();
+    await expect(p.locator('.settlement-total')).toContainText(/23\s*280,25/);
     await shot('confirmar');
     await save.tap();
     await p.waitForURL(/\/vendas\//);
     const saved = new URL(p.url()).pathname;
     await expect(p.locator('.balance-link')).toBeVisible();
+    await expect(p.locator('.balance-link')).toContainText(/23\s*280,25/);
     await shot('registo');
     await go(request);
     await expect(p.locator('.won')).toHaveAttribute('href', saved);
@@ -1095,6 +1127,22 @@ workflow(
   'dark',
   async ({ p, go, shot, button }) => {
     const record = '/vendas/sale000029';
+    await go('/dashboard');
+    const upcoming = p.locator('.brief .delivery[href="' + record + '#recebimentos"]');
+    const delivery = upcoming.locator('..');
+    await expect(upcoming).toContainText(/Por receber\s*21\s*350,00/);
+    await expect(upcoming.locator('.finance')).toContainText(
+      /Inclui\s+12\s*000,00\s*€\s*da\s+financeira/,
+    );
+    await expect(delivery.locator('.identity')).toContainText(/Amanhã\s*Mazda CX-30.*Inês Moura/);
+    await delivery.scrollIntoViewIfNeeded();
+    await shot('risco-entrega');
+    await upcoming.tap();
+    await expect(p).toHaveURL((url) => url.pathname === record && url.hash === '#recebimentos');
+    await expect(p.locator('.balance-link')).toContainText(/21\s*350,00/);
+    await expect(p.locator('.payer-balances')).toContainText(/9\s*350,00/);
+    await expect(p.locator('.payer-balances')).toContainText(/12\s*000,00/);
+    await shot('hoje-para-receber');
     await go('/vendas?deliveryStatus=SCHEDULED');
     await p.locator('.handover .settle').first().tap();
     await p.waitForURL(/#recebimentos/);
@@ -1118,7 +1166,6 @@ workflow(
     }
     await expect(p.locator('.balance-link')).toContainText('Liquidado');
     await go('/dashboard');
-    const upcoming = p.locator('.brief .delivery[href="' + record + '#recebimentos"]');
     await expect(upcoming).toContainText('Saldo liquidado');
     await upcoming.scrollIntoViewIfNeeded();
     await shot('hoje-pago');
@@ -1164,15 +1211,8 @@ for (const width of [320, 1280]) {
   );
 }
 
-workflow('Receber 320 · número partilhado, revisão e recuperação', 320, 'dark', intakeChoice);
-workflow('Receber 1440 · cliente e viatura escolhidos', 1440, 'light', intakeContext);
-workflow('Receber 390 · da chamada às 15h30 até à venda', 390, 'light', intakeJourney);
 workflow('SemNIF 320 · preservar dados internos ao registar visita', 320, 'dark', customerToLead);
 workflow('SemNIF 1440 · nome e telefone seguem para o pedido', 1440, 'light', customerToLead);
-workflow('Agenda 390 · marcar, corrigir, confirmar e recuperar', 390, 'light', proveSchedule);
-workflow('Agenda 320 · concluir e desfazer', 320, 'dark', completeTask);
-workflow('Agenda 1440 · concluir e desfazer', 1440, 'light', completeTask);
-workflow('Agenda 390 · âmbito e regresso à pesquisa', 390, 'dark', taskFilters);
 
 workflow('Ciclo 390 · reabrir sem duplicar a próxima marcação', 390, 'light', repeatAppointment);
 workflow('Ciclo 1440 · tarefa geral entre perfis', 1440, 'dark', generalShift);
