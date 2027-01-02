@@ -26,6 +26,18 @@ describe('isStockAged', () => {
     ).toBe(false);
   });
 
+  it('uses the exact acquisition time while the chart reports complete elapsed days', () => {
+    const thresholdDays = 60;
+    const acquisitionDate = new Date(NOW.getTime() - thresholdDays * 86_400_000);
+    const input = { status: 'AVAILABLE' as const, thresholdDays, acquisitionDate };
+    expect(isStockAged({ ...input, now: NOW })).toBe(false);
+    const justOver = new Date(NOW.getTime() + 1);
+    expect(isStockAged({ ...input, now: justOver })).toBe(true);
+    expect(daysInStock(acquisitionDate, justOver)).toBe(60);
+    expect(isStockAged({ ...input, status: 'RESERVED', now: justOver })).toBe(false);
+    expect(isStockAged({ ...input, status: 'DOCS_PENDING', now: justOver })).toBe(false);
+  });
+
   it('returns true when above threshold', () => {
     expect(
       isStockAged({
