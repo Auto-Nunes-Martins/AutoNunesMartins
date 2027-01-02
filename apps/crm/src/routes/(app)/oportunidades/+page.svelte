@@ -413,7 +413,7 @@
         name="q"
         value={q}
         maxlength="100"
-        aria-label={box ? 'Pesquisar emails' : 'Pesquisar oportunidades'}
+        aria-label={box ? 'Pesquisar emails' : 'Pesquisar pedidos'}
         title={box
           ? 'Pesquisar por nome, email ou assunto'
           : 'Pesquisar por nome, email, assunto, viatura ou matrícula'}
@@ -480,7 +480,7 @@
     {#if reading}<h1 class="sr-only detail-title">
         {box ? 'Emails por associar' : 'Pedidos'}
       </h1>{/if}
-    <section class="queue" aria-label="Caixa de oportunidades" aria-busy={!!pending}>
+    <section class="queue" aria-label="Caixa de pedidos" aria-busy={!!pending}>
       {#if box && !reading}
         <a class="home" href={lastRequests}
           ><ArrowLeft size={17} aria-hidden="true" /> Voltar aos pedidos</a
@@ -513,8 +513,8 @@
             onclick={toggleFilters}
             aria-expanded={refining}
             aria-controls="refinements"
-            aria-label="Pesquisar e filtrar oportunidades"
-            title="Pesquisar e filtrar oportunidades"
+            aria-label="Pesquisar e filtrar pedidos"
+            title="Pesquisar e filtrar pedidos"
           >
             <SlidersHorizontal size={17} /><span>Procurar e filtrar</span>
           </button>
@@ -523,7 +523,7 @@
           <div>{@render search()}</div>
         </div>
         <div class="work-strip">
-          <nav class="crm-filter-line slices" use:selectionTrack aria-label="Filtrar oportunidades">
+          <nav class="crm-filter-line slices" use:selectionTrack aria-label="Filtrar pedidos">
             <a
               href={navigate('abertas', data.owner, 'priority')}
               aria-current={data.filter === 'abertas' && data.order !== 'recent'
@@ -594,7 +594,7 @@
               >{[
                 picked,
                 priority?.label ||
-                  ({ hoje: 'Hoje', encerradas: 'Encerradas' } as Record<string, string>)[
+                  ({ hoje: 'Hoje', encerradas: 'Encerrados' } as Record<string, string>)[
                     data.filter
                   ],
                 q ? '“' + q + '”' : '',
@@ -608,9 +608,9 @@
       {:else}
         <header class="page-heading" class:requests={!box}>
           {#if reading}
-            <span class="rail-title">{box ? 'Emails' : 'Oportunidades'}</span>
+            <span class="rail-title">{box ? 'Emails' : 'Pedidos'}</span>
           {:else}
-            <ListTitle title={box ? 'Emails por associar' : 'Oportunidades'} />
+            <ListTitle title={box ? 'Emails por associar' : 'Pedidos'} />
           {/if}
           {#if !box || hasMailbox}{@render search()}{/if}
           <div class="tools">{@render tools()}</div>
@@ -619,18 +619,18 @@
       {#if !reading && box && hasMailbox}
         <p class="intro">
           {data.archived
-            ? 'Conversas retiradas da entrada. Pode repô-las para voltar a tratá-las.'
-            : 'Associe cada conversa a um pedido, crie uma oportunidade ou arquive o que não for comercial.'}
+            ? 'Conversas retiradas da entrada. Podes repô-las para voltar a tratá-las.'
+            : 'Associa a conversa a um pedido, cria um novo ou arquiva o que não for comercial.'}
         </p>
       {/if}
 
       {#if hasMailbox && (mailbox?.unavailable || (form?.action === 'refresh' && 'error' in form))}
         <p class="notice issue" role="alert">
-          <CircleAlert size={16} /> Alguns emails podem estar em falta. Volte a atualizar para os receber.
+          <CircleAlert size={16} /> Alguns emails podem estar em falta. Volta a atualizar para os receber.
         </p>
       {:else if mailbox?.partial}
         <p class="notice" role="status">
-          Há mais conversas a carregar. Atualize o email para continuar.
+          Há mais conversas a carregar. Atualiza o email para continuar.
         </p>
       {:else if syncing || (synced && form?.action === 'refresh')}
         <span class="sr-only" role="status"
@@ -686,7 +686,7 @@
               </a>
             </nav>
           {:else if !box}
-            <nav class="tabs" aria-label="Filtrar oportunidades">
+            <nav class="tabs" aria-label="Filtrar pedidos">
               {#each tabs as tab}
                 <a
                   href={href(tab.value)}
@@ -735,7 +735,7 @@
         {/if}
       </div>
       {#if view.page > 1 || view.page < pages}
-        <nav class="pagination" aria-label="Páginas de oportunidades">
+        <nav class="pagination" aria-label="Páginas de pedidos">
           {#if view.page > 1}<a href={href(data.filter, view.page - 1)} aria-label="Página anterior"
               ><ChevronLeft size={17} /><span>Página anterior</span></a
             >{/if}
@@ -772,7 +772,7 @@
           <a
             class="back"
             href={direct && lastRequests !== root ? lastRequests : back}
-            aria-label={box ? 'Voltar à lista de emails' : 'Lista de oportunidades'}
+            aria-label={box ? 'Voltar à lista de emails' : 'Lista de pedidos'}
           >
             <ArrowLeft size={17} aria-hidden="true" />
             {#if box}{data.archived ? 'Arquivo' : 'Lista de emails'}{:else}<span

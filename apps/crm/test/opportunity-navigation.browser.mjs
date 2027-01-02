@@ -384,8 +384,8 @@ for (const width of [1440, 390]) {
       const open = () => page.goto(origin + '/oportunidades');
       const link = (name) => page.getByRole('link', { name, exact: true });
       const button = (name) => page.getByRole('button', { name, exact: true });
-      const queue = page.getByRole('region', { name: 'Caixa de oportunidades' });
-      const file = page.getByRole('region', { name: 'Ficha da oportunidade' });
+      const queue = page.getByRole('region', { name: 'Caixa de pedidos' });
+      const file = page.getByRole('region', { name: 'Ficha do pedido' });
       const body = page.locator('#responder textarea');
       const guard = page.getByRole('dialog', { name: 'Sair desta página?' });
       try {
@@ -395,7 +395,7 @@ for (const width of [1440, 390]) {
         await shot(page, width, 'lista');
         await expect(queue.getByRole('heading', { level: 1 })).toHaveCount(1);
         const choose = async (value) => {
-          const toggle = button('Pesquisar e filtrar oportunidades');
+          const toggle = button('Pesquisar e filtrar pedidos');
           if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
           await queue.getByRole('combobox', { name: 'Ver fila' }).selectOption(value);
           await page.waitForURL((url) => url.searchParams.get('filtro') === value);
@@ -414,12 +414,12 @@ for (const width of [1440, 390]) {
         );
         await expect(file.getByRole('link', { name: 'Responder' })).toBeVisible();
         await expect(file.locator('.task-summary')).toContainText('Em atraso');
-        await link('Lista de oportunidades').click();
+        await link('Lista de pedidos').click();
         await link('Limpar filtros').click();
         await expect(queue.locator('.queue-item')).toHaveCount(4);
         await choose('por-responder');
         await expect(page).toHaveURL(/filtro=por-responder/);
-        const search = page.getByRole('searchbox', { name: 'Pesquisar oportunidades' });
+        const search = page.getByRole('searchbox', { name: 'Pesquisar pedidos' });
         await search.fill('Inês');
         await search.press('Enter');
         await expect(queue.locator('.queue-item')).toHaveCount(2);
@@ -488,7 +488,7 @@ for (const width of [1440, 390]) {
         await expect(file.getByText(/Retomar rascunho/)).toHaveCount(0);
         await link('Pedido anterior').click();
         await expect(page).toHaveURL(/id=bmw/);
-        await link('Lista de oportunidades').click();
+        await link('Lista de pedidos').click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
         await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
@@ -502,7 +502,7 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('radio')).toHaveCount(2);
         await expect(button('Associar ao pedido')).toBeDisabled();
         await shot(page, width, 'associar');
-        await button('Criar oportunidade').click();
+        await button('Criar pedido').click();
         const contact = page.getByRole('textbox', { name: 'Nome do contacto' });
         await contact.fill('Nome confirmado');
         await link('Voltar à lista de emails').click();
@@ -531,11 +531,8 @@ for (const width of [1440, 390]) {
         assert.equal(calls.filter((s) => s.startsWith('POST ')).length, 2);
         await link('Voltar aos pedidos').click();
         await expect(page.locator('.applied')).toContainText('Inês');
-        if (
-          (await button('Pesquisar e filtrar oportunidades').getAttribute('aria-expanded')) !==
-          'true'
-        )
-          await button('Pesquisar e filtrar oportunidades').click();
+        if ((await button('Pesquisar e filtrar pedidos').getAttribute('aria-expanded')) !== 'true')
+          await button('Pesquisar e filtrar pedidos').click();
         await expect(search).toHaveValue('Inês');
         await expect(page.locator('.applied')).toContainText('Por responder');
         await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
@@ -544,9 +541,7 @@ for (const width of [1440, 390]) {
         mailAvailable = false;
         emptyQueue = true;
         await open();
-        await expect(
-          page.getByRole('heading', { name: 'Sem oportunidades abertas' }),
-        ).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Sem pedidos abertos' })).toBeVisible();
         await shot(page, width, 'vazio');
         if (width < 768)
           await bottomAvailable(
@@ -625,7 +620,7 @@ for (const width of [1440, 390]) {
           'Preparar visita ao stand',
         );
         await expect(page.locator('[data-crm-feedback]').first()).toBeAttached();
-        const refine = button('Pesquisar e filtrar oportunidades');
+        const refine = button('Pesquisar e filtrar pedidos');
         await refine.click();
         await expect(refine).toHaveAttribute('aria-expanded', 'true');
         await link('Emails por associar').click();
@@ -749,8 +744,8 @@ test(
         try {
           await page.setViewportSize({ width, height });
           await page.goto(origin + '/oportunidades');
-          const queue = page.getByRole('region', { name: 'Caixa de oportunidades' });
-          const file = page.getByRole('region', { name: 'Ficha da oportunidade' });
+          const queue = page.getByRole('region', { name: 'Caixa de pedidos' });
+          const file = page.getByRole('region', { name: 'Ficha do pedido' });
           await expect(queue).toBeVisible({ timeout: 30000 });
           await shot(page, width, 'lista-extensa');
           const name = queue.locator('[data-record="joana"] .person strong');
@@ -808,7 +803,7 @@ test(
         const page = await context.newPage();
         const link = (name) => page.getByRole('link', { name, exact: true });
         const button = (name) => page.getByRole('button', { name, exact: true });
-        const file = page.getByRole('region', { name: 'Ficha da oportunidade' });
+        const file = page.getByRole('region', { name: 'Ficha do pedido' });
         const body = page.locator('#responder textarea');
         const guard = page.getByRole('dialog', { name: 'Sair desta página?' });
         const openNotice = async () => {
@@ -841,13 +836,13 @@ test(
           await expect(body).toHaveValue('');
           await expect(file.locator('[name=replyToEventId]')).toHaveValue('obrigada');
           await button('Fechar resposta').click();
-          await link('Lista de oportunidades').click();
+          await link('Lista de pedidos').click();
           await expect(page.locator('.applied')).toContainText('Inês');
-          const refine = button('Pesquisar e filtrar oportunidades');
+          const refine = button('Pesquisar e filtrar pedidos');
           if ((await refine.getAttribute('aria-expanded')) !== 'true') await refine.click();
-          await expect(
-            page.getByRole('searchbox', { name: 'Pesquisar oportunidades' }),
-          ).toHaveValue('Inês');
+          await expect(page.getByRole('searchbox', { name: 'Pesquisar pedidos' })).toHaveValue(
+            'Inês',
+          );
           await expect(page.locator('.applied')).toContainText('Por responder');
           await expect(page.locator('.refinements select[aria-label="Ver fila"]')).toHaveValue(
             'por-responder',

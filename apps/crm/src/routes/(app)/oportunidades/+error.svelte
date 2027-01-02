@@ -28,13 +28,13 @@
     {#if page.status === 401}Sessão expirada
     {:else if denied}Acesso reservado
     {:else if page.status === 404}{mail ? 'Conversa indisponível' : 'Pedido indisponível'}
-    {:else}Não foi possível abrir {mail ? 'os emails' : 'as oportunidades'}{/if}
+    {:else}Não foi possível abrir {mail ? 'os emails' : 'os pedidos'}{/if}
   </h1>
   <p role="alert">
-    {#if page.status === 401}Recupere a sessão para continuar.
-    {:else if denied}A sua conta não tem acesso a esta área.
-    {:else if page.status === 404}Volte à lista para consultar os registos disponíveis.
-    {:else}O serviço está indisponível de momento. Tente novamente dentro de instantes.{/if}
+    {#if page.status === 401}Recupera a sessão para continuar.
+    {:else if denied}A tua conta não tem acesso a esta área.
+    {:else if page.status === 404}Volta à lista para consultar os registos disponíveis.
+    {:else}O serviço está indisponível de momento. Tenta novamente dentro de instantes.{/if}
   </p>
   <div>
     {#if page.status >= 500}

@@ -15,7 +15,7 @@
     sold
       ? 'Venda registada'
       : item.state === 'LOST'
-        ? 'Perdida'
+        ? 'Perdido'
         : item.state === 'VOID' || item.sale?.cancelledAt
           ? item.sale
             ? 'Venda anulada'
@@ -44,7 +44,7 @@
             : 'Sem passagem registada',
         detail: current
           ? active
-            ? 'É a etapa atual desta oportunidade.'
+            ? 'É a etapa atual deste pedido.'
             : 'Foi a última etapa comercial registada antes do encerramento.'
           : reached
             ? 'O histórico regista a passagem por esta etapa.'
@@ -59,11 +59,11 @@
       outcome: true,
       status: active ? 'Sem venda registada' : 'Desfecho',
       detail: active
-        ? 'A oportunidade continua aberta. Ainda não há uma venda associada.'
+        ? 'O pedido continua aberto. Ainda não há uma venda associada.'
         : sold
           ? 'A venda associada está registada e ativa.'
           : item.state === 'LOST'
-            ? 'A oportunidade foi encerrada como perdida.'
+            ? 'O pedido foi encerrado sem venda.'
             : outcome === 'Venda anulada'
               ? 'A venda associada foi anulada.'
               : outcome === 'Venda removida'
@@ -81,7 +81,7 @@
 </script>
 
 <section class="journey" aria-label="Percurso comercial">
-  <span class="label">{active ? 'Etapa atual' : 'Desfecho da oportunidade'}</span>
+  <span class="label">{active ? 'Etapa atual' : 'Desfecho do pedido'}</span>
   <div class="phase">
     <h3>{active ? item.stage.name : outcome}</h3>
     <button

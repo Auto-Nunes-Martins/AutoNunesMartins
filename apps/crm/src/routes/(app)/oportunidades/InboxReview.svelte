@@ -188,8 +188,8 @@
         </h3>
         <p class="hint">
           {item.suggestions.length
-            ? 'O endereço coincide. Confirme o assunto e a viatura antes de associar.'
-            : 'Nenhum pedido aberto usa este endereço. Reveja o nome e o assunto antes de criar a ficha.'}
+            ? 'O endereço coincide. Confirma o assunto e a viatura antes de associar.'
+            : 'Nenhum pedido aberto usa este endereço. Confirma o nome e o assunto antes de criar a ficha.'}
         </p>
         {#if item.suggestions.length}
           <form method="POST" use:enhance={save} aria-busy={busy === 'link'}>
@@ -253,7 +253,7 @@
           onclick={toggleCreate}
         >
           <Plus size={16} />
-          {creating ? 'Recolher' : writing ? 'Retomar criação' : 'Criar oportunidade'}
+          {creating ? 'Recolher' : writing ? 'Retomar criação' : 'Criar pedido'}
         </button>
         <Reveal open={creating} id="new-lead">
           <form class="new" method="POST" use:enhance={save} aria-busy={busy === 'create'}>
@@ -303,7 +303,7 @@
         </Reveal>
       </section>
     {:else if !item.archived && !item.sender}
-      <p class="hint">O remetente não tem um endereço válido para criar uma oportunidade.</p>
+      <p class="hint">O remetente não tem um endereço válido para criar um pedido.</p>
     {/if}
 
     {#if !item.unavailable || item.archived}

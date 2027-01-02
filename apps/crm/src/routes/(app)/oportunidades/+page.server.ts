@@ -113,8 +113,8 @@ export const load: PageServerLoad = async (event) => {
     if (isRedirect(err)) throw err;
     rethrowAuthError(err);
     if (err instanceof ApiError && err.status === 404)
-      error(404, 'Oportunidade ou conversa indisponível.');
-    error(503, 'Não foi possível carregar as oportunidades. Atualize a página.');
+      error(404, 'Pedido ou conversa indisponível.');
+    error(503, 'Não foi possível carregar os pedidos. Atualiza a página.');
   }
 };
 
@@ -197,7 +197,7 @@ export const actions: Actions = {
       redirect(303, event.url.pathname + '?' + target);
     }
     const id = params.get('id');
-    if (!id) return fail(400, { error: 'Selecione uma oportunidade.' });
+    if (!id) return fail(400, { error: 'Seleciona um pedido.' });
     const parsed = email
       ? opportunityEmailSchema.safeParse({
           id: data.draftId,

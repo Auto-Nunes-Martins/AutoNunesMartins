@@ -6,9 +6,9 @@ import type {
 } from '@anm/types';
 
 export const tabs = [
-  { value: 'abertas', label: 'Abertas' },
-  { value: 'minhas', label: 'As minhas' },
-  { value: 'encerradas', label: 'Encerradas' },
+  { value: 'abertas', label: 'Abertos' },
+  { value: 'minhas', label: 'A meu cargo' },
+  { value: 'encerradas', label: 'Encerrados' },
 ] as const;
 
 export const priorities = [

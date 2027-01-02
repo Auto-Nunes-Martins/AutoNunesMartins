@@ -325,10 +325,10 @@ test(
           );
         try {
           await page.goto(origin);
-          const queue = page.getByRole('region', { name: 'Caixa de oportunidades' });
+          const queue = page.getByRole('region', { name: 'Caixa de pedidos' });
           await expect(queue).toBeVisible();
           const choose = async (value) => {
-            const toggle = page.getByRole('button', { name: 'Pesquisar e filtrar oportunidades' });
+            const toggle = page.getByRole('button', { name: 'Pesquisar e filtrar pedidos' });
             if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
             await queue.getByRole('combobox', { name: 'Ver fila' }).selectOption(value);
             await page.waitForURL((url) => url.searchParams.get('filtro') === value);
@@ -343,7 +343,7 @@ test(
           await choose('sem-responsavel');
           await expect(queue.getByText('Inês Fictícia')).toBeVisible();
           await choose('encerradas');
-          await expect(queue.getByText('Ainda não há oportunidades encerradas')).toBeVisible();
+          await expect(queue.getByText('Ainda não há pedidos encerrados')).toBeVisible();
           await noOverflow();
           await page.getByRole('link', { name: 'Prioridade', exact: true }).click();
           const layoutWidth = await queue.evaluate(
@@ -374,7 +374,7 @@ test(
           const card = queue.getByRole('link', { name: /Inês Fictícia/ });
           await card.focus();
           await page.keyboard.press('Enter');
-          const conversation = page.getByRole('region', { name: 'Ficha da oportunidade' });
+          const conversation = page.getByRole('region', { name: 'Ficha do pedido' });
           await expect(
             conversation.getByRole('heading', { name: 'Inês Fictícia', exact: true }),
           ).toBeVisible();
@@ -395,9 +395,9 @@ test(
               path: path.join(captures, 'oportunidades-trabalho-conversa-' + width + '.png'),
             });
 
-          await page.getByRole('button', { name: 'Assumir oportunidade' }).click();
+          await page.getByRole('button', { name: 'Assumir pedido' }).click();
           assert.equal(await page.evaluate(() => window.saved.action), 'claim');
-          await page.getByRole('button', { name: 'Gerir oportunidade', exact: true }).click();
+          await page.getByRole('button', { name: 'Gerir pedido', exact: true }).click();
           await page.getByLabel('Etapa', { exact: true }).selectOption('proposta');
           const stageButton = page.getByRole('button', { name: 'Mudar etapa' });
           const buttonWidth = (await stageButton.boundingBox()).width;
@@ -416,11 +416,11 @@ test(
           await expect(stageButton).toBeEnabled();
           assert.equal(await page.evaluate(() => window.saved.stageId), 'proposta');
           await page
-            .getByRole('combobox', { name: 'Responsável pela oportunidade', exact: true })
+            .getByRole('combobox', { name: 'Responsável pelo pedido', exact: true })
             .selectOption('bruno');
           await page.getByRole('button', { name: 'Atribuir', exact: true }).click();
           await expect(
-            conversation.getByRole('group', { name: 'Responsável pela oportunidade' }),
+            conversation.getByRole('group', { name: 'Responsável pelo pedido' }),
           ).toContainText('Bruno Silva');
           await expect(conversation.getByText('Próximo passo', { exact: true })).toHaveCount(0);
           const createTask = conversation.getByRole('button', {
@@ -519,7 +519,7 @@ test(
           await page.getByRole('button', { name: 'Atualizar histórico' }).click();
           await expect(page.getByText('Histórico atualizado.', { exact: true })).toBeVisible();
           await noOverflow();
-          await page.getByRole('link', { name: 'Lista de oportunidades' }).click();
+          await page.getByRole('link', { name: 'Lista de pedidos' }).click();
           await expect(queue).toBeVisible();
 
           await page.goto(origin + '?sem-email&id=fixture-a');
@@ -533,7 +533,7 @@ test(
           await expect(page.getByRole('button', { name: 'Enviar email' })).toHaveCount(0);
           await noOverflow();
           const recoveredOwner = conversation.getByRole('group', {
-            name: 'Responsável pela oportunidade',
+            name: 'Responsável pelo pedido',
           });
           await expect(recoveredOwner).toContainText('Bruno Silva');
           await expect(recoveredOwner.getByText('BS', { exact: true })).toBeVisible();
@@ -543,7 +543,7 @@ test(
           await expect(conversation.getByRole('heading', { name: 'Conversa' })).toBeVisible();
 
           await page.goto(origin + '?id=fixture-b');
-          const owner = conversation.getByRole('group', { name: 'Responsável pela oportunidade' });
+          const owner = conversation.getByRole('group', { name: 'Responsável pelo pedido' });
           await expect(owner).toContainText('Alice Almeida');
           await expect
             .poll(() => owner.locator('img').evaluate((image) => image.naturalWidth))
@@ -565,7 +565,7 @@ test(
 
           await page.goto(origin);
           if (width < 768)
-            await page.getByRole('button', { name: 'Pesquisar e filtrar oportunidades' }).click();
+            await page.getByRole('button', { name: 'Pesquisar e filtrar pedidos' }).click();
           await page
             .getByRole('main')
             .getByRole('link', { name: 'Definições', exact: true })
@@ -626,7 +626,7 @@ test(
           await page.close();
         }
       }
-      const disclosures = ['Gerir oportunidade', 'Encerrar como perdida', 'Associar viatura'];
+      const disclosures = ['Gerir pedido', 'Encerrar sem venda', 'Associar viatura'];
       for (const theme of ['escuro', 'claro']) {
         const page = await browser.newPage({
           viewport: { width: theme === 'escuro' ? 1600 : 1120, height: 900 },
@@ -650,7 +650,7 @@ test(
           });
         try {
           await page.goto(origin + '?id=fixture-a&tema=' + theme);
-          const conversation = page.getByRole('region', { name: 'Ficha da oportunidade' });
+          const conversation = page.getByRole('region', { name: 'Ficha do pedido' });
           const currentRow = page.locator('.queue-item[aria-current="page"]');
           const nextRow = page.locator('.queue-item:not([aria-current])').first();
           const rowStyle = (row) =>
@@ -699,13 +699,13 @@ test(
             }),
           );
           for (const name of disclosures) {
-            if (name === 'Encerrar como perdida') {
+            if (name === 'Encerrar sem venda') {
               await page.goto(origin + '?id=fixture-a&tema=' + theme);
-              await conversation.getByRole('button', { name: 'Gerir oportunidade' }).click();
+              await conversation.getByRole('button', { name: 'Gerir pedido' }).click();
             }
             if (name === 'Associar viatura') {
               await page.goto(origin + '?id=fixture-c&tema=' + theme);
-              await conversation.getByRole('button', { name: 'Gerir oportunidade' }).click();
+              await conversation.getByRole('button', { name: 'Gerir pedido' }).click();
             }
             const control = conversation.getByRole('button', { name, exact: true });
             await page.evaluate(() => document.activeElement?.blur());
@@ -746,11 +746,11 @@ test(
       const motion = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       try {
         await motion.goto(origin + '?id=fixture-a');
-        const conversation = motion.getByRole('region', { name: 'Ficha da oportunidade' });
+        const conversation = motion.getByRole('region', { name: 'Ficha do pedido' });
         for (const name of disclosures.slice(0, -1)) {
-          if (name === 'Encerrar como perdida') {
+          if (name === 'Encerrar sem venda') {
             await motion.goto(origin + '?id=fixture-a');
-            await conversation.getByRole('button', { name: 'Gerir oportunidade' }).click();
+            await conversation.getByRole('button', { name: 'Gerir pedido' }).click();
           }
           const control = conversation.getByRole('button', { name, exact: true });
           assert.deepEqual(
@@ -957,7 +957,7 @@ test(
             ['ganha', 'Venda registada'],
             ['anulada', 'Venda anulada'],
             ['removida', 'Venda removida'],
-            ['perdida', 'Perdida'],
+            ['perdida', 'Perdido'],
           ]) {
             await page.goto(origin + '?id=fixture-b&desenlace=' + result);
             if (await journey.getByRole('button', { name: 'Ver percurso' }).isVisible())
@@ -1211,9 +1211,9 @@ test(
             assert.equal((await metrics()).top, 0);
             await page.goto(origin + '?id=fixture-a');
             for (const name of disclosures.slice(0, -1)) {
-              if (name === 'Encerrar como perdida') {
+              if (name === 'Encerrar sem venda') {
                 await page.goto(origin + '?id=fixture-a');
-                await page.getByRole('button', { name: 'Gerir oportunidade' }).tap();
+                await page.getByRole('button', { name: 'Gerir pedido' }).tap();
               }
               const control = page.getByRole('button', { name, exact: true });
               const resting = () =>
@@ -1260,14 +1260,14 @@ test(
             await page.keyboard.press('Home');
             await expect.poll(async () => (await metrics()).top).toBe(0);
             await expect(
-              page.getByRole('navigation', { name: 'Filtrar oportunidades' }),
+              page.getByRole('navigation', { name: 'Filtrar pedidos' }),
             ).toBeInViewport();
             const total = page.locator('.queue .collection-title .amount');
             await expect(total).toBeInViewport();
             await expect(total).toHaveText('25');
             if (height === 900) {
               await page.goto(origin + '?cheia&paginada');
-              const pagination = page.getByRole('navigation', { name: 'Páginas de oportunidades' });
+              const pagination = page.getByRole('navigation', { name: 'Páginas de pedidos' });
               await expect(pagination.getByText('Página 1 de 2')).toBeVisible();
               await expect(
                 pagination.getByRole('link', { name: 'Página seguinte' }),

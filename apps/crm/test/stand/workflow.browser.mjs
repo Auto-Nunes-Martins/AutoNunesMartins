@@ -1007,7 +1007,7 @@ workflow(
     await p.locator('.refine-toggle').tap();
     await p.getByLabel('Responsável', { exact: true }).selectOption('local0');
     await p.waitForURL(/responsavel=local0/);
-    const search = p.getByRole('searchbox', { name: 'Pesquisar oportunidades' });
+    const search = p.getByRole('searchbox', { name: 'Pesquisar pedidos' });
     await search.fill('Inês');
     await search.press('Enter');
     await p.waitForURL((url) => url.searchParams.get('q') === 'Inês');
@@ -1015,7 +1015,7 @@ workflow(
     await expect(first).toContainText('Inês');
     await first.tap();
     await p.locator('.quote').waitFor();
-    await p.getByLabel('Lista de oportunidades').tap();
+    await p.getByLabel('Lista de pedidos').tap();
     await expect(first).toBeFocused();
     const after = new URL(p.url());
     for (const key of ['ordem', 'responsavel', 'q', 'filtro'])

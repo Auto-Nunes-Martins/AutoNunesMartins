@@ -63,7 +63,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     for (const theme of ['escuro', 'claro']) {
       const prefix = theme + '-' + width;
       await page.goto(server.url + '?tema=' + theme);
-      const queue = page.getByRole('region', { name: 'Caixa de oportunidades' });
+      const queue = page.getByRole('region', { name: 'Caixa de pedidos' });
       await expect(queue).toBeVisible();
       await layout(page);
       await shot(page, prefix + '-pedidos');
@@ -80,7 +80,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
       await shot(page, prefix + '-triagem');
       await review.getByRole('radio', { name: /BMW/ }).check();
       await review.getByRole('button', { name: 'Associar ao pedido' }).click();
-      await expect(page.getByRole('region', { name: 'Ficha da oportunidade' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Ficha do pedido' })).toBeVisible();
       await expect(page.locator('.history').getByText(/Envio a fotografia/)).toBeVisible();
       await layout(page);
       await shot(page, prefix + '-pedido');
@@ -178,7 +178,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByRole('radio', { name: /BMW/ })).toBeChecked();
     await confirm.click();
-    const file = page.getByRole('region', { name: 'Ficha da oportunidade' });
+    const file = page.getByRole('region', { name: 'Ficha do pedido' });
     const filter = file.getByRole('combobox', { name: 'Ver conversa' });
     await expect(filter).toBeVisible();
     await filter.selectOption('visita');
@@ -353,9 +353,9 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await expect(page.getByRole('heading', { name: 'Horário de atendimento' })).toBeVisible();
     await page.goto(server.url + '?caixa=entrada&email=direto&offline');
     await expect(page.getByText(/Não foi possível abrir o email/)).toBeVisible();
-    await expect(by(page, 'Criar oportunidade')).toHaveCount(0);
+    await expect(by(page, 'Criar pedido')).toHaveCount(0);
     await page.getByRole('link', { name: 'Tentar novamente' }).click();
-    const create = by(page, 'Criar oportunidade');
+    const create = by(page, 'Criar pedido');
     await create.click();
     const input = page.getByRole('textbox', { name: 'Nome do contacto' });
     await expect(input).toHaveValue('Miguel Santos');
@@ -396,8 +396,8 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await expect(body).toBeFocused();
     assert.equal(await page.evaluate(() => window.fixtureSubmission), undefined);
     await by(file, 'Fechar resposta').click();
-    await by(file, 'Gerir oportunidade').click();
-    await by(file, 'Encerrar como perdida').click();
+    await by(file, 'Gerir pedido').click();
+    await by(file, 'Encerrar sem venda').click();
     await file.getByRole('textbox', { name: 'Motivo' }).fill('Não pretende avançar');
     const warning = file.getByRole('checkbox', { name: /Encerrar e descartar/ });
     await expect(warning).toBeVisible();
@@ -405,7 +405,7 @@ test('direct email review and prospect management in the CRM', { timeout: 180000
     await expect(warning).toBeFocused();
     assert.equal(await page.evaluate(() => window.fixtureSubmission), undefined);
     await file.getByRole('textbox', { name: 'Motivo' }).fill('');
-    await by(file, 'Gerir oportunidade').click();
+    await by(file, 'Gerir pedido').click();
     await file.getByRole('textbox', { name: 'Telefone' }).fill('900123456');
     await by(file, 'Criar cliente').click();
     await by(file, 'Criar cliente').click();

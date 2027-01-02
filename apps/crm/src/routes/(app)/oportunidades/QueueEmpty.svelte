@@ -49,7 +49,7 @@
     <Mail size={26} />
     <h2>Não foi possível consultar a entrada</h2>
     <p>
-      Os pedidos guardados continuam disponíveis. Volte a atualizar o email para confirmar o que
+      Os pedidos guardados continuam disponíveis. Volta a atualizar o email para confirmar o que
       chegou.
     </p>
     <a href={root}>Voltar aos pedidos <ArrowRight size={16} /></a>
@@ -58,8 +58,8 @@
     <h2>Sem resultados para “{search}”</h2>
     <p>
       {inbox
-        ? 'Verifique o nome, o endereço ou o assunto.'
-        : 'Experimente outro nome, email, assunto, viatura ou matrícula.'}
+        ? 'Verifica o nome, o endereço ou o assunto.'
+        : 'Experimenta outro nome, email, assunto, viatura ou matrícula.'}
     </p>
     <a href={reset}>Limpar pesquisa <ArrowRight size={16} /></a>
   {:else if inbox}
@@ -67,7 +67,7 @@
     <h2>{archived ? 'Ainda não há conversas arquivadas' : 'Não há emails por associar'}</h2>
     <p>
       {archived
-        ? 'Aqui pode repor conversas que a equipa retirou da entrada.'
+        ? 'Aqui podes repor conversas que a equipa retirou da entrada.'
         : 'As respostas a conversas já associadas chegam diretamente à ficha de cada pedido.'}
     </p>
     <a href={archived ? root + '?caixa=entrada' : root}
@@ -105,19 +105,19 @@
         <path d="M177 16h1m10 0h1m10 0h1" stroke-width="3" />
       </g>
     </svg>
-    <h2>{waiting ? 'Há email para rever' : 'Sem oportunidades abertas'}</h2>
+    <h2>{waiting ? 'Há email para rever' : 'Sem pedidos abertos'}</h2>
     {#if waiting}
       <p>
         {waiting === 1 ? 'Chegou uma conversa' : 'Chegaram ' + waiting + ' conversas'} à caixa comercial.
-        Veja se {waiting === 1 ? 'é um novo pedido' : 'há novos pedidos'} antes de criar uma ficha.
+        Confirma se {waiting === 1 ? 'é um novo pedido' : 'há novos pedidos'} antes de criar uma ficha.
       </p>
       <a class="call" href={root + '?caixa=entrada'}
         >Rever emails por associar <ArrowRight size={16} /></a
       >
     {:else}
       <p>
-        Quando chegar um pedido do site{configured ? ' ou associar um email' : ''}, pode responder,
-        combinar uma visita e acompanhar a venda aqui.
+        Quando chegar um pedido do site{configured ? ' ou associares um email' : ''}, podes
+        responder, combinar uma visita e acompanhar a venda aqui.
       </p>
       <a href={root + '?filtro=encerradas'}>Consultar pedidos encerrados <ArrowRight size={16} /></a
       >
@@ -126,16 +126,16 @@
     <Check size={25} />
     <h2>
       {filter === 'minhas'
-        ? 'Não tem pedidos em aberto'
+        ? 'Sem pedidos abertos a teu cargo'
         : filter === 'atrasadas'
           ? 'Não há tarefas em atraso'
           : filter === 'por-responder'
             ? 'Não há pedidos por responder'
             : filter === 'sem-responsavel'
               ? 'Todos os pedidos têm responsável'
-              : 'Ainda não há oportunidades encerradas'}
+              : 'Ainda não há pedidos encerrados'}
     </h2>
-    <a href={root}>Ver oportunidades abertas <ArrowRight size={16} /></a>
+    <a href={root}>Ver pedidos abertos <ArrowRight size={16} /></a>
   {/if}
 </div>
 

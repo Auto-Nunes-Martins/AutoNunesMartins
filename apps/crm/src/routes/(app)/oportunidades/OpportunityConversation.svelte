@@ -536,9 +536,9 @@
       try {
         await invalidateAll();
         refreshMessage = !synced
-          ? 'Algumas mensagens podem estar em falta. Volte a atualizar o email.'
+          ? 'Algumas mensagens podem estar em falta. Volta a atualizar o email.'
           : partial
-            ? 'Há mais conversas a carregar. Atualize o email para continuar.'
+            ? 'Há mais conversas a carregar. Atualiza o email para continuar.'
             : 'Histórico atualizado.';
       } catch {
         refreshMessage = 'Não foi possível atualizar o histórico.';
@@ -664,8 +664,8 @@
       {/if}
       {#if draft?.checking}
         <p id="email-check" tabindex="-1" class="email-feedback problem" role="status">
-          Ainda não foi possível confirmar o envio. Atualize o histórico antes de voltar a escrever.
-          Pode consultar esta cópia enquanto mantém o pedido aberto.
+          Ainda não foi possível confirmar o envio. Atualiza o histórico antes de voltar a escrever.
+          Podes consultar esta cópia enquanto o pedido estiver aberto.
         </p>
       {/if}
       <div class="composer-actions">
@@ -713,7 +713,7 @@
   </div>
 {/snippet}
 
-<section class="conversation" data-request={item.id} aria-label="Ficha da oportunidade" id="pedido">
+<section class="conversation" data-request={item.id} aria-label="Ficha do pedido" id="pedido">
   <div class="dialogue">
     <header class="heading">
       <RequestContext
@@ -1033,7 +1033,7 @@
         <p class="feedback good" role="status">
           <Check size={16} />
           {outcome === 'create'
-            ? 'Oportunidade criada a partir do email.'
+            ? 'Pedido criado a partir do email.'
             : 'Conversa associada a este pedido.'}
           {#if inboxWaiting}<a class="more-emails" href={crmPath('/oportunidades?caixa=entrada')}
               >Ver emails por associar</a
@@ -1167,7 +1167,7 @@
         />
         {#if open && mailto && !options.email.outgoing}
           <p class="hint">
-            Envio pelo CRM por configurar. Pode escrever ao comprador na aplicação de email.
+            Envio pelo CRM por configurar. Podes escrever ao comprador na aplicação de email.
           </p>
         {/if}
       </section>
@@ -1180,7 +1180,7 @@
         >{phoneOnly ? 'Pedido' : 'Conversa'} <ArrowUp size={15} aria-hidden="true" /></a
       >
     </div>
-    <div class="owner" role="group" aria-label="Responsável pela oportunidade">
+    <div class="owner" role="group" aria-label="Responsável pelo pedido">
       {#if item.owner}
         <StaffAvatar name={item.owner.name} imageUrl={item.owner.imageUrl} size={32} />
       {:else}
@@ -1195,7 +1195,7 @@
         <form method="POST" use:enhance={pending('claim')} aria-busy={saving === 'claim'}>
           {@render actionFields('claim')}
           <Button type="submit" variant="ghost" size="sm" disabled={!!saving}>
-            {@render saveLabel(UserRound, 'Assumir oportunidade', 'claim')}
+            {@render saveLabel(UserRound, 'Assumir pedido', 'claim')}
           </Button>
         </form>
       {/if}
@@ -1244,7 +1244,7 @@
       <div class="management">
         <OpportunityDisclosure
           icon={SlidersHorizontal}
-          label="Gerir oportunidade"
+          label="Gerir pedido"
           shortLabel="Gerir"
           quiet
           bind:expanded={managing}
@@ -1256,7 +1256,7 @@
                 >Responsável
                 <select
                   name="ownerId"
-                  aria-label="Responsável pela oportunidade"
+                  aria-label="Responsável pelo pedido"
                   value={item.owner?.id ?? ''}
                 >
                   <option value="">Sem responsável</option>
@@ -1348,7 +1348,7 @@
           <section class="more" aria-label="Encerramento">
             <OpportunityDisclosure
               icon={CircleAlert}
-              label="Encerrar como perdida"
+              label="Encerrar sem venda"
               danger
               bind:expanded={closing}
             >
@@ -1402,7 +1402,7 @@
             <li>
               <strong
                 >{entry.kind === 'LOST'
-                  ? 'Oportunidade perdida'
+                  ? 'Pedido perdido'
                   : entry.kind === 'WON'
                     ? 'Venda registada'
                     : entry.kind === 'THREAD'

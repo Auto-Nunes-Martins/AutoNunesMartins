@@ -23,7 +23,7 @@
     prioritised?: boolean;
   } = $props();
   function group(r: OpportunitySummary) {
-    if (r.state !== 'OPEN') return 'Encerradas';
+    if (r.state !== 'OPEN') return 'Encerrados';
     if (r.overdue && r.followUp) return 'Em atraso';
     if (r.dueToday) return 'Para hoje';
     if (r.needsReply) return 'Por responder';
