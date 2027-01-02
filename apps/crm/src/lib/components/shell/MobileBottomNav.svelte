@@ -79,6 +79,19 @@
     background: linear-gradient(180deg, transparent 0%, var(--color-bg-0) 30%);
     pointer-events: none;
   }
+  @media (min-width: 539px) and (max-width: 767px) {
+    .mobile::before {
+      --fade: min(64px, 50vw - 255px);
+      inset-inline: calc(-1 * var(--fade));
+      mask-image: linear-gradient(
+        90deg,
+        transparent,
+        black var(--fade),
+        black calc(100% - var(--fade)),
+        transparent
+      );
+    }
+  }
   .mobile :global(.create-menu),
   .mobile nav {
     pointer-events: auto;

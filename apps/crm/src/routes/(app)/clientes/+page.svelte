@@ -425,6 +425,8 @@
       padding-inline: 5px;
       font-size: 13.5px;
     }
+  }
+  @container directory (width < 740px) {
     nav {
       display: grid;
       grid-template-columns: 1fr 44px;

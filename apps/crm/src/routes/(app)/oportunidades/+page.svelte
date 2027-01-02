@@ -1579,9 +1579,6 @@
     }
   }
   @container queue (max-width:740px) {
-    .refine-toggle span {
-      display: none;
-    }
     .work-strip {
       margin-bottom: 12px;
     }
@@ -1598,6 +1595,14 @@
       padding-inline: 0;
       min-height: 44px;
     }
+    .filter-line select {
+      width: calc(50% - 5px);
+    }
+  }
+  @container queue (width < 634px) {
+    .refine-toggle span {
+      display: none;
+    }
     .refine-toggle {
       padding: 0;
     }
@@ -1605,13 +1610,9 @@
       width: 20px;
       height: 20px;
     }
-    .filter-line select {
-      width: calc(50% - 5px);
-    }
   }
   @container queue (min-width:634px) {
-    .work-tools .settings span,
-    .refine-toggle span {
+    .work-tools .settings span {
       display: inline;
     }
     .filter-line select {
