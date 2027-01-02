@@ -923,7 +923,10 @@
           if (result.type === 'success') {
             outcome = 'success';
             markFormSaved(formElement);
-            toast.success('Venda registada.');
+            toast.success('Venda registada.', {
+              duration: 2100,
+              classes: { toast: 'sale-registered' },
+            });
             const sale = result.data as { id?: string; opportunityId?: string };
             const next =
               documentWarning && sale.id

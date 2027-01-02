@@ -225,6 +225,11 @@
     outline: 2px solid var(--toast-accent);
     outline-offset: -2px;
   }
+  :global([data-sonner-toast][data-styled='true'].sale-registered [data-close-button]) {
+    width: 44px !important;
+    height: 44px !important;
+    top: calc(50% - 22px) !important;
+  }
   :global([data-sonner-toast].linked-toast [data-close-button]) {
     z-index: 2;
   }

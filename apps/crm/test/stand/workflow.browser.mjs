@@ -1095,7 +1095,22 @@ workflow(
     const saved = new URL(p.url()).pathname;
     await expect(p.locator('.balance-link')).toBeVisible();
     await expect(p.locator('.balance-link')).toContainText(/23\s*280,25/);
+    const confirmation = p.locator('[data-sonner-toast].sale-registered');
+    // A cold navigation may outlast the brief confirmation.
+    if (await confirmation.isVisible()) {
+      const dismiss = confirmation.locator('[data-close-button]');
+      await expect(dismiss).toHaveCSS('width', '44px');
+      await expect(dismiss).toHaveCSS('height', '44px');
+      await dismiss.tap();
+    }
+    await expect(confirmation).toBeHidden({ timeout: 3000 });
+    await expect(p.locator('select[name=payer]')).toHaveCount(0);
+    const addReceipt = button('Registar recebimento');
+    await expect(addReceipt).toBeEnabled();
     await shot('registo');
+    await addReceipt.tap();
+    await expect(p.locator('select[name=payer]')).toBeVisible();
+    await expect(p.locator('input[name=amount]:visible')).toBeFocused();
     await go(request);
     await expect(p.locator('.won')).toHaveAttribute('href', saved);
     await expect(p.locator('.closed-context')).toContainText('Tarefa ainda aberta');
