@@ -111,3 +111,22 @@ it('keeps historical campaign summaries separate from vehicle links, with no dup
   expect(recorded).toMatchObject({ semanticAction: 'vehicle-campaign', entityAvailable: true });
   expect(recorded?.entityContext).toBeUndefined();
 });
+
+it('links only the validated web intake ID and keeps all other metadata out of the diary', async () => {
+  const id = '1464cfe0-c9b4-40ee-9c79-1b4518772bc4';
+  const notice = {
+    type: 'CONTACT_REQUEST_RECEIVED',
+    entityType: 'contact',
+    entityId: 'original',
+    message: 'Mensagem',
+    metadata: { name: 'Exemplo', opportunityId: id, subject: 'Pedido', payloadHash: 'never-send' },
+  };
+  const ctx = await contextualActivity({} as never, [
+    notice,
+    { ...notice, metadata: { opportunityId: '?id=x&other=1' } },
+    { ...notice, entityType: 'inbox' },
+    { ...notice, type: 'CONTACT_NOTICE_REMOVED' },
+  ]);
+  expect(ctx[0]).toStrictEqual({ opportunityId: id });
+  expect(ctx.slice(1).every((row) => !row.opportunityId)).toBe(true);
+});

@@ -13,6 +13,7 @@ export type ActivityContext = {
   semanticAction?: string;
   entityAvailable?: boolean;
   relatedVehicleId?: string;
+  opportunityId?: string;
   entityContext?: { label: string | null; source: 'recorded' | 'current' | 'unavailable' };
 };
 function object(value: unknown): Record<string, unknown> {
@@ -80,6 +81,13 @@ export async function contextualActivity(
   return rows.map((row, index) => {
     const semanticAction = activityAction(row);
     const target = targets[index];
+    // The intake service sets this UUID on web contact notices. Keep the
+    // contact payload, mail identifiers and deduplication data server-side.
+    if (row.type === 'CONTACT_REQUEST_RECEIVED' && row.entityType === 'contact') {
+      const id = object(row.metadata).opportunityId;
+      if (typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+        return { opportunityId: id };
+    }
     if (!target) return { semanticAction };
     const current = byId.get(target);
     if (row.entityType === 'expense') {

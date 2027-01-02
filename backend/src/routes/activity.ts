@@ -11,6 +11,27 @@ import { managerActivityScope } from '../lib/server/dashboardService.js';
 
 const router = Router();
 
+const localTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Lisbon',
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+// Calendar filters are Lisbon dates. At UTC midnight the Portuguese clock
+// already shows 01:00 in summer. Resolve the next day separately on DST changes.
+function calendarBound(value: string, upper: boolean) {
+  const instant = new Date(value);
+  if (!Number.isFinite(instant.getTime())) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    if (upper) instant.setHours(23, 59, 59, 999);
+    return instant;
+  }
+  if (upper) instant.setUTCDate(instant.getUTCDate() + 1);
+  const [hours, minutes] = localTime.format(instant).split(':').map(Number);
+  return new Date(instant.getTime() - (hours! * 60 + minutes!) * 60_000 - (upper ? 1 : 0));
+}
+
 const ACTIVITY_TYPES = [
   'CONTACT_REQUEST_RECEIVED',
   'CONTACT_NOTICE_REMOVED',
@@ -159,19 +180,9 @@ function buildWhere(params: ListQuery): Prisma.ActivityLogWhereInput {
   }
 
   if (params.from || params.to) {
-    where.createdAt = {};
-    if (params.from) {
-      const d = new Date(params.from);
-      if (!Number.isNaN(d.getTime())) where.createdAt.gte = d;
-    }
-    if (params.to) {
-      const d = new Date(params.to);
-      if (!Number.isNaN(d.getTime())) {
-        // Interpret "to" as end-of-day so a same-day from/to includes it.
-        d.setHours(23, 59, 59, 999);
-        where.createdAt.lte = d;
-      }
-    }
+    const start = params.from && calendarBound(params.from, false);
+    const end = params.to && calendarBound(params.to, true);
+    where.createdAt = { ...(start ? { gte: start } : {}), ...(end ? { lte: end } : {}) };
   }
 
   if (params.q && params.q.trim().length > 0) {
@@ -240,7 +251,8 @@ router.get(
         pageCount: Math.max(1, Math.ceil(total / params.pageSize)),
       };
     };
-    const payload = req.user?.role === 'MANAGER' ? await read() : await cache.wrap(cacheKey, 10_000, read);
+    const payload =
+      req.user?.role === 'MANAGER' ? await read() : await cache.wrap(cacheKey, 10_000, read);
 
     res.set('Cache-Control', 'private, no-store');
     res.json(payload);

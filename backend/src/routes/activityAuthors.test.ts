@@ -66,6 +66,19 @@ it('selects only the visible authors for a manager and preserves their identitie
       { ...first, id: 'inactive', imageUrl: null },
       null,
     ]);
+    for (const [day, start, end] of [
+      ['2026-03-29', '2026-03-29T00:00:00.000Z', '2026-03-29T22:59:59.999Z'],
+      ['2026-06-30', '2026-06-29T23:00:00.000Z', '2026-06-30T22:59:59.999Z'],
+      ['2026-10-25', '2026-10-24T23:00:00.000Z', '2026-10-25T23:59:59.999Z'],
+    ] as const) {
+      const response = await fetch(url + '?from=' + day + '&to=' + day, {
+        headers: { 'x-demo': '1' },
+      });
+      expect(response.status).toBe(200);
+      const where = mocks.findMany.mock.calls.at(-1)![0].where;
+      expect(where.createdAt).toEqual({ gte: new Date(start), lte: new Date(end) });
+      expect(where.AND).toEqual([scope]);
+    }
   } finally {
     server.closeAllConnections();
     await new Promise<void>((ok) => server.close(() => ok()));
