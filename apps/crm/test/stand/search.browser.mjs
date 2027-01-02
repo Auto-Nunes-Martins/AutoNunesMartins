@@ -66,7 +66,15 @@ export async function searchProof({ p, go, button, shot }, invoice = 'FT DEMO/03
   await shot('matricula');
   await field.fill('Inês Moura');
   await expect(result.filter({ hasText: 'Inês Moura' }).first()).toBeVisible();
+  // Select during the entry animation, then reverse direction. Both after
+  // settling and after returning, the complete last option must be visible.
   await field.press('ArrowUp');
+  await visible();
+  const last = await field.getAttribute('aria-activedescendant');
+  await field.press('ArrowUp');
+  await expect(field).not.toHaveAttribute('aria-activedescendant', last);
+  await field.press('ArrowDown');
+  await expect(field).toHaveAttribute('aria-activedescendant', last);
   await visible();
   await shot('nome');
   await field.fill(invoice.toLowerCase());

@@ -311,10 +311,13 @@
     if (!listHeight || pointing || activeIndex < 0 || !listEl) return;
     const item = listEl.querySelector<HTMLElement>('[data-search-idx="' + activeIndex + '"]');
     if (!item) return;
-    const list = listEl.getBoundingClientRect();
-    const box = item.getBoundingClientRect();
-    if (box.bottom > list.bottom) listEl.scrollTop += box.bottom - list.bottom;
-    else if (box.top < list.top) listEl.scrollTop -= list.top - box.top;
+    // The row may still be sliding in. Its layout position is already final,
+    // while a visual bounding box would leave its bottom under the footer.
+    const inset = Math.min(5, Math.max(0, Math.floor((listHeight - item.offsetHeight) / 2)));
+    const top = item.offsetTop - inset;
+    const bottom = item.offsetTop + item.offsetHeight + inset;
+    if (top < listEl.scrollTop || item.offsetHeight > listHeight) listEl.scrollTop = top;
+    else if (bottom > listEl.scrollTop + listHeight) listEl.scrollTop = bottom - listHeight;
   });
   let shortcutLabel = $state('Ctrl K');
   onMount(() => {
@@ -684,6 +687,7 @@
     background: var(--panel-well);
   }
   .gs-scroll {
+    position: relative;
     max-height: min(460px, var(--gs-list-max-height));
     overflow-y: auto;
     padding: 5px 7px 7px;
