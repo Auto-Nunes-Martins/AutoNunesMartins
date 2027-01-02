@@ -1,28 +1,36 @@
 import { toast } from 'svelte-sonner';
-if (typeof document !== 'undefined')
-  document.addEventListener(
-    'click',
-    (event) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest('a[href^="tel:"],a[href^="mailto:"],a[href^="sms:"],a[href^="https:"]')
-      ) {
+const profileKey = import.meta.env.VITE_STAND_PROFILE_KEY || 'stand_profile';
+
+if (typeof document !== 'undefined') {
+  // Still allow the loopback website stub, attachment downloads and previews.
+  for (const type of ['click', 'auxclick']) {
+    document.addEventListener(
+      type,
+      (event) => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest('a[href]');
+        if (!(link instanceof HTMLAnchorElement)) return;
+        const url = new URL(link.href, location.href);
+        if (url.origin === location.origin && ['http:', 'blob:'].includes(url.protocol)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         toast.info('Demonstração local. Não foi iniciado nenhum contacto externo.');
-      }
-    },
-    true,
-  );
+      },
+      true,
+    );
+  }
+}
 export {
   default as ClerkProvider,
   default as ClerkLoading,
-  default as SignOutButton,
   default as SignIn,
 } from './Pass.svelte';
+export { default as SignOutButton } from './SignOut.svelte';
 export const useClerkContext = () => {
   const index =
-    typeof document !== 'undefined' && document.cookie.includes('stand_profile=1') ? 1 : 0;
+    typeof document !== 'undefined' && document.cookie.split('; ').includes(profileKey + '=1')
+      ? 1
+      : 0;
   return {
     isLoaded: true,
     user: {

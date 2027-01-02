@@ -3,22 +3,41 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Experimentar o CRM · Auto Nunes Martins</title>
+    <title>CRM · Demonstração local</title>
     <style>
+      @font-face {
+        font-family: Outfit;
+        src: url('/src/lib/assets/fonts/outfit-latin-600-normal.woff2');
+        font-weight: 600;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: Jakarta;
+        src: url('/src/lib/assets/fonts/plus-jakarta-sans-latin-500-normal.woff2');
+        font-weight: 500;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: Jakarta;
+        src: url('/src/lib/assets/fonts/plus-jakarta-sans-latin-700-normal.woff2');
+        font-weight: 700;
+        font-display: swap;
+      }
       * {
         box-sizing: border-box;
       }
       :root {
         color-scheme: dark;
         --width: 390px;
-        --red: #ff525b;
+        --accent: #fafafb;
+        --accent-ink: #111;
       }
       body {
         margin: 0;
-        color: #f5f6f7;
-        background: #111419;
+        background: #111114;
+        color: #f6f6f8;
         font:
-          15px/1.45 'Segoe UI',
+          500 15px/1.5 Jakarta,
           system-ui,
           sans-serif;
       }
@@ -27,115 +46,132 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: clamp(50px, 10vw, 170px);
+        gap: clamp(54px, 10vw, 170px);
         padding: 24px;
         background:
-          radial-gradient(ellipse at 68% 46%, #30353d 0, transparent 58%),
-          linear-gradient(112deg, #0d1014, #171b21);
+          radial-gradient(ellipse at 68% 46%, #303037, transparent 58%),
+          linear-gradient(112deg, #0e0e10, #18181d);
       }
       aside {
-        flex: 0 0 306px;
+        flex: 0 0 328px;
       }
-      img {
-        width: 128px;
+      .logo {
+        height: 40px;
+        width: 144px;
+        object-fit: contain;
+        object-position: left center;
         display: block;
-        margin-bottom: clamp(18px, 5vh, 50px);
+        margin-bottom: clamp(20px, 5vh, 50px);
       }
       h1 {
-        font-size: clamp(34px, 3vw, 48px);
-        font-weight: 680;
-        line-height: 1.04;
-        letter-spacing: -0.05em;
-        margin: 0 0 15px;
+        font:
+          600 clamp(38px, 3vw, 48px)/1.06 Outfit,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+        margin: 0 0 14px;
       }
       p {
         margin: 0;
-        color: #bbc1cc;
+        color: #c1c1c9;
         max-width: 31ch;
       }
       fieldset {
-        padding: 0;
-        margin: clamp(18px, 3.8vh, 38px) 0 0;
-        border: 0;
+        margin: clamp(19px, 3.8vh, 38px) 0 0;
         min-width: 0;
+        padding: 0;
+        border: 0;
       }
       legend {
         font-size: 13px;
-        font-weight: 600;
-        letter-spacing: 0.03em;
-        color: #d4d7dd;
-        margin-bottom: 9px;
+        font-weight: 700;
+        color: #e3e3ea;
+        margin-bottom: 10px;
         padding: 0;
       }
       section {
         display: flex;
-        gap: 3px;
+        gap: 4px;
         padding: 4px;
-        background: #282c32;
-        border-radius: 10px;
+        background: #28282e;
+        border-radius: 28px;
       }
       button,
       a {
-        font: inherit;
-        font-weight: 550;
-        white-space: nowrap;
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        font: inherit;
+        font-weight: 700;
+        white-space: nowrap;
         min-height: 44px;
         background: transparent;
         color: inherit;
         cursor: pointer;
         border: none;
+        touch-action: manipulation;
       }
       button {
-        color: #c6cbd3;
-        border-radius: 7px;
+        color: #d2d2db;
+        border-radius: 24px;
         flex: 1;
-        padding: 0 7px;
+        padding: 0 8px;
         font-size: 14px;
         min-width: 0;
+        gap: 8px;
         font-variant-numeric: tabular-nums;
       }
-      #desktop {
-        flex: 0 0 108px;
+      button img {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
       }
       button[aria-pressed='true'] {
-        color: white;
-        background: #454b55;
-        box-shadow: inset 0 -2px var(--red);
+        color: #111116;
+        background: #f8f8fb;
       }
-      button:hover {
-        color: white;
-        background: #393f47;
+      #sizes button[aria-pressed='true'] {
+        color: var(--accent-ink);
+        background: var(--accent);
       }
-      button:active {
-        background: #565d69;
-      }
-      button:focus-visible,
-      a:focus-visible {
-        outline: 2px solid #fff;
-        outline-offset: 3px;
+      #desktop {
+        flex: 0 0 120px;
       }
       a {
         gap: 9px;
         text-decoration: none;
         margin-top: 18px;
-        border-radius: 2px;
-      }
-      a:hover {
-        text-decoration: underline;
-        text-underline-offset: 5px;
+        border-radius: 7px;
       }
       a svg {
-        color: var(--red);
+        color: var(--accent);
+      }
+      @media (hover: hover) {
+        button[aria-pressed='false']:hover {
+          color: white;
+          background: #414147;
+        }
+        a:hover {
+          text-decoration: underline;
+          text-underline-offset: 5px;
+        }
+      }
+      :is(button, a):active {
+        filter: brightness(0.78);
+      }
+      button[aria-pressed='false']:active {
+        background: #62626a;
+      }
+      :is(button, a):focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
       }
       small {
         display: block;
-        color: #aab1bb;
+        color: #b9b9c3;
         font-size: 13px;
       }
-      small:before {
+      small::before {
         content: '';
         display: inline-block;
         width: 6px;
@@ -150,20 +186,20 @@
         max-width: 100%;
         width: var(--width);
         flex: none;
-        border-radius: 19px;
+        border-radius: 22px;
         overflow: hidden;
-        background: #15191f;
-        outline: 6px solid #07090c;
+        background: #151519;
+        outline: 6px solid #070709;
         box-shadow:
-          0 0 0 7px #53575c,
+          0 0 0 7px #53535a,
           0 30px 65px #0007;
       }
       iframe {
         width: 100%;
-        height: clamp(520px, calc(100dvh - 60px), 890px);
+        height: clamp(380px, calc(100dvh - 60px), 890px);
         display: block;
         border: 0;
-        background: #101316;
+        background: #101014;
       }
       @media (min-width: 950px) {
         .wide main {
@@ -175,43 +211,27 @@
           align-items: center;
           justify-content: center;
           gap: 22px;
-          min-height: 78px;
+          min-height: 74px;
         }
-        .wide fieldset,
-        .wide img,
-        .wide a {
+        .wide :is(fieldset, .logo, a) {
           margin: 0;
         }
-        .wide fieldset section {
-          gap: 4px;
-        }
-        .wide legend,
-        .wide h1,
-        .wide p,
-        .wide small {
+        .wide :is(legend, h1, p, small) {
           position: absolute;
           clip-path: inset(100%);
           height: 1px;
           width: 1px;
           overflow: hidden;
         }
-        .wide img {
+        .wide .logo {
           width: 97px;
         }
         .wide button {
-          padding-inline: 12px;
+          padding-inline: 13px;
           flex: auto;
         }
         .wide #desktop {
-          flex: 0 0 108px;
-        }
-        @media (max-width: 1100px) {
-          .wide img {
-            display: none;
-          }
-          .wide aside {
-            gap: 16px;
-          }
+          flex: 0 0 120px;
         }
         .wide figure {
           width: 100%;
@@ -220,61 +240,111 @@
           outline: 0;
         }
         .wide iframe {
-          height: calc(100dvh - 78px);
+          height: calc(100dvh - 74px);
+        }
+        @media (max-width: 1100px) {
+          .wide .logo {
+            display: none;
+          }
+          .wide aside {
+            gap: 16px;
+          }
+        }
+      }
+      @media (min-width: 950px) and (max-height: 570px) {
+        .logo {
+          margin-bottom: 13px;
+          height: 32px;
+        }
+        h1 {
+          font-size: 32px;
+          margin-bottom: 5px;
+        }
+        fieldset {
+          margin-top: 11px;
+        }
+        legend {
+          margin-bottom: 4px;
+        }
+        a {
+          margin-top: 7px;
+        }
+        main {
+          padding-block: 12px;
+        }
+        iframe {
+          height: max(370px, calc(100dvh - 32px));
         }
       }
       @media (max-width: 949px) {
         main {
           flex-direction: column;
-          gap: 20px;
-          padding: 15px 8px;
+          justify-content: start;
+          gap: 17px;
+          padding: 12px 8px;
         }
         aside {
-          flex: auto;
+          flex: none;
           display: flex;
           flex-wrap: wrap;
           justify-content: center;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
           max-width: 100%;
         }
         fieldset,
         a {
           margin: 0;
         }
-        img,
+        .logo,
         h1,
         p,
         small,
-        legend,
         #desktop {
           display: none;
         }
+        legend {
+          position: absolute;
+          clip-path: inset(100%);
+          height: 1px;
+          width: 1px;
+          overflow: hidden;
+        }
         button {
-          padding-inline: 10px;
+          padding-inline: 12px;
         }
         figure {
           max-width: calc(100vw - 20px);
         }
+        iframe {
+          height: max(380px, calc(100dvh - 101px));
+        }
+      }
+      @media (max-width: 729px) {
+        iframe {
+          height: max(340px, calc(100dvh - 162px));
+        }
       }
       @media (prefers-reduced-motion: no-preference) {
-        button {
+        button,
+        a {
           transition:
             background 0.16s ease,
-            color 0.16s ease;
+            color 0.16s ease,
+            filter 0.16s;
         }
-        button:active {
+        :is(button, a):active {
           transition-duration: 45ms;
         }
       }
     </style>
   </head>
-  <body>
+  <body data-profile-key="stand_profile">
     <main>
       <aside>
-        <img src="/logo-transparent-white-v3.png" alt="Auto Nunes Martins" />
+        <img class="logo" alt="" />
         <h1>O dia no stand</h1>
-        <p>Explore o CRM com os dados de demonstração. As alterações ficam neste computador.</p>
+        <p>Dados fictícios. As alterações ficam neste computador.</p>
         <fieldset>
           <legend>Perspetiva</legend>
           <section id="roles" aria-label="Perspetiva">
@@ -300,24 +370,24 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M5 19 19 5M6 5h13v13" /></svg
-        ></a>
+            <path d="M5 19 19 5M6 5h13v13" />
+          </svg>
+        </a>
         <small role="status">Demonstração local</small>
       </aside>
       <figure>
-        <iframe
-          title="CRM Auto Nunes Martins"
-          referrerpolicy="same-origin"
-          src="/dashboard"
-        ></iframe>
+        <iframe title="CRM local" referrerpolicy="same-origin" src="/dashboard"></iframe>
       </figure>
     </main>
     <script>
       const frame = document.querySelector('iframe');
       const state = document.querySelector('small');
       const direct = document.querySelector('a');
+      const key = document.body.dataset.profileKey;
       function select(button) {
         for (const sibling of button.parentElement.children)
           sibling.setAttribute('aria-pressed', String(sibling === button));
@@ -331,28 +401,50 @@
         };
       }
       function sync() {
-        const role = document.cookie.split('; ').includes('stand_profile=1')
-          ? 'comercial'
-          : 'gestao';
-        const button = document.querySelector('[data-role="' + role + '"]');
-        select(button);
+        const role = document.cookie.split('; ').includes(key + '=1') ? 'comercial' : 'gestao';
+        select(document.querySelector('[data-role="' + role + '"]'));
         state.textContent =
           'Demonstração local · ' + (role === 'gestao' ? 'Laura Matos' : 'Duarte Ramos');
       }
-      for (const button of document.querySelectorAll('[data-role]')) {
+      for (const [index, button] of document.querySelectorAll('[data-role]').entries()) {
+        if (key !== 'stand_profile') {
+          const image = new Image(28, 28);
+          image.alt = '';
+          image.src = '/__stand/media/p' + index + '.webp';
+          button.prepend(image);
+        }
         button.onclick = () => {
           if (button.getAttribute('aria-pressed') === 'true') return;
-          frame.src = '/__stand/' + button.dataset.role;
-          state.textContent = 'A mudar de perspetiva…';
+          // A dirty CRM form can cancel this navigation. Only confirm a change on load.
+          frame.contentWindow.location.assign('/__stand/' + button.dataset.role);
         };
       }
       frame.onload = sync;
-      direct.addEventListener('click', () => {
+      function updateDirect() {
         const url = new URL(frame.contentWindow.location.href);
         if (url.origin === location.origin && !url.pathname.startsWith('/__stand'))
           direct.href = url.href;
-      });
+      }
+      for (const type of ['focus', 'pointerdown', 'click'])
+        direct.addEventListener(type, updateDirect);
       sync();
+    </script>
+    <script type="module">
+      import { brand } from '/src/lib/brand/config.ts';
+      import { palette } from '/src/lib/brand/palette.ts';
+      const colors = palette(brand, 'dark');
+      const root = document.documentElement;
+      root.style.setProperty('--accent', colors['--action']);
+      root.style.setProperty('--accent-ink', colors['--action-ink']);
+      const logo = document.querySelector('.logo');
+      logo.src = brand.dark.logo;
+      if (brand.dark.srcset) {
+        logo.sizes = '144px';
+        logo.srcset = brand.dark.srcset;
+      }
+      logo.alt = brand.name;
+      document.title = 'CRM · ' + brand.name;
+      document.querySelector('iframe').title = 'CRM ' + brand.name;
     </script>
   </body>
 </html>

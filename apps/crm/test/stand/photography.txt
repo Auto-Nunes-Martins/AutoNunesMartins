@@ -1,2 +1,10 @@
-Built-in image generation · isolated preview only
+Generated illustrations for fictional data only · isolated preview
+The nine images 0.webp through 8.webp follow the brief below.
+media/car-*.webp adds three covers and fourteen distinct catalogue examples.
+fleetPhoto.mjs maps those assets to the stock seeded in an empty stand.
+media/profile-0.webp is the cutout of the Peugeot 3008.
+media/p0.webp through p15.webp are synthetic faces taken from a 4×4 sheet.
+None represent actual people or establish vehicle specifications.
+
+Original contact sheet
 Create one single automotive photographic contact sheet, landscape 3:2, a precise regular grid 3 columns by 3 rows, edge-to-edge nine adjacent photos all exactly equal size with ZERO spacing, no borders or labels. For a European used car showroom's internal test catalogue. Same camera height, classic European Portuguese used car dealer stock photos of complete vehicles with attractive but believable metallic reflections, bright cool daylight, subtle shadows on grey paving with a softly defocused modern concrete and dark glass showroom background, a few trees far behind, no people, no readable lettering or signage. A single whole car, centred front three-quarter view in EACH frame, camera at headlamp height, 45mm lens. Each car fills 76% of its cell width, with breathing room all around, every tire visible and realistic, no cutoffs. Plain blank white anonymised European licence plates. No watermarks. Top row from left to right: metallic blue 2021 Peugeot 3008 SUV, pearl white 2022 Renault Clio hatchback, ruby red 2021 Mazda CX-30. Middle row: graphite grey 2021 BMW 320d Touring, yellow 2022 Peugeot 208, crystal silver 2020 Volkswagen Golf VIII. Bottom row: white 2022 Volvo XC40, deep green 2022 MINI Cooper, graphite 2021 Audi A3 Sportback. Each cell has the SAME width and height and similar neutral exposure. 9 realistic professional photos.

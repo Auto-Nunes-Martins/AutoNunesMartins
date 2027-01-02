@@ -14,6 +14,9 @@ const crm = resolve(folder, '../..'),
 const host = '127.0.0.1',
   port = Number(process.argv[3] || 47140),
   origin = 'http://' + host + ':' + port;
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid loopback port');
+// Browser cookies are shared across ports. Keep each stand independent.
+const profileKey = 'studio_profile_' + port;
 const browserTest = process.env.ANM_STAND_CHECK === '1';
 // SvelteKit's own environment loader is separate from Vite's. Keep this
 // preview exclusive to an independent checkout without site credentials.
@@ -50,7 +53,7 @@ Object.assign(process.env, {
   SUPABASE_SECRET_KEY: randomUUID(),
   LOG_LEVEL: 'silent',
   FRONTEND_ORIGIN: origin,
-  PUBLIC_WEBSITE_URL: origin,
+  PUBLIC_WEBSITE_URL: origin + '/__stand/anuncios',
   CRM_BASE_PATH: '',
   DOTENV_CONFIG_PATH: join(folder, 'no-env'),
 });
@@ -66,7 +69,12 @@ if (
   throw Error('Wrong cluster');
 if (browserTest && (await db.appSetting.findUnique({ where: { key: 'demo.stand.v1' } })))
   throw Error('Use a new empty preview database for browser checks');
-await examples(db);
+// Exercise the same monetary calculation as a real registration, including
+// the supplied expenses, VAT and financing commission. No external provider.
+const { computeSaleFigures } = await import(
+  pathToFileURL(join(root, 'backend/src/lib/domain/sale.ts')).href
+);
+await examples(db, computeSaleFigures);
 await db.$disconnect();
 const tokens = [randomUUID(), randomUUID(), randomUUID()];
 const apiPath = join(root, '.cache', 'stand-' + process.pid + '.mjs');
@@ -129,6 +137,7 @@ const vite = await createVite({
   root: crm,
   cacheDir: join(crm, '.cache', 'stand-vite'),
   envFile: false,
+  define: { 'import.meta.env.VITE_STAND_PROFILE_KEY': JSON.stringify(profileKey) },
   server: { host, port, strictPort: true, hmr: false },
   optimizeDeps: {
     noDiscovery: true,
@@ -159,6 +168,8 @@ const vite = await createVite({
       name: 'stand-account',
       enforce: 'pre',
       load(id) {
+        if (id.replaceAll('\\', '/').endsWith('/photos/publicVehiclePhoto.ts'))
+          return "export {previewPhoto as publicVehiclePhotoUrl} from '/test/stand/fleetPhoto.mjs'";
         if (id.replaceAll('\\', '/').endsWith('/account/AccountProfile.svelte'))
           return readFileSync(join(folder, 'LocalProfile.svelte'), 'utf8').replace(
             "'./identity.js'",
@@ -188,30 +199,75 @@ const vite = await createVite({
             "connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; form-action 'self'; frame-ancestors " +
               (embedded ? "'self'" : "'none'"),
           );
+          // Every "Ver no site" link, even when opened in a new tab or copied,
+          // has a destination on this loopback origin. No access to the real site.
+          if (req.url.startsWith('/__stand/anuncios/viaturas/')) {
+            res.writeHead(200, {
+              'content-type': 'text/html; charset=utf-8',
+              'cache-control': 'no-store',
+            });
+            res.end(`<!doctype html><html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Publicação simulada · CRM local</title>
+              <style>
+                :root{color-scheme:light dark;font:1rem/1.6 system-ui}body{display:grid;place-items:center;min-height:100svh;margin:0}main{max-width:26rem;padding:1.75rem}small{font-weight:600;opacity:.72}h1{line-height:1.16;letter-spacing:-.03em}button{border:none;background:CanvasText;color:Canvas;padding:.75em 1.1em;font:600 1rem/1.5 system-ui;border-radius:4rem;cursor:pointer}
+              </style>
+              <main><small>Demonstração local</small><h1>Publicação simulada</h1>
+              <p>Esta viatura é fictícia. O site público está desligado nesta demonstração.</p>
+              <p>Para mostrar a viatura sem os dados internos do stand, volta à ficha e escolhe <strong>Apresentar</strong>.</p>
+              <button onclick="window.close()">Fechar separador</button></main></html>`);
+            return;
+          }
           if (viewer) {
             res.writeHead(200, {
               'content-type': 'text/html; charset=utf-8',
               'cache-control': 'no-store',
             });
-            res.end(readFileSync(join(folder, 'viewer.html')));
+            res.end(
+              readFileSync(join(folder, 'viewer.html'), 'utf8').replace(
+                'data-profile-key="stand_profile"',
+                'data-profile-key="' + profileKey + '"',
+              ),
+            );
             return;
           }
-          const photo = req.url.match(
-            /^\/__stand\/(?:demo\/|c[0-9]{24}\/bd700000-abcd-40eb-8040-0{11})([0-8])\.webp$/,
+          const localMedia = req.url.match(
+            /^\/__stand\/media\/(p(?:[0-9]|1[0-5])|profile-[0-8])\.webp$/,
           );
-          if (photo) {
+          if (localMedia && existsSync(join(folder, 'media', localMedia[1] + '.webp'))) {
             res.writeHead(200, {
               'content-type': 'image/webp',
               'cache-control': 'private,max-age=3600',
             });
-            res.end(readFileSync(join(folder, photo[1] + '.webp')));
+            res.end(readFileSync(join(folder, 'media', localMedia[1] + '.webp')));
+            return;
+          }
+          const photo = req.url.match(
+            /^\/__stand\/(?:demo\/|c[0-9]{24}\/bd700000-abcd-40eb-8040-0{10})(0?[0-8]|1[023]|24|3[034589]|4[0134567])\.webp$/,
+          );
+          if (photo) {
+            const id = Number(photo[1]);
+            const cover = join(folder, 'media', 'car-' + id + '.webp');
+            const source =
+              id >= 20 || (id < 10 && existsSync(cover))
+                ? cover
+                : join(folder, (id % 10) + '.webp');
+            if (!existsSync(source)) {
+              res.writeHead(404);
+              res.end();
+              return;
+            }
+            res.writeHead(200, {
+              'content-type': 'image/webp',
+              'cache-control': 'private,max-age=3600',
+            });
+            res.end(readFileSync(source));
             return;
           }
           const login = req.url.match(/^\/__stand\/(gestao|comercial)$/);
           if (login) {
             res.setHeader(
               'Set-Cookie',
-              'stand_profile=' + (login[1] === 'gestao' ? 0 : 1) + '; Path=/; SameSite=Strict',
+              profileKey + '=' + (login[1] === 'gestao' ? 0 : 1) + '; Path=/; SameSite=Strict',
             );
             res.setHeader('Cache-Control', 'no-store');
             // A link opened from the offline report starts cross-site. A 303
@@ -222,7 +278,7 @@ const vite = await createVite({
             ) {
               res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
               res.end(
-                '<!doctype html><html lang="pt-PT"><meta charset="utf-8"><title>Auto Nunes Martins</title><script>location.replace("/dashboard")</script><noscript><a href="/dashboard">Ir para Hoje</a></noscript></html>',
+                '<!doctype html><html lang="pt-PT"><meta charset="utf-8"><title>CRM local</title><script>location.replace("/dashboard")</script><noscript><a href="/dashboard">Ir para Hoje</a></noscript></html>',
               );
               return;
             }

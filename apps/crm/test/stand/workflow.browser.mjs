@@ -1,5 +1,42 @@
 // Real CRM + API + isolated PostgreSQL. Writes only on a fresh stand-test
 // launched with ANM_STAND_CHECK=1. Never point a normal server at this test.
+import { offers, offerDate, highlights } from './showcase.browser.mjs';
+import { keepEdits } from './safety.browser.mjs';
+import { costLedger, permissionScope, settingsWalk, assignmentCycle } from './desk.browser.mjs';
+import {
+  notificationWalk,
+  notificationResilience,
+  notificationSafety,
+  notificationSeen,
+} from './notifications.browser.mjs';
+import { portfolio, collectionChange } from './portfolio.browser.mjs';
+import { amountEntry, lostReceipt, closedReceipt, delayedReceipt } from './collections.browser.mjs';
+import {
+  taskFilters,
+  proveSchedule,
+  completeTask,
+  repeatAppointment,
+  generalShift,
+  quickAppointment,
+  boardMovement,
+  reverseTasks,
+} from './agenda.browser.mjs';
+import {
+  customerToLead,
+  customerCases,
+  customerEditCheck,
+  customerStartup,
+} from './customer.browser.mjs';
+import { intakeChoice, intakeContext, intakeJourney } from './manual.browser.mjs';
+import {
+  vehicleStatus,
+  saleSections,
+  campaignEdit,
+  editMobileSaving,
+  createAndResume,
+} from './venture.browser.mjs';
+import { searchProof, invoiceProof } from './search.browser.mjs';
+import { compareStock, comparisonRecovery } from './catalogue.browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import { test, after, before } from 'node:test';
 import { join } from 'node:path';
@@ -35,14 +72,28 @@ function workflow(name, width, theme, steps) {
         serviceWorkers: 'block',
       });
       try {
-        await context.route('**/*', (route) =>
-          route
-            .request()
-            .url()
-            .startsWith(origin + '/')
-            ? route.continue()
-            : route.abort(),
-        );
+        let scripts;
+        let release;
+        const delayScripts = () => {
+          scripts = new Promise((done) => {
+            release = done;
+          });
+          return () => {
+            scripts = null;
+            release();
+          };
+        };
+        await context.route('**/*', async (route) => {
+          if (
+            !route
+              .request()
+              .url()
+              .startsWith(origin + '/')
+          )
+            return route.abort();
+          if (scripts && route.request().resourceType() === 'script') await scripts;
+          await route.continue();
+        });
         await context.addInitScript((t) => {
           if (location.protocol === 'http:') localStorage.setItem('app-theme', t);
         }, theme);
@@ -70,8 +121,13 @@ function workflow(name, width, theme, steps) {
             p,
             go,
             shot,
+            delayScripts,
+            origin,
             button: (name) => p.getByRole('button', { name, exact: true }),
           });
+          // Keep the loopback route in force until all requests from the final
+          // interaction have reached the browser, including deferred media.
+          await p.waitForLoadState('networkidle');
           expect(errors).toEqual([]);
         } catch (error) {
           await shot('erro-' + name.split(' ')[0]);
@@ -83,6 +139,41 @@ function workflow(name, width, theme, steps) {
     },
   );
 }
+
+for (const [width, theme] of [
+  [320, 'dark'],
+  [390, 'light'],
+  [1024, 'dark'],
+  [1440, 'light'],
+]) {
+  workflow('Sino · agenda, tarefas, pedidos e diário ' + width, width, theme, notificationWalk);
+}
+for (const [width, theme] of [
+  [320, 'light'],
+  [1440, 'dark'],
+]) {
+  workflow('Sino · atualização e acesso ' + width, width, theme, notificationResilience);
+  workflow('Sino · sair com alterações ' + width, width, theme, notificationSafety);
+}
+workflow('Sino · visto individual e falha', 390, 'dark', notificationSeen);
+for (const [width, theme] of [
+  [320, 'dark'],
+  [390, 'light'],
+  [1024, 'dark'],
+  [1440, 'light'],
+]) {
+  workflow('Cobranças · saldos, cliente e resultado ' + width, width, theme, portfolio);
+}
+for (const [width, theme] of [
+  [390, 'dark'],
+  [1440, 'light'],
+]) {
+  workflow('Cobranças · inversão em espera ' + width, width, theme, collectionChange);
+}
+workflow('Clientes 390 · dois assuntos e regresso à pesquisa', 390, 'light', customerCases);
+workflow('Clientes 1440 · dois assuntos e regresso à pesquisa', 1440, 'dark', customerCases);
+workflow('Clientes 320 · arranque antes do JavaScript', 320, 'dark', customerStartup);
+workflow('Clientes 320 · guardar e limpar uma nota', 320, 'dark', customerEditCheck);
 
 // A document load always starts with a fresh draft. Exercise the Kit router
 // without visiting a list between two records, as with a multi-step Back.
@@ -108,12 +199,192 @@ async function switchRecord(p, href, decision) {
   expect(await shell.evaluate((el) => el === document.querySelector('main'))).toBe(true);
 }
 
+workflow('Pesquisa com associação de PDF em dispositivo móvel', 390, 'dark', invoiceProof);
+workflow('Pesquisa com teclado e recuperação a 320', 320, 'light', searchProof);
+workflow('Pesquisa global com teclado no computador', 1440, 'light', searchProof);
+
+workflow('Montra · campanhas, desconto e sessão concorrente', 390, 'light', offers);
+workflow('Montra · destaques e recorte', 1440, 'dark', highlights);
+workflow('Montra · expiração da campanha enquanto se edita', 320, 'dark', offerDate);
+for (const w of [320, 390, 1024, 1440])
+  workflow(
+    'Guardar trabalho · recuperação, duplo toque e teclado ' + w,
+    w,
+    w === 320 || w === 1440 ? 'dark' : 'light',
+    keepEdits,
+  );
+workflow('Definições · gravar e recuperar atribuição e etapas', 390, 'light', assignmentCycle);
+workflow('Equipa · alcance, conflito e revisão de acesso', 1440, 'dark', permissionScope);
+for (const width of [320, 390, 1024, 1440])
+  workflow(
+    'Definições · campo, atribuição e etapas ' + width,
+    width,
+    width === 320 || width === 1440 ? 'dark' : 'light',
+    settingsWalk,
+  );
+for (const width of [320, 390, 1024])
+  workflow(
+    'Despesas · lançamento, filtros e exportação ' + width,
+    width,
+    width === 320 ? 'dark' : 'light',
+    costLedger,
+  );
+
 const peugeot = '/viaturas/vehicle000000';
 const mazda = '/viaturas/vehicle000002';
 const requestId = 'cc940d54-0234-4572-8857-000000000000';
 const firstRequest = '/oportunidades?id=' + requestId;
 const otherRequest = '/oportunidades?id=cc940d54-0234-4572-8857-000000000012';
 const saleFromRequest = peugeot + '/vender?oportunidade=' + requestId;
+
+for (const width of [320, 390, 1024, 1440]) {
+  workflow(
+    'Negociar a retoma e corrigir sem perder a venda · ' + width,
+    width,
+    width === 320 || width === 1440 ? 'dark' : 'light',
+    async ({ p, go, shot, button }) => {
+      if (width === 1024) await p.setViewportSize({ width, height: 600 });
+      if (width === 320) await p.emulateMedia({ reducedMotion: 'reduce' });
+      await go(saleFromRequest);
+      const check = p.getByLabel('Cliente entrega carro como retoma', { exact: true });
+      const allowance = p.locator('[name="tradeIn.allowanceValue"]');
+      const balance = p.locator('.settlement-total');
+      const wait = async (label) => {
+        await expect.poll(async () => (await balance.textContent()).replace(/\s/g, '')).toBe(label);
+        await p.waitForTimeout(330);
+      };
+      const within = async (el) => {
+        const bounds = await el.evaluate((node) => {
+          const area = node.getBoundingClientRect();
+          const docs = document.querySelector('.sale-documents').getBoundingClientRect();
+          const bottom = document.querySelector('.bottom-nav')?.getBoundingClientRect();
+          return [area.y - docs.bottom, (bottom?.height ? bottom.y : innerHeight) - area.bottom];
+        });
+        expect(Math.min(...bounds)).toBeGreaterThanOrEqual(1);
+      };
+      await p.getByText('Tomei conhecimento', { exact: true }).click();
+      const jump = async (title) => {
+        if (width >= 1024) {
+          await p
+            .locator('.trade-intro')
+            .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          await p.waitForTimeout(550);
+          await p.locator('.sale-index').getByRole('button', { name: title, exact: true }).click();
+        } else {
+          await button('Secções da venda').tap();
+          await p
+            .locator('.index-items')
+            .getByRole('button', { name: new RegExp(title) })
+            .first()
+            .tap();
+        }
+        await p.waitForTimeout(740);
+      };
+      await jump('Preço');
+      await within(p.locator('[name=salePrice]'));
+      await shot('preco');
+      await jump('Retoma');
+      await check.check();
+      await wait('Porapurar');
+      await expect(allowance).toHaveValue('');
+      await expect(allowance).toHaveAttribute('placeholder', 'Indicar valor');
+      await within(allowance);
+      await shot('sem-valor');
+      await allowance.fill('0');
+      await wait('22950,00€');
+      await shot('zero');
+      await allowance.fill('');
+      await allowance.pressSequentially('5000,45', { delay: 45 });
+      await wait('17949,55€');
+      await within(allowance);
+      await shot('proposta');
+      const scrap = p.getByRole('radio', { name: /Abate/ }),
+        stock = p.getByRole('radio', { name: /Pôr à venda/ });
+      await scrap.click();
+      await expect(p.locator('[name="tradeIn.licensePlate"]')).not.toHaveAttribute('required');
+      await wait('17949,55€');
+      await shot('abate');
+      await stock.click();
+      await scrap.press('Space');
+      await stock.press('Space');
+      await expect(p.locator('[name="tradeIn.licensePlate"]')).toHaveAttribute('required');
+      await wait('17949,55€');
+      await within(allowance);
+      await p.locator('[name="tradeIn.model"]').fill('Proposta local');
+      await check.uncheck();
+      await wait('22950,00€');
+      await p.waitForTimeout(280);
+      await expect(allowance).toHaveCount(0);
+      await within(p.locator('.trade-switch'));
+      await shot('sem-retoma');
+      await check.press('Space');
+      await p.waitForTimeout(145);
+      await check.press('Space');
+      await p.waitForTimeout(62);
+      await check.press('Space');
+      await wait('17949,55€');
+      await expect(allowance).toHaveValue(/5\s?000,45/);
+      await expect(p.locator('[name="tradeIn.model"]')).toHaveValue('Proposta local');
+      await p.waitForTimeout(330);
+      await within(p.locator('.trade-switch'));
+      await shot('reativada');
+      await allowance.fill('25000');
+      await wait('2050,00€');
+      await expect(p.locator('.settlement')).toContainText('A devolver');
+      await switchRecord(p, mazda + '/vender', 'Ficar na página');
+      await wait('2050,00€');
+      await switchRecord(p, mazda + '/vender', 'Sair sem guardar');
+      await wait('23900,00€');
+      await expect(check).not.toBeChecked();
+      await check.check();
+      await expect(allowance).toHaveValue('');
+      await expect(p.locator('[name="tradeIn.model"]')).toHaveValue('');
+      await switchRecord(p, saleFromRequest, 'Sair sem guardar');
+      await wait('22950,00€');
+      await expect(check).not.toBeChecked();
+      await button('Adicionar recebimento').click();
+      await p.waitForTimeout(620);
+      await within(p.locator('.fill-balance'));
+      await within(p.locator('.receipt-editor .amount'));
+      await shot('montante');
+    },
+  );
+}
+
+for (const width of [320, 1280]) {
+  workflow(
+    'Editar o preço base em campanha · ' + width,
+    width,
+    width === 320 ? 'light' : 'dark',
+    campaignEdit,
+  );
+  workflow(
+    'Reserva, sinal e preço de campanha · ' + width,
+    width,
+    width === 320 ? 'light' : 'dark',
+    vehicleStatus,
+  );
+  workflow(
+    'Comparar alternativas de stock e retomar a pesquisa · ' + width,
+    width,
+    width === 320 ? 'dark' : 'light',
+    compareStock,
+  );
+  workflow(
+    'Preço sob consulta, indisponibilidade e recuperação · ' + width,
+    width,
+    width === 320 ? 'light' : 'dark',
+    comparisonRecovery,
+  );
+}
+
+for (const width of [320, 390])
+  workflow(
+    'Índice da venda por toque e teclado · ' + width,
+    width,
+    width === 320 ? 'light' : 'dark',
+    saleSections,
+  );
 
 for (const width of [390, 1280]) {
   workflow(
@@ -131,9 +402,13 @@ for (const width of [390, 1280]) {
         await expect(field('vehicleId')).toHaveValue(first ? 'vehicle000000' : 'vehicle000002');
         await expect(p.locator('main .vehicle-name')).toContainText(first ? 'Peugeot' : 'Mazda');
         await expect(price).toHaveValue(first ? /22\s*950/ : /23\s*900/);
-        await expect(p.locator('main img[src*="/__stand/"]').first()).toHaveAttribute('src', photo);
+        // Cover, editor and listing preview must all show only this car.
+        // Buyer portraits are verified separately from inventory photographs.
         await expect(
-          p.locator('main img[src*="/__stand/"]:not([src="' + photo + '"])'),
+          p.locator('main img[src*="/__stand/"]:not(.portrait img)').first(),
+        ).toHaveAttribute('src', photo);
+        await expect(
+          p.locator('main img[src*="/__stand/"]:not(.portrait img):not([src="' + photo + '"])'),
         ).toHaveCount(0);
       }
 
@@ -157,6 +432,10 @@ for (const width of [390, 1280]) {
       await expectCar(true);
       await expect(field('customerId')).toHaveValue('customer000000');
       await expect(field('opportunityId')).not.toHaveValue('');
+      await expect(p.locator('.selected-person .portrait img')).toHaveAttribute(
+        'src',
+        '/__stand/media/p3.webp',
+      );
       await p.getByLabel('Anexar documentos da venda', { exact: true }).setInputFiles({
         name: 'proposta.pdf',
         mimeType: 'application/pdf',
@@ -173,6 +452,7 @@ for (const width of [390, 1280]) {
       await expectCar(false);
       await expect(field('customerId')).toHaveValue('');
       await expect(field('hasTradeIn')).toHaveValue('false');
+      await expect(p.locator('.selected-person')).toHaveCount(0);
       await expect(field('tradeIn.allowanceValue')).toHaveCount(0);
       await expect(field('reviewedVehicleNotes')).toHaveCount(0);
       expect(await documents()).toEqual([]);
@@ -241,7 +521,7 @@ workflow(
 );
 
 workflow('Identidade do rascunho ao completar outra ficha', 1280, 'light', async ({ p, go }) => {
-  const clio = '/viaturas/vehicle000028/publicar';
+  const clio = '/viaturas/c' + String(28).padStart(24, '0') + '/publicar';
   await go(clio);
   // The sample fleet starts with a single draft. Prepare a second one via
   // the same guarded creation action, without making either car available.
@@ -268,6 +548,9 @@ workflow('Identidade do rascunho ao completar outra ficha', 1280, 'light', async
   const second = '/viaturas/' + id + '/publicar';
   const description = p.locator('main [name=description]');
   const price = p.locator('main [name=salePrice]');
+  const savedPrice = await price.inputValue();
+  await expect(price).toHaveValue(/^16\s*200(?:,00)?$/);
+  await expect(p.locator('#recorded-price')).toContainText(/16\s*200,00/);
   await switchRecord(p, second);
   await expect(description).toHaveValue(/duas chaves/);
   await price.fill('12500');
@@ -275,11 +558,15 @@ workflow('Identidade do rascunho ao completar outra ficha', 1280, 'light', async
   await expect(price).toHaveValue(/12\s*500/);
   await switchRecord(p, clio, 'Sair sem guardar');
   await expect(description).toHaveValue('');
-  await expect(price).toHaveValue('');
+  await expect(price).toHaveValue(savedPrice);
+  await expect(p.locator('#recorded-price')).toContainText(/16\s*200,00/);
   await switchRecord(p, second);
+  await expect(p.locator('#recorded-price')).toHaveCount(0);
   await expect(description).toHaveValue(/duas chaves/);
   await expect(price).toHaveValue('');
 });
+
+workflow('Guardar preço e reabrir sem saltos', 320, 'dark', editMobileSaving);
 
 workflow(
   'Gravar depois de trocar de viatura, voltar e rever o saldo e o IMT',
@@ -595,7 +882,11 @@ workflow('Perfis e fronteiras de acesso', 390, 'light', async ({ p, go, shot }) 
   await p.waitForURL(origin + '/dashboard', { timeout: 35000 });
   await p.waitForSelector('#svelte-announcer', { state: 'attached', timeout: 30000 });
   await expect(p.locator('.personal-view h1')).toContainText('Duarte');
-  await expect(p.locator('.brief')).toContainText('Os meus pedidos');
+  await expect(p.locator('.brief .counters a').filter({ hasText: 'Meus pedidos' })).toHaveAttribute(
+    'href',
+    '/oportunidades?filtro=minhas',
+  );
+  await expect(p.locator('.brief')).toContainText('João Neves');
   await expect(p.locator('.brief')).not.toContainText('Inês Moura');
   await expect(p.locator('.brief')).not.toContainText('Próximas entregas');
   await shot('pessoal');
@@ -623,8 +914,8 @@ workflow(
     const price = p.locator('input[name=salePrice]');
     await price.fill('23200');
     const original = await price.inputValue();
-    await p.locator('.create-trigger').tap();
-    await p.locator('.create-options [data-quick-task]').tap();
+    await button('Criar').tap();
+    await button('Nova tarefa rápida').tap();
     const title = 'Rever avaliação da retoma';
     await p.locator('.qt-input').fill(title);
     await shot('tarefa');
@@ -705,7 +996,7 @@ workflow(
     await p.locator('.refine-toggle').tap();
     await p.getByLabel('Responsável', { exact: true }).selectOption('local0');
     await p.waitForURL(/responsavel=local0/);
-    const search = p.locator('.refinements input[type=search]');
+    const search = p.getByRole('searchbox', { name: 'Pesquisar oportunidades' });
     await search.fill('Inês');
     await search.press('Enter');
     await p.waitForURL((url) => url.searchParams.get('q') === 'Inês');
@@ -789,6 +1080,15 @@ workflow(
   },
 );
 
+for (const [width, theme] of [
+  [320, 'dark'],
+  [390, 'light'],
+  [1440, 'dark'],
+])
+  workflow('Parcelas · algarismos e teclado ' + width, width, theme, amountEntry);
+workflow('Parcelas · recuperação sem repetição e correção', 320, 'dark', lostReceipt);
+workflow('Parcelas · fechar e reabrir entre tentativas', 390, 'light', closedReceipt);
+workflow('Parcelas · confirmação tardia e outro pagador', 320, 'dark', delayedReceipt);
 workflow(
   'Recebimentos e entrega atualizam lista, ficha e Hoje',
   390,
@@ -818,7 +1118,7 @@ workflow(
     }
     await expect(p.locator('.balance-link')).toContainText('Liquidado');
     await go('/dashboard');
-    const upcoming = p.locator('.brief .delivery[href="' + record + '"]');
+    const upcoming = p.locator('.brief .delivery[href="' + record + '#recebimentos"]');
     await expect(upcoming).toContainText('Saldo liquidado');
     await upcoming.scrollIntoViewIfNeeded();
     await shot('hoje-pago');
@@ -854,3 +1154,31 @@ workflow(
     await shot('hoje-entregue');
   },
 );
+
+for (const width of [320, 1280]) {
+  workflow(
+    'Criar viatura, recuperar e concluir só no stock · ' + width,
+    width,
+    width === 320 ? 'light' : 'dark',
+    createAndResume,
+  );
+}
+
+workflow('Receber 320 · número partilhado, revisão e recuperação', 320, 'dark', intakeChoice);
+workflow('Receber 1440 · cliente e viatura escolhidos', 1440, 'light', intakeContext);
+workflow('Receber 390 · da chamada às 15h30 até à venda', 390, 'light', intakeJourney);
+workflow('SemNIF 320 · preservar dados internos ao registar visita', 320, 'dark', customerToLead);
+workflow('SemNIF 1440 · nome e telefone seguem para o pedido', 1440, 'light', customerToLead);
+workflow('Agenda 390 · marcar, corrigir, confirmar e recuperar', 390, 'light', proveSchedule);
+workflow('Agenda 320 · concluir e desfazer', 320, 'dark', completeTask);
+workflow('Agenda 1440 · concluir e desfazer', 1440, 'light', completeTask);
+workflow('Agenda 390 · âmbito e regresso à pesquisa', 390, 'dark', taskFilters);
+
+workflow('Ciclo 390 · reabrir sem duplicar a próxima marcação', 390, 'light', repeatAppointment);
+workflow('Ciclo 1440 · tarefa geral entre perfis', 1440, 'dark', generalShift);
+
+workflow('Painel 320 · abrir detalhes sem sair da venda', 320, 'dark', quickAppointment);
+workflow('Painel 1440 · abrir detalhes sem sair da venda', 1440, 'light', quickAppointment);
+
+workflow('Quadro 1440 · arrastar, cancelar, recuperar e confirmar', 1440, 'dark', boardMovement);
+workflow('Quadro 390 · mudar de ideias e atividade', 390, 'light', reverseTasks);
