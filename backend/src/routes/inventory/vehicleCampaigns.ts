@@ -39,7 +39,9 @@ export function campaignAdditionHandler(db: PrismaClient) {
       res.status(201).json(await addCampaign(db, parsed.data, req.user.id));
     } catch (error) {
       if (error instanceof CampaignConflict) {
-        res.status(409).json({ error: error.message });
+        res
+          .status(409)
+          .json({ error: error.message, vehicleId: error.vehicleId, field: error.field });
         return;
       }
       throw error;
@@ -58,8 +60,7 @@ router.put(
     const parsed = campaignInput.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
-        error:
-            'Escolha até quatro viaturas distintas e preencha o preço temporário e a duração.',
+        error: 'Escolha até quatro viaturas distintas e preencha o preço temporário e a duração.',
       });
       return;
     }
@@ -67,7 +68,9 @@ router.put(
       res.json(await saveCampaigns(prisma, parsed.data, req.user.id));
     } catch (error) {
       if (error instanceof CampaignConflict) {
-        res.status(409).json({ error: error.message });
+        res
+          .status(409)
+          .json({ error: error.message, vehicleId: error.vehicleId, field: error.field });
         return;
       }
       throw error;

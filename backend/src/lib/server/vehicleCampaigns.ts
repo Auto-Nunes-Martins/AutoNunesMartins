@@ -23,7 +23,15 @@ const campaignVehicle = {
   salePrice: true,
 } as const;
 
-export class CampaignConflict extends Error {}
+export class CampaignConflict extends Error {
+  constructor(
+    message: string,
+    readonly vehicleId?: string,
+    readonly field?: 'price' | 'days' | 'expired' | 'vehicle',
+  ) {
+    super(message);
+  }
+}
 
 function checkRevision(expected: string | null, current: string | null) {
   if (expected !== current) {
@@ -34,17 +42,22 @@ function checkRevision(expected: string | null, current: string | null) {
 }
 
 function checkSalePrice(
+  vehicleId: string,
   vehicle: { brand: string; model: string; salePrice: Prisma.Decimal | null } | undefined,
   price: string,
 ) {
   if (!vehicle?.salePrice?.gt(0)) {
     throw new CampaignConflict(
       'Uma das viaturas deixou de estar disponível no site. Reveja a seleção.',
+      vehicleId,
+      'vehicle',
     );
   }
   if (!(Number(price) > 0) || vehicle.salePrice.lte(price)) {
     throw new CampaignConflict(
       `${vehicle.brand} ${vehicle.model}: o preço promocional tem de ser positivo e inferior ao preço base.`,
+      vehicleId,
+      'price',
     );
   }
   return `${vehicle.brand} ${vehicle.model}`;
@@ -59,7 +72,9 @@ function newCampaign(
   const endsAt = startsAt + item.durationDays * campaignDayMs;
   if (endsAt <= now) {
     throw new CampaignConflict(
-      `${name}: a duração indicada já terminou. Use Remover para terminar a campanha.`,
+      `${name}: a duração indicada já terminou. Use Retirar para terminar a campanha.`,
+      item.vehicleId,
+      'days',
     );
   }
   return {
@@ -145,7 +160,7 @@ export async function addCampaign(db: PrismaClient, input: CampaignAddition, act
       select: campaignVehicle,
       take: 1,
     });
-    const name = checkSalePrice(candidate, input.item.price);
+    const name = checkSalePrice(input.item.vehicleId, candidate, input.item.price);
     const now = Date.now();
     const campaign = newCampaign(input.item, name, now);
     const revision = randomUUID();
@@ -170,7 +185,6 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
     const setting = await tx.appSetting.findUnique({ where: { key: campaignKey } });
     const existing = parseCampaigns(setting?.value);
     checkRevision(input.revision, existing.revision);
-    const now = Date.now();
     const vehicles = input.items.length
       ? await tx.vehicle.findMany({
           where: {
@@ -182,6 +196,8 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
           select: campaignVehicle,
         })
       : [];
+    // Recheck the clock after the database reads, as close as possible to the write.
+    const now = Date.now();
     const items: SavedCampaign[] = [];
     for (const item of input.items) {
       const previous = existing.items.find(({ vehicleId }) => vehicleId === item.vehicleId);
@@ -195,18 +211,22 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
         items.push(previous);
         continue;
       }
-      // A stale editor must not restart an untouched offer when another row changes.
+      // Editors mark an existing row with recheck=false (unchanged) or true (edited).
+      // A fresh start from the catalogue has no previous row to recheck.
       if (
-        item.recheck === false &&
+        item.recheck !== undefined &&
         previous &&
         appliedCampaign(previous) &&
         Date.parse(previous.endsAt) <= now
       ) {
         throw new CampaignConflict(
-          'Uma campanha terminou enquanto editava. Recarregue antes de guardar.',
+          'A campanha terminou enquanto editava. Retire a viatura ou consulte os dados atuais.',
+          item.vehicleId,
+          'expired',
         );
       }
       const name = checkSalePrice(
+        item.vehicleId,
         vehicles.find(({ id }) => id === item.vehicleId),
         item.price,
       );
@@ -216,7 +236,9 @@ export async function saveCampaigns(db: PrismaClient, input: CampaignInput, acto
         const endsAt = Date.parse(previous.startsAt) + item.durationDays * campaignDayMs;
         if (endsAt <= now) {
           throw new CampaignConflict(
-            `${name}: a duração indicada já terminou. Use Remover para terminar a campanha.`,
+            `${name}: a duração indicada já terminou. Use Retirar para terminar a campanha.`,
+            item.vehicleId,
+            'days',
           );
         }
         items.push({

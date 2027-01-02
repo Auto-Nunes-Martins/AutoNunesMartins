@@ -436,6 +436,71 @@ describe('manual campaign activity', () => {
     expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])(
+    'rejects a submitted row even when the offer expires during the vehicle read (changed: %s)',
+    async (edited) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2027-01-02T18:20:00Z'));
+      const { db, tx, setting } = fixture(false);
+      const { revision } = await addCampaign(db, { revision: null, item: offer }, 'admin');
+      const original = setting().items[0]!;
+      const end = Date.parse(original.endsAt);
+      vi.setSystemTime(end - 1);
+      expect((await readCampaignEditor(db)).items).toHaveLength(1);
+      tx.vehicle.findMany.mockImplementationOnce(async () => {
+        vi.setSystemTime(end);
+        return [car];
+      });
+      const updated = edited ? { ...offer, price: '19750.00', durationDays: 15 } : offer;
+      await expect(
+        saveCampaigns(db, { revision, items: [{ ...updated, recheck: edited }] }, 'admin'),
+      ).rejects.toMatchObject({
+        vehicleId: car.id,
+        field: 'expired',
+      });
+      expect(setting().items).toEqual([original]);
+      expect(tx.appSetting.upsert).toHaveBeenCalledTimes(1);
+      expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
+      // Removing an expired entry does not add a second end-of-offer event.
+      const empty = await saveCampaigns(db, { revision, items: [] }, 'admin');
+      expect(setting().items).toHaveLength(0);
+      expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
+      await saveCampaigns(db, { revision: empty.revision, items: [updated] }, 'admin');
+      expect(setting().items[0]?.startsAt).toBe(original.endsAt);
+      expect(tx.activityLog.create).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('associates a price or deadline refusal with the submitted unit, including identical models', async () => {
+    vi.useFakeTimers();
+    const { db, tx, setting } = fixture(false);
+    const second = { ...offer, vehicleId: 'second' };
+    tx.vehicle.findMany.mockResolvedValue([car, { ...car, id: second.vehicleId }]);
+    const created = await saveCampaigns(db, { revision: null, items: [offer, second] }, 'admin');
+    vi.setSystemTime(Date.now() + 2 * 86400000);
+    for (const [field, changes] of [
+      ['price', { price: '25000.00' }],
+      ['days', { durationDays: 1 }],
+    ] as const) {
+      await expect(
+        saveCampaigns(
+          db,
+          {
+            revision: created.revision,
+            items: [
+              { ...offer, price: '20000.00', recheck: true },
+              { ...second, ...changes, recheck: true },
+            ],
+          },
+          'admin',
+        ),
+      ).rejects.toMatchObject({ field, vehicleId: 'second' });
+    }
+    expect(setting().items.map((i) => i.price)).toEqual([offer.price, offer.price]);
+    expect(tx.appSetting.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.activityLog.create).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores all four expired entries on a new save, including a new offer for the same car', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-30T20:30:00Z'));
