@@ -7,6 +7,7 @@
   import '$lib/components/dashboard/layouts/galeria.css';
   import '$lib/components/dashboard/layouts/agenda.css';
 
+  import { captureView } from '$lib/interactions/captureView';
   import { crmPath } from '$lib/paths';
   import { brand } from '$lib/brand/config';
   import { invalidate } from '$app/navigation';
@@ -209,10 +210,8 @@
     const root = dashboard;
     root.setAttribute('data-switching', '');
     try {
-      const motion = document.startViewTransition(update);
+      const motion = captureView(root, update);
       transition = motion;
-      // The update still runs if a resize or another choice skips the snapshots.
-      void motion.ready.catch(() => {});
       await motion.finished;
     } finally {
       if (run === revision || !root.isConnected) {
@@ -321,13 +320,13 @@
   }
   let docked = $state(false);
   let section = $state('');
-  function trackPosition(root: HTMLElement) {
+  function trackPosition(root: HTMLElement, _view: LayoutId) {
     const wide = window.matchMedia('(min-width: 1000px) and (min-height: 570px)');
     let frame = 0;
     function read() {
       frame = 0;
       compact = root.clientWidth < 840;
-      const isWide = wide.matches && root.clientWidth >= 960;
+      const isWide = wide.matches && root.clientWidth >= 930;
       const top = root.getBoundingClientRect().top;
       const inset = isWide
         ? parseFloat(getComputedStyle(root).getPropertyValue('--crm-sticky-offset')) || 0
@@ -350,10 +349,13 @@
       if (!frame) frame = requestAnimationFrame(read);
     };
     const observer = new ResizeObserver(schedule);
-    observer.observe(root);
+    // The full-width header tracks available space without observing the height
+    // of every self-measuring chart and task list during the same layout pass.
+    observer.observe(root.querySelector(':scope > .intro') ?? root);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     return {
+      update: schedule,
       destroy() {
         observer.disconnect();
         cancelAnimationFrame(frame);
@@ -428,7 +430,7 @@
   class:personal-view={data.dashboard.kind === 'personal'}
   bind:this={dashboard}
   use:drawOnArrival={view}
-  use:trackPosition
+  use:trackPosition={view}
   use:light
 >
   <header class="intro" class:docked={docked && data.dashboard.kind === 'ok' && !cockpit}>
@@ -856,7 +858,7 @@
     font: 700 28px/1.2 var(--font-display);
   }
   @media (min-width: 1000px) and (min-height: 570px) {
-    @container dashboard (width>=960px) {
+    @container dashboard (width >= 930px) {
       .intro:has(nav) {
         position: sticky;
         top: var(--crm-sticky-offset, 0px);
@@ -868,8 +870,7 @@
         position: absolute;
         inset: -1px calc(-1 * var(--dash-pad)) -8px;
         z-index: -1;
-        background: color-mix(in srgb, var(--color-bg-0) 91%, transparent);
-        backdrop-filter: blur(20px);
+        background: var(--color-bg-0);
         border-bottom: 1px solid var(--dash-line);
         opacity: 0;
         pointer-events: none;
@@ -925,6 +926,8 @@
     .operation {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+  @container dashboard (width < 930px) {
     .intro {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -1261,13 +1264,13 @@
       padding: 0;
     }
   }
-  @container dashboard (width < 1050px) and (width >= 960px) {
+  @container dashboard (width < 1050px) and (width >= 930px) {
     nav button {
       gap: 5px;
       padding-inline: 8px;
     }
   }
-  @container dashboard (width >= 960px) and (width < 1260px) {
+  @container dashboard (width >= 930px) and (width < 1260px) {
     .download :global(button) {
       font-size: 0;
       gap: 0;
@@ -1492,7 +1495,7 @@
       background: transparent;
     }
   }
-  @container dashboard (width >= 790px) and (width < 960px) {
+  @container dashboard (width >= 790px) and (width < 930px) {
     .dashboard[data-view='original'] .intro {
       display: flex;
       flex-wrap: nowrap;

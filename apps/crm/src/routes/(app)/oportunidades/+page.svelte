@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { captureView } from '$lib/interactions/captureView';
   import { scrollCues } from '$lib/interactions/scrollCues';
   import CollectionTitle from '$lib/components/common/CollectionTitle.svelte';
   import {
@@ -131,6 +132,7 @@
   const before = $derived(view.items[slot - 1]);
   const after = $derived(view.items[slot + (position >= 0 ? 1 : 0)]);
   const pending = $derived(navigating.to?.url.pathname === root && navigating.to?.url.search);
+  let workspace: HTMLElement;
   let queueScroll = $state<HTMLDivElement>();
   let currentTransition: ViewTransition | undefined;
   let queueAnchor: { list: string; id: string; top: number; pageY: number } | undefined;
@@ -287,15 +289,10 @@
     };
     const before = mark();
     if (!before.length) return;
-    // Retain the outgoing scroll extent while SvelteKit restores the target
-    // position. WebKit can lose the page if a long queue collapses during
-    // that layout pass. Release it once the snapshots have been taken.
-    const surface = before[0].closest<HTMLElement>('.workspace');
-    if (surface) surface.style.minHeight = Math.ceil(surface.getBoundingClientRect().height) + 'px';
     return new Promise<void>((resolve) => {
       let elements = before;
       document.documentElement.dataset.requestTransition = '';
-      const animation = document.startViewTransition(async () => {
+      const animation = captureView(workspace, async () => {
         resolve();
         await nav.complete;
         await tick();
@@ -313,10 +310,6 @@
         elements = mark();
       });
       currentTransition = animation;
-      const releaseHeight = () => {
-        if (currentTransition === animation) surface?.style.removeProperty('min-height');
-      };
-      void animation.ready.then(releaseHeight, releaseHeight);
       void animation.finished
         .finally(() => {
           resolve();
@@ -480,6 +473,7 @@
 
 <section
   class="list-frame workspace"
+  bind:this={workspace}
   class:reading
   class:spread
   use:press

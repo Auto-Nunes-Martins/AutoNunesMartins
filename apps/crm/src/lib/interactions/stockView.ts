@@ -1,3 +1,4 @@
+import { captureView } from './captureView';
 import { tick } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 
@@ -38,7 +39,7 @@ export function changeStockView(root: HTMLElement, change: () => void) {
   document.documentElement.dataset.switchingStock = root.querySelector('.catalogue')
     ? 'compact'
     : 'gallery';
-  const transition = document.startViewTransition(async () => {
+  const transition = captureView(root, async () => {
     if (current !== transition) return;
     change();
     await tick();
