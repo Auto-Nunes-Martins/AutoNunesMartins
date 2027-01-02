@@ -52,6 +52,10 @@ export interface SalesChartData {
   received?: number[];
   due?: number[];
   unreviewed?: number[];
+  unreviewedValue?: number[];
+  tradeIns?: number[];
+  credits?: number[];
+  taxReview?: number[];
   ytdSold: number;
   ytdRevenue: string;
   ytdAvgMarginPct: number | null;
@@ -143,6 +147,10 @@ export interface DashboardBucket {
   received?: number;
   due?: number;
   unreviewed?: number;
+  unreviewedValue?: number;
+  tradeIns?: number;
+  credits?: number;
+  taxReview?: number;
   profit: number;
   commission: number;
   operatingExpenses: number;
@@ -207,6 +215,10 @@ interface MonthlyBucket {
   received: number;
   due: number;
   unreviewed: number;
+  unreviewedValue: number;
+  tradeIns: number;
+  credits: number;
+  taxReview: number;
   revenue: number;
   profit: number;
   commission: number;
@@ -228,6 +240,10 @@ async function loadBuckets(now: Date) {
     received: Prisma.Decimal;
     due: Prisma.Decimal;
     unreviewed: number;
+    unreviewedValue: Prisma.Decimal;
+    tradeIns: Prisma.Decimal;
+    credits: Prisma.Decimal;
+    taxReview: number;
     revenue: Prisma.Decimal;
     profit: Prisma.Decimal;
     commission: Prisma.Decimal;
@@ -238,23 +254,39 @@ async function loadBuckets(now: Date) {
                 ELSE date_trunc('month', stamp) END AS bucket,
            SUM(units)::int AS count, SUM(revenue) AS revenue, SUM(profit) AS profit,
            SUM(commission) AS commission, SUM(expenses) AS expenses,
-           SUM(received) AS received, SUM(due) AS due, SUM(unreviewed)::int AS unreviewed
+           SUM(received) AS received, SUM(due) AS due, SUM(unreviewed)::int AS unreviewed,
+           SUM(unverified_value) AS "unreviewedValue", SUM(trade) AS "tradeIns",
+           SUM(credit) AS credits, SUM(tax_pending)::int AS "taxReview"
     FROM (
       SELECT s."saleDate" AS stamp, 1 AS units, s."salePrice" AS revenue, s."realProfit" AS profit,
              COALESCE(s."commission", 0) AS commission, 0 AS expenses, r.paid AS received,
-             CASE WHEN s."receiptsReviewed"
+             CASE WHEN s."receiptsReviewed" AND r.classified
                THEN GREATEST(0, s."salePrice" - COALESCE(t."allowanceValue", 0) - r.paid)
                ELSE 0 END AS due,
-             CASE WHEN s."receiptsReviewed" THEN 0 ELSE 1 END AS unreviewed
+             CASE WHEN s."receiptsReviewed" AND r.classified THEN 0 ELSE 1 END AS unreviewed,
+             -- This is a face value for context, never a debt estimate.
+             CASE WHEN s."receiptsReviewed" AND r.classified THEN 0 ELSE s."salePrice" END AS unverified_value,
+             CASE WHEN s."receiptsReviewed" AND r.classified THEN COALESCE(t."allowanceValue", 0) ELSE 0 END AS trade,
+             CASE WHEN s."receiptsReviewed" AND r.classified
+               THEN GREATEST(0, r.paid + COALESCE(t."allowanceValue", 0) - s."salePrice")
+               ELSE 0 END AS credit,
+             -- Match the provisional flag in listSales, without joining each
+             -- expense to the receipts (which would multiply the sale amount).
+             CASE WHEN (s."commissionGross" IS NULL AND s."commission" <> 0) OR EXISTS (
+               SELECT 1 FROM "VehicleExpense" e
+               WHERE e."vehicleId" = s."vehicleId" AND e."vatAmount" IS NULL
+             ) THEN 1 ELSE 0 END AS tax_pending
         FROM "Sale" s
         LEFT JOIN "TradeIn" t ON t."saleId" = s.id
         CROSS JOIN LATERAL (
-          SELECT COALESCE(SUM(amount), 0) AS paid FROM "SaleReceipt"
+          SELECT COALESCE(SUM(amount), 0) AS paid,
+                 COALESCE(BOOL_AND(payer IN ('CUSTOMER', 'LENDER')), TRUE) AS classified
+            FROM "SaleReceipt"
             WHERE "saleId" = s.id AND "voidedAt" IS NULL
         ) r
         WHERE s."saleDate" >= ${start} AND s."saleDate" < ${end} AND s."cancelledAt" IS NULL
       UNION ALL
-      SELECT "date", 0, 0, 0, 0, "amount", 0, 0, 0 FROM "OperationalExpense"
+      SELECT "date", 0, 0, 0, 0, "amount", 0, 0, 0, 0, 0, 0, 0 FROM "OperationalExpense"
         WHERE "date" >= ${start} AND "date" < ${end}
     ) AS ledger GROUP BY 1 ORDER BY 1
   `;
@@ -266,6 +298,10 @@ async function loadBuckets(now: Date) {
     received: 0,
     due: 0,
     unreviewed: 0,
+    unreviewedValue: 0,
+    tradeIns: 0,
+    credits: 0,
+    taxReview: 0,
     revenue: 0,
     profit: 0,
     commission: 0,
@@ -282,6 +318,10 @@ async function loadBuckets(now: Date) {
       received: Number(row.received),
       due: Number(row.due),
       unreviewed: row.unreviewed,
+      unreviewedValue: Number(row.unreviewedValue),
+      tradeIns: Number(row.tradeIns),
+      credits: Number(row.credits),
+      taxReview: row.taxReview,
       revenue: Number(row.revenue),
       profit: Number(row.profit),
       commission: Number(row.commission),
@@ -290,6 +330,7 @@ async function loadBuckets(now: Date) {
     if (row.bucket >= split) days.push(point);
     month.count += point.count;
     month.unreviewed += point.unreviewed;
+    month.taxReview += point.taxReview;
     for (const field of [
       'revenue',
       'profit',
@@ -297,6 +338,9 @@ async function loadBuckets(now: Date) {
       'operatingExpenses',
       'received',
       'due',
+      'unreviewedValue',
+      'tradeIns',
+      'credits',
     ] as const) {
       month[field] = new Decimal(month[field]).plus(point[field]).toNumber();
     }
@@ -435,6 +479,10 @@ function buildSalesChart(buckets: MonthlyBucket[], now: Date): SalesChartData {
     received: buckets.map((b) => b.received),
     due: buckets.map((b) => b.due),
     unreviewed: buckets.map((b) => b.unreviewed),
+    unreviewedValue: buckets.map((b) => b.unreviewedValue),
+    tradeIns: buckets.map((b) => b.tradeIns),
+    credits: buckets.map((b) => b.credits),
+    taxReview: buckets.map((b) => b.taxReview),
     profit: buckets.map((b) => b.profit),
     commission: buckets.map((b) => b.commission),
     vat: buckets.map((b) => b.vat),

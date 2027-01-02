@@ -172,6 +172,9 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   });
   expect(pending.salesChart.received?.[10]).toBe(1029.99);
   expect(pending.salesChart.due?.[10]).toBe(34970.01);
+  expect(pending.salesChart.tradeIns?.[10]).toBe(4000);
+  expect(pending.salesChart.credits?.[10]).toBe(0);
+  expect(pending.salesChart.unreviewedValue?.[10]).toBe(0);
   await recordReceipt(second.id,{...partial,id:'108dfbc3-c2ab-4e9e-9fd8-2139be035847',payer:'LENDER',amount:'2000.01'},{id:'admin',name:'Admin'});
   await recordReceipt(second.id,{...partial,id:'298df56d-b4f5-46e7-9c7d-fd00294d6077',amount:'17970.00'},{id:'admin',name:'Admin'});
   const settled = (await getSaleById(second.id))!;
@@ -191,6 +194,15 @@ it('opens and recovers the sale balance atomically with the reservation, trade-i
   expect((await chart()).salesChart.due?.[10]).toBe(15029.99);
   expect((await listSales({ balance: 'SETTLED' })).items).toHaveLength(0);
   expect((await listSales({ balance: 'DUE' })).collections?.amountDue).toBe('15029.99');
+
+  // A legacy overpayment must not reduce the balance of a different sale.
+  await db.query('UPDATE "SaleReceipt" SET amount = amount + 40 WHERE id = $1', [
+    '298df56d-b4f5-46e7-9c7d-fd00294d6077',
+  ]);
+  const credit = (await chart()).salesChart;
+  expect(credit.credits?.[10]).toBe(10.01);
+  expect(credit.due?.[10]).toBe(15000);
+  expect((await listSales({ balance: 'CREDIT' })).items.map((row) => row.id)).toEqual([second.id]);
 });
 
 it('keeps scheduled dates separate from confirmed handovers and never creates a receipt on delivery', async () => {
@@ -261,6 +273,8 @@ it('distinguishes an empty opening account from sales created without receipt in
     .toMatchObject({remaining:321009,paid:0,lenderRemaining:null});
   const data = await chart();
   expect(data.salesChart.unreviewed?.[10]).toBe(1);
+  expect(data.salesChart.unreviewedValue?.[10]).toBe(3210.09);
+  expect(data.salesChart.tradeIns?.[10]).toBe(0);
   expect(data.salesChart.due?.[10]).toBe(3210.09);
 });
 
@@ -690,6 +704,7 @@ describe('document VAT periods and propagation', () => {
     const pending = await listSales({});
     expect(pending.items.find((row) => row.id === a.id)?.taxReview).toBe(true);
     expect(pending.totals.taxReview).toBe(1);
+    expect((await chart()).salesChart.taxReview?.[10]).toBe(1);
     expect((await chart()).fiscalVat?.pendingDocuments).toBe(2);
     await expect(
       updateVehicleExpense(
@@ -717,6 +732,7 @@ describe('document VAT periods and propagation', () => {
     const complete = await listSales({});
     expect(complete.items.find((row) => row.id === a.id)?.taxReview).toBeUndefined();
     expect(complete.totals.taxReview).toBeUndefined();
+    expect((await chart()).salesChart.taxReview?.[10]).toBe(0);
     expect((await chart()).fiscalVat?.pendingDocuments).toBe(0);
   });
 });
