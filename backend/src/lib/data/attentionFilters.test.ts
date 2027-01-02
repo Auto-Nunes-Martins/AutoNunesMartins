@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('./appSettings.js', () => ({ appSettings: { stockAgingDays: vi.fn() } }));
 import { buildVehicleWhere } from './vehicle.js';
-import { buildTaskWhere, taskAttentionWhere } from './task.js';
+import { activeTaskWhere, buildTaskWhere, taskAttentionWhere } from './task.js';
 
 describe('dashboard attention filters', () => {
   const now = new Date('2026-10-15T14:30:00Z');
@@ -38,6 +38,34 @@ describe('dashboard attention filters', () => {
     expect(taskAttentionWhere('reminders', summer).reminderDate).toEqual({
       gte: new Date('2026-07-01T00:00:00.000Z'),
       lte: new Date('2026-07-01T23:59:59.999Z'),
+    });
+  });
+  it('matches the personal and general agenda across Lisbon midnight without changing the legacy count', () => {
+    const summer = new Date('2026-06-30T23:10:00Z');
+    const agenda = activeTaskWhere('actor-a', false, summer);
+    expect(agenda).toEqual({
+      AND: [buildTaskWhere({ actorId: 'actor-a' }, summer), { status: { not: 'DONE' } }],
+    });
+    expect(agenda.AND).toContainEqual({
+      AND: [
+        {},
+        {
+          NOT: {
+            AND: [
+              { status: 'TODO' },
+              { recurrence: { not: 'NONE' } },
+              { dueDate: { gt: new Date('2026-07-01T23:59:59.999Z') } },
+            ],
+          },
+        },
+        { OR: [{ assigneeId: null }, { assigneeId: 'actor-a' }] },
+      ],
+    });
+    expect(activeTaskWhere('actor-b', true, summer)).toEqual({
+      AND: [
+        { AND: [{}, { OR: [{ assigneeId: null }, { assigneeId: 'actor-b' }] }] },
+        { status: { not: 'DONE' } },
+      ],
     });
   });
   it('retains the requesting user visibility restriction when filtering reminders', () => {

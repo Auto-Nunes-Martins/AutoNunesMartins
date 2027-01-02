@@ -73,6 +73,16 @@ export async function completeTask({ p, go, button, shot }) {
     status = row.locator('select');
   await expect(status).toHaveValue('TODO');
   await row.scrollIntoViewIfNeeded();
+  const badge = p.locator('a.nav-item[href$="/tarefas"] .nav-badge');
+  const pending = p.locator('.agenda-title .count');
+  const before = Number.parseInt(await pending.innerText(), 10);
+  expect(before).toBeGreaterThan(1);
+  const verifyOpen = async (count) => {
+    await expect(pending).toBeVisible();
+    await expect(pending).toHaveText(count + ' por concluir');
+    await expect(badge).toHaveText(count + ' por concluir');
+  };
+  await verifyOpen(before);
   const path = '**/tarefas/*/move';
   let sent = 0;
   p.on('request', (req) => {
@@ -136,6 +146,7 @@ export async function completeTask({ p, go, button, shot }) {
   const hit = await undo.boundingBox();
   expect(hit.height).toBeGreaterThanOrEqual(44);
   await expect(p.locator('[data-sonner-toast][data-visible="true"]')).toHaveCount(1);
+  await verifyOpen(before - 1);
   await shot('confirmada');
   if (p.viewportSize().width > 1000) {
     await p.keyboard.press('Alt+t');
@@ -150,6 +161,7 @@ export async function completeTask({ p, go, button, shot }) {
   await expect(button('Quadro')).toBeEnabled();
   expect(sent).toBe(3);
   await expect(p.getByText('Tarefa reaberta.', { exact: true })).toBeVisible();
+  await verifyOpen(before);
   await shot('reaberta');
   await go('/tarefas');
   await expect(status).toHaveValue('TODO');

@@ -52,7 +52,7 @@ export function taskVisibilityWhere(
   return { OR: [{ assigneeId: null }, { assigneeId: actorId }] };
 }
 
-export function buildTaskWhere(filter: ListTasksParams): Prisma.TaskWhereInput {
+export function buildTaskWhere(filter: ListTasksParams, now = new Date()): Prisma.TaskWhereInput {
   const where: Prisma.TaskWhereInput = {};
   if (filter.status) where.status = filter.status;
   if (filter.priority) where.priority = filter.priority;
@@ -70,7 +70,7 @@ export function buildTaskWhere(filter: ListTasksParams): Prisma.TaskWhereInput {
   }
 
   const clauses: Prisma.TaskWhereInput[] = [where];
-  if (filter.attention) clauses.push(taskAttentionWhere(filter.attention));
+  if (filter.attention) clauses.push(taskAttentionWhere(filter.attention, now));
 
   // Hide scheduled recurring tasks (spawned in TODO ahead of their dueDate)
   // unless the caller explicitly asked to see them.
@@ -80,7 +80,7 @@ export function buildTaskWhere(filter: ListTasksParams): Prisma.TaskWhereInput {
         AND: [
           { status: 'TODO' },
           { recurrence: { not: 'NONE' } },
-          { dueDate: { gt: taskDay().end } },
+          { dueDate: { gt: taskDay(now).end } },
         ],
       },
     });
@@ -91,6 +91,14 @@ export function buildTaskWhere(filter: ListTasksParams): Prisma.TaskWhereInput {
   }
 
   return clauses.length === 1 ? clauses[0]! : { AND: clauses };
+}
+
+export function activeTaskWhere(
+  actorId: string,
+  showScheduled: boolean,
+  now: Date,
+): Prisma.TaskWhereInput {
+  return { AND: [buildTaskWhere({ actorId, showScheduled }, now), { status: { not: 'DONE' } }] };
 }
 
 export async function listAllTasks(tx: TxClient, params: ListTasksParams = {}) {

@@ -734,10 +734,10 @@
               {/each}
               <p>
                 {data.filters.scope === 'mine'
-                  ? 'Só as suas tarefas.'
+                  ? 'Só as tuas tarefas.'
                   : data.filters.scope === 'general'
                     ? 'Tarefas gerais, visíveis para toda a equipa.'
-                    : 'As suas tarefas e as gerais da equipa.'}
+                    : 'As tuas tarefas e as gerais da equipa.'}
               </p>
             </aside>
             <div

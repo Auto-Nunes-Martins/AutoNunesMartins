@@ -22,6 +22,7 @@ interface VehicleStatsResponse {
 
 interface TaskStatsResponse {
   appointments?: boolean;
+  showScheduled?: boolean;
   /** Tasks assigned to the current user OR unassigned ("general"), not DONE. */
   mineActive: number;
 }
@@ -92,7 +93,7 @@ export const load: LayoutServerLoad = async (event) => {
   const [me, vehicleStats, taskStats] = await Promise.all([
     profile,
     optionalStats<VehicleStatsResponse>('/api/vehicles/stats'),
-    optionalStats<TaskStatsResponse>('/api/tasks/stats'),
+    optionalStats<TaskStatsResponse>('/api/tasks/stats?showScheduled=false'),
   ]);
   return {
     accountNotice: event.locals.accountNotice,
@@ -100,6 +101,14 @@ export const load: LayoutServerLoad = async (event) => {
     currentUser: me.user,
     access: me.access,
     vehicleStats,
-    taskStats,
+    // Earlier services always counted scheduled repetitions. When the old
+    // counter is displayed, open the agenda with those occurrences visible.
+    taskStats: taskStats && {
+      ...taskStats,
+      path:
+        taskStats.mineActive > 0 && taskStats.showScheduled !== false
+          ? '/tarefas?showScheduled=true'
+          : '/tarefas',
+    },
   };
 };

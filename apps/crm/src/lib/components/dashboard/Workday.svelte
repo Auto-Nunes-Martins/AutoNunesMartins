@@ -129,7 +129,10 @@
           >Disponíveis
         </a>
       {/if}
-      <a href={crmPath('/tarefas')} title="Tarefas por concluir, a meu cargo ou gerais">
+      <a
+        href={crmPath(page.data.taskStats?.path ?? '/tarefas')}
+        title="Tarefas por concluir, a meu cargo ou gerais"
+      >
         <span
           ><b class:long={(taskCount ?? 0) > 999}>{taskCount ?? '–'}</b><ModuleIcon
             type="tarefas"

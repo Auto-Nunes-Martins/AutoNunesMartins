@@ -57,6 +57,23 @@ describe('Vercel CRM entry', () => {
     ]);
   });
 
+  it.each([
+    [{ mineActive: 8, showScheduled: false }, '/tarefas'],
+    [{ mineActive: 9 }, '/tarefas?showScheduled=true'],
+    [{ mineActive: 0 }, '/tarefas'],
+  ])(
+    'links each count to its matching agenda, including earlier services (%o)',
+    async (stats, path) => {
+      const { fetch, load } = fixture();
+      const original = fetch.getMockImplementation()!;
+      fetch.mockImplementation(async (url: string) => {
+        if (new URL(url).pathname !== '/api/tasks/stats') return original(url);
+        expect(new URL(url).searchParams.get('showScheduled')).toBe('false');
+        return Response.json(stats);
+      });
+      await expect(load()).resolves.toMatchObject({ taskStats: { ...stats, path } });
+    },
+  );
   it('respects personal dashboards, including the account permissions after recovery', async () => {
     const { fetch, load, event } = fixture();
     const access = {

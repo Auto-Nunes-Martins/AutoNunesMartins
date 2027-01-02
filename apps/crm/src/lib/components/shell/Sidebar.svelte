@@ -138,7 +138,7 @@
      */
     vehicleCount?: number | null;
     /**
-     * Active task count shown as a red badge next to "Tarefas". Includes
+     * Open tasks in the linked agenda. Includes
      * tasks assigned to the current user OR unassigned ("general"),
      * status TODO + IN_PROGRESS (excludes DONE). Null hides the badge.
      */
@@ -258,7 +258,9 @@
             (item.key === 'viaturas' ? vehicleCount : item.key === 'tarefas' ? taskCount : 0) ?? 0}
           <a
             class="nav-item"
-            {href}
+            href={item.key === 'tarefas' && $page.data.taskStats?.path
+              ? crmPath($page.data.taskStats.path)
+              : href}
             aria-current={active ? 'page' : undefined}
             onclick={() => mobileDrawer.close()}
           >

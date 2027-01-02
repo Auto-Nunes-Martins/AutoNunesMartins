@@ -110,10 +110,12 @@
   }}
 />
 <header>
-  <CollectionTitle title="Tarefas">{available ? total : ''}</CollectionTitle>
-  {#if available && remaining !== total}<p class="count">
-      {remaining ? remaining + ' por concluir' : 'Sem tarefas pendentes'}
-    </p>{/if}
+  <div class="agenda-title">
+    <CollectionTitle title="Tarefas">{available ? total : ''}</CollectionTitle>
+    {#if available && remaining !== total}<p class="count">
+        {remaining ? remaining + ' por concluir' : 'Sem tarefas pendentes'}
+      </p>{/if}
+  </div>
   <div class="tools">
     {#if available}<a
         class="journal"
@@ -155,9 +157,9 @@
     class="mine"
     class:scoped={scope !== 'all'}
     title={scope === 'all'
-      ? 'As suas tarefas e as gerais da equipa'
+      ? 'As tuas tarefas e as gerais da equipa'
       : scope === 'mine'
-        ? 'Só as suas tarefas'
+        ? 'Só as tuas tarefas'
         : 'Tarefas gerais da equipa'}
   >
     <span>{scope === 'all' ? 'Todas' : scope === 'mine' ? 'Minhas' : 'Gerais'}</span><ChevronDown
@@ -283,6 +285,9 @@
   .tools {
     gap: 14px;
     margin-left: auto;
+  }
+  .agenda-title {
+    display: contents;
   }
   .count {
     color: var(--color-text-muted);
@@ -510,7 +515,15 @@
       min-height: 44px;
       gap: 6px;
     }
-    .count,
+    .agenda-title {
+      display: grid;
+      gap: 1px;
+    }
+    .count {
+      font-size: 13px;
+      line-height: 1.2;
+      margin: 0;
+    }
     .journal span,
     .filter span,
     .filter :global(svg:last-child) {

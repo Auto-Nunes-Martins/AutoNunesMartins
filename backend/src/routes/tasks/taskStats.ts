@@ -1,3 +1,5 @@
+import { activeTaskWhere } from '../../lib/data/task.js';
+import { taskDay } from '../../lib/server/taskDay.js';
 import { supportsAppointments } from '../../lib/data/taskAppointment.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { Router, type Response } from 'express';
@@ -18,6 +20,8 @@ const router = Router();
  *   Includes "general" (unassigned) tasks because those are visible to
  *   the whole team. Excludes DONE per spec.
  *
+ * The CRM requests showScheduled=false for the default agenda. Old clients
+ * keep the full count, including future recurring occurrences.
  * Cached 60s per actor. The cache key sits under the `dashboard:` prefix
  * so every task mutation that flows through emitActivity also clears
  * this — the badge bumps the moment a task is created, moved, or
@@ -25,6 +29,7 @@ const router = Router();
  */
 interface TaskStatsPayload {
   mineActive: number;
+  showScheduled: boolean;
   appointments: boolean;
 }
 
@@ -39,19 +44,17 @@ router.get(
       return;
     }
     const actorId = req.user.id;
-    const cacheKey = `dashboard:taskStats:${actorId}`;
+    const showScheduled = req.query.showScheduled !== 'false';
+    const now = new Date();
+    const scope = showScheduled ? 'all' : taskDay(now).start.toISOString();
+    const cacheKey = `dashboard:taskStats:${scope}:${actorId}`;
 
     const payload = await cache.wrap<TaskStatsPayload>(cacheKey, TTL_MS, async () => {
       const [mineActive, appointments] = await Promise.all([
-        prisma.task.count({
-          where: {
-            status: { not: 'DONE' },
-            OR: [{ assigneeId: actorId }, { assigneeId: null }],
-          },
-        }),
+        prisma.task.count({ where: activeTaskWhere(actorId, showScheduled, now) }),
         supportsAppointments(prisma),
       ]);
-      return { mineActive, appointments };
+      return { mineActive, showScheduled, appointments };
     });
 
     res.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
