@@ -181,6 +181,9 @@
   let dragStartY: number | null = null;
 
   // ─── Derived state ─────────────────────────────────────────────────────────
+  // The dialog must already be focusable on the tick that opens it.
+  // Only delay visibility when closing, while the sheet fades out.
+  const exitVisibility = $derived(isOpen ? '' : ', visibility ' + panelTiming);
   const mobileClipPct = $derived(isOpen ? Math.min(100, (dragDelta / dragPanelHeight) * 100) : 100);
 
   $effect(() => {
@@ -611,7 +614,7 @@
       onclick={close}
       style="opacity: {((100 - mobileClipPct) / 100) * 0.55}; transition: {isDragging
         ? 'none'
-        : 'opacity ' + panelTiming + ', visibility ' + panelTiming};"
+        : 'opacity ' + panelTiming + exitVisibility};"
     ></button>
   {/if}
 
@@ -1054,7 +1057,7 @@
           ? 'none'
           : 'translateY(16px)'}; transition: {isDragging
         ? 'none'
-        : 'transform ' + panelTiming + ', opacity ' + panelTiming + ', visibility ' + panelTiming};"
+        : 'transform ' + panelTiming + ', opacity ' + panelTiming + exitVisibility};"
     >
       {@render panelBody()}
     </div>

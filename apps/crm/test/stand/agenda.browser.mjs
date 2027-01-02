@@ -340,6 +340,15 @@ export async function quickAppointment({ p, go, button, shot, origin }) {
   await open();
   const panel = p.locator('.qt-panel');
   await expect(panel).toBeVisible();
+  await expect(touch ? panel : panel.locator('.qt-input')).toBeFocused();
+  if (touch) {
+    await p.keyboard.press('Tab');
+    await expect(panel.locator(':focus')).toHaveCount(1);
+    await p.keyboard.press('Escape');
+    await expect(button('Criar')).toBeFocused();
+    await open();
+    await expect(panel).toBeFocused();
+  }
   await expect(panel.locator('.qt-row').first()).toBeVisible();
   const metrics = await panel.evaluate((el) => {
     const style = getComputedStyle(el.querySelector('.qt-input'));
@@ -354,8 +363,9 @@ export async function quickAppointment({ p, go, button, shot, origin }) {
     };
   });
   expect(metrics.box).not.toBe(metrics.panel);
-  expect(metrics.width).toBeGreaterThanOrEqual(44);
-  expect(metrics.height).toBeGreaterThanOrEqual(44);
+  // A transformed parent can leave a subpixel residue of 0.000008 CSS px.
+  for (const extent of [metrics.width, metrics.height])
+    expect(extent).toBeGreaterThanOrEqual(44 - 0.001);
   await p.locator('.qt-input').fill(title);
   await panel.locator('.qt-detail').first().click();
   await panel.getByRole('button', { name: 'Amanhã' }).click();
