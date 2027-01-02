@@ -845,7 +845,7 @@
                 <div>
                   <div class="date-line">
                     <label
-                      >Novo prazo<input
+                      ><span>Novo prazo</span><input
                         type="date"
                         name="deadline"
                         required
@@ -862,7 +862,7 @@
                       disabled={!!saving || !postponing}>Guardar prazo</button
                     >
                     {#if task.dueTime}<span
-                        >Mantém a hora das {task.dueTime}. Para a alterar, edite a tarefa.</span
+                        >Mantém a hora das {task.dueTime}. Para a alterar, edita a tarefa.</span
                       >{:else}<span>Se houver lembrete, acompanha a mudança de prazo.</span>{/if}
                   </div>
                 </div>
@@ -2439,15 +2439,20 @@
     gap: 10px;
   }
   .task-summary .date-line label {
-    min-width: 134px;
+    --crm-field-label-color: var(--night-text);
+    flex: 5 1 max(161px, 10.1rem);
+    min-width: min(100%, max(161px, 10.1rem));
   }
   .task-summary .date-line input {
-    color: var(--night);
-    color-scheme: light;
-    background: var(--night-text);
+    color: var(--color-text);
+    background: var(--color-control);
     min-height: 44px;
   }
+  .task-summary:not(.archived) .date-line input:focus-visible {
+    outline-color: var(--brand-focus);
+  }
   .task-summary .date-line .finish {
+    flex-grow: 1;
     background: var(--action);
     color: var(--action-ink);
     padding-inline: 13px;
@@ -2455,7 +2460,7 @@
   .task-summary .date-line .finish:hover {
     background: var(--action-hover);
   }
-  .task-summary .date-line span {
+  .task-summary .date-line > span {
     color: var(--night-muted);
   }
   .task-summary:not(.archived):not(:has(.resolve)) {
@@ -2499,9 +2504,6 @@
     .task-summary:not(.archived) :global(.contact-number a) {
       font-size: 14px;
       padding-inline: 8px;
-    }
-    .task-summary .date-line button {
-      flex-grow: 1;
     }
   }
   @container detail (width >= 574px) {

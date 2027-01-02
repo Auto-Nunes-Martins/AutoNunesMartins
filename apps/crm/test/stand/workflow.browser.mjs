@@ -979,6 +979,8 @@ workflow(
     await button('Adiar').tap();
     await expect(button('Concluir')).toBeDisabled();
     await expect(p.locator('.resolve input[type=date]')).toBeEnabled();
+    await expect(p.locator('[data-sonner-toast].brief-notice')).toHaveCount(0);
+    await expect(p.locator('.resolve input[type=date]')).toHaveCSS('color-scheme', 'dark');
     await shot('adiar');
     await button('Adiar').tap();
     await button('Nota interna').tap();

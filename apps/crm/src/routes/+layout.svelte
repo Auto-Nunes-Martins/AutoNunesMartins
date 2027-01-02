@@ -225,7 +225,9 @@
     outline: 2px solid var(--toast-accent);
     outline-offset: -2px;
   }
-  :global([data-sonner-toast][data-styled='true'].sale-registered [data-close-button]) {
+  :global(
+    [data-sonner-toast][data-styled='true']:is(.sale-registered, .brief-notice) [data-close-button]
+  ) {
     width: 44px !important;
     height: 44px !important;
     top: calc(50% - 22px) !important;

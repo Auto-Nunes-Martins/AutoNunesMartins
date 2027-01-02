@@ -676,14 +676,11 @@
     background: var(--color-bg-1);
     border-radius: 26px;
   }
-  .options,
-  .when {
+  .options {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
     align-items: end;
-  }
-  .options {
     margin-top: 17px;
   }
   .options button {
@@ -718,11 +715,18 @@
     gap: 12px;
   }
   .when {
-    grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
   }
   .when label {
+    flex: 1 1 max(108px, 6.75rem);
     padding: 2px;
     gap: 5px;
+  }
+  .when label:first-child {
+    flex: 1.3 1 max(153px, 9.6rem);
   }
   .when input:not([type='hidden']) {
     padding: 6px 9px;
@@ -856,8 +860,7 @@
       font-size: 26px;
     }
     .when {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      gap: 4px;
+      gap: 10px 4px;
     }
     .when label {
       padding-inline: 0;

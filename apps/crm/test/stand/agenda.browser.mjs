@@ -6,6 +6,31 @@ const lookup = (p) =>
 const dialog = (p) => p.getByRole('dialog').filter({ visible: true });
 const submit = (p) => p.getByRole('button', { name: 'Guardar prazo', exact: true });
 
+// Chrome reports a different clientWidth for text inputs than WebKit. Measure
+// the rendered date guide and the actual content box, including calendar space.
+async function checkDateWidth(p) {
+  const date = p.locator('.task-when input[name=dueDate]');
+  await expect(date).toHaveValue(/^\d{2}\s*\/\s*\d{2}\s*\/\s*\d{4}$/);
+  const result = await date.evaluate((input) => {
+    const guide = input.parentElement.querySelector('.entry-guide');
+    const picker = input.parentElement.querySelector('.date-trigger').getBoundingClientRect();
+    const style = getComputedStyle(input);
+    const room =
+      input.getBoundingClientRect().width -
+      [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce(
+        (sum, size) => sum + parseFloat(size),
+        0,
+      );
+    const text = guide.getBoundingClientRect();
+    return {
+      date: guide.textContent.replace(/\s/g, '') === input.value.replace(/\s/g, ''),
+      clear: text.width <= room && text.right <= picker.left && input.scrollLeft === 0,
+      touch: picker.width >= 44 && picker.height >= 44,
+    };
+  });
+  expect(result).toEqual({ date: true, clear: true, touch: true });
+}
+
 export async function proveSchedule({ p, go, shot, button }) {
   await go('/tarefas');
   const row = lookup(p),
@@ -16,6 +41,7 @@ export async function proveSchedule({ p, go, shot, button }) {
   const pane = dialog(p),
     time = pane.locator('input[name=dueTime]');
   await expect(time).toHaveValue('14:00');
+  await checkDateWidth(p);
   await time.fill('15:05');
   await shot('dia-proposto');
   const path = '**/tarefas/*/prazo';
@@ -247,6 +273,7 @@ export async function repeatAppointment({ p, go, button, shot }) {
   await p
     .locator('textarea[name=description]')
     .fill('Confirmar fotografia de capa e dados da viatura.');
+  await checkDateWidth(p);
   await shot('repetir');
   const submit = button('Criar tarefa');
   await submit.click();
@@ -270,6 +297,7 @@ export async function repeatAppointment({ p, go, button, shot }) {
   await expect(p.locator('textarea[name=description]')).toHaveValue(
     'Confirmar fotografia de capa e dados da viatura.',
   );
+  await checkDateWidth(p);
   await shot('proxima-ocorrencia');
   await go('/tarefas?scope=mine&showScheduled=true');
   await parent.locator('.finish').click();

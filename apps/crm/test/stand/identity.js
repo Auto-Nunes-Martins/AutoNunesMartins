@@ -14,7 +14,10 @@ if (typeof document !== 'undefined') {
         if (url.origin === location.origin && ['http:', 'blob:'].includes(url.protocol)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        toast.info('Demonstração local. Não foi iniciado nenhum contacto externo.');
+        toast.info('Demonstração local. Não foi iniciado nenhum contacto externo.', {
+          duration: 2100,
+          classes: { toast: 'brief-notice' },
+        });
       },
       true,
     );

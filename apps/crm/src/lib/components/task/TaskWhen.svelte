@@ -113,7 +113,16 @@
     min-width: 0;
   }
   .timed {
-    grid-template-columns: minmax(178px, 1.25fr) minmax(124px, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+  }
+  /* Keep the complete, spaced date and a separate 44px calendar target.
+     Let the time wrap when both fields cannot fit at the user's text size. */
+  .timed .day {
+    flex: 1.25 1 max(195px, 12.2rem);
+  }
+  .timed .at {
+    flex: 1 1 max(108px, 6.75rem);
   }
   .at,
   .day {
@@ -139,12 +148,16 @@
     border-radius: 15px;
     box-shadow: none;
     padding: 9px 11px;
-    font: 550 16px/1.32 var(--font-sans);
+    font: 550 max(16px, 1rem) / 1.32 var(--font-sans);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
   }
   .day :global(input.task-date) {
     padding-right: 44px;
+  }
+  .day :global(.entry-guide) {
+    font-size: max(16px, 1rem);
+    font-weight: 550;
   }
   .day :global(.crm-date-control) {
     min-width: 0;
@@ -189,26 +202,15 @@
       padding: 7px 8px;
     }
     .timed {
-      grid-template-columns: minmax(164px, 1.25fr) minmax(108px, 1fr);
       gap: 8px;
     }
-    .at input,
-    .day :global(input.task-date) {
-      padding-left: 7px;
-      font-size: 16px;
-    }
     .at input {
+      padding-left: 7px;
       padding-right: 4px;
     }
     .at span,
     .day label {
       gap: 5px;
-    }
-  }
-  @container when (width < 286px) {
-    .timed {
-      grid-template-columns: 100%;
-      gap: 11px;
     }
   }
 </style>
