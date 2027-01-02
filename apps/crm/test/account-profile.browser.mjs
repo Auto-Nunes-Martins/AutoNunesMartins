@@ -563,8 +563,9 @@ for (const width of [1366, 390])
             dialog = page.locator('.account-delete-dialog');
           await opener.click();
           await dialog.waitFor();
-          assert.ok((await dialog.textContent()).includes('ambiente de teste'));
-          assert.ok((await dialog.textContent()).includes('não apaga viaturas'));
+          const notice = await dialog.innerText();
+          assert.match(notice, /ambiente de\s+teste/);
+          assert.match(notice, /não apaga viaturas, clientes, vendas, fotografias nem histórico/);
           await dialog
             .getByRole('button', { name: 'Eliminar definitivamente a minha conta', exact: true })
             .click();
