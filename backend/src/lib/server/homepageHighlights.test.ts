@@ -74,6 +74,18 @@ beforeEach(() => {
 describe('homepage editorial selection', () => {
   const legacy = { desktop: { x: 22, y: 63 }, mobile: { x: 71, y: 29 } };
   const card = { desktop: { x: 15, y: 90 }, mobile: { x: 42, y: 70 } };
+  it('distinguishes vehicles by plate in the authenticated editor only', async () => {
+    const { candidates } = await readHighlightsEditor(db);
+    expect(mock.vehicle.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ licensePlate: true }) }),
+    );
+    expect(candidates[0]?.licensePlate).toBe('PRIVATE');
+    expect(candidates[0]).not.toHaveProperty('vin');
+    expect(candidates[0]).not.toHaveProperty('purchasePrice');
+    const page = await readPublicHighlights(db);
+    expect(page.items[0]).toBeDefined();
+    expect(JSON.stringify(page)).not.toMatch(/PRIVATE|licensePlate/);
+  });
   it.each([
     ['configured', { ...legacy, card }, card],
     ['legacy', legacy, undefined],
