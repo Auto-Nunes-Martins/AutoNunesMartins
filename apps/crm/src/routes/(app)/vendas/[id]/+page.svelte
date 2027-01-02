@@ -311,9 +311,9 @@
       </div>
     </div>
     <div class="section" hidden={current !== 'documentos'}>
-      <section id="ficheiros" tabindex="-1" aria-label="Fatura e documentação">
+      <section class="files" aria-label="Fatura e documentação">
         <div class="billing"><SaleInvoice {sale} /></div>
-        <div class="attachments"><SaleDocuments scope="sale" id={sale.id} /></div>
+        <div class="attachments"><SaleDocuments scope="sale" id={sale.id} besideInvoice /></div>
       </section>
     </div>
     <div class="section" id="resultado" tabindex="-1" hidden={current !== 'resultado'}>
@@ -363,7 +363,7 @@
     overflow-wrap: anywhere;
   }
   .sale-record :global(:is(#recebimentos, #documentos, #historico-do-negocio, #entrega)),
-  #ficheiros,
+  .sale-record :global(#ficheiros),
   #resultado {
     scroll-margin-top: calc(var(--sale-ribbon, 61px) + 14px);
   }
@@ -635,7 +635,7 @@
     font-weight: 630;
     min-height: 44px;
   }
-  #ficheiros {
+  .files {
     display: grid;
     grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.1fr);
     gap: var(--gutter);
@@ -698,7 +698,7 @@
       --gutter: 18px;
     }
     .sale-record :global(:is(#recebimentos, #documentos, #historico-do-negocio, #entrega)),
-    #ficheiros,
+    .sale-record :global(#ficheiros),
     #resultado {
       scroll-margin-top: calc(var(--sale-ribbon, 61px) + 78px);
     }
@@ -776,7 +776,7 @@
       font-size: clamp(12px, 3.8cqi, 14px);
     }
     .overview,
-    #ficheiros {
+    .files {
       grid-template-columns: minmax(0, 1fr);
       gap: 16px;
     }

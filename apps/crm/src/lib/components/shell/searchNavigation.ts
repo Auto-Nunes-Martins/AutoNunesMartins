@@ -13,6 +13,16 @@ export type SearchHit = {
   thumbnailOriginalUrl?: string | null;
 };
 
+// An invoice result has a plain display label. Group the terminal plate
+// for layout only. Never infer a vehicle id or change the search string.
+export function invoiceResult(hit: SearchHit) {
+  if (!hit.href.endsWith('?secao=documentos#ficheiros') || !hit.href.startsWith('/vendas/')) return;
+  const match = hit.secondary?.match(
+    /^(.+?) (?:· )?(\d\d-\d\d-[A-Z]{2}|\d\d-[A-Z]{2}-\d\d|[A-Z]{2}-\d\d-[A-Z]{2})$/,
+  );
+  return match ? { model: match[1], plate: match[2] } : undefined;
+}
+
 export function vehicleResult(hit: SearchHit) {
   if (!hit.href.startsWith('/viaturas/') || !hit.secondary) return;
   const [year, identity, status, extra] = hit.secondary.split(' · ');

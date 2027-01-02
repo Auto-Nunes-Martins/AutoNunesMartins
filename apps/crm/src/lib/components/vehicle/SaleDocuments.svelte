@@ -16,8 +16,8 @@
     scope,
     id,
     summary,
-    steps,identity,withCover=false,
-  }: { scope: 'sale' | 'vehicle' | 'draft'; id: string; summary?: HTMLElement; steps?: Snippet<[boolean]>;identity?:Snippet;withCover?:boolean } = $props();
+    steps,identity,withCover=false,besideInvoice=false,
+  }: { scope: 'sale' | 'vehicle' | 'draft'; id: string; summary?: HTMLElement; steps?: Snippet<[boolean]>;identity?:Snippet;withCover?:boolean;besideInvoice?:boolean } = $props();
   type Row = { id: string; name: string; warranty: boolean };
   let saved = $state<Row[]>([]);
   let pending = $state.raw<File[]>([]);
@@ -252,9 +252,9 @@
 </script>
 
 {#snippet attach()}
-  <button class="attach" type="button" disabled={uploading || (draft && count === 5)} onclick={() => picker.click()}>
+  <button class="attach" type="button" aria-label={besideInvoice && !uploading ? 'Anexar ficheiros' : undefined} disabled={uploading || (draft && count === 5)} onclick={() => picker.click()}>
     {#if draft}<Upload size={16} aria-hidden="true" />{:else}<Plus size={16} aria-hidden="true" />{/if}
-    {uploading ? 'A anexar…' : draft && count === 5 ? 'Limite de 5 ficheiros' : 'Anexar ficheiros'}
+    {uploading ? 'A anexar…' : draft && count === 5 ? 'Limite de 5 ficheiros' : besideInvoice ? 'Anexar' : 'Anexar ficheiros'}
   </button>
 {/snippet}
 
@@ -276,7 +276,7 @@
           {/if}
         </div>
       {:else}
-        {#if !draft}<p>Sem documentos anexados.</p>{/if}
+        {#if !draft}<p>{besideInvoice ? 'Sem outros anexos.' : 'Sem documentos anexados.'}</p>{/if}
       {/each}
     {:else if loadState === 'error'}
       <p>Não foi possível carregar os documentos. <button type="button" onclick={() => retry++}>Tentar novamente</button></p>
@@ -383,10 +383,10 @@
     </div>
   </section>
 {:else}
-  <section class="documents saved" aria-label="Documentos">
+  <section class="documents saved" class:paired={besideInvoice} aria-label={besideInvoice ? 'Outros documentos' : 'Documentos'}>
     <header class="archive-head">
       <div class="archive-intro">
-        <h2>Documentos</h2>
+        <h2>{besideInvoice ? 'Outros documentos' : 'Documentos'}</h2>
         {#if count}<span class="count">{count} {count === 1 ? 'anexo' : 'anexos'}</span>{/if}
       </div>
       {#if scope === 'sale'}{@render attach()}{/if}
@@ -689,7 +689,17 @@
     line-height: 1.5;
   }
   .archive p { padding: 8px 6px; overflow-wrap: anywhere; }
-  .archive p[role="alert"] { color: var(--color-red); }
+  .archive p[role="alert"] { color: var(--color-danger); }
+  .saved.paired { border: 0; background: transparent; }
+  .paired .archive-head { padding: 0 0 8px; min-height: 52px; }
+  .paired .archive-intro { flex: 1 1 0; min-width: 0; }
+  .paired .archive { padding: 6px 0; }
+  .paired .archive p { padding-inline: 0; }
+  .paired .attach { min-height: 44px; border-radius: var(--crm-field-radius); }
+  @container (max-width: 340px) {
+    .paired .archive-head .attach { gap: 4px; padding-inline: 9px; font-size: 13px; }
+    .paired .archive-intro h2 { font-size: 18px; }
+  }
   .count {
     font: 500 12px/1.5 var(--font-sans);
     padding: 1px 6px;

@@ -82,14 +82,23 @@ export async function searchProof({ p, go, button, shot }, invoice = 'FT DEMO/03
   await expect(result.filter({ hasText: 'XX-' + (index + 10) + '-ZZ' })).toBeVisible();
   await field.press('ArrowDown');
   await visible();
+  const identity = result.filter({ hasText: invoice }).locator('.invoice-vehicle');
+  await expect(identity).toContainText('· XX-' + (index + 10) + '-ZZ');
+  await expect(identity.locator('span').last()).toHaveCSS('white-space', 'nowrap');
   await shot('numero');
   await field.press('Enter');
   await expect(p).toHaveURL((url) => url.pathname === sale && url.hash === '#ficheiros');
   if (mobile) await area(0);
+  const heading = p.getByRole('heading', { name: 'Fatura da venda', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(p.getByRole('heading', { name: 'Outros documentos' })).toBeVisible();
+  await expect(p.locator('.files')).not.toContainText('Sem documentos anexados.');
   const link = p.locator('.invoice .document');
   await expect(link).toContainText(invoice);
   await expect(link).toBeInViewport();
   await shot('fatura');
+  await p.keyboard.press('Tab');
+  await expect(link).toBeFocused();
   const url = await link.getAttribute('href');
   expect(url).toBe(sale + '/fatura');
   expect(
@@ -136,15 +145,38 @@ export async function invoiceProof({ p, go, shot, button }) {
   await expect(root).toBeVisible();
   if ((await root.locator('.document').count()) === 0) {
     const { sampleDocument } = await import('./sampleDocument.mjs');
-    await button('Associar fatura').click();
-    await root.locator('[name=number]').fill(number);
-    await root
-      .locator('[name=pdf]')
-      .setInputFiles({
-        name: 'teste.pdf',
+    const pdf = root.locator('[name=pdf]');
+    const filename =
+      'Fatura de venda FT DEMO 033 - Volvo XC40 T3 - dossier de entrega do stand.pdf';
+    const choose = async (name, keyboard) => {
+      const dialog = p.waitForEvent('filechooser');
+      if (keyboard) await pdf.press('Enter');
+      else await pdf.tap();
+      const native = await dialog;
+      expect(native.isMultiple()).toBe(false);
+      await native.setFiles({
+        name,
         mimeType: 'application/pdf',
         buffer: await sampleDocument(number, 'Volvo XC40 T3'),
       });
+      const label = root.locator('.filename');
+      await expect(label).toHaveText(name);
+      expect(await pdf.evaluate((e) => e.files[0]?.name)).toBe(name);
+      expect(await label.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+      await expect(pdf).toHaveAccessibleName(/Trocar PDF/);
+    };
+    await button('Associar fatura').click();
+    await expect(pdf).toHaveAccessibleName(/Escolher PDF/);
+    await choose('Cópia para o arquivo do stand.pdf', true);
+    await choose(filename, false);
+    await root.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(button('Associar fatura')).toBeFocused();
+    await expect(pdf).toHaveCount(0);
+    await button('Associar fatura').click();
+    await expect(pdf).toHaveAccessibleName(/Escolher PDF/);
+    expect(await pdf.evaluate((e) => e.files.length)).toBe(0);
+    await root.locator('[name=number]').fill(number);
+    await choose(filename, true);
     await shot('associar');
     await button('Guardar fatura').click();
   }

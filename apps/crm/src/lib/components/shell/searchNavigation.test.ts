@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  invoiceResult,
   matchingAreas,
   rememberSearchHit,
   safeSearchHit,
@@ -8,6 +9,22 @@ import {
   vehicleResult,
 } from './searchNavigation';
 describe('search context', () => {
+  it('separates the plate only in the invoice description and preserves the official number', () => {
+    const hit = {
+      id: 'one',
+      href: '/vendas/one?secao=documentos#ficheiros',
+      primary: 'FT 32-CL-15',
+      secondary: 'Land Rover Range Rover Evoque XX-43-ZZ',
+    };
+    expect(invoiceResult(hit)).toEqual({
+      model: 'Land Rover Range Rover Evoque',
+      plate: 'XX-43-ZZ',
+    });
+    expect(invoiceResult({ ...hit, secondary: 'Peugeot 208 · 12-AB-34' })?.plate).toBe('12-AB-34');
+    expect(invoiceResult({ ...hit, secondary: 'Mazda CX-30' })).toBeUndefined();
+    expect(invoiceResult({ ...hit, href: '/clientes/one' })).toBeUndefined();
+    expect(hit.primary).toBe('FT 32-CL-15');
+  });
   it('distinguishes vehicle identity, multi-word makes and the VIN fallback from other results', () => {
     const bmw = {
       id: 'one',

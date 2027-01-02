@@ -13,6 +13,7 @@
   import './topbarPanel.css';
   import {
     matchingAreas,
+    invoiceResult,
     searchShortcuts,
     searchDetail,
     vehicleResult,
@@ -481,6 +482,7 @@
                 {/if}
                 {#each group.hits as hit, localIndex (hit.href)}
                   {@const vehicle = vehicleResult(hit)}
+                  {@const invoice = invoiceResult(hit)}
                   {@const photo = hit.thumbnailUrl ?? hit.thumbnailOriginalUrl}
                   {@const area = primaryArea(hit.href)}
                   {@const index = start + localIndex}
@@ -539,6 +541,11 @@
                             data-status={vehicle.status}
                             title={vehicle.label}>{vehicle.label}</span
                           >
+                        </span>
+                      {:else if invoice}
+                        <span class="gs-item-sub invoice-vehicle">
+                          <span title={invoice.model}>{invoice.model}</span>
+                          <span>· {invoice.plate}</span>
                         </span>
                       {:else if !shortcuts && hit.secondary}
                         <span class="gs-item-sub">{searchDetail(hit)}</span>
@@ -915,6 +922,23 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
+  }
+  .gs-item-sub.invoice-vehicle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1px 5px;
+  }
+  .invoice-vehicle span:first-child {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .invoice-vehicle span:last-child {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .gs-message {
     display: grid;
