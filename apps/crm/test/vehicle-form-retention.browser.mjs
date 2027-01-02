@@ -79,13 +79,15 @@ before(async () => {
     optimizeDeps: { entries: ['client.js'] },
     logLevel: 'error',
   });
+  // Compile the fixture once. Each navigation still renders its own server
+  // markup and hydrates it within the original browser timeout.
+  const ssr = await vite.ssrLoadModule('/ssr.js');
   server = createHttpServer(async (request, response) => {
     if (request.url === '/') {
       try {
-        const module = await vite.ssrLoadModule('/ssr.js');
         const html = await vite.transformIndexHtml(
           '/',
-          `<html><head></head><body><div id="app">${module.html()}</div><script type="module" src="/client.js"></script></body></html>`,
+          `<html><head></head><body><div id="app">${ssr.html()}</div><script type="module" src="/client.js"></script></body></html>`,
         );
         response.writeHead(200, { 'Content-Type': 'text/html' });
         response.end(html);
