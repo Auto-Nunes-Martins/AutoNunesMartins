@@ -648,7 +648,7 @@ for (const width of [1440, 390]) {
         const response = await open();
         assert.equal(response.status(), 503);
         await expect(
-          page.getByRole('heading', { name: 'Não foi possível abrir as oportunidades' }),
+          page.getByRole('heading', { name: 'Não foi possível abrir os pedidos' }),
         ).toBeVisible();
         await shot(page, width, 'erro');
         failList = false;
